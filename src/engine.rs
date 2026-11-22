@@ -1635,14 +1635,15 @@ impl Builder<'_> {
         for (i, shelf) in parts
             .iter()
             .enumerate()
-            .filter(|(_, part)| part.role == "shelf")
+            .filter(|(_, part)| matches!(part.role.as_str(), "shelf" | "fixed-shelf"))
         {
             let zone = part_zone(shelf);
             for (j, other) in parts.iter().enumerate() {
-                if j == i || (other.role == "shelf" && j < i) {
+                if j == i || (matches!(other.role.as_str(), "shelf" | "fixed-shelf") && j < i) {
                     continue;
                 }
-                if (other.role == "shelf" || other.role.starts_with("drawer-"))
+                if (matches!(other.role.as_str(), "shelf" | "fixed-shelf")
+                    || other.role.starts_with("drawer-"))
                     && part_intersects(other, &zone)
                 {
                     conflicts.push(format!(

@@ -41,6 +41,30 @@ fn fixed_shelf_cannot_intersect_a_drawer_or_another_shelf() {
             .all(|p| !p.ready)
     );
 }
+#[test]
+fn configured_shelf_cannot_duplicate_the_automatic_tall_shelf() {
+    let mut p = base();
+    let mut c = Cabinet::preset(CabinetKind::Tall, "Tall");
+    c.sections[0].shelves.push(Shelf {
+        id: "shelf".into(),
+        kind: ShelfKind::Fixed,
+        elevation: l("56"),
+        depth: l("20"),
+    });
+    p.rooms[0].runs[0].cabinets = vec![c];
+    let d = engine::calculate(&p);
+    assert!(
+        d.issues.iter().any(|i| i.field == "interior.interference"),
+        "{:?}",
+        d.issues
+    );
+    assert!(
+        d.parts
+            .iter()
+            .filter(|p| matches!(p.role.as_str(), "shelf" | "fixed-shelf"))
+            .all(|p| !p.ready)
+    );
+}
 fn sink_project() -> Project {
     let mut p = base();
     let c = &mut p.rooms[0].runs[0].cabinets[0];
