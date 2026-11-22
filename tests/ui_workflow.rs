@@ -666,3 +666,38 @@ fn canceling_new_appliance_clears_the_temporary_selection() {
     );
     assert_eq!(app.selected, app.run_id);
 }
+
+#[test]
+fn refrigerator_alignment_control_updates_the_saved_link() {
+    let project = cabinet_designer::persistence::parse_project(include_str!(
+        "../examples/layout-refinements.cabinet.json"
+    ))
+    .unwrap();
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(project);
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "tree.example-fridge-upper");
+    edit(&ctx, &mut app, "cabinet.width", "30");
+    click(&ctx, &mut app, "fridge.align.Right");
+    let cabinet = app
+        .session
+        .project
+        .cabinet("example-fridge-upper")
+        .unwrap()
+        .2;
+    assert_eq!(cabinet.offset, Length::whole(102));
+    assert_eq!(
+        cabinet.above_appliance.as_ref().unwrap().alignment,
+        cabinet_designer::model::Alignment::Right
+    );
+    edit(&ctx, &mut app, "fridge.top_height", "102");
+    assert_eq!(
+        app.session
+            .project
+            .cabinet("example-fridge-upper")
+            .unwrap()
+            .2
+            .height,
+        Length::whole(29)
+    );
+}

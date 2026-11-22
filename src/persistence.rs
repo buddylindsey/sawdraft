@@ -154,6 +154,7 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
         add(&profile.id)?;
         check_profile(p, profile)?;
     }
+    let mut prefixes = BTreeSet::new();
     for room in &p.rooms {
         add(&room.id)?;
         for obstacle in &room.obstacles {
@@ -200,10 +201,21 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
                     }
                 }
             }
-            let mut prefixes = BTreeSet::new();
             if let Some(spans) = &run.platform_spans {
                 for span in spans {
                     add(&span.id)?;
+                    if span.members.len() != 1
+                        || span.part_prefix != span.members[0]
+                        || !run
+                            .cabinets
+                            .iter()
+                            .any(|c| c.id == span.members[0] && c.kind != CabinetKind::Upper)
+                    {
+                        return Err(format!(
+                            "{}: independent kick plate must have one live floor-cabinet owner and its canonical part prefix",
+                            span.id
+                        ));
+                    }
                     if span.part_prefix.is_empty() || !prefixes.insert(span.part_prefix.clone()) {
                         return Err(format!(
                             "{}: platform physical part prefix must be nonempty and unique",
@@ -449,6 +461,13 @@ pub fn atomic_write(path: &Path, data: &[u8], backup: bool) -> Result<(), String
 }
 pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String> {
     let (_, run, c) = p.cabinet(id).ok_or("Select a cabinet first")?;
+    let source_platform = crate::placement::effective_platform(run, c)
+        .cloned()
+        .unwrap_or_else(|| {
+            let mut base = run.platform.clone();
+            base.enabled = false;
+            base
+        });
     let mut c = c.clone();
     c.slide_id = p
         .effective_hardware_id(&c, HardwareKind::Slide)
@@ -477,7 +496,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
         format: "cabinet-designer-cabinet".into(),
         format_version: 2,
         cabinet: c,
-        source_platform: Some(run.platform.clone()),
+        source_platform: Some(source_platform),
         profiles: p.profiles.clone(),
         materials: p.materials.clone(),
         stocks: p.stocks.clone(),

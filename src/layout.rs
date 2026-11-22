@@ -483,6 +483,9 @@ pub fn delete_cabinet(p: &Project, id: &str) -> Result<Project, String> {
 }
 pub fn move_cabinet(p: &Project, id: &str, offset: Length) -> Result<Project, String> {
     let (_, r, c) = p.cabinet(id).ok_or("Select a cabinet to move")?;
+    if c.above_appliance.is_some() && c.offset != offset {
+        return Err("Use refrigerator-upper alignment controls or detach the link before moving this cabinet".into());
+    }
     if c.position_locked && c.offset != offset {
         return Err(format!("{} has a locked position", c.name));
     }
@@ -500,6 +503,21 @@ pub fn align_cabinet(
     alignment: Alignment,
 ) -> Result<Project, String> {
     let (_, r, c) = p.cabinet(id).ok_or("Select a cabinet to align")?;
+    if let Some(link) = &c.above_appliance {
+        if link.opening_id != target {
+            return Err("Align a linked upper with its refrigerator opening, or detach the refrigerator link first".into());
+        }
+        let run_id = r.id.clone();
+        let mut next = p.clone();
+        next.cabinet_mut(id)
+            .unwrap()
+            .above_appliance
+            .as_mut()
+            .unwrap()
+            .alignment = alignment;
+        update_linked_uppers(&mut next, &run_id)?;
+        return Ok(next);
+    }
     let (x, w) = r
         .cabinets
         .iter()

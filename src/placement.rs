@@ -3,22 +3,23 @@
 use crate::{measure::Length, model::*};
 const Z: Length = Length::ZERO;
 /// Independent cabinet base, with run settings as defaults for older/unsnapshotted designs.
-pub fn base_height(run: &Run, cabinet: &Cabinet) -> Length {
+pub fn effective_platform<'a>(run: &'a Run, cabinet: &Cabinet) -> Option<&'a Platform> {
     if cabinet.kind == CabinetKind::Upper {
-        return Z;
+        return None;
     }
-    if let Some(spans) = &run.platform_spans {
-        return spans
+    match &run.platform_spans {
+        Some(spans) => spans
             .iter()
-            .find(|s| s.members.contains(&cabinet.id) && s.platform.enabled)
-            .map(|s| s.platform.height)
-            .unwrap_or(Z);
+            .find(|s| s.members.contains(&cabinet.id))
+            .map(|s| &s.platform),
+        None => Some(&run.platform),
     }
-    if run.platform.enabled {
-        run.platform.height
-    } else {
-        Z
-    }
+}
+pub fn base_height(run: &Run, cabinet: &Cabinet) -> Length {
+    effective_platform(run, cabinet)
+        .filter(|base| base.enabled)
+        .map(|base| base.height)
+        .unwrap_or(Z)
 }
 pub fn panel_thickness(p: &Project, c: &Cabinet, s: Surface) -> Length {
     if !matches!(s, Surface::PlainPanel | Surface::DecorativePanel) {

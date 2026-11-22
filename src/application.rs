@@ -210,7 +210,45 @@ impl Session {
         }
         for new in cabinets(&project) {
             if self.project.cabinet(&new.id).is_none() {
-                summary.push(format!("Add cabinet: {}", new.name));
+                summary.push(format!(
+                    "Add {:?}: {} — {} wide × {} high × {} deep at {} (face {})",
+                    new.kind,
+                    new.name,
+                    new.width,
+                    new.height,
+                    new.depth,
+                    new.offset,
+                    new.row + 1
+                ));
+            }
+        }
+        let new_cabinets: Vec<_> = cabinets(&project)
+            .into_iter()
+            .filter(|c| self.project.cabinet(&c.id).is_none())
+            .collect();
+        if !new_cabinets.is_empty() {
+            let mut bands = std::collections::BTreeSet::new();
+            for c in new_cabinets {
+                if let Some((_, run, _)) = project.cabinet(&c.id) {
+                    bands.insert((run.id.clone(), c.row, c.mount_height, c.height));
+                }
+            }
+            for (run_id, row, z, height) in bands {
+                let gaps = crate::layout::gaps(&project, &run_id, row, z, height);
+                let remaining = gaps
+                    .iter()
+                    .map(|g| format!("{} wide at {}", g.end - g.start, g.start))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                summary.push(format!("Remaining gaps in run {run_id}, face {}: {}. No automatic filler is purchased.",row+1,if remaining.is_empty(){"none"}else{&remaining}));
+            }
+            let before_cuts = crate::cutting::optimize(&self.project, &self.design);
+            let before = crate::estimate::estimate(&self.project, &self.design, &before_cuts);
+            let after_cuts = crate::cutting::optimize(&project, &design);
+            let after = crate::estimate::estimate(&project, &design, &after_cuts);
+            match (before.purchase_total_cents,after.purchase_total_cents) {
+                (Some(old),Some(new))=>summary.push(format!("Combined project purchase estimate: {} {:.2} → {:.2} (change {:.2}); whole stock/packages recalculated.",project.currency,old as f64/100.,new as f64/100.,(new-old)as f64/100.)),
+                _=>summary.push(format!("Purchase estimate INCOMPLETE: known project purchases {} {:.2} → {:.2}; proposed plan has {} missing prices and {} excluded part entries. Resolve readiness/pricing before buying.",project.currency,before.known_purchase_cents as f64/100.,after.known_purchase_cents as f64/100.,after.missing_prices.len(),after_cuts.exclusions.len())),
             }
         }
         if project.materials != self.project.materials

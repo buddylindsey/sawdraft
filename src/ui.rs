@@ -1025,17 +1025,31 @@ impl DesignerApp {
                     ) {
                         self.status = "manual-upper-request".into();
                     }
+                } else if cab
+                    .above_appliance
+                    .as_ref()
+                    .is_some_and(|link| link.auto_height)
+                    && !cab.height_locked
+                {
+                    ui.label(format!("Calculated height: {}. Change the refrigerator link's top reference or disable automatic height below.",cab.height));
                 } else {
                     self.length(ui, "cabinet.height", "Installed height", &mut cab.height);
                 }
                 self.length(ui, "cabinet.depth", "Depth to frame", &mut cab.depth);
-                self.length(ui, "cabinet.offset", "Run position", &mut cab.offset);
-                self.length(
-                    ui,
-                    "cabinet.mount",
-                    "Mount elevation",
-                    &mut cab.mount_height,
-                );
+                if cab.above_appliance.is_none() {
+                    self.length(ui, "cabinet.offset", "Run position", &mut cab.offset);
+                    self.length(
+                        ui,
+                        "cabinet.mount",
+                        "Mount elevation",
+                        &mut cab.mount_height,
+                    );
+                } else {
+                    ui.label(format!(
+                        "Linked position {} · mounting elevation {}. Use link alignment below.",
+                        cab.offset, cab.mount_height
+                    ));
+                }
                 self.length(
                     ui,
                     "cabinet.scribe_left",
@@ -1052,7 +1066,36 @@ impl DesignerApp {
                 ui.checkbox(&mut cab.height_locked, "Lock cabinet height");
                 ui.checkbox(&mut cab.depth_locked, "Lock cabinet depth");
                 ui.checkbox(&mut cab.position_locked, "Lock cabinet position");
-                if cab.above_appliance.is_some() {
+                if let Some(link) = &mut cab.above_appliance {
+                    ui.strong("Refrigerator upper link");
+                    ui.horizontal_wrapped(|ui| {
+                        for (alignment, label) in [
+                            (Alignment::Left, "Left"),
+                            (Alignment::Center, "Center"),
+                            (Alignment::Right, "Right"),
+                        ] {
+                            let response =
+                                ui.selectable_value(&mut link.alignment, alignment, label);
+                            self.remember(format!("fridge.align.{alignment:?}"), &response);
+                        }
+                    });
+                    let response = ui.checkbox(
+                        &mut link.auto_height,
+                        "Calculate height above clear opening",
+                    );
+                    self.remember("fridge.auto_height", &response);
+                    self.optional_length(
+                        ui,
+                        "fridge.top_height",
+                        "Top alignment elevation (blank = ceiling)",
+                        &mut link.top_height,
+                    );
+                    self.length(
+                        ui,
+                        "fridge.ceiling_allowance",
+                        "Trim / installation allowance below top",
+                        &mut link.ceiling_allowance,
+                    );
                     ui.small("Linked to a refrigerator opening. Automatic height and alignment follow its clear opening.");
                     if self.button(ui, "cabinet.detach_fridge", "Detach refrigerator link") {
                         cab.above_appliance = None;
