@@ -5,10 +5,12 @@ pub mod drawing;
 pub mod engine;
 pub mod estimate;
 pub mod export;
+pub mod layout;
 pub mod measure;
 pub mod model;
 pub mod persistence;
 pub mod placement;
+pub mod purchasing;
 #[cfg(feature = "gui")]
 pub mod ui;
 pub mod upper_layout;

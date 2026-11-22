@@ -27,6 +27,113 @@ pub struct ApronSpec {
     pub verified: bool,
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ApplianceKind {
+    Range,
+    Dishwasher,
+    IceMachine,
+    Refrigerator,
+    Other,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Alignment {
+    Left,
+    Center,
+    Right,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ApplianceOpening {
+    pub id: String,
+    pub name: String,
+    pub kind: ApplianceKind,
+    pub row: u8,
+    pub offset: Length,
+    pub width: Length,
+    pub depth: Length,
+    pub mount_height: Length,
+    pub height: Length,
+    pub body_width: Option<Length>,
+    pub body_depth: Option<Length>,
+    pub body_height: Option<Length>,
+    pub clearance_left: Option<Length>,
+    pub clearance_right: Option<Length>,
+    pub clearance_top: Option<Length>,
+    pub clearance_back: Option<Length>,
+    pub model: String,
+    pub source: String,
+    pub clearances_verified: bool,
+    #[serde(default)]
+    pub service_zones: Vec<Zone>,
+    #[serde(default)]
+    pub door_swing_zones: Vec<Zone>,
+    #[serde(default)]
+    pub enclosure_panels: Vec<EnclosurePanel>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct FridgeLink {
+    pub opening_id: String,
+    pub alignment: Alignment,
+    pub auto_height: bool,
+    pub top_height: Option<Length>,
+    pub ceiling_allowance: Length,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct BuiltInColumn {
+    pub width: Option<Length>,
+    pub modules: Vec<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct BuiltInGroup {
+    pub id: String,
+    pub name: String,
+    pub row: u8,
+    pub offset: Length,
+    pub width: Length,
+    pub depth: Length,
+    pub height: Length,
+    pub base_height: Length,
+    pub top_trim: Length,
+    pub ceiling_allowance: Length,
+    pub side_allowance: Length,
+    pub auto_height: bool,
+    pub construction_verified: bool,
+    pub source: String,
+    pub columns: Vec<BuiltInColumn>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PlatformSpan {
+    pub part_prefix: String,
+    pub platform: Platform,
+    pub id: String,
+    pub row: u8,
+    pub offset: Length,
+    pub width: Length,
+    pub depth: Length,
+    pub profile_id: String,
+    pub profile_override: Option<ConstructionProfile>,
+    pub members: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct EnclosurePanel {
+    pub id: String,
+    pub side: Alignment,
+    pub material_id: String,
+    pub height: Length,
+    pub depth: Length,
+    pub mount_height: Length,
+    pub verified: bool,
+    pub source: String,
+}
+
 pub fn new_id(prefix: &str) -> String {
     format!("{prefix}-{}", &uuid::Uuid::new_v4().to_string()[..8])
 }
@@ -87,6 +194,13 @@ pub struct Run {
     pub filler_right: Length,
     pub fitting_allowance: Length,
     pub cabinets: Vec<Cabinet>,
+    #[serde(default)]
+    pub appliance_openings: Vec<ApplianceOpening>,
+    #[serde(default)]
+    pub built_ins: Vec<BuiltInGroup>,
+    /// None is legacy automatic intent; Some spans persist until an explicit platform edit.
+    #[serde(default)]
+    pub platform_spans: Option<Vec<PlatformSpan>>,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -157,6 +271,13 @@ pub struct Cabinet {
     pub stack_order: u8,
     pub shelf_pin_id: Option<String>,
     pub mounting_fasteners: Option<u32>,
+    #[serde(default)]
+    pub height_locked: bool,
+    #[serde(default)]
+    pub depth_locked: bool,
+    #[serde(default)]
+    pub position_locked: bool,
+    pub above_appliance: Option<FridgeLink>,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -180,6 +301,7 @@ pub struct Front {
     pub id: String,
     pub kind: FrontKind,
     pub height: Option<Length>,
+    pub opening_height: Option<Length>,
     pub drawer_depth: Option<Length>,
     pub drawer_height: Option<Length>,
     pub slide_id: Option<String>,
@@ -195,6 +317,7 @@ pub enum FrontKind {
     DoorPair,
     FalseFront,
     Apron,
+    Open,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -652,6 +775,7 @@ impl Front {
             id: new_id("front"),
             kind,
             height: None,
+            opening_height: None,
             drawer_depth: None,
             drawer_height: None,
             slide_id: None,
@@ -725,6 +849,10 @@ impl Cabinet {
             stack_order: 0,
             shelf_pin_id: None,
             mounting_fasteners: None,
+            height_locked: false,
+            depth_locked: false,
+            position_locked: false,
+            above_appliance: None,
         }
     }
 }
@@ -754,6 +882,9 @@ impl Run {
             filler_right: Length::ZERO,
             fitting_allowance: l("1/2"),
             cabinets: vec![],
+            appliance_openings: vec![],
+            built_ins: vec![],
+            platform_spans: None,
         }
     }
     pub fn upper_height(&self, ceiling: Length) -> Length {

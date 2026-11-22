@@ -195,11 +195,7 @@ pub fn cabinet_scene(
     let w = c.width.inches();
     let d = c.depth.inches();
     let h = c.height.inches();
-    let local_base = if c.kind != CabinetKind::Upper && run.platform.enabled {
-        run.platform.height.inches()
-    } else {
-        0.
-    };
+    let local_base = crate::placement::base_height(run, c).inches();
     let margin = 9.;
     let mut scene = Scene::new(
         if matches!(view, View::Left | View::Right) {
@@ -274,11 +270,63 @@ pub fn cabinet_scene(
         for o in design.openings.iter().filter(|o| o.cabinet_id == id) {
             let x = margin + o.x.inches();
             let y = margin + 3. + h - local_base - o.z.inches() - o.height.inches();
+            if view == View::Front
+                && c.sections
+                    .iter()
+                    .flat_map(|s| &s.fronts)
+                    .any(|f| f.id == o.front_id && f.kind == FrontKind::Open)
+            {
+                scene.rect(
+                    x,
+                    y,
+                    o.width.inches(),
+                    o.height.inches(),
+                    "Open section".into(),
+                    Some(o.front_id.clone()),
+                    "none",
+                );
+            } else if view == View::Front {
+                let overlay = p.profile(c).map(|p| p.overlay.inches()).unwrap_or(0.);
+                scene.rect(
+                    x - overlay,
+                    y - overlay,
+                    o.front_width.inches(),
+                    o.front_height.inches(),
+                    "Cabinet front".into(),
+                    Some(o.front_id.clone()),
+                    if selected == Some(o.front_id.as_str()) {
+                        SELECTED
+                    } else {
+                        WOOD
+                    },
+                );
+                scene.rect(
+                    x,
+                    y,
+                    o.width.inches(),
+                    o.height.inches(),
+                    String::new(),
+                    None,
+                    PANEL,
+                );
+                if c.sections
+                    .iter()
+                    .flat_map(|s| &s.fronts)
+                    .any(|f| f.id == o.front_id && f.kind == FrontKind::DoorPair)
+                {
+                    scene.line(
+                        x + o.width.inches() / 2.,
+                        y - overlay,
+                        x + o.width.inches() / 2.,
+                        y - overlay + o.front_height.inches(),
+                    );
+                }
+            }
             if dimensions {
                 scene.text(
                     x + 0.4,
                     y + o.height.inches() / 2.,
-                    format!("{} x {}", o.width.display(), o.height.display()),
+                    format!("Opening {} x {}", o.width.display(), o.height.display()),
                     0.95,
                 );
             }
@@ -342,16 +390,13 @@ pub fn cabinet_scene(
             ),
             1.1,
         );
-        if !matches!(view, View::Top | View::Bottom)
-            && run.platform.enabled
-            && c.kind != CabinetKind::Upper
-        {
+        if !matches!(view, View::Top | View::Bottom) && local_base > 0. {
             scene.text(
                 margin,
                 scene.height - 3.,
                 format!(
-                    "Installed height includes {} platform",
-                    run.platform.height.display()
+                    "Installed height includes {} independent kick plate",
+                    crate::placement::base_height(run, c).display()
                 ),
                 1.0,
             );
@@ -366,12 +411,25 @@ fn transform(run: &Run, x: f64, y: f64) -> [f64; 2] {
         run.y.inches() + x * a.sin() + y * a.cos(),
     ]
 }
+pub fn gap_id(gap: &crate::layout::Gap) -> String {
+    format!("gap:{}:{}:{}:{}", gap.run_id, gap.row, gap.start, gap.end)
+}
 pub fn plan_scene(
+    p: &Project,
+    design: &Design,
+    room_id: &str,
+    selected: Option<&str>,
+    dimensions: bool,
+) -> Scene {
+    plan_scene_band(p, design, room_id, selected, dimensions, false)
+}
+pub fn plan_scene_band(
     p: &Project,
     _design: &Design,
     room_id: &str,
     selected: Option<&str>,
     dimensions: bool,
+    upper_band: bool,
 ) -> Scene {
     let Some(room) = p.rooms.iter().find(|r| r.id == room_id) else {
         return Scene::new(120., 90.);
@@ -401,6 +459,209 @@ pub fn plan_scene(
         "#faf8f3",
     );
     for run in &room.runs {
+        let z = if upper_band {
+            run.counter_height + run.upper_gap
+        } else {
+            Length::ZERO
+        };
+        let band_height = if upper_band {
+            room.ceiling - z - run.ceiling_allowance
+        } else {
+            run.counter_height
+        };
+        for row in [0, 1] {
+            if row == 1 && run.kind != RunKind::Island {
+                continue;
+            }
+            for gap in crate::layout::gaps(p, &run.id, row, z, band_height) {
+                let width = gap.end - gap.start;
+                let [x, y] =
+                    crate::placement::row_origin(p, run, row, gap.start, width, Length::ZERO);
+                let depth = if upper_band { 12. } else { 24. };
+                let points = [
+                    (x.inches(), y.inches()),
+                    (x.inches() + width.inches(), y.inches()),
+                    (x.inches() + width.inches(), y.inches() + depth),
+                    (x.inches(), y.inches() + depth),
+                ]
+                .into_iter()
+                .map(|(x, y)| {
+                    let q = transform(run, x, y);
+                    [q[0] + margin, q[1] + margin]
+                })
+                .collect();
+                let id = gap_id(&gap);
+                s.shapes.push(Shape::Polygon {
+                    points,
+                    label: format!("Gap {}", width),
+                    id: Some(id.clone()),
+                    fill: if selected == Some(id.as_str()) {
+                        SELECTED
+                    } else {
+                        "#eeede4"
+                    }
+                    .into(),
+                    stroke: "#9caa9e".into(),
+                });
+                let q = transform(
+                    run,
+                    x.inches() + width.inches() / 2.,
+                    y.inches() + depth / 2.,
+                );
+                s.text(q[0] + margin, q[1] + margin, format!("Gap {}", width), 1.1);
+            }
+        }
+        for opening in &run.appliance_openings {
+            let [x, y] = crate::placement::row_origin(
+                p,
+                run,
+                opening.row,
+                opening.offset,
+                opening.width,
+                Length::ZERO,
+            );
+            let points = [
+                (x.inches(), y.inches()),
+                (x.inches() + opening.width.inches(), y.inches()),
+                (
+                    x.inches() + opening.width.inches(),
+                    y.inches() + opening.depth.inches(),
+                ),
+                (x.inches(), y.inches() + opening.depth.inches()),
+            ]
+            .into_iter()
+            .map(|(x, y)| {
+                let q = transform(run, x, y);
+                [q[0] + margin, q[1] + margin]
+            })
+            .collect();
+            s.shapes.push(Shape::Polygon {
+                points,
+                label: opening.name.clone(),
+                id: Some(opening.id.clone()),
+                fill: if selected == Some(opening.id.as_str()) {
+                    SELECTED
+                } else {
+                    "#d6e2e7"
+                }
+                .into(),
+                stroke: INK.into(),
+            });
+            let q = transform(run, x.inches() + 1., y.inches() + 3.);
+            s.text(
+                q[0] + margin,
+                q[1] + margin,
+                format!("{} · {}", opening.name, opening.width),
+                1.2,
+            );
+        }
+        for opening in &run.appliance_openings {
+            for zone in opening
+                .service_zones
+                .iter()
+                .chain(&opening.door_swing_zones)
+            {
+                let offset = opening.offset + zone.x;
+                let [x, y] = crate::placement::row_origin(
+                    p,
+                    run,
+                    opening.row,
+                    offset,
+                    zone.width,
+                    Length::ZERO,
+                );
+                let y = if opening.row == 0 {
+                    y + zone.y
+                } else {
+                    y + opening.depth - zone.y - zone.depth
+                };
+                let points = [
+                    (x, y),
+                    (x + zone.width, y),
+                    (x + zone.width, y + zone.depth),
+                    (x, y + zone.depth),
+                ]
+                .into_iter()
+                .map(|(x, y)| {
+                    let q = transform(run, x.inches(), y.inches());
+                    [q[0] + margin, q[1] + margin]
+                })
+                .collect();
+                s.shapes.push(Shape::Polygon {
+                    points,
+                    label: format!("Reserved {}", zone.name),
+                    id: Some(opening.id.clone()),
+                    fill: "none".into(),
+                    stroke: "#bb762f".into(),
+                });
+            }
+            for panel in &opening.enclosure_panels {
+                let t = p
+                    .material(&panel.material_id)
+                    .map(|m| m.thickness)
+                    .unwrap_or(Length::ZERO);
+                let offset = if panel.side == Alignment::Left {
+                    opening.offset - t
+                } else {
+                    opening.offset + opening.width
+                };
+                let [x, y] =
+                    crate::placement::row_origin(p, run, opening.row, offset, t, Length::ZERO);
+                let points = [
+                    (x, y),
+                    (x + t, y),
+                    (x + t, y + panel.depth),
+                    (x, y + panel.depth),
+                ]
+                .into_iter()
+                .map(|(x, y)| {
+                    let q = transform(run, x.inches(), y.inches());
+                    [q[0] + margin, q[1] + margin]
+                })
+                .collect();
+                s.shapes.push(Shape::Polygon {
+                    points,
+                    label: "Enclosure panel".into(),
+                    id: Some(opening.id.clone()),
+                    fill: PANEL.into(),
+                    stroke: INK.into(),
+                });
+            }
+        }
+        for group in &run.built_ins {
+            let [x, y] = crate::placement::row_origin(
+                p,
+                run,
+                group.row,
+                group.offset,
+                group.width,
+                Length::ZERO,
+            );
+            let points = [
+                (x, y),
+                (x + group.width, y),
+                (x + group.width, y + group.depth),
+                (x, y + group.depth),
+            ]
+            .into_iter()
+            .map(|(x, y)| {
+                let q = transform(run, x.inches(), y.inches());
+                [q[0] + margin, q[1] + margin]
+            })
+            .collect();
+            s.shapes.push(Shape::Polygon {
+                points,
+                label: group.name.clone(),
+                id: Some(group.id.clone()),
+                fill: if selected == Some(group.id.as_str()) {
+                    SELECTED
+                } else {
+                    "none"
+                }
+                .into(),
+                stroke: INK.into(),
+            });
+        }
         for c in &run.cabinets {
             let [body_x, body_y] = crate::placement::body_origin(p, run, c);
             let x = body_x.inches();
@@ -516,6 +777,17 @@ pub fn elevation_scene(
     selected: Option<&str>,
     dimensions: bool,
 ) -> Scene {
+    elevation_scene_band(p, design, run_id, row, selected, dimensions, false)
+}
+pub fn elevation_scene_band(
+    p: &Project,
+    design: &Design,
+    run_id: &str,
+    row: u8,
+    selected: Option<&str>,
+    dimensions: bool,
+    upper_band: bool,
+) -> Scene {
     let Some((room, run)) = p.rooms.iter().find_map(|room| {
         room.runs
             .iter()
@@ -535,15 +807,129 @@ pub fn elevation_scene(
     );
     s.line(margin, margin + h, margin + run.length.inches(), margin + h);
     s.line(margin, margin, margin + run.length.inches(), margin);
+    let z = if upper_band {
+        run.counter_height + run.upper_gap
+    } else {
+        Length::ZERO
+    };
+    let band_height = if upper_band {
+        room.ceiling - z - run.ceiling_allowance
+    } else {
+        run.counter_height
+    };
+    for gap in crate::layout::gaps(p, &run.id, row, z, band_height) {
+        let id = gap_id(&gap);
+        s.rect(
+            margin + gap.start.inches(),
+            margin + h - z.inches() - band_height.inches(),
+            (gap.end - gap.start).inches(),
+            band_height.inches(),
+            format!("Gap {}", gap.end - gap.start),
+            Some(id.clone()),
+            if selected == Some(id.as_str()) {
+                SELECTED
+            } else {
+                "#eeede4"
+            },
+        );
+        s.text(
+            margin + gap.start.inches() + 0.5,
+            margin + h - z.inches() - band_height.inches() / 2.,
+            format!("Gap {}", gap.end - gap.start),
+            1.1,
+        );
+    }
+    for opening in run.appliance_openings.iter().filter(|o| o.row == row) {
+        let x = margin + opening.offset.inches();
+        let y = margin + h - opening.mount_height.inches() - opening.height.inches();
+        s.rect(
+            x,
+            y,
+            opening.width.inches(),
+            opening.height.inches(),
+            opening.name.clone(),
+            Some(opening.id.clone()),
+            if selected == Some(opening.id.as_str()) {
+                SELECTED
+            } else {
+                "#d6e2e7"
+            },
+        );
+        s.text(x + 0.5, y + 4., opening.name.clone(), 1.2);
+        if dimensions {
+            s.text(
+                x + 0.5,
+                y + 7.,
+                format!("Opening {} × {}", opening.width, opening.height),
+                1.0,
+            );
+        }
+    }
+    for opening in run.appliance_openings.iter().filter(|o| o.row == row) {
+        for panel in &opening.enclosure_panels {
+            let t = p
+                .material(&panel.material_id)
+                .map(|m| m.thickness)
+                .unwrap_or(Length::ZERO);
+            let offset = if panel.side == Alignment::Left {
+                opening.offset - t
+            } else {
+                opening.offset + opening.width
+            };
+            s.rect(
+                margin + offset.inches(),
+                margin + h - panel.mount_height.inches() - panel.height.inches(),
+                t.inches(),
+                panel.height.inches(),
+                "Enclosure panel".into(),
+                Some(opening.id.clone()),
+                PANEL,
+            );
+        }
+        for zone in opening
+            .service_zones
+            .iter()
+            .chain(&opening.door_swing_zones)
+        {
+            s.rect(
+                margin + (opening.offset + zone.x).inches(),
+                margin + h - (opening.mount_height + zone.z + zone.height).inches(),
+                zone.width.inches(),
+                zone.height.inches(),
+                format!("Reserved {}", zone.name),
+                Some(opening.id.clone()),
+                "none",
+            );
+        }
+    }
+    for group in run.built_ins.iter().filter(|g| g.row == row) {
+        s.rect(
+            margin + group.offset.inches(),
+            margin + h - group.height.inches(),
+            group.width.inches(),
+            group.height.inches(),
+            group.name.clone(),
+            Some(group.id.clone()),
+            if selected == Some(group.id.as_str()) {
+                SELECTED
+            } else {
+                "none"
+            },
+        );
+        s.text(
+            margin + group.offset.inches(),
+            margin + h - group.height.inches() - 1.,
+            group.name.clone(),
+            1.2,
+        );
+    }
     for c in run.cabinets.iter().filter(|c| c.row == row) {
         let x = margin + c.offset.inches();
         let y = margin + h - c.mount_height.inches() - c.height.inches();
         let case_elevation = if c.kind == CabinetKind::Upper {
             c.mount_height.inches()
-        } else if run.platform.enabled {
-            run.platform.height.inches()
         } else {
-            0.
+            crate::placement::base_height(run, c).inches()
         };
         s.rect(
             x,
@@ -568,8 +954,18 @@ pub fn elevation_scene(
                 opening.front_width.inches(),
                 opening.front_height.inches(),
                 String::new(),
-                Some(c.id.clone()),
-                "#f7efe0",
+                Some(opening.front_id.clone()),
+                if c.sections
+                    .iter()
+                    .flat_map(|s| &s.fronts)
+                    .any(|f| f.id == opening.front_id && f.kind == FrontKind::Open)
+                {
+                    "none"
+                } else if selected == Some(opening.front_id.as_str()) {
+                    SELECTED
+                } else {
+                    "#f7efe0"
+                },
             );
             if c.sections
                 .iter()
@@ -583,6 +979,27 @@ pub fn elevation_scene(
                     fy + opening.front_height.inches(),
                 );
             }
+        }
+        let base = crate::placement::base_height(run, c);
+        if base > Length::ZERO {
+            let span = run
+                .platform_spans
+                .as_ref()
+                .and_then(|v| v.iter().find(|s| s.members == [c.id.clone()]));
+            let bx = span.map(|s| s.offset).unwrap_or(c.offset).inches();
+            let bw = span.map(|s| s.width).unwrap_or(c.width).inches();
+            let part = design.parts.iter().find(|part| {
+                part.cabinet_id == c.id && part.role == "platform" && part.name.contains("front")
+            });
+            s.rect(
+                margin + bx,
+                margin + h - base.inches(),
+                bw,
+                base.inches(),
+                format!("{} independent kick plate", c.name),
+                part.map(|p| p.id.clone()),
+                "#c3b59d",
+            );
         }
         s.text(x + 1., y + 3., c.name.clone(), 1.4);
         if dimensions {

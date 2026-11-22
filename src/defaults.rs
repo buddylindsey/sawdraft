@@ -204,7 +204,7 @@ pub fn empty_project() -> Project {
         item.source =
             "Blum 2025 TANDEM brochure, required accessories for selected 563H5330B".into();
     }
-    Project{format:"cabinet-designer".into(),format_version:1,id:new_id("project"),name:"My cabinet project".into(),revision:1,currency:"USD".into(),
+    Project{format:"cabinet-designer".into(),format_version:2,id:new_id("project"),name:"My cabinet project".into(),revision:1,currency:"USD".into(),
         rooms:vec![Room::new("Kitchen")],profiles:vec![ConstructionProfile{
             id:"house-face-frame-v1".into(),name:"Face frame / self-built Shaker fronts".into(),revision:1,
             source:"Standard Cabinet Plans (local reference), clarified with Blum 2025 hardware; Ana White wall-carcass and Woodshop Diaries pantry construction. See docs/CONSTRUCTION.md; no structural load certification.".into(),

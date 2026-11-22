@@ -18,6 +18,7 @@ pub struct ChangePreview {
     pub design: Design,
     pub impacts: Vec<PartImpact>,
     pub summary: Vec<String>,
+    pub blocking_errors: Vec<String>,
 }
 pub struct Session {
     pub project: Project,
@@ -40,6 +41,25 @@ impl Session {
         }
     }
     pub fn preview_project(&self, mut project: Project) -> ChangePreview {
+        let mut operation_errors = vec![];
+        // Deleting a cabinet removes its own base only; neighbors retain their geometry and IDs.
+        for run in project.rooms.iter_mut().flat_map(|r| &mut r.runs) {
+            let ids: std::collections::BTreeSet<_> =
+                run.cabinets.iter().map(|c| c.id.clone()).collect();
+            if let Some(spans) = &mut run.platform_spans {
+                spans.retain(|s| s.members.iter().any(|id| ids.contains(id)));
+            }
+        }
+        let added: Vec<_> = cabinets(&project)
+            .iter()
+            .filter(|c| self.project.cabinet(&c.id).is_none() && c.kind != CabinetKind::Upper)
+            .map(|c| c.id.clone())
+            .collect();
+        for id in added {
+            if let Err(error) = crate::layout::add_platform_for_cabinet(&mut project, &id) {
+                operation_errors.push(error);
+            }
+        }
         let mut sizing_issues = vec![];
         for room in &project.rooms {
             for run in &room.runs {
@@ -74,6 +94,75 @@ impl Session {
             }
         }
 
+        let linked_runs: Vec<_> = project
+            .rooms
+            .iter()
+            .flat_map(|r| &r.runs)
+            .filter(|r| r.cabinets.iter().any(|c| c.above_appliance.is_some()))
+            .map(|r| r.id.clone())
+            .collect();
+        for id in linked_runs {
+            if let Err(error) = crate::layout::update_linked_uppers(&mut project, &id) {
+                operation_errors.push(error);
+            }
+        }
+        let groups: Vec<_> = project
+            .rooms
+            .iter()
+            .flat_map(|r| &r.runs)
+            .flat_map(|r| &r.built_ins)
+            .map(|g| g.id.clone())
+            .collect();
+        for id in groups {
+            match crate::layout::resize_built_in(&project, &id) {
+                Ok(next) => project = next,
+                Err(error) => operation_errors.push(error),
+            }
+        }
+        operation_errors.extend(sizing_notes.iter().cloned());
+        // Numeric edits and group resizing follow the same independent-base changes as dragging.
+        // Keep an explicitly edited base dimension; update only dimensions still equal to their prior snapshot.
+        for run in project.rooms.iter_mut().flat_map(|r| &mut r.runs) {
+            if let Some(spans) = &mut run.platform_spans {
+                for span in spans {
+                    if span.members.len() != 1 {
+                        continue;
+                    }
+                    let id = &span.members[0];
+                    let Some((_, old_run, old)) = self.project.cabinet(id) else {
+                        continue;
+                    };
+                    let Some(cab) = run.cabinets.iter().find(|c| &c.id == id) else {
+                        continue;
+                    };
+                    let Some(before) = old_run
+                        .platform_spans
+                        .as_ref()
+                        .and_then(|v| v.iter().find(|s| s.id == span.id))
+                    else {
+                        continue;
+                    };
+                    if span.offset == before.offset {
+                        span.offset = span.offset + cab.offset - old.offset;
+                    }
+                    if span.width == before.width {
+                        span.width = span.width + cab.width - old.width;
+                    }
+                    if span.depth == before.depth {
+                        span.depth = span.depth + cab.depth - old.depth;
+                    }
+                    if span.row == before.row {
+                        span.row = cab.row;
+                    }
+                    if span.profile_id == before.profile_id
+                        && span.profile_override == before.profile_override
+                    {
+                        span.profile_id = cab.profile_id.clone();
+                        span.profile_override = cab.profile_override.clone();
+                    }
+                }
+            }
+        }
         let design = calculate_safely(&project);
         let mut impacts = vec![];
         for (id, record) in &self.project.progress {
@@ -136,10 +225,42 @@ impl Session {
             design,
             impacts,
             summary,
+            blocking_errors: operation_errors,
         }
     }
     pub fn apply(&mut self, mut preview: ChangePreview) -> Result<(), String> {
+        if !preview.blocking_errors.is_empty() {
+            return Err(preview.blocking_errors.join("\n"));
+        }
         persistence::validate_references(&preview.project)?;
+        let prior: std::collections::BTreeSet<_> = self
+            .project
+            .rooms
+            .iter()
+            .flat_map(|r| &r.runs)
+            .flat_map(|r| crate::layout::conflicts(&self.project, &r.id))
+            .filter(|i| i.severity == Severity::Error)
+            .map(|i| (i.entity_id, i.field, i.message))
+            .collect();
+        for issue in preview
+            .project
+            .rooms
+            .iter()
+            .flat_map(|r| &r.runs)
+            .flat_map(|r| crate::layout::conflicts(&preview.project, &r.id))
+            .filter(|i| i.severity == Severity::Error)
+        {
+            if !prior.contains(&(
+                issue.entity_id.clone(),
+                issue.field.clone(),
+                issue.message.clone(),
+            )) {
+                return Err(format!(
+                    "{}: {} — {}",
+                    issue.entity_id, issue.field, issue.message
+                ));
+            }
+        }
         if preview.project == self.project {
             return Ok(());
         }
@@ -441,120 +562,7 @@ pub fn part_fingerprint(part: &Part) -> String {
     format!("{hash:016x}")
 }
 pub fn fit_run(project: &Project, run_id: &str) -> Result<Project, String> {
-    let mut p = project.clone();
-    let run = p
-        .rooms
-        .iter_mut()
-        .flat_map(|r| r.runs.iter_mut())
-        .find(|r| r.id == run_id)
-        .ok_or("Select a run")?;
-    let mut groups: BTreeMap<(u8, Length), Vec<usize>> = BTreeMap::new();
-    for (i, c) in run.cabinets.iter().enumerate() {
-        groups.entry((c.row, c.mount_height)).or_default().push(i);
-    }
-    for indices in groups.values() {
-        let mut budget = run.length - run.filler_left - run.filler_right - run.fitting_allowance;
-        for i in indices {
-            let c = &run.cabinets[*i];
-            if let Some(mat) = c
-                .surfaces
-                .panel_material
-                .as_deref()
-                .and_then(|id| project.material(id))
-                .or_else(|| {
-                    project
-                        .profile(c)
-                        .and_then(|v| project.material(&v.case_material))
-                })
-            {
-                for surface in [c.surfaces.left, c.surfaces.right] {
-                    if matches!(surface, Surface::PlainPanel | Surface::DecorativePanel) {
-                        budget = budget - mat.thickness;
-                    }
-                }
-            }
-        }
-        let mut adjustable: Vec<usize> = vec![];
-        for i in indices {
-            let c = &run.cabinets[*i];
-            if c.width_locked {
-                budget = budget - c.width;
-            } else {
-                adjustable.push(*i);
-            }
-        }
-        if budget < Length::ZERO {
-            return Err(
-                "Fixed cabinets, fillers, panels and fitting allowance exceed the run".into(),
-            );
-        }
-        let mut remaining = adjustable.clone();
-        while !remaining.is_empty() {
-            let each = budget / remaining.len() as i64;
-            let constrained: Vec<_> = remaining
-                .iter()
-                .copied()
-                .filter(|i| each < run.cabinets[*i].min_width || each > run.cabinets[*i].max_width)
-                .collect();
-            if constrained.is_empty() {
-                for i in &remaining {
-                    run.cabinets[*i].width = each;
-                }
-                budget = Length::ZERO;
-                break;
-            }
-            for i in constrained {
-                let c = &mut run.cabinets[i];
-                let value = if each < c.min_width {
-                    c.min_width
-                } else {
-                    c.max_width
-                };
-                c.width = value;
-                budget = budget - value;
-                remaining.retain(|j| *j != i);
-            }
-            if budget < Length::ZERO {
-                return Err(
-                    "Minimum adjustable cabinet widths do not fit the available space".into(),
-                );
-            }
-        }
-        if !adjustable.is_empty() && budget > Length::ZERO {
-            return Err("Maximum cabinet widths cannot fill the available space; add a filler or another cabinet".into());
-        }
-        let mut offset = run.filler_left + run.fitting_allowance / 2;
-        for i in indices {
-            let c = &mut run.cabinets[*i];
-            let panel = c
-                .surfaces
-                .panel_material
-                .as_deref()
-                .and_then(|id| project.material(id))
-                .or_else(|| {
-                    project
-                        .profile(c)
-                        .and_then(|v| project.material(&v.case_material))
-                })
-                .map(|m| m.thickness)
-                .unwrap_or(Length::ZERO);
-            if matches!(
-                c.surfaces.left,
-                Surface::PlainPanel | Surface::DecorativePanel
-            ) {
-                offset = offset + panel;
-            }
-            c.offset = offset;
-            offset = offset + c.width;
-            if matches!(
-                c.surfaces.right,
-                Surface::PlainPanel | Surface::DecorativePanel
-            ) {
-                offset = offset + panel;
-            }
-        }
-    }
-    Ok(p)
+    crate::layout::fit_run(project, run_id)
 }
 
 /// Export a source subset without regenerating or resizing physical parts.
@@ -569,13 +577,29 @@ pub fn scoped_export(
     let mut selected = BTreeSet::new();
     let mut rooms = BTreeSet::new();
     let mut runs = BTreeSet::new();
+    let group_members: std::collections::BTreeSet<_> = project
+        .rooms
+        .iter()
+        .flat_map(|r| &r.runs)
+        .flat_map(|r| &r.built_ins)
+        .filter(|g| g.id == id)
+        .flat_map(|g| g.columns.iter().flat_map(|c| c.modules.iter().cloned()))
+        .collect();
     for room in &project.rooms {
+        if scope == "room" && room.id == id {
+            rooms.insert(room.id.clone());
+        }
         for run in &room.runs {
+            if (scope == "run" && run.id == id) || (scope == "room" && room.id == id) {
+                rooms.insert(room.id.clone());
+                runs.insert(run.id.clone());
+            }
             for cab in &run.cabinets {
                 if scope == "project"
                     || (scope == "room" && room.id == id)
                     || (scope == "run" && run.id == id)
                     || (scope == "cabinet" && cab.id == id)
+                    || (scope == "built_in" && group_members.contains(&cab.id))
                 {
                     selected.insert(cab.id.clone());
                     rooms.insert(room.id.clone());
@@ -587,11 +611,11 @@ pub fn scoped_export(
     if scope == "project" {
         return Ok((project.clone(), design.clone()));
     }
-    if !["room", "run", "cabinet"].contains(&scope) {
+    if !["room", "run", "cabinet", "built_in"].contains(&scope) {
         return Err("Unknown export scope".into());
     }
-    if selected.is_empty() {
-        return Err("Select a scope containing cabinets before exporting".into());
+    if selected.is_empty() && runs.is_empty() {
+        return Err("Select an existing scope before exporting".into());
     }
     let mut p = project.clone();
     p.rooms.retain(|r| rooms.contains(&r.id));
@@ -599,17 +623,24 @@ pub fn scoped_export(
         room.runs.retain(|r| runs.contains(&r.id));
         for run in &mut room.runs {
             run.cabinets.retain(|c| selected.contains(&c.id));
+            for group in &mut run.built_ins {
+                for column in &mut group.columns {
+                    column.modules.retain(|id| selected.contains(id));
+                }
+                group.columns.retain(|column| !column.modules.is_empty());
+            }
+            run.built_ins.retain(|group| !group.columns.is_empty());
         }
     }
     p.name = format!(
-        "{} - {} scope; shared physical platform retained",
+        "{} - {} scope; original physical geometry retained",
         p.name, scope
     );
     let mut d = design.clone();
     d.parts.retain(|part| {
         selected.contains(&part.cabinet_id)
             || part.shared_with.iter().any(|c| selected.contains(c))
-            || (part.role == "platform"
+            || (part.cabinet_id.is_empty()
                 && runs.contains(&part.run_id)
                 && part.shared_with.is_empty())
     });
@@ -617,11 +648,23 @@ pub fn scoped_export(
     d.openings.retain(|o| selected.contains(&o.cabinet_id));
     d.assemblies.retain(|a| selected.contains(&a.cabinet_id));
     let part_ids: BTreeSet<_> = d.parts.iter().map(|p| p.id.clone()).collect();
+    let layout_ids: BTreeSet<_> = p
+        .rooms
+        .iter()
+        .flat_map(|r| &r.runs)
+        .flat_map(|r| {
+            r.appliance_openings
+                .iter()
+                .map(|o| o.id.clone())
+                .chain(r.built_ins.iter().map(|g| g.id.clone()))
+        })
+        .collect();
     d.issues.retain(|i| {
         selected.contains(&i.entity_id)
             || rooms.contains(&i.entity_id)
             || runs.contains(&i.entity_id)
             || part_ids.contains(&i.entity_id)
+            || layout_ids.contains(&i.entity_id)
             || i.entity_id == project.id
     });
     Ok((p, d))

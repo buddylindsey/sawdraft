@@ -183,6 +183,9 @@ fn add_part_weight(
         .filter(|id| p.cabinet(id).is_some())
         .collect();
     if members.is_empty() {
+        for key in scope_keys(p, "", &part.run_id, &part.room_id) {
+            *weights.entry(key).or_default() += amount;
+        }
         return;
     }
     let share = amount / members.len() as f64;
@@ -425,7 +428,10 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
         hardware.entry(h.hardware_id.clone()).or_default().push(h);
     }
     for (id, uses) in hardware {
-        let quantity: u32 = uses.iter().map(|h| h.quantity).sum();
+        let Some(quantity) = uses.iter().try_fold(0u32, |n, h| n.checked_add(h.quantity)) else {
+            e.issues.push(format!("Hardware quantity for {id} exceeds the supported integer range; purchase total is incomplete."));
+            continue;
+        };
         let Some(h) = project.hardware_item(&id) else {
             e.missing_prices.push(format!("Unknown hardware {id}"));
             e.lines.push(PurchaseLine {

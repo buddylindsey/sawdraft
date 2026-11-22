@@ -52,6 +52,6 @@ Sink outside size is planning information. Ready fit additionally requires manuf
 
 A front marked apron remains provisional until a sink-specific frame/removable-rail detail is supported; a plausible elevation is not sufficient evidence. Sink supports do not acquire a load rating from their dimensions.
 
-Cabinet, applied-panel and front envelopes are checked against room bounds, obstacles and other runs. Run fit includes end panels, fillers and fitting allowance. Shared platform groups break at gaps and incompatible depths. Cardinal run rotations and two opposing island rows are supported.
+Cabinet, applied-panel and front envelopes are checked against room bounds, obstacles and other runs. Run fit includes end panels, fillers and fitting allowance. Each base/sink/tall cabinet has its own independent kick-plate/plinth assembly, stable parts and settings. Adjacent cabinets never merge their bases; deleting one leaves its gap and neighboring bases unchanged. Cardinal run rotations and two opposing island rows are supported.
 
 Invalid or insufficient hardware information excludes the affected moving assembly while independent cabinets remain calculable. Physical conflicts and incomplete sink construction exclude that cabinet's affected parts. Missing prices remain a purchasing issue, distinct from dimensional readiness. Reports must preserve all exclusions and revision/profile identifiers.

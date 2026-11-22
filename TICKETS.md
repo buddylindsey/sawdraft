@@ -4,8 +4,11 @@
 
 ## TICKET-001: Build the Cabinet Designer desktop application
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-21
+**Completed:** 2026-11-22
+
+**Completion evidence:** Foundation implemented through 0450b1b on the integration branch. All 46 tests pass; strict all-target/all-feature Clippy passes. Native GUI front inspection and a rendered PDF page were visually checked. Independent Standards and Spec reviews found and then cleared negative sink clearance, shelf/drawer and automatic-shelf collisions, and sink-support penetration. Later usability/group-planning additions remain tracked separately in TICKET-002.
 
 ### Problem Statement
 
@@ -504,8 +507,9 @@ This ticket publishes the specification only. Implementation belongs to a separa
 
 ## TICKET-002: Make cabinet layout, editing, purchasing, and built-in planning usable
 
-**Status:** ready-for-agent
+**Status:** in-progress
 **Created:** 2026-11-22
+**Implementation started:** 2026-11-22; foundation dependency verified through 0450b1b. Architecture consultation completed; implementation extends shared project operations and keeps scope calculations independent of GUI selection.
 **Depends on:** TICKET-001; implement against the existing application and coordinate its unfinished work.
 
 ### Problem Statement
@@ -590,7 +594,7 @@ Use bounded straight runs with visible gaps and reservations, reliable snapping 
 - An appliance opening generates no wood parts or appliance purchase cost. Separately added support/enclosure/finish components generate their actual parts and costs.
 - Display missing appliance data as provisional. Keep planning possible, while preventing unresolved interference from being represented as ready to cut.
 - Placement must respect run bounds, same-band cabinet/panel overlaps, and applicable openings/clearances. During dragging show the proposed result; reject invalid commits with a reason. Dimension edits use the existing preview/validation flow rather than silently producing a fit success.
-- Deleting a cabinet preserves all other cabinet/opening positions and widths. It does not shrink a shared platform or close its gaps automatically; any platform alteration follows explicit design settings and previews.
+- Deleting a cabinet preserves all other cabinet/opening positions and widths, including neighboring kick plates. Each cabinet has its own independent kick-plate/plinth assembly with separate parts and settings; it is never merged into a run-wide base or attached to the first cabinet. Removing a cabinet removes its own planned kick plate and leaves an empty gap. Physical-progress changes use the ordinary preview/history protection.
 - Close gap and Fit run are explicit, previewed operations. They preserve fixed appliances, locked dimensions, and relevant clearances; impossible operations explain the blocker and do not partially apply.
 
 #### Snapping, alignment, and gap suggestions
@@ -620,7 +624,7 @@ Use bounded straight runs with visible gaps and reservations, reliable snapping 
 - Every purchase line can reveal contributing cabinets/parts or hardware assignments. Sheet lines link to the relevant cutting maps; selecting a placed part links back to the cabinet/drawer.
 - Scope and purchase-plan basis are distinct. Show whether values are allocations from the combined project plan or a separately calculated plan for only the chosen scope.
 - Do not present a fractional allocation of a shared sheet as a whole sheet to buy. Do not sum independently rounded cabinet shopping lists to produce the project shopping list.
-- Shared platforms/panels and stock have one physical identity and documented allocation. Include relevant shared components once and explain their membership.
+- Each cabinet kick plate has its own physical identity and belongs only to that cabinet. Shared panels and stock have one physical identity and documented allocation. Include relevant shared components once and explain their membership.
 - If a standalone scope purchase calculation is requested, recalculate stock/package allocation only, identify that basis, and preserve original cabinet geometry, shared-component dimensions, part identities, and revision. Never shrink construction just to calculate a smaller report.
 - Scope changes and previews do not consume inventory or mark cuts complete. Missing prices, unresolved parts, and incomplete purchase plans remain visible.
 - GUI, CSV, and PDF agree about scope, basis, units, readiness, quantities, allocations, and project revision.
@@ -664,7 +668,7 @@ Use the project-operation seam and separate UI checks already approved by the us
 4. Placement/alignment UI: exercise dragging and typed positions, visible snap targets, left/right/center alignment, snap bypass, and boundary/clearance conflicts. Ensure a text-field Delete key does not remove a cabinet.
 5. Gap suggestions: test standard/custom alternatives, fixed sink/appliance dimensions, residual gaps/fillers, preview cancel, acceptance, and undo. Existing locked objects must remain unchanged.
 6. Drawer inspection/resizing: select each drawer in a multi-drawer cabinet; verify highlighted identity, front versus opening versus box/usable dimensions, slide, corresponding parts, and hardware/cost. Resize with one locked dimension, equal distribution, and an impossible lock combination.
-7. Purchasing scope: compare cabinet/run/room/project views and exports. Use two cabinets sharing one sheet/platform and hardware sold in packages; verify combined purchase rounding, allocation labels, contributors, and separately requested scope purchase calculations without geometry changes.
+7. Purchasing scope: compare cabinet/run/room/project views and exports. Use two cabinets sharing one sheet and each having its own kick plate and hardware sold in packages; verify combined purchase rounding, allocation labels, contributors, and separately requested scope purchase calculations without geometry changes.
 8. Stock provenance: include existing sheets/offcuts, multiple thicknesses, rough versus finished hardwood volume, package leftovers, missing prices, and excluded provisional parts. Scope changes must neither consume inventory nor mark work complete.
 9. Fridge upper: use independently specified appliance body and clear opening dimensions; calculate cabinet height from the opening and ceiling allowance, check independent depth/alignment, panel quantities, missing data, and linked updates that create conflicts.
 10. Built-in group: plan a 108-inch installation using multiple modules plus platform/trim/installation space; verify group/module dimensions, section fronts, shelf positions, IDs, nonduplicated shared materials, and group versus module reports. Change ceiling height twice and verify no overlapping boxes or out-of-box shelves.
@@ -685,7 +689,7 @@ Use the project-operation seam and separate UI checks already approved by the us
 
 #### Confirmed decisions and remaining construction facts
 
-- User explicitly chose to leave the gap when removing a cabinet.
+- User explicitly chose to leave the gap when removing a cabinet. Later correction: every cabinet has an independent kick plate; this supersedes earlier shared run platform requirements, including TICKET-001 story 26.
 - Cabinets above refrigerators and floor-to-ceiling built-ins are required planning cases.
 - User approved incorporating the researched refinement recommendations into the specification. This ticket is a local specification update, not authorization to deploy or share anything externally.
 - Actual appliance models, room measurements, built-in module sizes, and construction/mounting profiles are not yet selected. Document those facts and readiness limits; do not restart a broad product interview.

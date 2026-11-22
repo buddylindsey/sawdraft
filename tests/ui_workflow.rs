@@ -587,3 +587,82 @@ fn fitting_is_previewed_and_cancel_does_not_change_the_design() {
     click(&ctx, &mut app, "preview.cancel");
     assert_eq!(app.session.project, before);
 }
+
+#[test]
+fn appliance_reservation_drawer_inspection_and_deletion_leave_a_real_gap() {
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(defaults::empty_project());
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "add_run");
+    click(&ctx, &mut app, "workspace.Plan");
+    click(&ctx, &mut app, "layout.add_menu");
+    click(&ctx, &mut app, "layout.add.Dishwasher");
+    assert!(
+        app.session.project.rooms[0].runs[0]
+            .appliance_openings
+            .is_empty()
+    );
+    click(&ctx, &mut app, "preview.apply");
+    let opening = app.session.project.rooms[0].runs[0].appliance_openings[0].clone();
+    assert_eq!(opening.width, Length::whole(24));
+    click(&ctx, &mut app, "preset.three");
+    let id = app.cabinet_id.clone().unwrap();
+    assert!(app.session.project.cabinet(&id).unwrap().2.offset >= opening.offset + opening.width);
+    let front = app.session.project.cabinet(&id).unwrap().2.sections[0].fronts[1]
+        .id
+        .clone();
+    click(&ctx, &mut app, &format!("drawing.{front}"));
+    assert_eq!(app.selected, front);
+    assert!(app.widget_rects.contains_key("drawer.front_height"));
+    edit(&ctx, &mut app, "drawer.front_height", "10");
+    assert_eq!(
+        app.session.project.cabinet(&id).unwrap().2.sections[0].fronts[1].height,
+        Some(Length::whole(10))
+    );
+    click(&ctx, &mut app, "drawer.equalize");
+    assert!(
+        app.session.project.cabinet(&id).unwrap().2.sections[0]
+            .fronts
+            .iter()
+            .all(|f| f.height.is_none() && f.opening_height.is_none())
+    );
+    click(&ctx, &mut app, "drawer.back");
+    let offset = app.session.project.cabinet(&id).unwrap().2.offset;
+    click(&ctx, &mut app, "cabinet.delete");
+    assert!(app.session.project.cabinet(&id).is_none());
+    assert_eq!(
+        app.session.project.rooms[0].runs[0].appliance_openings[0],
+        opening
+    );
+    assert!(
+        cabinet_designer::layout::gaps(
+            &app.session.project,
+            &app.run_id,
+            0,
+            Length::ZERO,
+            Length::whole(34)
+        )
+        .iter()
+        .any(|g| g.start <= offset && g.end >= offset + Length::whole(36))
+    );
+    click(&ctx, &mut app, "undo");
+    assert_eq!(app.session.project.cabinet(&id).unwrap().2.offset, offset);
+}
+
+#[test]
+fn canceling_new_appliance_clears_the_temporary_selection() {
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(defaults::empty_project());
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "add_run");
+    click(&ctx, &mut app, "workspace.Plan");
+    click(&ctx, &mut app, "layout.add_menu");
+    click(&ctx, &mut app, "layout.add.Refrigerator");
+    click(&ctx, &mut app, "preview.cancel");
+    assert!(
+        app.session.project.rooms[0].runs[0]
+            .appliance_openings
+            .is_empty()
+    );
+    assert_eq!(app.selected, app.run_id);
+}

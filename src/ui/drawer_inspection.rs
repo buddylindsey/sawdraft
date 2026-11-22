@@ -1,0 +1,300 @@
+use super::*;
+
+impl DesignerApp {
+    pub(super) fn drawer_properties(&mut self, ui: &mut egui::Ui, project: &mut Project) -> bool {
+        let Some((_, _, cabinet)) = project.cabinet(self.cabinet_id.as_deref().unwrap_or(""))
+        else {
+            return false;
+        };
+        let Some(front) = cabinet
+            .sections
+            .iter()
+            .flat_map(|s| &s.fronts)
+            .find(|f| f.id == self.selected && f.kind == FrontKind::Drawer)
+        else {
+            return false;
+        };
+        let hardware = project.hardware.clone();
+        let cabinet_id = cabinet.id.clone();
+        let parent_id = cabinet_id.clone();
+        let front_id = front.id.clone();
+        let front_index = cabinet
+            .sections
+            .iter()
+            .flat_map(|s| &s.fronts)
+            .position(|f| f.id == front_id)
+            .unwrap_or(0)
+            + 1;
+        let cabinet_name = cabinet.name.clone();
+        let profile = project.profile(cabinet).cloned();
+        let selected_slide = front.slide_id.clone();
+        let selected_pull = front.pull_id.clone();
+        let opening = self
+            .session
+            .design
+            .openings
+            .iter()
+            .find(|o| o.cabinet_id == cabinet_id && o.front_id == front_id)
+            .cloned();
+        let parts: Vec<Part> = self
+            .session
+            .design
+            .parts
+            .iter()
+            .filter(|p| p.cabinet_id == cabinet_id && p.id.contains(&front_id))
+            .cloned()
+            .collect();
+        let product_id = selected_slide
+            .as_deref()
+            .map(str::to_owned)
+            .or_else(|| {
+                project
+                    .effective_hardware_id(cabinet, HardwareKind::Slide)
+                    .map(str::to_owned)
+            })
+            .filter(|id| !id.is_empty());
+        let slide_product = product_id
+            .as_deref()
+            .and_then(|id| project.hardware_item(id))
+            .cloned();
+        let pull_product_id = selected_pull
+            .as_deref()
+            .map(str::to_owned)
+            .or_else(|| {
+                project
+                    .effective_hardware_id(cabinet, HardwareKind::Pull)
+                    .map(str::to_owned)
+            })
+            .filter(|id| !id.is_empty());
+        let pull_product = pull_product_id
+            .as_deref()
+            .and_then(|id| project.hardware_item(id))
+            .cloned();
+        let drawer_total = cabinet
+            .sections
+            .iter()
+            .flat_map(|s| &s.fronts)
+            .filter(|f| f.kind == FrontKind::Drawer)
+            .count();
+        let mut visible_label = format!("{} · drawer {}", cabinet_name, front_index);
+        if let Some(o) = &opening {
+            visible_label.push_str(&format!(" · {} × {}", o.front_width, o.front_height));
+        }
+
+        ui.heading("Selected drawer");
+        ui.strong(&visible_label);
+        ui.label(format!("Front ID: {front_id}"));
+        ui.small("This selected front and its rectangular box are one drawer assembly.");
+        ui.separator();
+        if let Some(o) = &opening {
+            ui.strong("Calculated dimensions");
+            ui.label(format!(
+                "Visible front: {} W × {} H",
+                o.front_width, o.front_height
+            ));
+            ui.label(format!("Clear opening: {} W × {} H", o.width, o.height));
+            if let (Some(profile), Some(slide), Some(ow), Some(iw), Some(box_h)) = (
+                profile.as_ref(),
+                slide_product.as_ref().and_then(|h| h.slide.as_ref()),
+                o.drawer_outside_width,
+                o.drawer_inside_width,
+                o.drawer_box_height,
+            ) {
+                let side_t = project
+                    .material(&profile.drawer_material)
+                    .map(|m| m.thickness)
+                    .unwrap_or(Length::ZERO);
+                let bottom_t = project
+                    .material(&profile.drawer_bottom_material)
+                    .map(|m| m.thickness)
+                    .unwrap_or(Length::ZERO);
+                let depth = front.drawer_depth.unwrap_or(slide.drawer_length);
+                ui.label(format!(
+                    "Assembled box outside: {ow} W × {box_h} H × {depth} D"
+                ));
+                ui.label(format!(
+                    "Usable interior (derived): {} W × {} H × {} D",
+                    iw,
+                    box_h - profile.drawer_bottom_recess - bottom_t,
+                    depth - side_t * 2
+                ));
+                ui.small(format!("Width rule: opening {} − slide deduction {} = inside {}; add 2 × actual side thickness {} = outside {}. Bottom recess {} comes from construction profile; bottom thickness {} comes from selected material.",
+                    o.width, slide.inside_width_deduction, iw, side_t, ow, profile.drawer_bottom_recess, bottom_t));
+                ui.small(format!("Profile {} · rev {} · {}. Dimensions use selected material thickness and current opening.",
+                    profile.name, profile.revision, if profile.verified { "verified profile" } else { "provisional profile" }));
+            } else {
+                ui.colored_label(Color32::from_rgb(172,94,19), "Box dimensions unavailable: select a slide with dimensional rules and a construction profile.");
+            }
+        }
+        ui.separator();
+        ui.strong("Controlling inputs");
+        if let Some(cab) = project.cabinet_mut(&cabinet_id)
+            && let Some(front) = cab
+                .sections
+                .iter_mut()
+                .flat_map(|s| &mut s.fronts)
+                .find(|f| f.id == front_id)
+        {
+            let previous = front.height;
+            self.optional_length(
+                ui,
+                "drawer.front_height",
+                "Lock visible front height",
+                &mut front.height,
+            );
+            if previous != front.height && front.height.is_some() {
+                front.opening_height = None;
+                self.buffers.remove("drawer.opening_height");
+            }
+            let previous = front.opening_height;
+            self.optional_length(
+                ui,
+                "drawer.opening_height",
+                "Lock clear opening height",
+                &mut front.opening_height,
+            );
+            if previous != front.opening_height && front.opening_height.is_some() {
+                front.height = None;
+                self.buffers.remove("drawer.front_height");
+            }
+            if front.height.is_some() && front.opening_height.is_some() {
+                ui.colored_label(Color32::RED, "Choose one height control. Front height and clear opening height cannot both be locked.");
+            }
+            ui.small("Blank height follows the section layout. Explicit front height and explicit clear opening height are mutually exclusive.");
+            self.optional_length(
+                ui,
+                "drawer.box_height",
+                "Box height override",
+                &mut front.drawer_height,
+            );
+            self.optional_length(
+                ui,
+                "drawer.depth",
+                "Box depth override",
+                &mut front.drawer_depth,
+            );
+            self.optional_hardware(
+                ui,
+                "drawer.slide",
+                "Slide product override",
+                &mut front.slide_id,
+                &hardware,
+                HardwareKind::Slide,
+                true,
+            );
+            self.optional_hardware(
+                ui,
+                "drawer.pull",
+                "Front pull override",
+                &mut front.pull_id,
+                &hardware,
+                HardwareKind::Pull,
+                true,
+            );
+        }
+        if let Some(profile) = profile.as_ref() {
+            ui.small(format!("Box sides and ends use {}; bottom uses {}. Groove depth {} and bottom recess {} are profile-driven. Supported machining is restricted to the embedded verified slide template; custom slide dimensions may remain provisional.",
+                profile.drawer_material, profile.drawer_bottom_material, profile.drawer_groove_depth, profile.drawer_bottom_recess));
+        }
+        ui.horizontal(|ui| {
+            if self.button(ui, "drawer.equalize", "Equalize drawer fronts")
+                && let Some(cab) = project.cabinet_mut(&cabinet_id)
+                && let Some(section) = cab
+                    .sections
+                    .iter_mut()
+                    .find(|s| s.fronts.iter().any(|f| f.id == front_id))
+            {
+                for f in section
+                    .fronts
+                    .iter_mut()
+                    .filter(|f| f.kind == FrontKind::Drawer)
+                {
+                    f.height = None;
+                    f.opening_height = None;
+                }
+            }
+            if self.button(ui, "drawer.back", "Back to cabinet") {
+                self.select(parent_id.clone());
+            }
+        });
+        ui.strong("Selected drawer hardware");
+        if let Some(h) = slide_product.as_ref() {
+            ui.label(format!(
+                "Slide: {} · {} · length {} · quantity 1 pair/set · package quantity {}{}",
+                h.name,
+                h.sku,
+                h.slide
+                    .as_ref()
+                    .map(|s| s.drawer_length.to_string())
+                    .unwrap_or_else(|| "rules unavailable".into()),
+                h.package_quantity,
+                h.price_cents
+                    .map(|c| format!(" · entered cost {} cents/{:?}", c, h.price_unit))
+                    .unwrap_or_default()
+            ));
+            ui.small(format!(
+                "Slide clearances: top {}, bottom {}, width deduction {}.",
+                h.slide
+                    .as_ref()
+                    .map(|s| s.top_clearance.to_string())
+                    .unwrap_or_default(),
+                h.slide
+                    .as_ref()
+                    .map(|s| s.bottom_clearance.to_string())
+                    .unwrap_or_default(),
+                h.slide
+                    .as_ref()
+                    .map(|s| s.inside_width_deduction.to_string())
+                    .unwrap_or_default()
+            ));
+        } else {
+            ui.label("Slide: no dimensional product resolved.");
+        }
+        if let Some(h) = pull_product.as_ref() {
+            ui.label(format!(
+                "Front hardware: {} · package quantity {}{}",
+                h.name,
+                h.package_quantity,
+                h.price_cents
+                    .map(|c| format!(" · entered cost {} cents/{:?}", c, h.price_unit))
+                    .unwrap_or_default()
+            ));
+        } else {
+            ui.label("Front pull: no product resolved.");
+        }
+        ui.small(format!("Drawer hardware quantity is one selected runner pair/set per drawer ({} drawers in cabinet). Costs shown are entered catalog costs; wood allocation is not available here.", drawer_total));
+        ui.separator();
+        ui.strong("Generated parts for this drawer");
+        if parts.iter().any(|p| !p.ready) {
+            ui.colored_label(Color32::from_rgb(172,94,19),"PROVISIONAL: affected drawer parts are excluded from ready cutting. Review construction/hardware issues.");
+        }
+        if parts.is_empty() {
+            ui.label("No box/front parts are currently generated for this drawer. Resolve the slide and construction profile inputs.");
+        }
+        for part in parts {
+            ui.push_id(&part.id, |ui| {
+                ui.label(format!(
+                    "{} · raw {} × {} × {} · finished {} × {} × {}",
+                    part.name,
+                    part.width,
+                    part.length,
+                    part.thickness,
+                    part.finished_width,
+                    part.finished_length,
+                    part.thickness
+                ));
+                if self.button(
+                    ui,
+                    &format!("drawer.part.{}", part.id),
+                    format!("Select {}", part.id).as_str(),
+                ) {
+                    self.select(part.id.clone());
+                }
+            });
+        }
+        if opening.is_none() {
+            ui.small("Opening has not been calculated yet; calculated sizes refresh after the project update.");
+        }
+        true
+    }
+}

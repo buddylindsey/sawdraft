@@ -2,6 +2,24 @@
 //! A body rectangle starts at the front-side edge of row 0 and rear-side edge of row 1.
 use crate::{measure::Length, model::*};
 const Z: Length = Length::ZERO;
+/// Independent cabinet base, with run settings as defaults for older/unsnapshotted designs.
+pub fn base_height(run: &Run, cabinet: &Cabinet) -> Length {
+    if cabinet.kind == CabinetKind::Upper {
+        return Z;
+    }
+    if let Some(spans) = &run.platform_spans {
+        return spans
+            .iter()
+            .find(|s| s.members.contains(&cabinet.id) && s.platform.enabled)
+            .map(|s| s.platform.height)
+            .unwrap_or(Z);
+    }
+    if run.platform.enabled {
+        run.platform.height
+    } else {
+        Z
+    }
+}
 pub fn panel_thickness(p: &Project, c: &Cabinet, s: Surface) -> Length {
     if !matches!(s, Surface::PlainPanel | Surface::DecorativePanel) {
         return Z;
@@ -17,21 +35,35 @@ pub fn panel_thickness(p: &Project, c: &Cabinet, s: Surface) -> Length {
         .map(|m| m.thickness)
         .unwrap_or(Z)
 }
-pub fn body_origin(p: &Project, r: &Run, c: &Cabinet) -> [Length; 2] {
-    if c.row == 0 {
-        return [c.offset, Z];
+pub fn row_origin(
+    p: &Project,
+    r: &Run,
+    row: u8,
+    offset: Length,
+    width: Length,
+    back: Length,
+) -> [Length; 2] {
+    if row == 0 {
+        return [offset, Z];
     }
     let rear_plane = r
         .cabinets
         .iter()
-        .filter(|a| a.row == 0 && a.kind != CabinetKind::Upper)
-        .map(|a| a.depth + panel_thickness(p, a, a.surfaces.back))
+        .filter(|c| c.row == 0 && c.kind != CabinetKind::Upper)
+        .map(|c| c.depth + panel_thickness(p, c, c.surfaces.back))
         .max()
         .unwrap_or(Z);
-    [
-        r.length - c.offset - c.width,
-        rear_plane + r.row_gap + panel_thickness(p, c, c.surfaces.back),
-    ]
+    [r.length - offset - width, rear_plane + r.row_gap + back]
+}
+pub fn body_origin(p: &Project, r: &Run, c: &Cabinet) -> [Length; 2] {
+    row_origin(
+        p,
+        r,
+        c.row,
+        c.offset,
+        c.width,
+        panel_thickness(p, c, c.surfaces.back),
+    )
 }
 /// Complete closed cabinet/front/end/back-panel envelope, before run rotation.
 pub fn envelope(p: &Project, r: &Run, c: &Cabinet) -> Zone {
@@ -47,11 +79,7 @@ pub fn envelope(p: &Project, r: &Run, c: &Cabinet) -> Zone {
     let (z, height) = if c.kind == CabinetKind::Upper {
         (c.mount_height, c.height)
     } else {
-        let base = if r.platform.enabled {
-            r.platform.height
-        } else {
-            Z
-        };
+        let base = base_height(r, c);
         (base, c.height - base)
     };
     Zone {

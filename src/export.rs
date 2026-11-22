@@ -170,12 +170,20 @@ fn scene_page(p: &Project, title: &str, scene: &Scene, pages: &mut Vec<String>) 
     for shape in &scene.shapes {
         match shape {
             Shape::Rect { x, y, w, h, .. } => {
+                let mut operation = "B";
                 if let Shape::Rect { fill, stroke, .. } = shape {
                     colors(&mut c, fill, stroke);
+                    operation = if fill == "none" {
+                        if stroke == "none" { "n" } else { "S" }
+                    } else if stroke == "none" {
+                        "f"
+                    } else {
+                        "B"
+                    };
                 }
                 let (px, py) = xy(*x, *y + *h);
                 c.push_str(&format!(
-                    "{px:.2} {py:.2} {:.2} {:.2} re B\n",
+                    "{px:.2} {py:.2} {:.2} {:.2} re {operation}\n",
                     w * scale,
                     h * scale
                 ));
@@ -287,13 +295,26 @@ fn pdf(pages: &[String]) -> Vec<u8> {
     );
     data
 }
-/// Export current, shared calculated outputs. Provisional and excluded components retain identities and reasons.
+mod scoped;
+pub use scoped::{ReportScope, export_allocation, export_scoped_plan};
+/// Full shop output remains available to CLI and existing callers.
 pub fn export_all(
     p: &Project,
     d: &Design,
     cuts: &CutPlan,
     e: &Estimate,
     dir: &Path,
+) -> Result<Vec<PathBuf>, String> {
+    export_all_with_options(p, d, cuts, e, dir, true)
+}
+/// Export current shared calculations; detailed part/machining pages are an explicit choice.
+pub fn export_all_with_options(
+    p: &Project,
+    d: &Design,
+    cuts: &CutPlan,
+    e: &Estimate,
+    dir: &Path,
+    detailed_parts: bool,
 ) -> Result<Vec<PathBuf>, String> {
     if cuts.project_id != p.id
         || e.project_id != p.id
@@ -713,7 +734,12 @@ pub fn export_all(
                 );
             }
             for cabinet in &run.cabinets {
-                for view in View::ALL {
+                let views = if detailed_parts {
+                    View::ALL.to_vec()
+                } else {
+                    vec![View::Front, View::Section]
+                };
+                for view in views {
                     scene_page(
                         p,
                         &format!("{} | {} | {}", cabinet.name, cabinet.id, view.label()),
@@ -733,7 +759,9 @@ pub fn export_all(
                             .map(|(i, s)| format!("{}. {s}", i + 1)),
                     );
                 }
-                for part in d.parts.iter().filter(|part| part.cabinet_id == cabinet.id) {
+                for part in d.parts.iter().filter(|part| {
+                    part.cabinet_id == cabinet.id || part.shared_with.contains(&cabinet.id)
+                }) {
                     notes.push(format!(
                         "Step {} | {} x{} {} | {} | raw {} x {} x {} | finished {} x {} | {}",
                         part.assembly_step,
@@ -746,7 +774,11 @@ pub fn export_all(
                         part.thickness,
                         part.finished_width,
                         part.finished_length,
-                        part.notes.join("; ")
+                        if detailed_parts {
+                            part.notes.join("; ")
+                        } else {
+                            String::new()
+                        }
                     ));
                 }
                 table_pages(
@@ -758,28 +790,30 @@ pub fn export_all(
             }
         }
     }
-    for part in &d.parts {
-        scene_page(
-            p,
-            &format!("Part {} | {} | {}", part.id, part.name, status(part, cuts)),
-            &drawing::part_scene(p, d, &part.id, true),
-            &mut pages,
-        );
-        if !part.machining.is_empty() {
-            table_pages(
+    if detailed_parts {
+        for part in &d.parts {
+            scene_page(
                 p,
-                &format!("Machining: {}", part.id),
-                part.machining
-                    .iter()
-                    .map(|m| {
-                        format!(
-                            "{} | face {} | x {} y {} | width {} length {} depth {} | {}",
-                            m.kind, m.face, m.x, m.y, m.width, m.length, m.depth, m.note
-                        )
-                    })
-                    .collect(),
+                &format!("Part {} | {} | {}", part.id, part.name, status(part, cuts)),
+                &drawing::part_scene(p, d, &part.id, true),
                 &mut pages,
             );
+            if !part.machining.is_empty() {
+                table_pages(
+                    p,
+                    &format!("Machining: {}", part.id),
+                    part.machining
+                        .iter()
+                        .map(|m| {
+                            format!(
+                                "{} | face {} | x {} y {} | width {} length {} depth {} | {}",
+                                m.kind, m.face, m.x, m.y, m.width, m.length, m.depth, m.note
+                            )
+                        })
+                        .collect(),
+                    &mut pages,
+                );
+            }
         }
     }
     for stock in plans {

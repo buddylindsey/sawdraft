@@ -1,8 +1,31 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cabinet Designer v1 CabinetDocument",
+  "title": "Cabinet Designer v2 cabinet",
   "$ref": "#/$defs/CabinetDocument",
   "$defs": {
+    "Length": {
+      "type": "string",
+      "pattern": "^-?(?:[0-9]+(?:\\.[0-9]{1,6})?|[0-9]+\\s+[0-9]+/[1-9][0-9]*|[0-9]+/[1-9][0-9]*)(?:\\s*(?:in|mm|ft|\"|'))?$",
+      "description": "Exact rational length; inches by default. Examples: 36 in, 34 1/2 in, 533 mm. Drawing conversions do not alter this value."
+    },
+    "ApplianceKind": {
+      "type": "string",
+      "enum": [
+        "range",
+        "dishwasher",
+        "ice_machine",
+        "refrigerator",
+        "other"
+      ]
+    },
+    "Alignment": {
+      "type": "string",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
     "RunKind": {
       "type": "string",
       "enum": [
@@ -35,7 +58,8 @@
         "door",
         "door_pair",
         "false_front",
-        "apron"
+        "apron",
+        "open"
       ]
     },
     "ShelfKind": {
@@ -130,11 +154,6 @@
         "provisional",
         "warning"
       ]
-    },
-    "Length": {
-      "type": "string",
-      "pattern": "^-?(?:[0-9]+(?:\\.[0-9]{1,6})?|[0-9]+\\s+[0-9]+/[1-9][0-9]*|[0-9]+/[1-9][0-9]*)(?:\\s*(?:in|mm|ft|\"|'))?$",
-      "description": "Exact rational length; inches by default. Examples: 36 in, 34 1/2 in, 533 mm. Drawing conversions do not alter this value."
     },
     "HardwareDefaults": {
       "type": "object",
@@ -231,6 +250,355 @@
       ],
       "additionalProperties": false
     },
+    "ApplianceOpening": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ApplianceKind"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "offset": {
+          "$ref": "#/$defs/Length"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "mount_height": {
+          "$ref": "#/$defs/Length"
+        },
+        "height": {
+          "$ref": "#/$defs/Length"
+        },
+        "body_width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "body_depth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "body_height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clearance_left": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clearance_right": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clearance_top": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clearance_back": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "clearances_verified": {
+          "type": "boolean"
+        },
+        "service_zones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Zone"
+          },
+          "maxItems": 10000
+        },
+        "enclosure_panels":{"type":"array","items":{"$ref":"#/$defs/EnclosurePanel"},"maxItems":2},
+        "door_swing_zones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Zone"
+          },
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "row",
+        "offset",
+        "width",
+        "depth",
+        "mount_height",
+        "height",
+        "model",
+        "source",
+        "clearances_verified"
+      ],
+      "additionalProperties": false
+    },
+    "EnclosurePanel": {
+      "type": "object",
+      "properties": {
+        "id": {"type":"string"},
+        "side": {"$ref":"#/$defs/Alignment"},
+        "material_id": {"type":"string"},
+        "height": {"$ref":"#/$defs/Length"},
+        "depth": {"$ref":"#/$defs/Length"},
+        "mount_height": {"$ref":"#/$defs/Length"},
+        "verified": {"type":"boolean"},
+        "source": {"type":"string"}
+      },
+      "required":["id","side","material_id","height","depth","mount_height","verified","source"],
+      "additionalProperties":false
+    },
+    "FridgeLink": {
+      "type": "object",
+      "properties": {
+        "opening_id": {
+          "type": "string"
+        },
+        "alignment": {
+          "$ref": "#/$defs/Alignment"
+        },
+        "auto_height": {
+          "type": "boolean"
+        },
+        "top_height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ceiling_allowance": {
+          "$ref": "#/$defs/Length"
+        }
+      },
+      "required": [
+        "opening_id",
+        "alignment",
+        "auto_height",
+        "ceiling_allowance"
+      ],
+      "additionalProperties": false
+    },
+    "BuiltInColumn": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "modules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "modules"
+      ],
+      "additionalProperties": false
+    },
+    "BuiltInGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "offset": {
+          "$ref": "#/$defs/Length"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "height": {
+          "$ref": "#/$defs/Length"
+        },
+        "base_height": {
+          "$ref": "#/$defs/Length"
+        },
+        "top_trim": {
+          "$ref": "#/$defs/Length"
+        },
+        "ceiling_allowance": {
+          "$ref": "#/$defs/Length"
+        },
+        "side_allowance": {
+          "$ref": "#/$defs/Length"
+        },
+        "auto_height": {
+          "type": "boolean"
+        },
+        "construction_verified": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuiltInColumn"
+          },
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "row",
+        "offset",
+        "width",
+        "depth",
+        "height",
+        "base_height",
+        "top_trim",
+        "ceiling_allowance",
+        "side_allowance",
+        "auto_height",
+        "construction_verified",
+        "source",
+        "columns"
+      ],
+      "additionalProperties": false
+    },
+    "PlatformSpan": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "offset": {
+          "$ref": "#/$defs/Length"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "profile_id": {
+          "type": "string"
+        },
+        "profile_override": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConstructionProfile"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10000
+        },
+        "part_prefix": {
+          "type": "string"
+        },
+        "platform": {
+          "$ref": "#/$defs/Platform"
+        }
+      },
+      "required": [
+        "id",
+        "row",
+        "offset",
+        "width",
+        "depth",
+        "profile_id",
+        "members",
+        "part_prefix",
+        "platform"
+      ],
+      "additionalProperties": false
+    },
     "Project": {
       "type": "object",
       "properties": {
@@ -238,7 +606,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 1
+          "const": 2
         },
         "id": {
           "type": "string"
@@ -430,6 +798,34 @@
             "$ref": "#/$defs/Cabinet"
           },
           "maxItems": 10000
+        },
+        "appliance_openings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ApplianceOpening"
+          },
+          "maxItems": 10000
+        },
+        "built_ins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuiltInGroup"
+          },
+          "maxItems": 10000
+        },
+        "platform_spans": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PlatformSpan"
+              },
+              "maxItems": 10000
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -539,8 +935,7 @@
         },
         "row": {
           "type": "integer",
-          "minimum": 0,
-          "maximum": 255
+          "minimum": 0
         },
         "offset": {
           "$ref": "#/$defs/Length"
@@ -633,8 +1028,7 @@
         },
         "stack_order": {
           "type": "integer",
-          "minimum": 0,
-          "maximum": 255
+          "minimum": 0
         },
         "shelf_pin_id": {
           "anyOf": [
@@ -651,6 +1045,25 @@
             {
               "type": "integer",
               "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "height_locked": {
+          "type": "boolean"
+        },
+        "depth_locked": {
+          "type": "boolean"
+        },
+        "position_locked": {
+          "type": "boolean"
+        },
+        "above_appliance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FridgeLink"
             },
             {
               "type": "null"
@@ -729,6 +1142,16 @@
           "$ref": "#/$defs/FrontKind"
         },
         "height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opening_height": {
           "anyOf": [
             {
               "$ref": "#/$defs/Length"
@@ -1615,7 +2038,7 @@
           "const": "cabinet-designer-cabinet"
         },
         "format_version": {
-          "const": 1
+          "const": 2
         },
         "cabinet": {
           "$ref": "#/$defs/Cabinet"

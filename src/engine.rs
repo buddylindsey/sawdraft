@@ -29,6 +29,29 @@ pub fn calculate(project: &Project) -> Design {
         }
         b.scene(room);
     }
+    // Saved physical work is evidence, including when an older file is migrated on Open.
+    for (id, record) in &project.progress {
+        if record.state == BuildState::Planned {
+            continue;
+        }
+        if let Some(before) = &record.original {
+            let changed = b.d.parts.iter().find(|p| &p.id == id).is_none_or(|after| {
+                before.material_id != after.material_id
+                    || before.width != after.width
+                    || before.length != after.length
+                    || before.thickness != after.thickness
+                    || before.finished_width != after.finished_width
+                    || before.finished_length != after.finished_length
+                    || before.quantity != after.quantity
+                    || before.grain != after.grain
+                    || before.axes != after.axes
+                    || before.machining != after.machining
+            });
+            if changed {
+                b.issue(Severity::Warning,id,"physical_progress","Recorded cut/assembled dimensions differ from the current design. Inspect original part dimensions and build history before rework; opening or migrating a file does not change the physical wood.");
+            }
+        }
+    }
     b.d
 }
 struct Builder<'a> {
@@ -272,9 +295,15 @@ impl Builder<'_> {
         for c in &run.cabinets {
             self.cabinet(room, run, c);
         }
+        for opening in &run.appliance_openings {
+            self.enclosure_panels(room, run, opening);
+        }
         for row in [0, 1] {
             let cs: Vec<_> = run.cabinets.iter().filter(|c| c.row == row).collect();
             if cs.is_empty() {
+                if run.platform_spans.is_some() {
+                    self.platform(room, run, row);
+                }
                 continue;
             }
             let extent = cs
@@ -319,7 +348,7 @@ impl Builder<'_> {
                     }
                 }
             }
-            if run.platform.enabled {
+            if run.platform.enabled || run.platform_spans.is_some() {
                 self.platform(room, run, row);
             }
             self.fillers(room, run, row);
@@ -328,6 +357,29 @@ impl Builder<'_> {
                     self.block_cabinet(&cabinet.id);
                 }
             }
+        }
+        for issue in crate::layout::conflicts(self.p, &run.id) {
+            if issue.severity != Severity::Warning {
+                self.block_cabinet(&issue.entity_id);
+                if issue.entity_id == run.id {
+                    for c in &run.cabinets {
+                        self.block_cabinet(&c.id);
+                    }
+                }
+                for c in &run.cabinets {
+                    if c.above_appliance
+                        .as_ref()
+                        .is_some_and(|link| link.opening_id == issue.entity_id)
+                        || run.built_ins.iter().any(|g| {
+                            g.id == issue.entity_id
+                                && g.columns.iter().any(|col| col.modules.contains(&c.id))
+                        })
+                    {
+                        self.block_cabinet(&c.id);
+                    }
+                }
+            }
+            self.d.issues.push(issue);
         }
     }
     fn panel_t(&self, c: &Cabinet, s: Surface) -> Length {
@@ -347,11 +399,7 @@ impl Builder<'_> {
         if c.kind == CabinetKind::Upper {
             (c.mount_height, c.height)
         } else {
-            let base = if r.platform.enabled {
-                r.platform.height
-            } else {
-                Z
-            };
+            let base = crate::placement::base_height(r, c);
             (base, c.height - base)
         }
     }
@@ -921,7 +969,7 @@ impl Builder<'_> {
             "1. Measure actual stock; cut labeled blanks and machine coordinated back grooves and bottom rabbets.".into(),
             "2. Dry-fit, glue and assemble carcass square; install partitions, fixed shelves, braces and back.".into(),
             "3. Pocket screw face-frame rails between stiles; attach square frame to case.".into(),
-            "4. Level shared platform; verify site mounting and fasten cabinets through structural rails into suitable framing.".into(),
+            "4. Level this cabinet's independent kick plate; verify site mounting and fasten cabinets through structural rails into suitable framing.".into(),
             "5. Machine drawer bottoms/hooks with the selected slide template; install runners, locks and boxes.".into(),
             "6. Assemble frame-and-panel fronts; bore hinge cups; fit overlays, reveals and hardware. Check movement before finishing.".into(),
         ]});
@@ -957,9 +1005,16 @@ impl Builder<'_> {
         let fixed = s
             .fronts
             .iter()
-            .filter_map(|f| f.height)
+            .filter_map(|f| {
+                f.height
+                    .or(f.opening_height.map(|height| height + p.overlay * 2))
+            })
             .fold(Z, |a, x| a + x);
-        let auto = s.fronts.iter().filter(|f| f.height.is_none()).count();
+        let auto = s
+            .fronts
+            .iter()
+            .filter(|f| f.height.is_none() && f.opening_height.is_none())
+            .count();
         if n == 0
             || (apron.is_none() && (fixed > visible_sum || (auto == 0 && fixed != visible_sum)))
         {
@@ -973,6 +1028,14 @@ impl Builder<'_> {
         // Front list is top-to-bottom.
         let mut top = if apron.is_some() { h } else { h - f };
         for (fi, front) in s.fronts.iter().enumerate() {
+            if front.height.is_some() && front.opening_height.is_some() {
+                self.issue(
+                    Severity::Error,
+                    &c.id,
+                    "front.height",
+                    "Choose either a visible-front lock or a clear-opening lock, not both.",
+                );
+            }
             let front_h = if let Some(a) = apron {
                 let required = if fi == 0 {
                     a.opening_height
@@ -984,7 +1047,10 @@ impl Builder<'_> {
                 }
                 required
             } else {
-                front.height.unwrap_or(auto_h)
+                front
+                    .height
+                    .or(front.opening_height.map(|height| height + p.overlay * 2))
+                    .unwrap_or(auto_h)
             };
             let oh = if apron.is_some() && fi == 0 {
                 front_h
@@ -1014,8 +1080,12 @@ impl Builder<'_> {
                 z: oz,
                 width: apron_opening.map(|a| a.opening_width).unwrap_or(w),
                 height: oh,
-                front_width: fw,
-                front_height: front_h,
+                front_width: if front.kind == FrontKind::Open { w } else { fw },
+                front_height: if front.kind == FrontKind::Open {
+                    oh
+                } else {
+                    front_h
+                },
                 drawer_inside_width: None,
                 drawer_outside_width: None,
                 drawer_box_height: None,
@@ -1039,6 +1109,7 @@ impl Builder<'_> {
                 self.mach(rail,"pocket_holes","rear",Z,Z,f,ft,Z,"Dividing rail ends butt to section stiles; opening dimensions include its full width.");
             }
             match front.kind {
+                FrontKind::Open => {}
                 FrontKind::Drawer => {
                     self.drawer(room, run, c, p, front, &mut o, inside_depth);
                     self.shaker(
@@ -1224,6 +1295,7 @@ impl Builder<'_> {
             .pull_id
             .as_deref()
             .or(self.p.effective_hardware_id(c, HardwareKind::Pull))
+            .filter(|id| !id.is_empty())
         {
             self.hw(
                 c,
@@ -1409,7 +1481,6 @@ impl Builder<'_> {
         let id = f
             .slide_id
             .as_deref()
-            .filter(|id| !id.is_empty())
             .or(self.p.effective_hardware_id(c, HardwareKind::Slide))
             .unwrap_or("");
         let hardware = self.p.hardware_item(id);
@@ -1566,7 +1637,6 @@ impl Builder<'_> {
         let id = f
             .hinge_id
             .as_deref()
-            .filter(|id| !id.is_empty())
             .or(self.p.effective_hardware_id(c, HardwareKind::Hinge))
             .unwrap_or("");
         let hardware = self.p.hardware_item(id);
@@ -1840,6 +1910,15 @@ impl Builder<'_> {
         }
     }
     fn platform(&mut self, room: &Room, run: &Run, row: u8) {
+        if let Some(spans) = &run.platform_spans {
+            for span in spans
+                .iter()
+                .filter(|span| span.row == row && span.platform.enabled)
+            {
+                self.explicit_platform(room, run, span);
+            }
+            return;
+        }
         let mut cs: Vec<_> = run
             .cabinets
             .iter()
@@ -1855,20 +1934,7 @@ impl Builder<'_> {
             );
             return;
         }
-        let mut groups: Vec<Vec<&Cabinet>> = vec![];
-        for c in cs {
-            if let Some(group) = groups.last_mut() {
-                let last = group.last().unwrap();
-                if last.offset + last.width == c.offset
-                    && last.depth == c.depth
-                    && last.profile_id == c.profile_id
-                {
-                    group.push(c);
-                    continue;
-                }
-            }
-            groups.push(vec![c]);
-        }
+        let groups: Vec<Vec<&Cabinet>> = cs.into_iter().map(|c| vec![c]).collect();
         for group in groups {
             let platform_start = self.d.parts.len();
             let first = group[0];
@@ -1905,7 +1971,7 @@ impl Builder<'_> {
                     first,
                     p,
                     &format!("platform/{}-{name}", first.id),
-                    &format!("shared platform {name} rail"),
+                    &format!("independent kick plate {name} rail"),
                     "platform",
                     &p.case_material,
                     ph,
@@ -1924,7 +1990,7 @@ impl Builder<'_> {
                     first,
                     p,
                     &format!("platform/{}/cross-{support}", first.id),
-                    "shared platform cross support",
+                    "independent kick plate cross support",
                     "platform",
                     &p.case_material,
                     ph,
@@ -1941,9 +2007,113 @@ impl Builder<'_> {
             }
             let ids: Vec<String> = group.iter().map(|c| c.id.clone()).collect();
             for part in &mut self.d.parts[platform_start..] {
-                part.shared_with = ids.clone();
-                part.notes.push(format!("Shared once by cabinets: {}. Span is the contiguous compatible platform group.",ids.join(", ")));
+                part.shared_with = vec![];
+                part.notes.push(format!(
+                    "Independent kick-plate assembly for cabinet {}.",
+                    ids.join(", ")
+                ));
             }
+        }
+    }
+    fn enclosure_panels(&mut self, room: &Room, run: &Run, opening: &ApplianceOpening) {
+        let Some(profile) = self.p.profiles.first().cloned() else {
+            if !opening.enclosure_panels.is_empty() {
+                self.issue(
+                    Severity::Error,
+                    &opening.id,
+                    "enclosure",
+                    "A construction profile is required for panel blank allowances.",
+                );
+            }
+            return;
+        };
+        let members: Vec<_> = run
+            .cabinets
+            .iter()
+            .filter(|c| {
+                c.above_appliance
+                    .as_ref()
+                    .is_some_and(|link| link.opening_id == opening.id)
+            })
+            .map(|c| c.id.clone())
+            .collect();
+        let mut owner = Cabinet::preset(CabinetKind::Upper, "Appliance enclosure");
+        owner.id = opening.id.clone();
+        for panel in &opening.enclosure_panels {
+            let thickness = self.material_t(&panel.material_id);
+            let x = match panel.side {
+                Alignment::Left => opening.offset - thickness,
+                Alignment::Right => opening.offset + opening.width,
+                Alignment::Center => opening.offset,
+            };
+            let index = self.part(
+                room,
+                run,
+                &owner,
+                &profile,
+                &format!("enclosure/{}", panel.id),
+                "appliance enclosure side panel",
+                "enclosure-panel",
+                &panel.material_id,
+                panel.depth,
+                panel.height,
+                [x, Z, panel.mount_height],
+                [Axis::Y, Axis::Z],
+                7,
+            );
+            let part = &mut self.d.parts[index];
+            part.cabinet_id.clear();
+            part.shared_with = members.clone();
+            part.notes.push(format!("Run-local enclosure panel at offset {}, elevation {}. {}. Confirm fastening and support details from the supplied source; no structural capacity is inferred.",x,panel.mount_height,panel.source));
+            if !panel.verified || panel.source.trim().is_empty() {
+                self.d.parts[index].ready = false;
+                self.issue(Severity::Provisional,&panel.id,"enclosure","Verify panel dimensions, fastening and source before cutting; panel material remains provisional.");
+            }
+            if panel.side == Alignment::Center
+                || panel.mount_height < Z
+                || panel.depth <= Z
+                || panel.height <= Z
+                || panel.mount_height + panel.height > room.ceiling
+            {
+                self.d.parts[index].ready = false;
+                self.issue(Severity::Error,&panel.id,"enclosure","Enclosure panels require a left/right side and positive dimensions within the measured floor/ceiling envelope.");
+            }
+        }
+    }
+    fn explicit_platform(&mut self, room: &Room, run: &Run, span: &PlatformSpan) {
+        let mut synthetic = Cabinet::preset(CabinetKind::Base, "Independent cabinet kick plate");
+        synthetic.id = span.part_prefix.clone();
+        synthetic.profile_id = span.profile_id.clone();
+        synthetic.profile_override = span.profile_override.clone();
+        synthetic.row = span.row;
+        synthetic.offset = span.offset;
+        synthetic.width = span.width;
+        synthetic.depth = span.depth;
+        let mut source = run.clone();
+        source.platform = span.platform.clone();
+        source.platform_spans = None;
+        source.cabinets = vec![synthetic];
+        let start = self.d.parts.len();
+        self.platform(room, &source, span.row);
+        let members: Vec<_> = span
+            .members
+            .iter()
+            .filter(|id| run.cabinets.iter().any(|c| &c.id == *id))
+            .cloned()
+            .collect();
+        let owner = members
+            .first()
+            .and_then(|id| run.cabinets.iter().find(|c| &c.id == id));
+        let delta = owner.map(|c| span.offset - c.offset).unwrap_or(Z);
+        for part in &mut self.d.parts[start..] {
+            part.cabinet_id = owner.map(|c| c.id.clone()).unwrap_or_default();
+            part.shared_with = if members.len() > 1 {
+                members.clone()
+            } else {
+                vec![]
+            };
+            part.origin[0] = part.origin[0] + delta;
+            part.notes.push(format!("Persistent platform span {} at offset {}, width {}. Independent cabinet base; neighboring kick plates have separate identities.",span.id,span.offset,span.width));
         }
     }
     fn fillers(&mut self, room: &Room, run: &Run, row: u8) {

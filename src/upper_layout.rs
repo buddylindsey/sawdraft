@@ -28,12 +28,14 @@ pub fn resize_uppers(project: &mut Project, run_id: &str) -> Result<(), String> 
         );
     }
     let mut groups: BTreeMap<(u8, String), Vec<usize>> = BTreeMap::new();
-    for (index, c) in run
-        .cabinets
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| c.kind == CabinetKind::Upper)
-    {
+    for (index, c) in run.cabinets.iter().enumerate().filter(|(_, c)| {
+        c.kind == CabinetKind::Upper
+            && c.above_appliance.is_none()
+            && !run
+                .built_ins
+                .iter()
+                .any(|g| g.columns.iter().any(|col| col.modules.contains(&c.id)))
+    }) {
         if c.width <= Length::ZERO || c.depth <= Length::ZERO || c.height <= Length::ZERO {
             return Err(format!(
                 "{} needs positive width, depth and height before automatic resizing",
@@ -79,21 +81,32 @@ pub fn resize_uppers(project: &mut Project, run_id: &str) -> Result<(), String> 
         {
             return Err("Each box in an upper stack needs a distinct stack order".into());
         }
-        let total = indices
+        let locked = indices
             .iter()
+            .filter(|i| run.cabinets[**i].height_locked)
             .map(|i| run.cabinets[*i].height)
             .fold(Length::ZERO, |a, b| a + b);
+        let total = indices
+            .iter()
+            .filter(|i| !run.cabinets[**i].height_locked)
+            .map(|i| run.cabinets[*i].height)
+            .fold(Length::ZERO, |a, b| a + b);
+        let free = available - locked;
+        if free < Length::ZERO || (total == Length::ZERO && free != Length::ZERO) {
+            return Err("Locked upper heights do not fit the available envelope".into());
+        }
         let mut elevation = mount;
-        let mut assigned = Length::ZERO;
-        let count = indices.len();
-        for (position, index) in indices.iter().enumerate() {
+        for index in indices.iter() {
             let c = &mut run.cabinets[*index];
             let previous = c.height;
-            let height = if position + 1 == count {
-                available - assigned
+            let height = if c.height_locked {
+                previous
             } else {
-                scaled(previous, available, total)
+                scaled(previous, free, total)
             };
+            if c.position_locked && c.mount_height != elevation {
+                return Err(format!("{} has a locked mounting position", c.name));
+            }
             if height <= Length::ZERO {
                 return Err("Automatic sizing produced a nonpositive stacked box".into());
             }
@@ -101,14 +114,10 @@ pub fn resize_uppers(project: &mut Project, run_id: &str) -> Result<(), String> 
                 for shelf in &mut section.shelves {
                     shelf.elevation = scaled(shelf.elevation, height, previous);
                 }
-                for front in &mut section.fronts {
-                    front.height = None;
-                }
             }
             c.height = height;
             c.mount_height = elevation;
             elevation = elevation + height;
-            assigned = assigned + height;
         }
     }
     *project = next;
@@ -125,11 +134,19 @@ pub fn split_uppers(project: &mut Project, run_id: &str) -> Result<(), String> {
         .ok_or("Select a run")?;
     let mut additions = Vec::new();
     let mut changed = false;
-    for lower in run
-        .cabinets
-        .iter_mut()
-        .filter(|c| c.kind == CabinetKind::Upper && c.stack_group.is_none())
-    {
+    let grouped: std::collections::BTreeSet<_> = run
+        .built_ins
+        .iter()
+        .flat_map(|g| &g.columns)
+        .flat_map(|c| &c.modules)
+        .cloned()
+        .collect();
+    for lower in run.cabinets.iter_mut().filter(|c| {
+        c.kind == CabinetKind::Upper
+            && c.stack_group.is_none()
+            && c.above_appliance.is_none()
+            && !grouped.contains(&c.id)
+    }) {
         if lower.height <= Length::ZERO {
             return Err("An upper needs positive height before splitting".into());
         }
@@ -166,11 +183,13 @@ pub fn split_uppers(project: &mut Project, run_id: &str) -> Result<(), String> {
             }
             for front in &mut bottom_section.fronts {
                 front.height = None;
+                front.opening_height = None;
             }
             top_section.id = new_id("section");
             for front in &mut top_section.fronts {
                 front.id = new_id("front");
                 front.height = None;
+                front.opening_height = None;
             }
         }
         for sink in &mut top.sinks {

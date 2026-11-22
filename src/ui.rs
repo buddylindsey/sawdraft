@@ -1,4 +1,8 @@
 //! Native desktop interface. Editable values always change the authoritative project.
+mod drawer_inspection;
+mod layout_editor;
+mod layout_extras;
+mod shopping;
 use crate::{
     application::{ChangePreview, Session, fit_run},
     defaults,
@@ -27,6 +31,7 @@ enum OutputScope {
     Room,
     Run,
     Cabinet,
+    BuiltIn,
 }
 enum ReplaceAction {
     New,
@@ -47,6 +52,16 @@ pub struct DesignerApp {
     dimensions: bool,
     face: u8,
     output_scope: OutputScope,
+    output_target: String,
+    purchase_basis: shopping::PurchaseBasis,
+    detailed_output: bool,
+    scope_reports_cache: Option<shopping::ReportCache>,
+    project_reports_cache: Option<shopping::ReportCache>,
+    snap_enabled: bool,
+    layout_band_upper: bool,
+    selected_gap: Option<crate::layout::Gap>,
+    layout_gaps: Vec<crate::layout::Gap>,
+    alignment_target: String,
     buffers: BTreeMap<String, String>,
     pending: Option<ChangePreview>,
     pending_recovery: bool,
@@ -76,6 +91,7 @@ impl DesignerApp {
             .and_then(|r| r.runs.first())
             .map(|r| r.id.clone())
             .unwrap_or_default();
+        let output_target = project.id.clone();
         let mut session = Session::new(project);
         session.path = path.clone();
         let recovery_base = path.clone().unwrap_or_else(|| {
@@ -101,6 +117,16 @@ impl DesignerApp {
             dimensions: true,
             face: 0,
             output_scope: OutputScope::Project,
+            output_target,
+            purchase_basis: shopping::PurchaseBasis::Standalone,
+            detailed_output: false,
+            scope_reports_cache: None,
+            project_reports_cache: None,
+            snap_enabled: true,
+            layout_band_upper: false,
+            selected_gap: None,
+            layout_gaps: vec![],
+            alignment_target: String::new(),
             buffers: BTreeMap::new(),
             pending: None,
             pending_recovery: false,
@@ -176,6 +202,39 @@ impl DesignerApp {
         if self.selected != id {
             self.buffers.clear();
         }
+        if id.starts_with("gap:") {
+            let found = self.session.project.rooms.iter().find_map(|room| {
+                room.runs.iter().find_map(|run| {
+                    let z = if self.layout_band_upper {
+                        run.counter_height + run.upper_gap
+                    } else {
+                        Length::ZERO
+                    };
+                    let height = if self.layout_band_upper {
+                        room.ceiling - z - run.ceiling_allowance
+                    } else {
+                        run.counter_height
+                    };
+                    [0, 1]
+                        .into_iter()
+                        .find_map(|row| {
+                            crate::layout::gaps(&self.session.project, &run.id, row, z, height)
+                                .into_iter()
+                                .find(|g| crate::drawing::gap_id(g) == id)
+                        })
+                        .map(|gap| (room.id.clone(), run.id.clone(), gap))
+                })
+            });
+            if let Some((room, run, gap)) = found {
+                self.room_id = room;
+                self.run_id = run;
+                self.face = gap.row;
+                self.selected_gap = Some(gap);
+            }
+            self.selected = id;
+            self.cabinet_id = None;
+            return;
+        }
         self.selected = id.clone();
         if let Some(p) = self.session.design.parts.iter().find(|p| p.id == id) {
             self.room_id = p.room_id.clone();
@@ -198,6 +257,15 @@ impl DesignerApp {
                 return;
             }
             for run in &room.runs {
+                if run.appliance_openings.iter().any(|o| o.id == id)
+                    || run.built_ins.iter().any(|g| g.id == id)
+                {
+                    self.room_id = room.id.clone();
+                    self.run_id = run.id.clone();
+                    self.cabinet_id = None;
+                    self.part_view = false;
+                    return;
+                }
                 if run.id == id {
                     self.room_id = room.id.clone();
                     self.run_id = id;
@@ -340,9 +408,17 @@ impl DesignerApp {
                 ui.label(format!("{}  ·  revision {}{}",self.session.project.name,self.session.project.revision,if self.session.dirty{"  ·  unsaved"}else{""}));
                 ui.separator();ui.small("1  Measure room   →   2  Arrange cabinets   →   3  Review parts   →   4  Cut & buy");
                 ui.separator();
-                egui::ComboBox::from_id_salt("output_scope").selected_text(format!("Output: {:?}",self.output_scope)).show_ui(ui,|ui|{
-                    for scope in [OutputScope::Project,OutputScope::Room,OutputScope::Run,OutputScope::Cabinet]{ui.selectable_value(&mut self.output_scope,scope,format!("{scope:?}"));}
+                let previous_scope=self.output_scope;
+                let scope_control=egui::ComboBox::from_id_salt("output_scope").selected_text(format!("Scope: {:?}",self.output_scope)).show_ui(ui,|ui|{
+                    for scope in [OutputScope::Project,OutputScope::Room,OutputScope::Run,OutputScope::Cabinet,OutputScope::BuiltIn]{
+                        let response=ui.selectable_value(&mut self.output_scope,scope,format!("{scope:?}"));
+                        self.remember(format!("scope.{scope:?}"),&response);
+                    }
                 });
+                self.remember("scope.selector",&scope_control.response);
+                if previous_scope!=self.output_scope{self.capture_scope();}
+                if self.button(ui,"scope.use_selected","Use selected item"){self.capture_scope();}
+                ui.small(self.scope_name());
                 if self.button(ui,"source","Source JSON"){self.advanced_text=serde_json::to_string_pretty(&self.session.project).unwrap_or_default();self.advanced_open=true;}
             });
         });
@@ -414,6 +490,32 @@ impl DesignerApp {
                                         self.select(run.id.clone());
                                     }
                                     ui.indent(&run.id, |ui| {
+                                        for opening in &run.appliance_openings {
+                                            let response = ui.selectable_label(
+                                                self.selected == opening.id,
+                                                format!(
+                                                    "Opening · {} · {}",
+                                                    opening.name, opening.width
+                                                ),
+                                            );
+                                            self.remember(
+                                                format!("tree.{}", opening.id),
+                                                &response,
+                                            );
+                                            if response.clicked() {
+                                                self.select(opening.id.clone());
+                                            }
+                                        }
+                                        for group in &run.built_ins {
+                                            let response = ui.selectable_label(
+                                                self.selected == group.id,
+                                                format!("Built-in · {}", group.name),
+                                            );
+                                            self.remember(format!("tree.{}", group.id), &response);
+                                            if response.clicked() {
+                                                self.select(group.id.clone());
+                                            }
+                                        }
                                         for cab in &run.cabinets {
                                             let r = ui.selectable_label(
                                                 self.selected == cab.id,
@@ -481,7 +583,7 @@ impl DesignerApp {
                                 .design
                                 .parts
                                 .iter()
-                                .filter(|p| p.cabinet_id == id)
+                                .filter(|p| p.cabinet_id == id || p.shared_with.contains(&id))
                                 .cloned()
                                 .collect();
                             for part in parts {
@@ -703,6 +805,7 @@ impl DesignerApp {
         {
             self.add_run(project, RunKind::Wall);
         }
+        let placement_source = project.clone();
         let run = project
             .rooms
             .iter_mut()
@@ -718,21 +821,30 @@ impl DesignerApp {
         cab.hinge_id.clear();
         cab.pull_id = None;
         cab.shelf_pin_id = None;
-        cab.offset = run
-            .cabinets
-            .iter()
-            .filter(|c| {
-                c.row == 0
-                    && if kind == CabinetKind::Upper {
-                        c.kind == CabinetKind::Upper
-                            && c.mount_height == run.counter_height + run.upper_gap
-                    } else {
-                        c.kind != CabinetKind::Upper
-                    }
-            })
-            .map(|c| c.offset + c.width)
-            .max()
-            .unwrap_or(run.filler_left + run.fitting_allowance / 2);
+        let z = if kind == CabinetKind::Upper {
+            run.counter_height + run.upper_gap
+        } else {
+            Length::ZERO
+        };
+        let band_height = if kind == CabinetKind::Upper && run.auto_upper_height {
+            placement_source
+                .rooms
+                .iter()
+                .find(|r| r.id == self.room_id)
+                .map(|room| run.upper_height(room.ceiling))
+                .unwrap_or(cab.height)
+        } else {
+            cab.height
+        };
+        if let Some(gap) = crate::layout::gaps(&placement_source, &run.id, 0, z, band_height)
+            .into_iter()
+            .find(|g| g.end - g.start >= cab.width)
+        {
+            cab.offset = gap.start;
+        } else {
+            self.status="No valid gap fits this cabinet. Select a wider gap, edit the run, or use a narrower/custom cabinet.".into();
+            return;
+        }
         if preset == 1 {
             cab.sections[0].fronts = vec![
                 Front::new(FrontKind::Drawer),
@@ -857,6 +969,10 @@ impl DesignerApp {
         });
     }
     fn properties(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        if self.drawer_properties(ui, project) || self.layout_properties(ui, project) {
+            return;
+        }
+        self.alignment_controls(ui, project);
         if let Some(part) = self
             .session
             .design
@@ -873,9 +989,15 @@ impl DesignerApp {
             let profiles = project.profiles.clone();
             let hardware = project.hardware.clone();
             let materials = project.materials.clone();
-            let upper_auto = project
-                .cabinet(&id)
-                .is_some_and(|(_, run, c)| c.kind == CabinetKind::Upper && run.auto_upper_height);
+            let upper_auto = project.cabinet(&id).is_some_and(|(_, run, c)| {
+                c.kind == CabinetKind::Upper
+                    && run.auto_upper_height
+                    && c.above_appliance.is_none()
+                    && !run
+                        .built_ins
+                        .iter()
+                        .any(|g| g.columns.iter().any(|col| col.modules.contains(&c.id)))
+            });
             let profile = project
                 .cabinet(&id)
                 .and_then(|(_, _, c)| project.profile(c))
@@ -883,6 +1005,10 @@ impl DesignerApp {
             if let Some(cab) = project.cabinet_mut(&id) {
                 ui.horizontal(|ui| {
                     ui.strong(&cab.name);
+                    if self.button(ui, "cabinet.inspect", "Inspect cabinet") {
+                        self.workspace = Workspace::Cabinet;
+                        self.part_view = false;
+                    }
                     if self.button(ui, "cabinet.delete", "Delete cabinet") {
                         self.status = "remove-request".into();
                     }
@@ -923,6 +1049,15 @@ impl DesignerApp {
                     &mut cab.scribe_right,
                 );
                 ui.checkbox(&mut cab.width_locked, "Keep width fixed when fitting");
+                ui.checkbox(&mut cab.height_locked, "Lock cabinet height");
+                ui.checkbox(&mut cab.depth_locked, "Lock cabinet depth");
+                ui.checkbox(&mut cab.position_locked, "Lock cabinet position");
+                if cab.above_appliance.is_some() {
+                    ui.small("Linked to a refrigerator opening. Automatic height and alignment follow its clear opening.");
+                    if self.button(ui, "cabinet.detach_fridge", "Detach refrigerator link") {
+                        cab.above_appliance = None;
+                    }
+                }
                 if !cab.width_locked {
                     self.length(ui, "cabinet.min_width", "Minimum width", &mut cab.min_width);
                     self.length(ui, "cabinet.max_width", "Maximum width", &mut cab.max_width);
@@ -1017,6 +1152,22 @@ impl DesignerApp {
                 });
                 ui.separator();
                 ui.strong("Fronts & interior");
+                let drawers: Vec<_> = cab
+                    .sections
+                    .iter()
+                    .flat_map(|s| &s.fronts)
+                    .filter(|f| f.kind == FrontKind::Drawer)
+                    .map(|f| f.id.clone())
+                    .collect();
+                for (index, front_id) in drawers.iter().enumerate() {
+                    if self.button(
+                        ui,
+                        &format!("cabinet.drawer.{index}"),
+                        &format!("Inspect drawer {}", index + 1),
+                    ) {
+                        self.selected = front_id.clone();
+                    }
+                }
                 ui.small("Blank height = share the remaining height equally. Box dimensions are separate from the visible front.");
                 if self.button(ui, "section.add", "+ Side-by-side section") {
                     cab.sections.push(Section {
@@ -1064,6 +1215,7 @@ impl DesignerApp {
                                                     FrontKind::DoorPair,
                                                     FrontKind::FalseFront,
                                                     FrontKind::Apron,
+                                                    FrontKind::Open,
                                                 ] {
                                                     ui.selectable_value(
                                                         &mut front.kind,
@@ -1076,12 +1228,30 @@ impl DesignerApp {
                                             remove_front = Some(fi);
                                         }
                                     });
+                                    let before = front.height;
                                     self.optional_length(
                                         ui,
                                         &format!("{prefix}.height"),
-                                        "Visible front height",
+                                        "Lock visible front height",
                                         &mut front.height,
                                     );
+                                    if before != front.height && front.height.is_some() {
+                                        front.opening_height = None;
+                                        self.buffers.remove(&format!("{prefix}.opening_height"));
+                                    }
+                                    let before = front.opening_height;
+                                    self.optional_length(
+                                        ui,
+                                        &format!("{prefix}.opening_height"),
+                                        "Lock clear opening height",
+                                        &mut front.opening_height,
+                                    );
+                                    if before != front.opening_height
+                                        && front.opening_height.is_some()
+                                    {
+                                        front.height = None;
+                                        self.buffers.remove(&format!("{prefix}.height"));
+                                    }
                                     if front.kind == FrontKind::Drawer {
                                         self.optional_length(
                                             ui,
@@ -1402,6 +1572,7 @@ impl DesignerApp {
                     renew_cabinet(&mut c);
                     c.stack_group = None;
                     c.stack_order = 0;
+                    c.above_appliance = None;
                     c.name.push_str(" copy");
                     c.offset = c.offset + c.width;
                     self.selected = c.id.clone();
@@ -1450,12 +1621,17 @@ impl DesignerApp {
                 self.buffers.clear();
             }
             if self.status == "remove-request" {
-                for run in project.rooms.iter_mut().flat_map(|r| &mut r.runs) {
-                    run.cabinets.retain(|c| c.id != id);
+                match crate::layout::delete_cabinet(project, &id) {
+                    Ok(next) => {
+                        *project = next;
+                        self.cabinet_id = None;
+                        self.selected = self.run_id.clone();
+                        self.status =
+                            "Cabinet deleted. The gap and neighboring positions are preserved."
+                                .into();
+                    }
+                    Err(error) => self.status = error,
                 }
-                self.cabinet_id = None;
-                self.selected = self.run_id.clone();
-                self.status = "Cabinet removed.".into();
             }
             if self.status == "sink-proposal-request" {
                 let sink_summary=project.cabinet(&id).map(|(_,_,c)|c.sinks.iter().map(|s|format!("Basin {}: proposed center {} from left / {} from back; clearances {}, manufacturer minimum {}. Auto-centered initial single-basin positions follow the proposed box; custom positions are retained.",s.name,s.center_x.display(),s.center_y.display(),s.clearance.display(),s.minimum_cabinet.map(|v|v.display()).unwrap_or_else(||"unknown".into()))).collect::<Vec<_>>()).unwrap_or_default();
@@ -1647,11 +1823,11 @@ impl DesignerApp {
                 self.status = "split-uppers-request".into();
             }
             ui.small("Automatic sizing treats a stacked column as one envelope. Manual cabinet height edits require switching this run to manual.");
-            ui.checkbox(&mut run.platform.enabled, "Separate leveled platform");
+            ui.checkbox(&mut run.platform.enabled, "Default independent kick plates");
             self.length(
                 ui,
                 "run.platform_height",
-                "Platform height",
+                "Default kick-plate height",
                 &mut run.platform.height,
             );
             self.length(ui, "run.toe", "Toe-kick setback", &mut run.platform.setback);
@@ -2040,6 +2216,9 @@ impl DesignerApp {
         }
     }
     fn drawing(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        if matches!(self.workspace, Workspace::Plan | Workspace::Elevation) {
+            self.layout_tools(ui, project);
+        }
         ui.horizontal_wrapped(|ui| {
             if self.workspace == Workspace::Cabinet {
                 for (v, label) in [
@@ -2085,20 +2264,22 @@ impl DesignerApp {
             return;
         }
         let scene = match self.workspace {
-            Workspace::Plan => drawing::plan_scene(
+            Workspace::Plan => drawing::plan_scene_band(
                 &self.session.project,
                 &self.session.design,
                 &self.room_id,
                 Some(&self.selected),
                 self.dimensions,
+                self.layout_band_upper,
             ),
-            Workspace::Elevation => drawing::elevation_scene(
+            Workspace::Elevation => drawing::elevation_scene_band(
                 &self.session.project,
                 &self.session.design,
                 &self.run_id,
                 self.face,
                 Some(&self.selected),
                 self.dimensions,
+                self.layout_band_upper,
             ),
             _ => {
                 if self.part_view {
@@ -2120,7 +2301,7 @@ impl DesignerApp {
                 }
             }
         };
-        ui.small("Click to select · drag cabinets in plan/elevation (snaps to 1/8 in) · scroll to zoom · middle-drag to pan");
+        ui.small("Click to select · drag cabinets with visible edge guides · Shift bypasses snapping · scroll to zoom · middle-drag to pan");
         self.paint_scene(ui, scene, project);
     }
     fn paint_scene(&mut self, ui: &mut egui::Ui, scene: Scene, project: &mut Project) {
@@ -2263,11 +2444,31 @@ impl DesignerApp {
             if response.clicked()
                 && let Some(id) = hit.clone()
             {
+                let prior_workspace = self.workspace;
+                let cabinet_hit = project.cabinet(&id).is_some();
                 self.select(id);
+                if cabinet_hit && matches!(prior_workspace, Workspace::Plan | Workspace::Elevation)
+                {
+                    self.workspace = prior_workspace;
+                }
             }
+            let drag_cabinet = hit.and_then(|id| {
+                project
+                    .rooms
+                    .iter()
+                    .flat_map(|r| &r.runs)
+                    .flat_map(|r| &r.cabinets)
+                    .find(|c| {
+                        c.id == id
+                            || c.sections
+                                .iter()
+                                .any(|s| s.fronts.iter().any(|f| f.id == id))
+                    })
+                    .map(|c| c.id.clone())
+            });
             if response.drag_started()
                 && matches!(self.workspace, Workspace::Plan | Workspace::Elevation)
-                && let Some(id) = hit
+                && let Some(id) = drag_cabinet
                 && let Some((_, _, c)) = project.cabinet(&id)
             {
                 self.drag_start = Some((
@@ -2279,32 +2480,101 @@ impl DesignerApp {
                 self.cabinet_id = Some(id);
                 self.buffers.clear();
             }
-            if response.drag_stopped()
-                && let Some((id, start, pointer_start)) = self.drag_start.take()
+            if (response.dragged() || response.drag_stopped())
+                && let Some((id, start, pointer_start)) = self.drag_start.clone()
+                && let Some((_, run, cabinet)) = project.cabinet(&id)
             {
                 let delta = (pos - pointer_start) / scale;
-                let shift = if let Some((_, run, c)) = project.cabinet(&id) {
-                    if self.workspace == Workspace::Plan {
-                        let a = (run.rotation as f64).to_radians();
-                        (delta.x as f64 * a.cos() + delta.y as f64 * a.sin())
-                            * if c.row == 1 { -1. } else { 1. }
-                    } else {
-                        delta.x as f64
-                    }
+                let angle = (run.rotation as f32).to_radians();
+                let row_sign = if cabinet.row == 1 { -1. } else { 1. };
+                let inches = if self.workspace == Workspace::Plan {
+                    (delta.x * angle.cos() + delta.y * angle.sin()) * row_sign
                 } else {
-                    0.
+                    delta.x
                 };
-                if let Some(c) = project.cabinet_mut(&id) {
-                    c.offset = (start + Length::from_inches(shift))
-                        .snap(l("1/8"))
-                        .max(Length::ZERO);
+                let candidate = (start + Length::from_inches(inches as f64)).snap(l("1/8"));
+                let (offset, target) = if self.snap_enabled && !ui.input(|i| i.modifiers.shift) {
+                    crate::layout::snap_offset(
+                        project,
+                        &id,
+                        candidate,
+                        Length::from_inches((8. / scale) as f64),
+                    )
+                } else {
+                    (candidate, None)
+                };
+                let proposed = crate::layout::move_cabinet(project, &id, offset);
+                let valid = proposed.is_ok();
+                if let Some(bounds) = self.widget_rects.get(&format!("drawing.{id}")) {
+                    let distance = (offset - start).inches() as f32 * scale;
+                    let shift = if self.workspace == Workspace::Plan {
+                        Vec2::new(angle.cos(), angle.sin()) * distance * row_sign
+                    } else {
+                        Vec2::new(distance, 0.)
+                    };
+                    let preview = bounds.translate(shift);
+                    let color = if valid {
+                        Color32::from_rgb(20, 125, 110)
+                    } else {
+                        Color32::from_rgb(180, 55, 30)
+                    };
+                    painter.rect_stroke(
+                        preview,
+                        0.,
+                        Stroke::new(2., color),
+                        egui::StrokeKind::Outside,
+                    );
+                    painter.line_segment(
+                        [preview.left_top(), preview.left_bottom()],
+                        Stroke::new(2., color),
+                    );
+                    let label = match &proposed {
+                        Err(error) => error.clone(),
+                        Ok(_) => format!(
+                            "{} · position {} · hold Shift to bypass snapping",
+                            target.unwrap_or_else(|| "Move".into()),
+                            offset
+                        ),
+                    };
+                    painter.text(
+                        rect.left_top() + Vec2::new(10., 10.),
+                        egui::Align2::LEFT_TOP,
+                        label,
+                        egui::FontId::proportional(12.),
+                        color,
+                    );
+                }
+                if response.drag_stopped() {
+                    self.drag_start = None;
+                    match proposed {
+                        Ok(next) => *project = next,
+                        Err(error) => self.status = error,
+                    }
                 }
             }
         }
     }
     fn cutting(&mut self, ui: &mut egui::Ui) {
-        let cut = crate::cutting::optimize(&self.session.project, &self.session.design);
-        ui.heading("Chosen feasible cutting plan");
+        if self.purchase_basis == shopping::PurchaseBasis::Allocation {
+            ui.label("Allocation review has no standalone cutting plan. Use the scope shopping plan to calculate cuts.");
+            if self.button(ui, "cutting.standalone", "Show standalone scope plan") {
+                self.purchase_basis = shopping::PurchaseBasis::Standalone;
+            }
+            return;
+        }
+        let report = match self.cached_reports(false) {
+            Ok(r) => r,
+            Err(e) => {
+                ui.label(e);
+                return;
+            }
+        };
+        let cut = report.cuts;
+        ui.heading(format!(
+            "Cutting plan · {} · {}",
+            self.scope_kind(),
+            self.scope_name()
+        ));
         ui.label(format!(
             "Revision {} · {} sheet layouts · {} boards",
             self.session.project.revision,
@@ -2318,6 +2588,11 @@ impl DesignerApp {
             }
             for stock in cut.sheets.iter().chain(&cut.boards) {
                 ui.group(|ui| {
+                    if self.selected == stock.id {
+                        ui.colored_label(Color32::from_rgb(30, 125, 100), "Selected cutting map");
+                        ui.scroll_to_cursor(Some(egui::Align::TOP));
+                        self.selected.clear();
+                    }
                     ui.strong(format!(
                         "{} · {} · {} × {} × {}{}",
                         stock.id,
@@ -2428,98 +2703,22 @@ impl DesignerApp {
         });
     }
     fn purchases(&mut self, ui: &mut egui::Ui) {
-        let cut = crate::cutting::optimize(&self.session.project, &self.session.design);
-        let estimate = crate::estimate::estimate(&self.session.project, &self.session.design, &cut);
-        ui.heading("Purchases & cost");
-        ui.label(format!(
-            "{} · project revision {}",
-            estimate.currency, self.session.project.revision
-        ));
-        ui.horizontal_wrapped(|ui| {
-            ui.strong(format!(
-                "Known purchases: {:.2}",
-                estimate.known_purchase_cents as f64 / 100.
-            ));
-            ui.label(match estimate.purchase_total_cents {
-                Some(v) => format!("Complete purchase estimate: {:.2}", v as f64 / 100.),
-                None => "Estimate incomplete · missing prices / unresolved parts".into(),
-            });
-            ui.label(format!(
-                "Known consumed value: {:.2}",
-                estimate.known_consumed_cents as f64 / 100.
-            ));
-        });
-        ui.small("Buy quantities round shared needs once at project scope. Consumed value and leftovers are separate from cash purchases.");
-        if self.button(ui, "project.catalog", "Edit materials, stock & prices") {
-            self.cabinet_id = None;
-            self.selected = project_id(&self.session.project);
-            self.buffers.clear();
-        }
-        egui::ScrollArea::both().show(ui,|ui|{
-            egui::Grid::new("purchase_table").striped(true).spacing([12.,8.]).show(ui,|ui|{
-                for h in ["Product","Unit","Required","Buy","Owned","Leftover","Purchase cost"]{ui.strong(h);}ui.end_row();
-                for line in &estimate.lines{
-                    ui.label(&line.name);ui.label(&line.unit);ui.label(format!("{:.2}",line.required));ui.label(line.purchase_quantity.to_string());ui.label(line.existing_quantity.to_string());ui.label(format!("{:.2}",line.leftover));
-                    ui.label(line.purchase_cost_cents.map(|v|format!("{:.2}",v as f64/100.)).unwrap_or_else(||"unknown".into()));ui.end_row();
-                }
-            });
-            for missing in &estimate.missing_prices{ui.colored_label(Color32::from_rgb(170,89,22),format!("Missing price: {missing}"));}
-            for issue in &estimate.issues{ui.label(issue);}
-            ui.separator();ui.strong("Wood consumption & purchasing basis");
-            for m in &estimate.materials{
-                ui.group(|ui|{
-                    ui.strong(&m.name);
-                    ui.label(format!("Ready raw panels: {:.2} sq ft · provisional panels: {:.2} sq ft",m.raw_square_feet,m.provisional_square_feet));
-                    if m.finished_board_feet>0.{
-                        ui.label(format!("Finished hardwood: {:.2} board ft · rough required before allowance: {:.2} board ft",m.finished_board_feet,m.rough_required_board_feet));
-                        ui.label(format!("Purchase allowance {:.1}% → {:.2} estimated board ft · selected physical stock: {:.2} board ft",m.allowance_percent,m.estimated_purchase_board_feet,m.selected_stock_board_feet));
-                    }
-                });
-            }
-            ui.separator();ui.strong("Allocated project purchases by scope");
-            let wanted=match self.output_scope {OutputScope::Project=>Some(self.session.project.id.as_str()),OutputScope::Room=>Some(self.room_id.as_str()),OutputScope::Run=>Some(self.run_id.as_str()),OutputScope::Cabinet=>self.cabinet_id.as_deref()};
-            for scope in estimate.scopes.iter().filter(|s|self.output_scope==OutputScope::Project||wanted==Some(s.id.as_str())){
-                ui.label(format!("{} · {}: {} {:.2}{}",scope.scope,scope.name,estimate.currency,scope.known_purchase_cents as f64/100.,if scope.purchase_total_cents.is_none(){" known; incomplete"}else{""}));
-            }
-            ui.small("These allocations reconcile to the complete project's shared purchases. A scoped export preserves this revision's physical parts, including the full shared platform, and may require different stock/package rounding.");
-        });
-    }
-    fn scoped_design(&self) -> Result<(Project, Design), String> {
-        let (scope, id) = match self.output_scope {
-            OutputScope::Project => ("project", self.session.project.id.as_str()),
-            OutputScope::Room => ("room", self.room_id.as_str()),
-            OutputScope::Run => ("run", self.run_id.as_str()),
-            OutputScope::Cabinet => (
-                "cabinet",
-                self.cabinet_id
-                    .as_deref()
-                    .ok_or("Select a cabinet before exporting cabinet scope")?,
-            ),
-        };
-        crate::application::scoped_export(&self.session.project, &self.session.design, scope, id)
+        self.shopping_purchases(ui);
     }
     fn export(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
-            .set_title("Export workshop PDF and CSV files")
+            .set_title("Export selected scope")
             .pick_folder()
         {
-            let (project, design) = match self.scoped_design() {
-                Ok(p) => p,
-                Err(e) => {
-                    self.status = e;
-                    return;
-                }
-            };
-            let cut = crate::cutting::optimize(&project, &design);
-            let estimate = crate::estimate::estimate(&project, &design, &cut);
-            self.status = match crate::export::export_all(&project, &design, &cut, &estimate, &path)
-            {
+            self.status = match self.export_current(&path) {
                 Ok(paths) => format!(
-                    "Exported {} workshop files to {}.",
+                    "Exported {} files for {} · {} to {}.",
                     paths.len(),
+                    self.scope_kind(),
+                    self.scope_name(),
                     path.display()
                 ),
-                Err(e) => e,
+                Err(error) => error,
             };
         }
     }
@@ -2542,7 +2741,9 @@ impl DesignerApp {
                     }
                     for issue in &preview.design.issues {ui.label(format!("{:?}: {}",issue.severity,issue.message));}
                 });
-                ui.horizontal(|ui|{apply=self.button(ui,"preview.apply","Apply proposed change");cancel=self.button(ui,"preview.cancel","Cancel");});
+                for error in &preview.blocking_errors { ui.colored_label(Color32::RED,error); }
+                let valid=preview.blocking_errors.is_empty();
+                ui.horizontal(|ui|{ui.add_enabled_ui(valid,|ui|{apply=self.button(ui,"preview.apply","Apply proposed change");});cancel=self.button(ui,"preview.cancel","Cancel");});
             });
             if apply && let Some(p) = self.pending.take() {
                 if self.pending_recovery {
@@ -2579,11 +2780,13 @@ impl DesignerApp {
                     };
                 }
                 self.buffers.clear();
+                self.normalize_selection();
             }
             if cancel {
                 self.pending = None;
                 self.pending_recovery = false;
                 self.buffers.clear();
+                self.normalize_selection();
                 self.status = "Proposal cancelled. Original design retained.".into();
             }
         }
@@ -2700,10 +2903,10 @@ fn point_in_polygon(point: Pos2, vertices: &[Pos2]) -> bool {
     }
     !(positive && negative)
 }
-fn project_id(project: &Project) -> String {
-    project.id.clone()
-}
 fn color(value: &str) -> Color32 {
+    if value == "none" {
+        return Color32::TRANSPARENT;
+    }
     let s = value.trim_start_matches('#');
     if s.len() == 6
         && let Ok(n) = u32::from_str_radix(s, 16)

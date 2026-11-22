@@ -11,15 +11,21 @@ use std::{
 pub fn parse_project(input: &str) -> Result<Project, String> {
     let value: Value = serde_json::from_str(input).map_err(|e| format!("JSON: {e}"))?;
     validate_document(&value, false)?;
-    let project: Project = serde_json::from_value(value).map_err(|e| format!("Project: {e}"))?;
+    let mut project: Project =
+        serde_json::from_value(value).map_err(|e| format!("Project: {e}"))?;
+    if project.format_version == 1 {
+        crate::layout::materialize_platforms(&mut project);
+        project.format_version = 2;
+    }
     validate_references(&project)?;
     Ok(project)
 }
 pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
     let value: Value = serde_json::from_str(input).map_err(|e| format!("JSON: {e}"))?;
     validate_document(&value, true)?;
-    let doc: CabinetDocument =
+    let mut doc: CabinetDocument =
         serde_json::from_value(value).map_err(|e| format!("Cabinet: {e}"))?;
+    doc.format_version = 2;
     let mut wrapper = crate::defaults::empty_project();
     wrapper.profiles = doc.profiles.clone();
     wrapper.materials = doc.materials.clone();
@@ -35,28 +41,30 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
     Ok(doc)
 }
 fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
-    if value.get("format_version").and_then(Value::as_u64) != Some(1) {
-        return Err("Unsupported format_version. This application reads version 1; keep the original file and use a compatible application or explicit migration.".into());
+    let version = value.get("format_version").and_then(Value::as_u64);
+    if !matches!(version, Some(1) | Some(2)) {
+        return Err("Unsupported format_version. This application reads versions 1 and 2; keep the original file and use a compatible application.".into());
     }
     static PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
-    let validator = if cabinet {
-        CABINET.get_or_init(|| {
-            jsonschema::validator_for(
-                &serde_json::from_str(include_str!("../schema/cabinet.schema.json"))
-                    .expect("bundled cabinet schema"),
-            )
-            .expect("valid schema")
-        })
-    } else {
-        PROJECT.get_or_init(|| {
-            jsonschema::validator_for(
-                &serde_json::from_str(include_str!("../schema/project.schema.json"))
-                    .expect("bundled project schema"),
-            )
-            .expect("valid schema")
-        })
+    static LEGACY_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static LEGACY_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
+    let (slot, schema) = match (cabinet, version) {
+        (false, Some(1)) => (
+            &LEGACY_PROJECT,
+            include_str!("../schema/project-v1.schema.json"),
+        ),
+        (true, Some(1)) => (
+            &LEGACY_CABINET,
+            include_str!("../schema/cabinet-v1.schema.json"),
+        ),
+        (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
+        (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),
     };
+    let validator = slot.get_or_init(|| {
+        jsonschema::validator_for(&serde_json::from_str(schema).expect("bundled schema"))
+            .expect("valid bundled schema")
+    });
     let errors = validator
         .iter_errors(value)
         .take(12)
@@ -153,7 +161,82 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
         }
         for run in &room.runs {
             add(&run.id)?;
+            let mut grouped = BTreeSet::new();
+            for opening in &run.appliance_openings {
+                add(&opening.id)?;
+                let mut sides = BTreeSet::new();
+                for panel in &opening.enclosure_panels {
+                    add(&panel.id)?;
+                    need_material(p, &panel.material_id)?;
+                    if panel.side == Alignment::Center || !sides.insert(format!("{:?}", panel.side))
+                    {
+                        return Err(format!(
+                            "{}: enclosure allows one left and one right panel",
+                            opening.id
+                        ));
+                    }
+                }
+            }
+            for group in &run.built_ins {
+                add(&group.id)?;
+                if group.columns.is_empty() {
+                    return Err(format!("{}: built-in needs at least one column", group.id));
+                }
+                for column in &group.columns {
+                    if column.modules.is_empty() {
+                        return Err(format!(
+                            "{}: built-in column needs cabinet modules",
+                            group.id
+                        ));
+                    }
+                    for id in &column.modules {
+                        if !run.cabinets.iter().any(|c| &c.id == id) || !grouped.insert(id.clone())
+                        {
+                            return Err(format!(
+                                "{}: missing or multiply grouped cabinet module {id}",
+                                group.id
+                            ));
+                        }
+                    }
+                }
+            }
+            let mut prefixes = BTreeSet::new();
+            if let Some(spans) = &run.platform_spans {
+                for span in spans {
+                    add(&span.id)?;
+                    if span.part_prefix.is_empty() || !prefixes.insert(span.part_prefix.clone()) {
+                        return Err(format!(
+                            "{}: platform physical part prefix must be nonempty and unique",
+                            span.id
+                        ));
+                    }
+                    if let Some(profile) = &span.profile_override {
+                        check_profile(p, profile)?;
+                    } else if !p.profiles.iter().any(|v| v.id == span.profile_id) {
+                        return Err(format!("{}: unknown platform profile", span.id));
+                    }
+                    if span.width <= crate::measure::Length::ZERO
+                        || span.depth <= crate::measure::Length::ZERO
+                    {
+                        return Err(format!(
+                            "{}: platform span dimensions must be positive",
+                            span.id
+                        ));
+                    }
+                }
+            }
             for cabinet in &run.cabinets {
+                if let Some(link) = &cabinet.above_appliance
+                    && (cabinet.kind != CabinetKind::Upper
+                        || !run.appliance_openings.iter().any(|o| {
+                            o.id == link.opening_id && o.kind == ApplianceKind::Refrigerator
+                        }))
+                {
+                    return Err(format!(
+                        "{}: refrigerator-upper link must reference a refrigerator opening on this run",
+                        cabinet.id
+                    ));
+                }
                 add(&cabinet.id)?;
                 if let Some(profile) = &cabinet.profile_override {
                     check_profile(p, profile)?;
@@ -380,6 +463,11 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
             .unwrap_or("")
             .to_owned(),
     );
+    if c.above_appliance.take().is_some() {
+        c.notes.push_str("\nStandalone export detached the refrigerator link; saved cabinet dimensions and mounting elevation are retained. Verify the target appliance opening before installation.");
+    }
+    c.stack_group = None;
+    c.stack_order = 0;
     c.shelf_pin_id = Some(
         p.effective_hardware_id(&c, HardwareKind::ShelfPin)
             .unwrap_or("")
@@ -387,7 +475,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     );
     Ok(CabinetDocument {
         format: "cabinet-designer-cabinet".into(),
-        format_version: 1,
+        format_version: 2,
         cabinet: c,
         source_platform: Some(run.platform.clone()),
         profiles: p.profiles.clone(),

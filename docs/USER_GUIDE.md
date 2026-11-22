@@ -62,10 +62,21 @@ Project hardware defaults are explicit saved inputs for slides, hinges, handles/
 
 Record **Planned**, **Cut** or **Assembled** in cabinet/part details. Ready dimensions are required before recording cut/assembled work. Edits to started parts preview old/new dimensions, material, changed machining or removal. The project retains prior physical details. Undo/redo changes the design while retaining physical history; it does not undo a real cut.
 
-The top **Output** selector chooses project, room, run or cabinet export scope. Scoped exports retain the original revision's physical part identities and geometry. Cabinet exports explicitly include the selected run's complete shared platform, rather than shrinking it around the selected cabinet. A scoped export is an independently rounded job and can need different whole-sheet/package purchases; the Purchases scope rows instead allocate the complete project's shared purchases.
+The top **Output** selector chooses project, room, run or cabinet export scope. Scoped exports retain the original revision's physical part identities and geometry. Each cabinet export includes only that cabinet's independent kick plate, plus applicable shared panels; neighboring kick plates remain separate. A scoped export is an independently rounded job and can need different whole-sheet/package purchases; the Purchases scope rows instead allocate the complete project's shared purchases.
 
 **Export PDF + CSV** writes printable plans and cut, hardware, purchase and cost tables to a chosen directory. Labels preserve revision and part identities. Native saving remains separate from reports. Review provisional/excluded items and incomplete estimates before cutting or buying.
 
 ## Supported boundaries
 
 The first release models independent straight runs, single/opposing-row islands, face-frame construction inputs, rectangular self-built wooden drawers, ordinary doors/fronts and supported profiles. It does not include corner construction, arbitrary geometry/joinery, plumbing-shaped drawers, CNC output, countertop design, structural certification, cloud accounts or automatic pricing. Custom inputs can remain provisional when verified construction, hardware or site information is missing.
+
+
+### Layout refinements
+
+Use Layout to select a measured run and an available gap. Add appliance opening reserves space for a range, dishwasher, ice machine, refrigerator or other appliance. Preset dimensions are placeholders: enter the selected model's actual clear opening and supplied clearance evidence. Select a refrigerator to preview an upper above it or add real enclosure panels. Advanced reservations describe service and door-swing space.
+
+Delete cabinet is beside its name. Deleting leaves a gap and preserves every neighbor's position and independent kick plate. Close gap and Fit run are explicit previewed actions. Snap is visible in Layout; hold Shift while dragging to bypass it. Align left/center/right uses a selected reference cabinet or opening.
+
+Click a drawer front, or its drawer button in the cabinet panel, to inspect front, opening, box and usable dimensions, slide rules and associated parts. Lock visible front height or clear opening height; Equalize clears drawer-height locks in that section.
+
+Shopping & Building keeps a captured scope (including its name). Use selected explicitly to change its target. Standalone shopping plan calculates whole stock and packages for that scope. Share of combined project purchases displays allocation only; it is not a list of whole sheets to buy. Expand a purchase to inspect contributing parts and cutting maps. Exports default to concise front/section build sheets; detailed part/machining pages are optional.

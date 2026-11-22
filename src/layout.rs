@@ -1,0 +1,1285 @@
+//! Exact, transactional run-layout operations shared by the GUI and headless clients.
+use crate::{measure::Length, model::*, placement::panel_thickness};
+const Z: Length = Length::ZERO;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Gap {
+    pub run_id: String,
+    pub row: u8,
+    pub z: Length,
+    pub height: Length,
+    pub start: Length,
+    pub end: Length,
+}
+pub fn run<'a>(p: &'a Project, id: &str) -> Option<(&'a Room, &'a Run)> {
+    p.rooms
+        .iter()
+        .find_map(|room| room.runs.iter().find(|r| r.id == id).map(|r| (room, r)))
+}
+fn run_mut<'a>(p: &'a mut Project, id: &str) -> Result<&'a mut Run, String> {
+    p.rooms
+        .iter_mut()
+        .flat_map(|r| &mut r.runs)
+        .find(|r| r.id == id)
+        .ok_or_else(|| "Select an existing run".into())
+}
+fn intersects(a: Length, b: Length, c: Length, d: Length) -> bool {
+    a < d && c < b
+}
+fn vertical(c: &Cabinet) -> (Length, Length) {
+    if c.kind == CabinetKind::Upper {
+        (c.mount_height, c.mount_height + c.height)
+    } else {
+        (Z, c.height)
+    }
+}
+fn horizontal(p: &Project, c: &Cabinet) -> (Length, Length) {
+    (
+        c.offset - panel_thickness(p, c, c.surfaces.left) - c.scribe_left,
+        c.offset + c.width + panel_thickness(p, c, c.surfaces.right) + c.scribe_right,
+    )
+}
+fn opening_intervals(
+    p: &Project,
+    r: &Run,
+    row: u8,
+    z: Length,
+    height: Length,
+) -> Vec<(Length, Length)> {
+    let mut spans = vec![];
+    for o in r.appliance_openings.iter().filter(|o| o.row == row) {
+        if intersects(z, z + height, o.mount_height, o.mount_height + o.height) {
+            spans.push((o.offset, o.offset + o.width));
+        }
+        for zone in o.service_zones.iter().chain(&o.door_swing_zones) {
+            if intersects(
+                z,
+                z + height,
+                o.mount_height + zone.z,
+                o.mount_height + zone.z + zone.height,
+            ) {
+                spans.push((o.offset + zone.x, o.offset + zone.x + zone.width));
+            }
+        }
+        for panel in &o.enclosure_panels {
+            if intersects(
+                z,
+                z + height,
+                panel.mount_height,
+                panel.mount_height + panel.height,
+            ) {
+                let t = p
+                    .material(&panel.material_id)
+                    .map(|m| m.thickness)
+                    .unwrap_or(Z);
+                let x = match panel.side {
+                    Alignment::Left => o.offset - t,
+                    Alignment::Right => o.offset + o.width,
+                    Alignment::Center => o.offset,
+                };
+                spans.push((x, x + t));
+            }
+        }
+    }
+    spans
+}
+/// Union occupied intervals at the requested vertical band. Touching edges are legal.
+pub fn gaps(p: &Project, run_id: &str, row: u8, z: Length, height: Length) -> Vec<Gap> {
+    let Some((_, r)) = run(p, run_id) else {
+        return vec![];
+    };
+    if height <= Z || row > 1 || (row == 1 && r.kind != RunKind::Island) {
+        return vec![];
+    }
+    let lo = r.filler_left;
+    let hi = r.length - r.filler_right - r.fitting_allowance;
+    if hi <= lo {
+        return vec![];
+    }
+    let mut spans = opening_intervals(p, r, row, z, height);
+    spans.extend(r.cabinets.iter().filter(|c| c.row == row).filter_map(|c| {
+        let (a, b) = vertical(c);
+        intersects(z, z + height, a, b).then(|| horizontal(p, c))
+    }));
+    spans.sort();
+    let mut cursor = lo;
+    let mut result = vec![];
+    for (a, b) in spans {
+        let a = a.max(lo);
+        let b = b.min(hi);
+        if b <= cursor || b <= a {
+            continue;
+        }
+        if a > cursor {
+            result.push(Gap {
+                run_id: run_id.into(),
+                row,
+                z,
+                height,
+                start: cursor,
+                end: a,
+            });
+        }
+        cursor = cursor.max(b);
+    }
+    if cursor < hi {
+        result.push(Gap {
+            run_id: run_id.into(),
+            row,
+            z,
+            height,
+            start: cursor,
+            end: hi,
+        });
+    }
+    result
+}
+fn issue(id: &str, message: impl Into<String>) -> Issue {
+    Issue {
+        severity: Severity::Error,
+        entity_id: id.into(),
+        field: "layout".into(),
+        message: message.into(),
+    }
+}
+pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
+    let Some((room, r)) = run(p, run_id) else {
+        return vec![issue(run_id, "Run does not exist")];
+    };
+    let mut errors = vec![];
+    if r.length <= Z
+        || r.filler_left < Z
+        || r.filler_right < Z
+        || r.fitting_allowance < Z
+        || r.filler_left + r.filler_right + r.fitting_allowance >= r.length
+    {
+        errors.push(issue(&r.id,"Run length must leave positive usable space after nonnegative fillers and fitting allowance"));
+    }
+    let lo = r.filler_left;
+    let hi = r.length - r.filler_right - r.fitting_allowance;
+    for (i, c) in r.cabinets.iter().enumerate() {
+        let (a, b) = horizontal(p, c);
+        let (z, top) = vertical(c);
+        if c.width <= Z
+            || c.height <= Z
+            || c.depth <= Z
+            || a < lo
+            || b > hi
+            || z < Z
+            || top > room.ceiling
+            || c.row > 1
+            || (c.row == 1 && r.kind != RunKind::Island)
+        {
+            errors.push(issue(
+                &c.id,
+                format!(
+                    "{} must fit within its run and floor/ceiling bounds",
+                    c.name
+                ),
+            ));
+        }
+        for other in r.cabinets.iter().skip(i + 1).filter(|o| o.row == c.row) {
+            let (x, y) = horizontal(p, other);
+            let (v, w) = vertical(other);
+            if intersects(a, b, x, y) && intersects(z, top, v, w) {
+                errors.push(issue(&c.id, format!("{} overlaps {}", c.name, other.name)));
+                errors.push(issue(
+                    &other.id,
+                    format!("{} overlaps {}", other.name, c.name),
+                ));
+            }
+        }
+        if opening_intervals(p, r, c.row, z, top - z)
+            .iter()
+            .any(|(x, y)| intersects(a, b, *x, *y))
+        {
+            errors.push(issue(
+                &c.id,
+                format!(
+                    "{} overlaps an appliance opening, enclosure or clearance zone",
+                    c.name
+                ),
+            ));
+        }
+    }
+    for (i, o) in r.appliance_openings.iter().enumerate() {
+        if o.offset < lo
+            || o.offset + o.width > hi
+            || o.mount_height < Z
+            || o.mount_height + o.height > room.ceiling
+            || o.width <= Z
+            || o.height <= Z
+            || o.depth <= Z
+            || o.row > 1
+            || (o.row == 1 && r.kind != RunKind::Island)
+        {
+            errors.push(issue(&o.id,"Appliance opening must have positive dimensions within the run and floor/ceiling bounds"));
+        }
+        for other in r
+            .appliance_openings
+            .iter()
+            .skip(i + 1)
+            .filter(|v| v.row == o.row)
+        {
+            if intersects(
+                o.offset,
+                o.offset + o.width,
+                other.offset,
+                other.offset + other.width,
+            ) && intersects(
+                o.mount_height,
+                o.mount_height + o.height,
+                other.mount_height,
+                other.mount_height + other.height,
+            ) {
+                errors.push(issue(&o.id, format!("{} overlaps {}", o.name, other.name)));
+            }
+        }
+    }
+    for o in &r.appliance_openings {
+        let dimensions = [o.body_width, o.body_height, o.body_depth];
+        let clearances = [
+            o.clearance_left,
+            o.clearance_right,
+            o.clearance_top,
+            o.clearance_back,
+        ];
+        if dimensions.iter().flatten().any(|v| *v <= Z)
+            || clearances.iter().flatten().any(|v| *v < Z)
+        {
+            errors.push(issue(
+                &o.id,
+                "Appliance body dimensions must be positive and clearances nonnegative",
+            ));
+        }
+        if o.body_width.is_some_and(|w| {
+            w + o.clearance_left.unwrap_or(Z) + o.clearance_right.unwrap_or(Z) > o.width
+        }) || o
+            .body_height
+            .is_some_and(|h| h + o.clearance_top.unwrap_or(Z) > o.height)
+            || o.body_depth
+                .is_some_and(|d| d + o.clearance_back.unwrap_or(Z) > o.depth)
+        {
+            errors.push(issue(
+                &o.id,
+                "Appliance body and supplied clearances exceed the reserved opening",
+            ));
+        }
+        for zone in o.service_zones.iter().chain(&o.door_swing_zones) {
+            if zone.width <= Z
+                || zone.height <= Z
+                || zone.depth <= Z
+                || o.mount_height + zone.z < Z
+                || o.mount_height + zone.z + zone.height > room.ceiling
+            {
+                errors.push(issue(&o.id,"Appliance clearance zones need positive dimensions within the floor/ceiling envelope"));
+            }
+        }
+        for panel in &o.enclosure_panels {
+            let t = p
+                .material(&panel.material_id)
+                .map(|m| m.thickness)
+                .unwrap_or(Z);
+            let x = match panel.side {
+                Alignment::Left => o.offset - t,
+                Alignment::Right => o.offset + o.width,
+                Alignment::Center => o.offset,
+            };
+            if panel.side == Alignment::Center
+                || t <= Z
+                || panel.depth <= Z
+                || panel.height <= Z
+                || panel.mount_height < Z
+                || panel.mount_height + panel.height > room.ceiling
+                || x < lo
+                || x + t > hi
+            {
+                errors.push(issue(&o.id,"Enclosure panels require left/right sides and positive dimensions within the run and ceiling"));
+            }
+        }
+        if !o.clearances_verified
+            || o.model.trim().is_empty()
+            || o.source.trim().is_empty()
+            || dimensions.iter().any(Option::is_none)
+            || clearances.iter().any(Option::is_none)
+        {
+            errors.push(Issue{severity:Severity::Provisional,entity_id:o.id.clone(),field:"appliance".into(),message:format!("{} needs the selected model, manufacturer source, body dimensions and verified installation clearances",o.name)});
+        }
+    }
+    if let Some(spans) = &r.platform_spans {
+        for (i, span) in spans.iter().enumerate().filter(|(_, s)| s.platform.enabled) {
+            let owner = span.members.first().map(String::as_str).unwrap_or(&span.id);
+            let a = span.offset;
+            let b = a + span.width;
+            let top = span.platform.height;
+            if span.members.len() != 1
+                || !r
+                    .cabinets
+                    .iter()
+                    .any(|c| c.id == owner && c.kind != CabinetKind::Upper)
+                || a < lo
+                || b > hi
+                || span.width <= Z
+                || span.depth <= Z
+                || top <= Z
+                || top > room.ceiling
+                || span.row > 1
+                || (span.row == 1 && r.kind != RunKind::Island)
+            {
+                errors.push(issue(owner,"Each independent cabinet platform needs one owner and positive dimensions within the run and ceiling"));
+            }
+            if opening_intervals(p, r, span.row, Z, top)
+                .iter()
+                .any(|(x, y)| intersects(a, b, *x, *y))
+            {
+                errors.push(issue(
+                    owner,
+                    "Cabinet platform overlaps an appliance opening, enclosure or clearance zone",
+                ));
+            }
+            if spans.iter().skip(i + 1).any(|s| {
+                s.platform.enabled
+                    && s.row == span.row
+                    && intersects(a, b, s.offset, s.offset + s.width)
+            }) {
+                errors.push(issue(owner,"Independent cabinet platforms overlap; correct their individual dimensions or positions"));
+            }
+            for c in r
+                .cabinets
+                .iter()
+                .filter(|c| c.row == span.row && c.id != owner)
+            {
+                let body = crate::placement::envelope(p, r, c);
+                let (x, y) = horizontal(p, c);
+                if intersects(Z, top, body.z, body.z + body.height) && intersects(a, b, x, y) {
+                    errors.push(issue(
+                        owner,
+                        format!("Cabinet platform overlaps the body of {}", c.name),
+                    ));
+                }
+            }
+        }
+    }
+    for g in &r.built_ins {
+        if !g.construction_verified || g.source.trim().is_empty() {
+            errors.push(Issue{severity:Severity::Provisional,entity_id:g.id.clone(),field:"built_in".into(),message:format!("{} is a planning group; verify module limits, joints, wall mounting and installation from a documented construction source",g.name)});
+        }
+    }
+    errors
+}
+fn checked(previous: &Project, next: Project, run_id: &str) -> Result<Project, String> {
+    let prior = conflicts(previous, run_id);
+    let platforms_changed = run(previous, run_id).map(|(_, r)| &r.platform_spans)
+        != run(&next, run_id).map(|(_, r)| &r.platform_spans);
+    if let Some(e) = conflicts(&next, run_id).iter().find(|e| {
+        e.severity == Severity::Error
+            && (platforms_changed
+                || previous.cabinet(&e.entity_id).map(|(_, _, c)| c)
+                    != next.cabinet(&e.entity_id).map(|(_, _, c)| c)
+                || !prior
+                    .iter()
+                    .any(|old| old.entity_id == e.entity_id && old.message == e.message))
+    }) {
+        return Err(e.message.clone());
+    }
+    Ok(next)
+}
+fn platform_span(r: &Run, c: &Cabinet) -> PlatformSpan {
+    PlatformSpan {
+        id: format!("platform-{}", c.id),
+        part_prefix: c.id.clone(),
+        platform: r.platform.clone(),
+        row: c.row,
+        offset: c.offset,
+        width: c.width,
+        depth: c.depth,
+        profile_id: c.profile_id.clone(),
+        profile_override: c.profile_override.clone(),
+        members: vec![c.id.clone()],
+    }
+}
+/// Save independent cabinet bases, retaining already explicit singleton edits.
+pub fn materialize_platforms(p: &mut Project) {
+    for r in p.rooms.iter_mut().flat_map(|r| &mut r.runs) {
+        let Some(old) = r.platform_spans.clone() else {
+            r.platform_spans = Some(
+                r.cabinets
+                    .iter()
+                    .filter(|c| c.kind != CabinetKind::Upper && r.platform.enabled)
+                    .map(|c| platform_span(r, c))
+                    .collect(),
+            );
+            continue;
+        };
+        let mut spans = vec![];
+        for span in old {
+            if span.members.len() == 1 {
+                if r.cabinets.iter().any(|c| span.members[0] == c.id) {
+                    spans.push(span);
+                }
+            } else {
+                for c in r
+                    .cabinets
+                    .iter()
+                    .filter(|c| c.kind != CabinetKind::Upper && span.members.contains(&c.id))
+                {
+                    let mut own = platform_span(r, c);
+                    own.platform = span.platform.clone();
+                    spans.push(own);
+                }
+            }
+        }
+        r.platform_spans = Some(spans);
+    }
+}
+pub fn add_platform_for_cabinet(p: &mut Project, id: &str) -> Result<(), String> {
+    let (_, r, c) = p.cabinet(id).ok_or("Cabinet does not exist")?;
+    if c.kind == CabinetKind::Upper || !r.platform.enabled || r.platform_spans.is_none() {
+        return Ok(());
+    }
+    let run_id = r.id.clone();
+    let span = platform_span(r, c);
+    let spans = run_mut(p, &run_id)?
+        .platform_spans
+        .as_mut()
+        .expect("explicit spans");
+    if !spans.iter().any(|s| s.members.iter().any(|m| m == id)) {
+        spans.push(span);
+    }
+    Ok(())
+}
+fn sync_platform(p: &mut Project, id: &str, old: &Cabinet) {
+    let Some((_, r, c)) = p.cabinet(id) else {
+        return;
+    };
+    let r_id = r.id.clone();
+    let c = c.clone();
+    if let Ok(r) = run_mut(p, &r_id)
+        && let Some(spans) = &mut r.platform_spans
+    {
+        for s in spans.iter_mut().filter(|s| s.members == [id]) {
+            s.offset = s.offset + c.offset - old.offset;
+            s.row = c.row;
+            s.width = s.width + c.width - old.width;
+            s.depth = s.depth + c.depth - old.depth;
+        }
+    }
+}
+pub fn delete_cabinet(p: &Project, id: &str) -> Result<Project, String> {
+    let (_, r, _) = p.cabinet(id).ok_or("Select a cabinet to delete")?;
+    let run_id = r.id.clone();
+    let mut next = p.clone();
+    materialize_platforms(&mut next);
+    let r = run_mut(&mut next, &run_id)?;
+    r.cabinets.retain(|c| c.id != id);
+    if let Some(spans) = &mut r.platform_spans {
+        spans.retain(|s| !s.members.iter().any(|m| m == id));
+    }
+    for g in &mut r.built_ins {
+        for col in &mut g.columns {
+            col.modules.retain(|m| m != id);
+        }
+    }
+    Ok(next)
+}
+pub fn move_cabinet(p: &Project, id: &str, offset: Length) -> Result<Project, String> {
+    let (_, r, c) = p.cabinet(id).ok_or("Select a cabinet to move")?;
+    if c.position_locked && c.offset != offset {
+        return Err(format!("{} has a locked position", c.name));
+    }
+    let r_id = r.id.clone();
+    let old = c.clone();
+    let mut next = p.clone();
+    next.cabinet_mut(id).unwrap().offset = offset;
+    sync_platform(&mut next, id, &old);
+    checked(p, next, &r_id)
+}
+pub fn align_cabinet(
+    p: &Project,
+    id: &str,
+    target: &str,
+    alignment: Alignment,
+) -> Result<Project, String> {
+    let (_, r, c) = p.cabinet(id).ok_or("Select a cabinet to align")?;
+    let (x, w) = r
+        .cabinets
+        .iter()
+        .find(|o| o.id == target && o.id != id)
+        .map(|o| (o.offset, o.width))
+        .or_else(|| {
+            r.appliance_openings
+                .iter()
+                .find(|o| o.id == target)
+                .map(|o| (o.offset, o.width))
+        })
+        .ok_or("Choose another cabinet or opening in this run")?;
+    move_cabinet(
+        p,
+        id,
+        match alignment {
+            Alignment::Left => x,
+            Alignment::Center => x + (w - c.width) / 2,
+            Alignment::Right => x + w - c.width,
+        },
+    )
+}
+pub fn snap_offset(
+    p: &Project,
+    id: &str,
+    candidate: Length,
+    tolerance: Length,
+) -> (Length, Option<String>) {
+    let Some((_, r, c)) = p.cabinet(id) else {
+        return (candidate, None);
+    };
+    if c.position_locked {
+        return (c.offset, Some("Position locked".into()));
+    }
+    let mut targets = vec![
+        r.filler_left,
+        r.length - r.filler_right - r.fitting_allowance - c.width,
+    ];
+    for (x, w) in r
+        .cabinets
+        .iter()
+        .filter(|o| o.id != id && o.row == c.row)
+        .map(|o| (o.offset, o.width))
+        .chain(
+            r.appliance_openings
+                .iter()
+                .filter(|o| o.row == c.row)
+                .map(|o| (o.offset, o.width)),
+        )
+    {
+        targets.extend([
+            x - c.width,
+            x + w,
+            x,
+            x + (w - c.width) / 2,
+            x + w - c.width,
+        ]);
+    }
+    targets.sort_by_key(|x| (*x - candidate).abs());
+    match targets
+        .into_iter()
+        .find(|x| (*x - candidate).abs() <= tolerance && move_cabinet(p, id, *x).is_ok())
+    {
+        Some(x) => (x, Some("Aligned edge or center".into())),
+        None => (candidate, None),
+    }
+}
+fn current_gap(p: &Project, g: &Gap) -> Result<(), String> {
+    if !gaps(p, &g.run_id, g.row, g.z, g.height).contains(g) {
+        return Err("This gap changed; select an available gap again".into());
+    }
+    Ok(())
+}
+pub fn suggest_gap(p: &Project, g: &Gap, custom: bool) -> Result<Project, String> {
+    current_gap(p, g)?;
+    let (_, r) = run(p, &g.run_id).ok_or("Select a run")?;
+    let mut next = p.clone();
+    let mut cursor = g.start;
+    let mut remaining = g.end - g.start;
+    let standards = [36, 33, 30, 27, 24, 21, 18, 15, 12, 9];
+    while remaining >= Length::whole(9) {
+        let width = if custom {
+            if remaining > Length::whole(60) && remaining < Length::whole(69) {
+                remaining / 2
+            } else {
+                remaining.min(Length::whole(60))
+            }
+        } else {
+            standards
+                .iter()
+                .map(|n| Length::whole(*n))
+                .find(|w| {
+                    *w <= remaining
+                        && (remaining - *w >= Length::whole(9) || remaining - *w < Length::whole(3))
+                })
+                .ok_or("Gap is too narrow for a supported cabinet")?
+        };
+        let mut c = Cabinet::preset(
+            if g.z >= r.counter_height {
+                CabinetKind::Upper
+            } else {
+                CabinetKind::Base
+            },
+            "Gap suggestion",
+        );
+        c.offset = cursor;
+        c.row = g.row;
+        c.width = width;
+        c.width_locked = !custom;
+        if c.kind == CabinetKind::Upper {
+            c.mount_height = g.z;
+            c.height = g.height;
+            c.depth = Length::whole(12);
+        } else {
+            c.height = r.counter_height - r.external_top_thickness;
+        }
+        let id = c.id.clone();
+        run_mut(&mut next, &g.run_id)?.cabinets.push(c);
+        add_platform_for_cabinet(&mut next, &id)?;
+        cursor = cursor + width;
+        remaining = remaining - width;
+    }
+    if cursor == g.start {
+        return Err("Gap is narrower than the supported 9-inch minimum".into());
+    }
+    checked(p, next, &g.run_id)
+}
+pub fn close_gap(p: &Project, g: &Gap) -> Result<Project, String> {
+    current_gap(p, g)?;
+    let (_, r) = run(p, &g.run_id).ok_or("Select a run")?;
+    let distance = g.end - g.start;
+    let mut members: Vec<_> = r
+        .cabinets
+        .iter()
+        .filter(|c| {
+            c.row == g.row && c.offset >= g.end && {
+                let (a, b) = vertical(c);
+                intersects(g.z, g.z + g.height, a, b)
+            }
+        })
+        .cloned()
+        .collect();
+    members.sort_by_key(|c| c.offset);
+    if members.is_empty() {
+        return Err("There is no cabinet to the right of this gap to move".into());
+    }
+    let stop = opening_intervals(p, r, g.row, g.z, g.height)
+        .into_iter()
+        .filter(|(a, _)| *a >= g.end)
+        .map(|(a, _)| a)
+        .min();
+    let mut next = p.clone();
+    let mut moved = false;
+    for old in members {
+        if stop.is_some_and(|x| old.offset >= x) {
+            break;
+        }
+        if old.position_locked {
+            break;
+        }
+        next.cabinet_mut(&old.id).unwrap().offset = old.offset - distance;
+        sync_platform(&mut next, &old.id, &old);
+        moved = true;
+    }
+    if !moved {
+        return Err("An appliance reservation blocks closing this gap".into());
+    }
+    checked(p, next, &g.run_id)
+}
+fn distribute(cabinets: &[Cabinet], available: Length) -> Result<Vec<Length>, String> {
+    let mut widths: Vec<_> = cabinets
+        .iter()
+        .map(|c| if c.width_locked { c.width } else { c.min_width })
+        .collect();
+    if cabinets.iter().any(|c| {
+        c.min_width <= Z
+            || c.max_width < c.min_width
+            || (!c.width_locked && (c.width < c.min_width || c.width > c.max_width))
+    }) {
+        return Err("Correct cabinet width ranges before fitting".into());
+    }
+    let mut remaining = available - widths.iter().copied().fold(Z, |a, b| a + b);
+    if remaining < Z {
+        return Err("Locked widths and minimum cabinet widths exceed the available segment".into());
+    }
+    let mut adjustable: Vec<_> = cabinets
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| !c.width_locked)
+        .map(|(i, _)| i)
+        .collect();
+    while remaining > Z && !adjustable.is_empty() {
+        let share = remaining / adjustable.len() as i64;
+        let before = remaining;
+        for &i in &adjustable {
+            let add = share.min(cabinets[i].max_width - widths[i]);
+            widths[i] = widths[i] + add;
+            remaining = remaining - add;
+        }
+        adjustable.retain(|i| widths[*i] < cabinets[*i].max_width);
+        if remaining == before {
+            break;
+        }
+    }
+    if remaining > Z && cabinets.iter().any(|c| !c.width_locked) {
+        return Err("Cabinet maximum widths cannot fill the available segment".into());
+    }
+    Ok(widths)
+}
+/// Explicitly pack each vertical band around fixed reservations and position locks.
+pub fn fit_run(p: &Project, run_id: &str) -> Result<Project, String> {
+    let (_, r) = run(p, run_id).ok_or("Select a run to fit")?;
+    let mut next = p.clone();
+    let mut bands: Vec<_> = r
+        .cabinets
+        .iter()
+        .filter(|c| {
+            c.above_appliance.is_none()
+                && !r
+                    .built_ins
+                    .iter()
+                    .any(|g| g.columns.iter().any(|col| col.modules.contains(&c.id)))
+        })
+        .map(|c| {
+            let (a, b) = vertical(c);
+            (c.row, a, b)
+        })
+        .collect();
+    bands.sort();
+    bands.dedup();
+    for (row, z, top) in bands {
+        let (_, r) = run(&next, run_id).unwrap();
+        let mut candidates: Vec<_> = r
+            .cabinets
+            .iter()
+            .filter(|c| {
+                c.row == row
+                    && vertical(c) == (z, top)
+                    && c.above_appliance.is_none()
+                    && !r
+                        .built_ins
+                        .iter()
+                        .any(|g| g.columns.iter().any(|col| col.modules.contains(&c.id)))
+            })
+            .cloned()
+            .collect();
+        candidates.sort_by_key(|c| c.offset);
+        let mut occupied = opening_intervals(&next, r, row, z, top - z);
+        for c in r.cabinets.iter().filter(|c| c.row == row) {
+            let (a, b) = vertical(c);
+            if intersects(z, top, a, b)
+                && (c.position_locked || !candidates.iter().any(|v| v.id == c.id))
+            {
+                occupied.push(horizontal(&next, c));
+            }
+        }
+        occupied.sort();
+        let lo = r.filler_left;
+        let hi = r.length - r.filler_right - r.fitting_allowance;
+        let mut cursor = lo;
+        let mut slots = vec![];
+        for (a, b) in occupied {
+            if a > cursor {
+                slots.push((cursor, a.min(hi)));
+            }
+            cursor = cursor.max(b);
+        }
+        if cursor < hi {
+            slots.push((cursor, hi));
+        }
+        let mut assigned = vec![Vec::new(); slots.len()];
+        for c in candidates.into_iter().filter(|c| !c.position_locked) {
+            let index = slots
+                .iter()
+                .position(|(_, end)| c.offset < *end)
+                .or_else(|| slots.len().checked_sub(1))
+                .ok_or("No available segment remains between fixed items")?;
+            assigned[index].push(c);
+        }
+        for ((start, end), cabinets) in slots.into_iter().zip(assigned) {
+            if cabinets.is_empty() {
+                continue;
+            }
+            let extra = cabinets
+                .iter()
+                .map(|c| {
+                    let (a, b) = horizontal(&next, c);
+                    b - a - c.width
+                })
+                .fold(Z, |a, b| a + b);
+            let widths = distribute(&cabinets, end - start - extra)?;
+            let mut x = start;
+            for (old, width) in cabinets.iter().zip(widths) {
+                let left = old.offset - horizontal(&next, old).0;
+                let right = horizontal(&next, old).1 - old.offset - old.width;
+                let c = next.cabinet_mut(&old.id).unwrap();
+                c.offset = x + left;
+                c.width = width;
+                x = c.offset + width + right;
+                sync_platform(&mut next, &old.id, old);
+            }
+        }
+    }
+    if let Some(error) = conflicts(&next, run_id)
+        .iter()
+        .find(|e| e.severity == Severity::Error)
+    {
+        return Err(error.message.clone());
+    }
+    Ok(next)
+}
+/// Add a linked planning cabinet above a refrigerator's required clear opening.
+pub fn add_fridge_upper(p: &Project, opening_id: &str) -> Result<Project, String> {
+    let (room, r, o) = p
+        .rooms
+        .iter()
+        .find_map(|room| {
+            room.runs.iter().find_map(|r| {
+                r.appliance_openings
+                    .iter()
+                    .find(|o| o.id == opening_id)
+                    .map(|o| (room, r, o))
+            })
+        })
+        .ok_or("Select a refrigerator opening")?;
+    if o.kind != ApplianceKind::Refrigerator {
+        return Err("Only a refrigerator opening supports this action".into());
+    }
+    if r.cabinets.iter().any(|c| {
+        c.above_appliance
+            .as_ref()
+            .is_some_and(|f| f.opening_id == opening_id)
+    }) {
+        return Err("This refrigerator already has a linked cabinet".into());
+    }
+    let mut c = Cabinet::preset(CabinetKind::Upper, "Above refrigerator");
+    c.row = o.row;
+    c.offset = o.offset;
+    c.width = o.width;
+    c.mount_height = o.mount_height + o.height;
+    c.height = room.ceiling - r.ceiling_allowance - c.mount_height;
+    if c.height <= Z {
+        return Err(
+            "The refrigerator opening leaves no upper-cabinet height below the ceiling allowance"
+                .into(),
+        );
+    }
+    c.above_appliance = Some(FridgeLink {
+        opening_id: opening_id.into(),
+        alignment: Alignment::Left,
+        auto_height: true,
+        top_height: None,
+        ceiling_allowance: r.ceiling_allowance,
+    });
+    let mut next = p.clone();
+    run_mut(&mut next, &r.id)?.cabinets.push(c);
+    checked(p, next, &r.id)
+}
+/// Propagate opening references atomically, preserving independently chosen widths/depths.
+pub fn update_linked_uppers(p: &mut Project, run_id: &str) -> Result<(), String> {
+    let mut next = p.clone();
+    let (room, r) = run(p, run_id).ok_or("Select a run")?;
+    for old in r.cabinets.iter().filter(|c| c.above_appliance.is_some()) {
+        let link = old.above_appliance.as_ref().unwrap();
+        let o = r
+            .appliance_openings
+            .iter()
+            .find(|o| o.id == link.opening_id && o.kind == ApplianceKind::Refrigerator)
+            .ok_or("Linked refrigerator opening is missing")?;
+        let mount = o.mount_height + o.height;
+        let top = link.top_height.unwrap_or(room.ceiling) - link.ceiling_allowance;
+        let offset = match link.alignment {
+            Alignment::Left => o.offset,
+            Alignment::Center => o.offset + (o.width - old.width) / 2,
+            Alignment::Right => o.offset + o.width - old.width,
+        };
+        if top <= mount {
+            return Err(
+                "Refrigerator opening and ceiling references leave no cabinet height".into(),
+            );
+        }
+        if old.position_locked
+            && (old.offset != offset || old.mount_height != mount || old.row != o.row)
+        {
+            return Err(format!("{} has a locked position", old.name));
+        }
+        let height = if link.auto_height && !old.height_locked {
+            top - mount
+        } else {
+            old.height
+        };
+        if height <= Z || mount + height > top {
+            return Err(format!(
+                "{} does not fit above the refrigerator with its locked/manual height",
+                old.name
+            ));
+        }
+        let c = next.cabinet_mut(&old.id).unwrap();
+        c.offset = offset;
+        c.row = o.row;
+        c.mount_height = mount;
+        resize_height(c, height)?;
+    }
+    *p = checked(p, next, run_id)?;
+    Ok(())
+}
+fn resize_height(c: &mut Cabinet, height: Length) -> Result<(), String> {
+    if c.height <= Z || height <= Z {
+        return Err("Cabinet modules need positive heights".into());
+    }
+    for shelf in c.sections.iter_mut().flat_map(|s| &mut s.shelves) {
+        if shelf.elevation <= Z || shelf.elevation >= c.height {
+            return Err(format!(
+                "Correct shelves outside {} before resizing",
+                c.name
+            ));
+        }
+        shelf.elevation = Length(shelf.elevation.0 * height.0 / c.height.0);
+    }
+    c.height = height;
+    Ok(())
+}
+fn group<'a>(p: &'a Project, id: &str) -> Option<(&'a Room, &'a Run, &'a BuiltInGroup)> {
+    p.rooms.iter().find_map(|room| {
+        room.runs.iter().find_map(|r| {
+            r.built_ins
+                .iter()
+                .find(|g| g.id == id)
+                .map(|g| (room, r, g))
+        })
+    })
+}
+pub fn add_built_in(p: &Project, run_id: &str) -> Result<Project, String> {
+    let (room, r) = run(p, run_id).ok_or("Select a run for the built-in")?;
+    let gap = gaps(p, run_id, 0, Z, room.ceiling)
+        .into_iter()
+        .find(|g| g.end - g.start >= Length::whole(12))
+        .ok_or("No floor-to-ceiling gap fits a built-in")?;
+    let width = (gap.end - gap.start).min(Length::whole(48));
+    let mut lower = Cabinet::preset(CabinetKind::Base, "Built-in lower module");
+    lower.width_locked = false;
+    lower.width = width;
+    lower.offset = gap.start;
+    lower.height = Length::whole(36);
+    let mut upper = Cabinet::preset(CabinetKind::Upper, "Built-in upper module");
+    upper.width_locked = false;
+    upper.width = width;
+    upper.offset = gap.start;
+    upper.mount_height = lower.height;
+    upper.height = Length::whole(36);
+    upper.depth = lower.depth;
+    let g = BuiltInGroup {
+        id: new_id("builtin"),
+        name: "Floor-to-ceiling built-in".into(),
+        row: 0,
+        offset: gap.start,
+        width,
+        depth: lower.depth,
+        height: room.ceiling,
+        base_height: if r.platform.enabled {
+            r.platform.height
+        } else {
+            Z
+        },
+        top_trim: Length::whole(2),
+        ceiling_allowance: Length::whole(1),
+        side_allowance: Z,
+        auto_height: true,
+        construction_verified: false,
+        source: String::new(),
+        columns: vec![BuiltInColumn {
+            width: None,
+            modules: vec![lower.id.clone(), upper.id.clone()],
+        }],
+    };
+    let g_id = g.id.clone();
+    let mut next = p.clone();
+    let rr = run_mut(&mut next, run_id)?;
+    rr.cabinets.extend([lower, upper]);
+    rr.built_ins.push(g);
+    resize_built_in(&next, &g_id)
+}
+pub fn resize_built_in(p: &Project, id: &str) -> Result<Project, String> {
+    let (room, r, g) = group(p, id).ok_or("Select a built-in group")?;
+    let mut next = p.clone();
+    materialize_platforms(&mut next);
+    let height = if g.auto_height {
+        room.ceiling
+    } else {
+        g.height
+    };
+    let clear_height = height - g.base_height - g.top_trim - g.ceiling_allowance;
+    let clear_width = g.width - g.side_allowance * 2;
+    if g.offset < Z
+        || g.offset + g.width > r.length
+        || g.row > 1
+        || (g.row == 1 && r.kind != RunKind::Island)
+        || g.depth <= Z
+        || clear_height <= Z
+        || clear_width <= Z
+        || height > room.ceiling
+        || g.base_height < Z
+        || g.top_trim < Z
+        || g.ceiling_allowance < Z
+        || g.side_allowance < Z
+        || g.columns.is_empty()
+    {
+        return Err("Built-in dimensions and allowances must leave positive module space within the measured run and ceiling".into());
+    }
+    let fixed = g
+        .columns
+        .iter()
+        .filter_map(|c| c.width)
+        .fold(Z, |a, b| a + b);
+    let free = g.columns.iter().filter(|c| c.width.is_none()).count();
+    if fixed > clear_width || (free == 0 && fixed != clear_width) {
+        return Err("Built-in column widths do not fill the available width".into());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    let mut x = g.offset + g.side_allowance;
+    for col in &g.columns {
+        let width = col
+            .width
+            .unwrap_or_else(|| (clear_width - fixed) / free as i64);
+        if width <= Z || col.modules.is_empty() {
+            return Err("Each built-in column needs positive width and at least one module".into());
+        }
+        let modules: Vec<_> = col
+            .modules
+            .iter()
+            .map(|id| {
+                if !seen.insert(id) {
+                    return Err("A module may belong to only one built-in column".to_owned());
+                }
+                r.cabinets
+                    .iter()
+                    .find(|c| &c.id == id)
+                    .cloned()
+                    .ok_or_else(|| "Built-in module is missing".into())
+            })
+            .collect::<Result<_, String>>()?;
+        let locked = modules
+            .iter()
+            .filter(|c| c.height_locked)
+            .map(|c| {
+                if c.kind == CabinetKind::Upper {
+                    c.height
+                } else {
+                    c.height - g.base_height
+                }
+            })
+            .fold(Z, |a, b| a + b);
+        let previous = modules
+            .iter()
+            .filter(|c| !c.height_locked)
+            .map(|c| {
+                if c.kind == CabinetKind::Upper {
+                    c.height
+                } else {
+                    c.height - crate::placement::base_height(r, c)
+                }
+            })
+            .fold(Z, |a, b| a + b);
+        let available = clear_height - locked;
+        if available < Z || (previous == Z && available != Z) {
+            return Err("Locked built-in module heights do not fit".into());
+        }
+        let mut z = g.base_height;
+        for (old, index) in modules.iter().zip(0..) {
+            if index > 0 && old.kind != CabinetKind::Upper {
+                return Err("Only the first built-in module can include a floor platform".into());
+            }
+            let old_box = if old.kind == CabinetKind::Upper {
+                old.height
+            } else {
+                old.height - crate::placement::base_height(r, old)
+            };
+            let h = if old.height_locked {
+                if old.kind == CabinetKind::Upper {
+                    old.height
+                } else {
+                    old.height - g.base_height
+                }
+            } else {
+                if previous <= Z {
+                    return Err("Built-in modules need positive box heights".into());
+                }
+                Length(old_box.0 * available.0 / previous.0)
+            };
+            let target_height = if old.kind == CabinetKind::Upper {
+                h
+            } else {
+                h + g.base_height
+            };
+            let mount = if old.kind == CabinetKind::Upper { z } else { Z };
+            if h <= Z
+                || width < old.min_width
+                || width > old.max_width
+                || (old.width_locked && old.width != width)
+                || (old.depth_locked && old.depth != g.depth)
+                || (old.position_locked
+                    && (old.offset != x || old.mount_height != mount || old.row != g.row))
+            {
+                return Err(format!(
+                    "{} has locked dimensions or position that prevent the group resize",
+                    old.name
+                ));
+            }
+            let c = next.cabinet_mut(&old.id).unwrap();
+            c.width = width;
+            c.depth = g.depth;
+            c.offset = x;
+            c.mount_height = mount;
+            c.row = g.row;
+            resize_height(c, target_height)?;
+            sync_platform(&mut next, &old.id, old);
+            z = z + h;
+            if old.kind != CabinetKind::Upper {
+                add_platform_for_cabinet(&mut next, &old.id)?;
+                let rr = run_mut(&mut next, &r.id)?;
+                if let Some(spans) = &mut rr.platform_spans {
+                    for s in spans.iter_mut().filter(|s| s.members == [old.id.clone()]) {
+                        s.platform.height = g.base_height;
+                    }
+                }
+            }
+        }
+        x = x + width;
+    }
+    let rr = run_mut(&mut next, &r.id)?;
+    rr.built_ins.iter_mut().find(|v| v.id == id).unwrap().height = height;
+    checked(p, next, &r.id)
+}
+fn renewed(mut c: Cabinet) -> Cabinet {
+    c.id = new_id("cab");
+    c.stack_group = None;
+    c.above_appliance = None;
+    c.width_locked = false;
+    c.height_locked = false;
+    c.depth_locked = false;
+    c.position_locked = false;
+    for s in &mut c.sections {
+        s.id = new_id("section");
+        for f in &mut s.fronts {
+            f.id = new_id("front");
+            f.height = None;
+            f.opening_height = None;
+        }
+        for shelf in &mut s.shelves {
+            shelf.id = new_id("shelf");
+        }
+    }
+    for sink in &mut c.sinks {
+        sink.id = new_id("sink");
+    }
+    c
+}
+pub fn add_built_in_column(p: &Project, id: &str) -> Result<Project, String> {
+    let (_, r, g) = group(p, id).ok_or("Select a built-in group")?;
+    let source = g.columns.last().ok_or("Built-in has no columns")?;
+    let mut modules = vec![];
+    let mut ids = vec![];
+    for module in &source.modules {
+        let c = renewed(
+            r.cabinets
+                .iter()
+                .find(|c| &c.id == module)
+                .ok_or("Built-in module is missing")?
+                .clone(),
+        );
+        ids.push(c.id.clone());
+        modules.push(c);
+    }
+    let mut next = p.clone();
+    let rr = run_mut(&mut next, &r.id)?;
+    rr.cabinets.extend(modules);
+    rr.built_ins
+        .iter_mut()
+        .find(|g| g.id == id)
+        .unwrap()
+        .columns
+        .push(BuiltInColumn {
+            width: None,
+            modules: ids.clone(),
+        });
+    for module in ids {
+        add_platform_for_cabinet(&mut next, &module)?;
+    }
+    resize_built_in(&next, id)
+}
+pub fn split_built_in_module(p: &Project, id: &str, module_id: &str) -> Result<Project, String> {
+    let (_, r, g) = group(p, id).ok_or("Select a built-in group")?;
+    if !g
+        .columns
+        .iter()
+        .any(|c| c.modules.iter().any(|m| m == module_id))
+    {
+        return Err("Select a module in this group".into());
+    }
+    let old = r
+        .cabinets
+        .iter()
+        .find(|c| c.id == module_id)
+        .ok_or("Built-in module is missing")?;
+    if old.height_locked || old.position_locked {
+        return Err("Unlock module height and position before dividing it".into());
+    }
+    let base = if old.kind == CabinetKind::Upper {
+        Z
+    } else {
+        g.base_height
+    };
+    let half = (old.height - base) / 2;
+    if half <= Z {
+        return Err("Module has no positive box height to divide".into());
+    }
+    let mut upper = renewed(old.clone());
+    upper.kind = CabinetKind::Upper;
+    upper.name.push_str(" · upper module");
+    upper.height = half;
+    upper.mount_height = if old.kind == CabinetKind::Upper {
+        old.mount_height + half
+    } else {
+        base + half
+    };
+    let upper_id = upper.id.clone();
+    let mut next = p.clone();
+    let lower = next.cabinet_mut(module_id).unwrap();
+    lower.height = base + half;
+    for (lower_section, upper_section) in lower.sections.iter_mut().zip(&mut upper.sections) {
+        let shelves = lower_section.shelves.clone();
+        lower_section.shelves.clear();
+        upper_section.shelves.clear();
+        for shelf in shelves {
+            if shelf.elevation <= Z || shelf.elevation >= old.height {
+                return Err("Correct shelves outside this module before dividing it".into());
+            }
+            if shelf.elevation < base + half {
+                lower_section.shelves.push(shelf);
+            } else if shelf.elevation > base + half {
+                let mut top_shelf = shelf;
+                top_shelf.id = new_id("shelf");
+                top_shelf.elevation = top_shelf.elevation - base - half;
+                upper_section.shelves.push(top_shelf);
+            }
+        }
+        for f in &mut lower_section.fronts {
+            f.height = None;
+            f.opening_height = None;
+        }
+    }
+    let rr = run_mut(&mut next, &r.id)?;
+    rr.cabinets.push(upper);
+    let gg = rr.built_ins.iter_mut().find(|g| g.id == id).unwrap();
+    let col = gg
+        .columns
+        .iter_mut()
+        .find(|c| c.modules.iter().any(|m| m == module_id))
+        .unwrap();
+    let pos = col.modules.iter().position(|m| m == module_id).unwrap();
+    col.modules.insert(pos + 1, upper_id);
+    resize_built_in(&next, id)
+}
+pub fn remove_built_in_module(p: &Project, id: &str, module_id: &str) -> Result<Project, String> {
+    let (_, r, g) = group(p, id).ok_or("Select a built-in group")?;
+    let col = g
+        .columns
+        .iter()
+        .find(|c| c.modules.iter().any(|m| m == module_id))
+        .ok_or("Select a module in this group")?;
+    if col.modules.len() == 1 && g.columns.len() == 1 {
+        return Err("Keep one module, or delete the whole built-in group".into());
+    }
+    let mut next = delete_cabinet(p, module_id)?;
+    let rr = run_mut(&mut next, &r.id)?;
+    rr.built_ins
+        .iter_mut()
+        .find(|g| g.id == id)
+        .unwrap()
+        .columns
+        .retain(|c| !c.modules.is_empty());
+    resize_built_in(&next, id)
+}

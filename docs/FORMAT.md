@@ -2,10 +2,10 @@
 
 ## Two document kinds
 
-Cabinet Designer v1 uses readable JSON:
+Cabinet Designer v2 uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 1.
-- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 1.
+- A whole-house document has format "cabinet-designer" and format_version 2.
+- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 2.
 
 The public contracts are schema/project.schema.json and schema/cabinet.schema.json. These use JSON Schema Draft 2020-12; the schema dialect, application document version, construction profile revision, hardware profile revision and project edit revision are different concepts.
 
@@ -22,7 +22,7 @@ The GUI, CLI and external tools use the same data. PDF, CSV and SVG previews are
 5. Review the proposed drawing, changed dimensions, issues and cost before applying.
 6. Resolve missing sink/hardware specifications before treating the affected parts as ready to cut.
 
-For example: "Create another 30-inch base with three equal-height drawers, using this example's materials and slides. Keep its construction profile; use null front heights for equal automatic sizing. Return a complete cabinet-designer-cabinet v1 document."
+For example: "Create another 30-inch base with three equal-height drawers, using this example's materials and slides. Keep its construction profile; use null front heights for equal automatic sizing. Return a complete cabinet-designer-cabinet v2 document."
 
 An AI can emit supported parameters, not arbitrary executable formulas or new machining operations. First-release drawers are ordinary self-built rectangular boxes; custom shapes and different drawer construction systems are deferred.
 
@@ -38,7 +38,7 @@ Cabinet width is the face-frame assembly width. Depth is rear to the face-frame 
 
 Section.width is the CLEAR opening width, not its share of the outside cabinet width. Null section widths share the remaining opening space after face-frame stiles and explicit sections.
 
-Front.height is the assembled VISIBLE front height. Null front heights share the remaining layout space, accounting for rails and overlays. Opening height and drawer-box height are derived; they are not the same measurement. Drawer front, drawer box and slides are distinct items.
+Front.height is the assembled VISIBLE front height. Null front heights share the remaining layout space, accounting for rails and overlays. Front.opening_height optionally locks the CLEAR opening instead. Only one of height and opening_height may be non-null; both null share the remaining section space. Drawer-box height is separate. Drawer front, drawer box and slides are distinct items.
 
 Sink center_x/center_y and plumbing/support zones use the cabinet-local references documented by the construction engine. Supply actual product and installation data rather than inferring it from an outside width.
 
@@ -91,6 +91,18 @@ Changing dimensions/profiles after physical work has started shows which cut/ass
 
 Save/Ctrl+S deliberately writes the editable project. Save As writes an alternative file. Atomic replacement and five previous-save backup copies protect the last saved state. A separate recovery file records unsaved work.
 
-Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 is the first shipped format, so there are no fabricated legacy migrations. Future versions need explicit migrations and regression examples before they may replace v1 data.
+Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Save deliberately writes version 2. Unknown newer versions are rejected.
 
 Keep native project files in addition to shop reports. Reports carry source project/revision identifiers so old printed cutting plans remain identifiable.
+
+## Version 2 layout intent
+
+Runs persist appliance_openings (range, dishwasher, ice_machine, refrigerator, other), built_ins and optional platform_spans. Openings reserve clear width/depth/height at an offset, row and mount_height, with optional body dimensions, model/source and supplied clearances. Service and door_swing zones are opening-local boxes; enclosure panels use actual material thickness outside the clear opening and have independent verification/source fields. Appliances themselves produce no purchased parts.
+
+A cabinet may carry an above_appliance FridgeLink to a refrigerator on the same run. Auto height uses the clear opening top and a chosen top reference/ceiling allowance, independent of countertop references. Width/depth and dimension/position locks remain explicit.
+
+Built-in groups contain columns of stable cabinet module IDs, overall dimensions and base/trim/ceiling/side allowances. Modules remain ordinary cabinets with their own parts and editable fronts, including kind open for open shelving. Construction remains provisional until a supported site-specific source is supplied.
+
+PlatformSpan is the compatibility name for an independent kick-plate assembly. New spans have exactly one cabinet member, a stable part_prefix derived from that cabinet, and their own platform settings. Adjacent cabinets never merge kick plates. Null platform_spans uses independent per-cabinet bases from run defaults; an explicit empty array disables all bases. Deleting one cabinet removes only its own planned kick plate. Physical progress continues to refer to stable part IDs.
+
+Shopping scope is a GUI selection, not a second cabinet model. A standalone scoped plan recalculates purchases while retaining source parts/geometry/revision; allocation reports show a share of combined project purchases and are not standalone shopping lists.
