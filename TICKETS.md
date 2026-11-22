@@ -4,7 +4,7 @@
 
 ## TICKET-001: Build the Cabinet Designer desktop application
 
-**Status:** ready-for-agent
+**Status:** in-progress
 **Created:** 2026-11-21
 
 ### Problem Statement

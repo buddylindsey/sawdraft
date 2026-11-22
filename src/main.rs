@@ -1,0 +1,179 @@
+use cabinet_designer::{
+    application::calculate_safely, cutting, defaults, estimate, export, persistence,
+};
+use std::path::PathBuf;
+
+fn main() {
+    if let Err(error) = run() {
+        eprintln!("Cabinet Designer: {error}");
+        std::process::exit(1);
+    }
+}
+fn run() -> Result<(), String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let value = |flag: &str| -> Option<&str> {
+        args.iter()
+            .position(|x| x == flag)
+            .and_then(|i| args.get(i + 1))
+            .map(String::as_str)
+    };
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!(
+            "Cabinet Designer\n  cabinet-designer [--demo] [--project HOUSE.cabinet.json]\n  cabinet-designer --generate-demo HOUSE.cabinet.json\n  cabinet-designer --validate HOUSE.cabinet.json\n  cabinet-designer --export HOUSE.cabinet.json OUTPUT_FOLDER\n  cabinet-designer --export-cabinet HOUSE.cabinet.json CABINET_ID OUTPUT.cabinet.json\n  cabinet-designer --schema [cabinet]\n  cabinet-designer --demo --snapshot PREVIEW.png [--view exploded|front|plan|elevation|cutting|costs]\n\nNo account or network service is required. Missing sink specifications and prices remain explicit, not assumed."
+        );
+        return Ok(());
+    }
+    if let Some(i) = args.iter().position(|a| a == "--schema") {
+        println!(
+            "{}",
+            if args.get(i + 1).is_some_and(|x| x == "cabinet") {
+                include_str!("../schema/cabinet.schema.json")
+            } else {
+                include_str!("../schema/project.schema.json")
+            }
+        );
+        return Ok(());
+    }
+    if let Some(path) = value("--generate-demo") {
+        persistence::save_project(&defaults::demo_project(), &PathBuf::from(path))?;
+        println!(
+            "Saved sample house: {path}. Dimensions and prices are examples; sink installation is provisional."
+        );
+        return Ok(());
+    }
+    if let Some(path) = value("--validate") {
+        let p = persistence::load_project(&PathBuf::from(path))?;
+        let d = calculate_safely(&p);
+        let cuts = cutting::optimize(&p, &d);
+        let costs = estimate::estimate(&p, &d, &cuts);
+        println!("{}",serde_json::to_string_pretty(&serde_json::json!({"project":p.name,"revision":p.revision,"parts":d.parts.len(),"ready_parts":d.parts.iter().filter(|p|p.ready).count(),"ready_to_cut":!d.parts.is_empty()&&d.parts.iter().all(|p|p.ready)&&cuts.exclusions.is_empty()&&!d.issues.iter().any(|i|i.severity==cabinet_designer::model::Severity::Error),"issues":d.issues,"cutting_issues":cuts.issues,"excluded_parts":cuts.exclusions,"purchase":costs})).map_err(|e|e.to_string())?);
+        if d.issues
+            .iter()
+            .any(|i| i.severity == cabinet_designer::model::Severity::Error)
+        {
+            return Err("Design contains errors; see the report above".into());
+        }
+        return Ok(());
+    }
+    if let Some(i) = args.iter().position(|a| a == "--export") {
+        let path = args
+            .get(i + 1)
+            .ok_or("--export needs an input project and output folder")?;
+        let folder = args.get(i + 2).ok_or("--export needs an output folder")?;
+        let p = persistence::load_project(&PathBuf::from(path))?;
+        let d = calculate_safely(&p);
+        let cuts = cutting::optimize(&p, &d);
+        let costs = estimate::estimate(&p, &d, &cuts);
+        for output in export::export_all(&p, &d, &cuts, &costs, &PathBuf::from(folder))? {
+            println!("{}", output.display());
+        }
+        return Ok(());
+    }
+    if let Some(i) = args.iter().position(|a| a == "--export-cabinet") {
+        let path = args
+            .get(i + 1)
+            .ok_or("Provide project, cabinet id, output file")?;
+        let id = args.get(i + 2).ok_or("Provide cabinet id")?;
+        let out = args.get(i + 3).ok_or("Provide output file")?;
+        let p = persistence::load_project(&PathBuf::from(path))?;
+        let doc = persistence::cabinet_document(&p, id)?;
+        let data = serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?;
+        persistence::atomic_write(&PathBuf::from(out), &data, false)?;
+        println!("Saved reusable cabinet: {out}");
+        return Ok(());
+    }
+    let path = value("--project").map(PathBuf::from);
+    let project = if let Some(path) = &path {
+        persistence::load_project(path)?
+    } else if args.iter().any(|a| a == "--demo") {
+        defaults::demo_project()
+    } else {
+        defaults::empty_project()
+    };
+    #[cfg(feature = "gui")]
+    {
+        use cabinet_designer::ui::DesignerApp;
+        let snapshot = value("--snapshot").map(PathBuf::from);
+        let view = value("--view").unwrap_or("exploded").to_string();
+        let options = eframe::NativeOptions {
+            viewport: eframe::egui::ViewportBuilder::default()
+                .with_inner_size([1600., 1000.])
+                .with_min_inner_size([1000., 700.]),
+            renderer: eframe::Renderer::Glow,
+            ..Default::default()
+        };
+        eframe::run_native(
+            "Cabinet Designer",
+            options,
+            Box::new(move |_cc| {
+                let mut app = DesignerApp::new(project, path);
+                if snapshot.is_some() {
+                    app.set_view_for_capture(&view);
+                }
+                Ok(if let Some(path) = snapshot {
+                    Box::new(SnapshotApp {
+                        inner: app,
+                        path,
+                        frames: 0,
+                        requested: false,
+                    }) as Box<dyn eframe::App>
+                } else {
+                    Box::new(app) as Box<dyn eframe::App>
+                })
+            }),
+        )
+        .map_err(|e| format!("Open native window: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(feature = "gui"))]
+    {
+        let _ = (project, path);
+        Err("This build has no GUI. Use --help for headless commands, or build with the default gui feature.".into())
+    }
+}
+#[cfg(feature = "gui")]
+struct SnapshotApp {
+    inner: cabinet_designer::ui::DesignerApp,
+    path: PathBuf,
+    frames: u32,
+    requested: bool,
+}
+#[cfg(feature = "gui")]
+impl eframe::App for SnapshotApp {
+    fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
+        self.inner.show(ctx);
+        self.frames += 1;
+        if self.frames > 5 && !self.requested {
+            ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Screenshot(Default::default()));
+            self.requested = true;
+        }
+        let capture = ctx.input(|i| {
+            i.events.iter().find_map(|e| {
+                if let eframe::egui::Event::Screenshot { image, .. } = e {
+                    Some(image.clone())
+                } else {
+                    None
+                }
+            })
+        });
+        if let Some(image) = capture {
+            let bytes: Vec<u8> = image.pixels.iter().flat_map(|p| p.to_array()).collect();
+            match image::save_buffer(
+                &self.path,
+                &bytes,
+                image.size[0] as u32,
+                image.size[1] as u32,
+                image::ColorType::Rgba8,
+            ) {
+                Ok(_) => println!("Native GUI screenshot: {}", self.path.display()),
+                Err(e) => eprintln!("Screenshot: {e}"),
+            }
+            ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
+        }
+        if self.frames > 300 {
+            eprintln!("Timed out waiting for native screenshot");
+            ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
+        }
+        ctx.request_repaint();
+    }
+}

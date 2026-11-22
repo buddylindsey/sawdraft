@@ -1,0 +1,57 @@
+# Construction contract
+
+This application generates one coordinated set of assemblies, openings, parts and hardware uses from the saved project. A construction profile is a versioned recipe, not structural certification. Keep the embedded revision when reopening a project.
+
+## Measurements and reference planes
+
+All dimensional calculations use exact rational inches. Manufacturer metric inputs are converted using exactly 25.4 mm/inch. Fractions shown on screen are presentation, not permission to round a hardware allowance.
+
+Cabinet local coordinates are X to the right, Y from rear toward the front, and Z upward. The rear carcass plane is Y=0. Cabinet depth ends at the face-frame front plane; projecting fronts extend farther. Parts carry two axes corresponding to finished width and finished length; thickness follows the remaining axis. Machining coordinates refer to the stated face and its noted reference edges.
+
+Base, sink and tall cabinet height includes the platform. Subtract platform height once to obtain carcass height. Upper cabinet height is its carcass height, and mount_height is the elevation of its bottom. Front arrays run top to bottom. Section.width is clear frame opening width; unspecified sections equally share the remaining clear width after frame members. Front.height is the assembled visible front height; its opening is that height minus twice overlay. Automatic fronts share the available height after all horizontal frame members. This preserves equal visible fronts and real rails.
+
+Raw blanks add the profile edge allowance to each edge, leaving finished size separately recorded. Milling thickness is the measured material thickness. Grain follows the part's length unless its material permits rotation. An edge-band material selection needs a defined physical edge treatment; it must not be interpreted as an unrecorded enlargement.
+
+## Reference base and fronts
+
+The local [Standard Cabinet Plans](/home/buddy/Downloads/Standard+Cabinet+Plans.pdf) establishes the separate leveled platform, open-top base, bottom rabbets, grooved back, braces, face frame and self-built fronts. Its stock sizes are nominal examples. The engine adapts side depth to the accepted frame-front reference plane and uses actual material thickness in joints.
+
+Sides extend the full carcass height. Bottom blanks include the engagement into both side rabbets. Frame stiles extend full height; frame rails butt between stiles. Intermediate section stiles coordinate with full-height partitions. Shelves span their actual supporting case/partition faces rather than stopping at the narrower face-frame opening. Fixed shelves require positive attachment to those supports.
+
+Shaker rails include two tenon engagements. Panel blanks include groove engagement; the selected material and tongue thickness must fit the groove. The engine supports stable sheet panels, not automatic solid-wood movement design. Confirm test joints before production.
+
+The source drawer-width conflict is resolved by the selected slide, not by retaining two incompatible cut lists. The source's 33-inch opening produces 30 1/8 inches from its printed formula and 31 3/8 inches in its table; neither becomes the exact manufacturer-based oracle.
+
+## Selected slide
+
+[Blum TANDEM brochure v15, 2025](https://d2.blum.com/services/BEC003/tdmbmn_ep_dok_bus_$sen-us_$aof_$v15.pdf), pp14–15, defines the 563H5330B profile. The engine uses 42 mm inside-width deduction, 533 mm drawer length, 557–599 mm cabinet interior depth with rear brackets, 14 mm bottom clearance, 7 mm top clearance and 13 mm bottom recess. The newer 7 mm clearance supersedes the older installation sheet's 6 mm.
+
+Inside drawer width equals opening minus 42 mm; outside width adds two measured sides. For butt joints between full-length sides, front/back length equals inside width. At a 33-inch opening this is exactly 3981/127 inches; with 5/8-inch sides, outside width is 16559/508 inches. Bottom blanks add groove engagement in both directions.
+
+[Blum installation sheet v4](https://d2.blum.com/services/BEC003/tdm563h_ma_dok_bus_$sen-us_$aof_$v4.pdf), p2, requires template T65.1600.01 for hook and locking-device drilling. Rear hook bores are 6 mm diameter by 10 mm deep; rear notches provide at least 35 mm width and 13 mm height. Template notes accompany those operations; do not freehand the locking-device angle from a rounded drawing. Runner fixing locations and rear-bracket screws must follow the selected hardware document.
+
+Each slide profile declares its own accessory requirements. Generic/custom profiles do not silently inherit Blum locks and brackets. Hardware quantities are physical pieces; purchasing converts them to the catalog's packages.
+
+## Selected hinge
+
+[Blum concealed hinges v18, 2025](https://d2.blum.com/services/BEC003/concealedhinges_ep_dok_bus_$sen-us_$aof_$v18.pdf), pp69,90, identifies screw-on wraparound 38N355B.08 for 1/2-inch overlay. Cup diameter is 35 mm, depth 11 mm, edge-to-center distance 20.5 mm and fixing spacing 45 mm with 9.5 mm offset. Maximum door thickness is 3/4 inch.
+
+Hinge count remains explicit per door. The engine's conservative height screening uses 40/60/80/100-inch bands; these are application policy rather than exact load ratings read from a graph. Actual door weight still needs checking against the maker's guide. Outer hinge spacing must exceed door width. The 9/32-inch minimum reveal for a 3/4-inch square-edge door is hinge-side obstruction clearance; it must not automatically replace the paired-door center gap.
+
+## Upper and tall assemblies
+
+[Ana White wall carcass](https://ana-white.com/woodworking-projects/wall-kitchen-cabinet-basic-carcass-plan) supplies an enclosed top/bottom box, inset hanging cleat, fixed or adjustable shelves and fastening to wall studs. The plan permits changing cabinet height. Its carcass is narrower than its face frame, a separate construction choice from applied end panels or scribe stock. The [45-inch example](https://www.ana-white.com/woodworking-projects/45-wall-kitchen-cabinet) provides explicit full-depth top/bottom parts and hanging support. Neither supplies universal maximum spans or certified loads.
+
+[Woodshop Diaries pantry](https://www.woodshopdiaries.com/how-to-build-a-basic-pantry-cabinet/) supplies an 84-inch example with explicit side-panel adjustment up to 96 inches, top/middle/bottom panels, back supports, face frame and wall-stud fastening. The engine uses a fixed middle panel when no fixed shelf is specified. Its separate platform adapts the source's integral toe construction; it is not an identical copy. Neither unsupported cabinet height nor arbitrary load capacity is certified by stretching this recipe.
+
+Site substrate, studs, fastener schedule, shelf loads and installation remain to be confirmed. Generic shelf pins have no verified drilling profile, and a selected pull needs its actual hole spacing. Report those missing details clearly.
+
+## Sinks, placement and readiness
+
+Sink outside size is planning information. Ready fit additionally requires manufacturer minimum cabinet width, bowl envelope/drop, mounting clearance, verified installation source, support where applicable, and plumbing reserve zones. Basin and plumbing zones are checked against partitions, rails, braces, shelves and rectangular drawer parts. Defined sink supports enter the same material list.
+
+A front marked apron remains provisional until a sink-specific frame/removable-rail detail is supported; a plausible elevation is not sufficient evidence. Sink supports do not acquire a load rating from their dimensions.
+
+Cabinet, applied-panel and front envelopes are checked against room bounds, obstacles and other runs. Run fit includes end panels, fillers and fitting allowance. Shared platform groups break at gaps and incompatible depths. Cardinal run rotations and two opposing island rows are supported.
+
+Invalid or insufficient hardware information excludes the affected moving assembly while independent cabinets remain calculable. Physical conflicts and incomplete sink construction exclude that cabinet's affected parts. Missing prices remain a purchasing issue, distinct from dimensional readiness. Reports must preserve all exclusions and revision/profile identifiers.

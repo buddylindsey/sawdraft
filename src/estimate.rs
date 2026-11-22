@@ -1,0 +1,462 @@
+use crate::{cutting::CutPlan, model::*};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Estimate {
+    pub project_id: String,
+    pub revision: u64,
+    pub currency: String,
+    pub lines: Vec<PurchaseLine>,
+    pub materials: Vec<MaterialConsumption>,
+    pub scopes: Vec<ScopeCost>,
+    pub known_purchase_cents: i64,
+    pub purchase_total_cents: Option<i64>,
+    pub known_consumed_cents: i64,
+    pub consumed_total_cents: Option<i64>,
+    pub missing_prices: Vec<String>,
+    pub issues: Vec<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PurchaseLine {
+    pub id: String,
+    pub kind: String,
+    pub name: String,
+    pub unit: String,
+    pub required: f64,
+    pub purchase_quantity: u32,
+    pub existing_quantity: u32,
+    pub leftover: f64,
+    pub billed_quantity: f64,
+    pub unit_price_cents: Option<i64>,
+    pub purchase_cost_cents: Option<i64>,
+    pub consumed_cost_cents: Option<i64>,
+    pub note: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MaterialConsumption {
+    pub material_id: String,
+    pub name: String,
+    pub raw_square_feet: f64,
+    pub finished_board_feet: f64,
+    pub rough_required_board_feet: f64,
+    pub selected_stock_board_feet: f64,
+    pub estimated_purchase_board_feet: f64,
+    pub allowance_percent: f64,
+    pub provisional_square_feet: f64,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ScopeCost {
+    pub scope: String,
+    pub id: String,
+    pub name: String,
+    pub known_purchase_cents: i64,
+    pub purchase_total_cents: Option<i64>,
+}
+fn unit(u: PriceUnit) -> String {
+    match u {
+        PriceUnit::Each => "each",
+        PriceUnit::Pair => "pair",
+        PriceUnit::Set => "set",
+        PriceUnit::Package => "package",
+        PriceUnit::BoardFoot => "board foot",
+        PriceUnit::LinearFoot => "linear foot",
+    }
+    .into()
+}
+fn money(v: f64) -> i64 {
+    v.round() as i64
+}
+fn stock_price(s: &Stock, m: &Material) -> Option<f64> {
+    s.price_cents.map(|v| match s.price_unit {
+        PriceUnit::BoardFoot => {
+            v as f64
+                * s.width.inches()
+                * s.length.inches()
+                * m.rough_thickness.max(m.thickness).inches()
+                / 144.
+        }
+        PriceUnit::LinearFoot => v as f64 * s.length.inches() / 12.,
+        _ => v as f64 / s.package_quantity.max(1) as f64,
+    })
+}
+fn scope_keys(p: &Project, cab: &str, run: &str, room: &str) -> Vec<(String, String, String)> {
+    let mut out = vec![];
+    if !cab.is_empty() {
+        out.push((
+            "cabinet".into(),
+            cab.into(),
+            p.cabinet(cab)
+                .map(|(_, _, c)| c.name.clone())
+                .unwrap_or_else(|| cab.into()),
+        ));
+    }
+    if !run.is_empty() {
+        out.push((
+            "run".into(),
+            run.into(),
+            p.rooms
+                .iter()
+                .flat_map(|r| &r.runs)
+                .find(|r| r.id == run)
+                .map(|r| r.name.clone())
+                .unwrap_or_else(|| run.into()),
+        ));
+    }
+    if !room.is_empty() {
+        out.push((
+            "room".into(),
+            room.into(),
+            p.rooms
+                .iter()
+                .find(|r| r.id == room)
+                .map(|r| r.name.clone())
+                .unwrap_or_else(|| room.into()),
+        ));
+    }
+    out
+}
+fn allocate(
+    p: &Project,
+    scopes: &mut BTreeMap<(String, String), ScopeCost>,
+    cost: Option<i64>,
+    weights: &BTreeMap<(String, String, String), f64>,
+) {
+    for level in ["cabinet", "run", "room"] {
+        let entries: Vec<_> = weights
+            .iter()
+            .filter(|((scope, _, _), w)| scope == level && **w > 0.)
+            .collect();
+        let total: f64 = entries.iter().map(|(_, w)| **w).sum();
+        let mut assigned = 0;
+        for (i, ((scope, id, name), w)) in entries.iter().enumerate() {
+            let share = cost.map(|c| {
+                if i + 1 == entries.len() {
+                    c - assigned
+                } else {
+                    (c as f64 * **w / total).floor() as i64
+                }
+            });
+            if let Some(c) = share {
+                assigned += c;
+            }
+            let s = scopes
+                .entry((scope.clone(), id.clone()))
+                .or_insert(ScopeCost {
+                    scope: scope.clone(),
+                    id: id.clone(),
+                    name: name.clone(),
+                    known_purchase_cents: 0,
+                    purchase_total_cents: Some(0),
+                });
+            if let Some(c) = share {
+                s.known_purchase_cents += c;
+                if let Some(v) = &mut s.purchase_total_cents {
+                    *v += c;
+                }
+            } else {
+                s.purchase_total_cents = None;
+            }
+        }
+    }
+    let _ = p;
+}
+fn part_weights(
+    p: &Project,
+    d: &Design,
+    material: &str,
+) -> BTreeMap<(String, String, String), f64> {
+    let mut w = BTreeMap::new();
+    for part in d
+        .parts
+        .iter()
+        .filter(|x| x.material_id == material && x.ready)
+    {
+        let amount = part.width.inches() * part.length.inches() * part.quantity as f64;
+        for k in scope_keys(p, &part.cabinet_id, &part.run_id, &part.room_id) {
+            *w.entry(k).or_default() += amount;
+        }
+    }
+    w
+}
+/// Purchase rounding happens once at project scope. Scope rows allocate that purchase and are not shopping lists.
+pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate {
+    let mut e = Estimate {
+        project_id: project.id.clone(),
+        revision: project.revision,
+        currency: project.currency.clone(),
+        lines: vec![],
+        materials: vec![],
+        scopes: vec![],
+        known_purchase_cents: 0,
+        purchase_total_cents: Some(0),
+        known_consumed_cents: 0,
+        consumed_total_cents: Some(0),
+        missing_prices: vec![],
+        issues: vec![],
+    };
+    let mut scopes = BTreeMap::new();
+    let incomplete = !cuts.exclusions.is_empty()
+        || design.parts.iter().any(|p| !p.ready)
+        || design.hardware.iter().any(|h| !h.ready)
+        || design
+            .issues
+            .iter()
+            .any(|i| i.severity != Severity::Warning);
+    if incomplete {
+        e.issues.push("Incomplete project: purchases below cover ready supported components only; resolve provisional/excluded construction and hardware before treating totals as the whole job".into());
+    }
+    if cuts.project_id != project.id || cuts.revision != project.revision {
+        e.issues
+            .push("Cut plan belongs to a different project or revision".into());
+    }
+    let mut stock_groups: BTreeMap<String, Vec<&crate::cutting::StockPlan>> = BTreeMap::new();
+    for plan in cuts.sheets.iter().chain(&cuts.boards) {
+        stock_groups
+            .entry(plan.stock_id.clone())
+            .or_default()
+            .push(plan);
+    }
+    for (stock_id, plans) in stock_groups {
+        let Some(stock) = project.stocks.iter().find(|s| s.id == stock_id) else {
+            e.issues
+                .push(format!("Unknown stock {stock_id} in cutting plan"));
+            continue;
+        };
+        let Some(m) = project.material(&stock.material_id) else {
+            continue;
+        };
+        let existing = plans.iter().filter(|p| p.existing).count() as u32;
+        let required = plans.len() as u32 - existing;
+        let perpackage = stock.package_quantity.max(1);
+        let physical = matches!(
+            stock.price_unit,
+            PriceUnit::Each | PriceUnit::Pair | PriceUnit::Set | PriceUnit::Package
+        );
+        let packages = if physical {
+            required.div_ceil(perpackage)
+        } else {
+            required
+        };
+        let billed = match stock.price_unit {
+            PriceUnit::BoardFoot => {
+                required as f64
+                    * stock.width.inches()
+                    * stock.length.inches()
+                    * m.rough_thickness.max(m.thickness).inches()
+                    / 144.
+            }
+            PriceUnit::LinearFoot => required as f64 * stock.length.inches() / 12.,
+            _ => packages as f64,
+        };
+        let purchase = if required == 0 {
+            Some(0)
+        } else {
+            stock.price_cents.map(|v| money(v as f64 * billed))
+        };
+        let used_area: f64 = plans
+            .iter()
+            .flat_map(|p| &p.placements)
+            .map(|p| p.width.inches() * p.length.inches())
+            .sum();
+        let consumed = stock_price(stock, m)
+            .map(|price| money(price * used_area / (stock.width.inches() * stock.length.inches())));
+        let leftover_area: f64 = plans
+            .iter()
+            .flat_map(|p| &p.leftovers)
+            .map(|r| r.width.inches() * r.length.inches() / 144.)
+            .sum();
+        if stock.price_cents.is_none() {
+            e.missing_prices.push(format!(
+                "{}{}",
+                stock.name,
+                if required == 0 {
+                    " (existing stock consumption valuation)"
+                } else {
+                    ""
+                }
+            ));
+        }
+        let mut weights = BTreeMap::new();
+        for placement in plans.iter().flat_map(|p| &p.placements) {
+            if let Some(part) = design.parts.iter().find(|p| p.id == placement.part_id) {
+                for k in scope_keys(project, &part.cabinet_id, &part.run_id, &part.room_id) {
+                    *weights.entry(k).or_default() +=
+                        placement.width.inches() * placement.length.inches();
+                }
+            }
+        }
+        allocate(project, &mut scopes, purchase, &weights);
+        e.lines.push(PurchaseLine{id:stock.id.clone(),kind:"stock".into(),name:stock.name.clone(),unit:unit(stock.price_unit),required:required as f64,purchase_quantity:packages,existing_quantity:existing,leftover:leftover_area,billed_quantity:billed,unit_price_cents:stock.price_cents,purchase_cost_cents:purchase,consumed_cost_cents:consumed,note:format!("{} selected physical stock pieces; {} sq ft reusable remnants. Existing stock has zero cash purchase; consumption uses catalog replacement valuation. Whole-package surplus: {} pieces.",plans.len(),leftover_area,if physical{packages*perpackage-required}else{0})});
+    }
+    for material in &project.materials {
+        let parts: Vec<_> = design
+            .parts
+            .iter()
+            .filter(|p| p.material_id == material.id)
+            .collect();
+        if parts.is_empty() {
+            continue;
+        }
+        let raw: f64 = parts
+            .iter()
+            .filter(|p| p.ready)
+            .map(|p| p.width.inches() * p.length.inches() * p.quantity as f64 / 144.)
+            .sum();
+        let provisional: f64 = parts
+            .iter()
+            .filter(|p| !p.ready)
+            .map(|p| p.width.inches() * p.length.inches() * p.quantity as f64 / 144.)
+            .sum();
+        let hardwood = material.kind == MaterialKind::Hardwood;
+        let finished: f64 = if hardwood {
+            parts
+                .iter()
+                .filter(|p| p.ready)
+                .map(|p| {
+                    p.finished_width.inches()
+                        * p.finished_length.inches()
+                        * p.thickness.inches()
+                        * p.quantity as f64
+                        / 144.
+                })
+                .sum()
+        } else {
+            0.
+        };
+        let rough = if hardwood {
+            raw * material.rough_thickness.max(material.thickness).inches()
+        } else {
+            0.
+        };
+        let selected: f64 = if hardwood {
+            cuts.boards
+                .iter()
+                .filter(|b| b.material_id == material.id)
+                .map(|b| b.width.inches() * b.length.inches() * b.thickness.inches() / 144.)
+                .sum()
+        } else {
+            0.
+        };
+        let target = rough * (1. + material.purchase_allowance_percent.max(0.) / 100.);
+        let extra = if hardwood {
+            (target - selected).max(0.)
+        } else {
+            0.
+        };
+        e.materials.push(MaterialConsumption {
+            material_id: material.id.clone(),
+            name: material.name.clone(),
+            raw_square_feet: raw,
+            provisional_square_feet: provisional,
+            finished_board_feet: finished,
+            rough_required_board_feet: rough,
+            selected_stock_board_feet: selected,
+            estimated_purchase_board_feet: selected + extra,
+            allowance_percent: material.purchase_allowance_percent,
+        });
+        if extra > 0.000001 {
+            let price = project
+                .stocks
+                .iter()
+                .filter(|s| {
+                    s.material_id == material.id && !s.existing && s.kind != StockKind::Offcut
+                })
+                .filter_map(|s| {
+                    stock_price(s, material).map(|v| {
+                        v / (s.width.inches()
+                            * s.length.inches()
+                            * material.rough_thickness.max(material.thickness).inches()
+                            / 144.)
+                    })
+                })
+                .min_by(f64::total_cmp);
+            let cost = price.map(|v| money(v * extra));
+            allocate(
+                project,
+                &mut scopes,
+                cost,
+                &part_weights(project, design, &material.id),
+            );
+            if price.is_none() {
+                e.missing_prices
+                    .push(format!("{} extra milling/waste reserve", material.name));
+            }
+            e.lines.push(PurchaseLine{id:format!("allowance-{}",material.id),kind:"estimated_allowance".into(),name:format!("{} additional milling/waste reserve",material.name),unit:"board foot estimate".into(),required:extra,purchase_quantity:0,existing_quantity:0,leftover:extra,billed_quantity:extra,unit_price_cents:price.map(money),purchase_cost_cents:cost,consumed_cost_cents:Some(0),note:"Additional allowance only beyond already selected stock and cutting waste; estimated board feet, not an exact set of boards. Confirm supplier sizes before buying.".into()});
+        }
+    }
+    let mut hardware: BTreeMap<String, Vec<&HardwareUse>> = BTreeMap::new();
+    for h in design.hardware.iter().filter(|h| h.ready) {
+        hardware.entry(h.hardware_id.clone()).or_default().push(h);
+    }
+    for (id, uses) in hardware {
+        let quantity: u32 = uses.iter().map(|h| h.quantity).sum();
+        let Some(h) = project.hardware_item(&id) else {
+            e.missing_prices.push(format!("Unknown hardware {id}"));
+            e.lines.push(PurchaseLine {
+                id,
+                kind: "hardware".into(),
+                name: "Unknown hardware".into(),
+                unit: "configured unit".into(),
+                required: quantity as f64,
+                purchase_quantity: quantity,
+                existing_quantity: 0,
+                leftover: 0.,
+                billed_quantity: quantity as f64,
+                unit_price_cents: None,
+                purchase_cost_cents: None,
+                consumed_cost_cents: None,
+                note: "Missing hardware product".into(),
+            });
+            continue;
+        };
+        let package = h.package_quantity.max(1);
+        let packages = quantity.div_ceil(package);
+        let cost = h.price_cents.map(|v| v * packages as i64);
+        let consumed = h
+            .price_cents
+            .map(|v| money(v as f64 * quantity as f64 / package as f64));
+        if h.price_cents.is_none() {
+            e.missing_prices.push(h.name.clone());
+        }
+        let mut weights = BTreeMap::new();
+        for usage in uses {
+            if let Some((room, run, _)) = project.cabinet(&usage.cabinet_id) {
+                for k in scope_keys(project, &usage.cabinet_id, &run.id, &room.id) {
+                    *weights.entry(k).or_default() += usage.quantity as f64;
+                }
+            }
+        }
+        allocate(project, &mut scopes, cost, &weights);
+        e.lines.push(PurchaseLine{id:h.id.clone(),kind:"hardware".into(),name:h.name.clone(),unit:unit(h.price_unit),required:quantity as f64,purchase_quantity:packages,existing_quantity:0,leftover:(packages*package-quantity) as f64,billed_quantity:packages as f64,unit_price_cents:h.price_cents,purchase_cost_cents:cost,consumed_cost_cents:consumed,note:format!("{package} configured product units per priced package; pair/set products count one use per pair/set. Accessories are separate resolved hardware lines.")});
+    }
+    e.known_purchase_cents = e.lines.iter().filter_map(|l| l.purchase_cost_cents).sum();
+    e.known_consumed_cents = e.lines.iter().filter_map(|l| l.consumed_cost_cents).sum();
+    e.purchase_total_cents = if incomplete
+        || !e.issues.is_empty()
+        || e.lines.iter().any(|l| l.purchase_cost_cents.is_none())
+    {
+        None
+    } else {
+        Some(e.known_purchase_cents)
+    };
+    e.consumed_total_cents =
+        if incomplete || e.lines.iter().any(|l| l.consumed_cost_cents.is_none()) {
+            None
+        } else {
+            Some(e.known_consumed_cents)
+        };
+    if incomplete {
+        for s in scopes.values_mut() {
+            s.purchase_total_cents = None;
+        }
+    }
+    e.scopes = scopes.into_values().collect();
+    e.scopes.push(ScopeCost {
+        scope: "project".into(),
+        id: project.id.clone(),
+        name: project.name.clone(),
+        known_purchase_cents: e.known_purchase_cents,
+        purchase_total_cents: e.purchase_total_cents,
+    });
+    e
+}

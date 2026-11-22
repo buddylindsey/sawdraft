@@ -1,0 +1,1850 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cabinet Designer CabinetDocument v1",
+  "$ref": "#/$defs/CabinetDocument",
+  "$defs": {
+    "RunKind": {
+      "type": "string",
+      "enum": [
+        "wall",
+        "island"
+      ]
+    },
+    "ObstacleKind": {
+      "type": "string",
+      "enum": [
+        "door",
+        "window",
+        "appliance",
+        "plumbing"
+      ]
+    },
+    "CabinetKind": {
+      "type": "string",
+      "enum": [
+        "base",
+        "upper",
+        "tall",
+        "sink"
+      ]
+    },
+    "FrontKind": {
+      "type": "string",
+      "enum": [
+        "drawer",
+        "door",
+        "door_pair",
+        "false_front",
+        "apron"
+      ]
+    },
+    "ShelfKind": {
+      "type": "string",
+      "enum": [
+        "fixed",
+        "adjustable"
+      ]
+    },
+    "Surface": {
+      "type": "string",
+      "enum": [
+        "unfinished",
+        "finished_carcass",
+        "plain_panel",
+        "decorative_panel"
+      ]
+    },
+    "SinkMount": {
+      "type": "string",
+      "enum": [
+        "drop_in",
+        "undermount",
+        "apron"
+      ]
+    },
+    "MaterialKind": {
+      "type": "string",
+      "enum": [
+        "sheet",
+        "hardwood",
+        "edging"
+      ]
+    },
+    "Grain": {
+      "type": "string",
+      "enum": [
+        "along_length",
+        "any"
+      ]
+    },
+    "StockKind": {
+      "type": "string",
+      "enum": [
+        "sheet",
+        "board",
+        "offcut"
+      ]
+    },
+    "PriceUnit": {
+      "type": "string",
+      "enum": [
+        "each",
+        "pair",
+        "set",
+        "package",
+        "board_foot",
+        "linear_foot"
+      ]
+    },
+    "HardwareKind": {
+      "type": "string",
+      "enum": [
+        "slide",
+        "hinge",
+        "pull",
+        "knob",
+        "shelf_pin",
+        "mounting"
+      ]
+    },
+    "BuildState": {
+      "type": "string",
+      "enum": [
+        "planned",
+        "cut",
+        "assembled"
+      ]
+    },
+    "Axis": {
+      "type": "string",
+      "enum": [
+        "x",
+        "y",
+        "z"
+      ]
+    },
+    "Severity": {
+      "type": "string",
+      "enum": [
+        "error",
+        "provisional",
+        "warning"
+      ]
+    },
+    "Length": {
+      "type": "string",
+      "pattern": "^-?(?:[0-9]+(?:\\.[0-9]{1,6})?|[0-9]+\\s+[0-9]+/[1-9][0-9]*|[0-9]+/[1-9][0-9]*)(?:\\s*(?:in|mm|ft|\"|'))?$",
+      "description": "Exact rational length; inches by default. Examples: 36 in, 34 1/2 in, 533 mm. Drawing conversions do not alter this value."
+    },
+    "Project": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cabinet-designer"
+        },
+        "format_version": {
+          "const": 1
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "currency": {
+          "type": "string"
+        },
+        "rooms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Room"
+          },
+          "maxItems": 10000
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConstructionProfile"
+          },
+          "maxItems": 10000
+        },
+        "materials": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Material"
+          },
+          "maxItems": 10000
+        },
+        "stocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Stock"
+          },
+          "maxItems": 10000
+        },
+        "hardware": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Hardware"
+          },
+          "maxItems": 10000
+        },
+        "cutting": {
+          "$ref": "#/$defs/CuttingSettings"
+        },
+        "progress": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ProgressRecord"
+          }
+        },
+        "build_history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuildChange"
+          },
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "format",
+        "format_version",
+        "id",
+        "name",
+        "revision",
+        "currency",
+        "rooms",
+        "profiles",
+        "materials",
+        "stocks",
+        "hardware",
+        "cutting",
+        "progress",
+        "build_history"
+      ],
+      "additionalProperties": false
+    },
+    "Room": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "ceiling": {
+          "$ref": "#/$defs/Length"
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Run"
+          },
+          "maxItems": 10000
+        },
+        "obstacles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Obstacle"
+          },
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "width",
+        "depth",
+        "ceiling",
+        "runs",
+        "obstacles"
+      ],
+      "additionalProperties": false
+    },
+    "Run": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/RunKind"
+        },
+        "x": {
+          "$ref": "#/$defs/Length"
+        },
+        "y": {
+          "$ref": "#/$defs/Length"
+        },
+        "rotation": {
+          "type": "integer"
+        },
+        "length": {
+          "$ref": "#/$defs/Length"
+        },
+        "row_gap": {
+          "$ref": "#/$defs/Length"
+        },
+        "counter_height": {
+          "$ref": "#/$defs/Length"
+        },
+        "external_top_thickness": {
+          "$ref": "#/$defs/Length"
+        },
+        "upper_gap": {
+          "$ref": "#/$defs/Length"
+        },
+        "ceiling_allowance": {
+          "$ref": "#/$defs/Length"
+        },
+        "platform": {
+          "$ref": "#/$defs/Platform"
+        },
+        "filler_left": {
+          "$ref": "#/$defs/Length"
+        },
+        "filler_right": {
+          "$ref": "#/$defs/Length"
+        },
+        "fitting_allowance": {
+          "$ref": "#/$defs/Length"
+        },
+        "cabinets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Cabinet"
+          },
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "x",
+        "y",
+        "rotation",
+        "length",
+        "row_gap",
+        "counter_height",
+        "external_top_thickness",
+        "upper_gap",
+        "ceiling_allowance",
+        "platform",
+        "filler_left",
+        "filler_right",
+        "fitting_allowance",
+        "cabinets"
+      ],
+      "additionalProperties": false
+    },
+    "Platform": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "height": {
+          "$ref": "#/$defs/Length"
+        },
+        "setback": {
+          "$ref": "#/$defs/Length"
+        },
+        "support_spacing": {
+          "$ref": "#/$defs/Length"
+        }
+      },
+      "required": [
+        "enabled",
+        "height",
+        "setback",
+        "support_spacing"
+      ],
+      "additionalProperties": false
+    },
+    "Obstacle": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ObstacleKind"
+        },
+        "x": {
+          "$ref": "#/$defs/Length"
+        },
+        "y": {
+          "$ref": "#/$defs/Length"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "z": {
+          "$ref": "#/$defs/Length"
+        },
+        "height": {
+          "$ref": "#/$defs/Length"
+        },
+        "clearance": {
+          "$ref": "#/$defs/Length"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "x",
+        "y",
+        "width",
+        "depth",
+        "z",
+        "height",
+        "clearance"
+      ],
+      "additionalProperties": false
+    },
+    "Cabinet": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/CabinetKind"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "offset": {
+          "$ref": "#/$defs/Length"
+        },
+        "mount_height": {
+          "$ref": "#/$defs/Length"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "height": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "width_locked": {
+          "type": "boolean"
+        },
+        "min_width": {
+          "$ref": "#/$defs/Length"
+        },
+        "max_width": {
+          "$ref": "#/$defs/Length"
+        },
+        "profile_id": {
+          "type": "string"
+        },
+        "profile_override": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConstructionProfile"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "slide_id": {
+          "type": "string"
+        },
+        "hinge_id": {
+          "type": "string"
+        },
+        "pull_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Section"
+          },
+          "maxItems": 10000
+        },
+        "sinks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Sink"
+          },
+          "maxItems": 10000
+        },
+        "surfaces": {
+          "$ref": "#/$defs/Surfaces"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "row",
+        "offset",
+        "mount_height",
+        "width",
+        "height",
+        "depth",
+        "width_locked",
+        "min_width",
+        "max_width",
+        "profile_id",
+        "slide_id",
+        "hinge_id",
+        "sections",
+        "sinks",
+        "surfaces",
+        "notes"
+      ],
+      "additionalProperties": false
+    },
+    "Section": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fronts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Front"
+          },
+          "maxItems": 10000
+        },
+        "shelves": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shelf"
+          },
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "id",
+        "fronts",
+        "shelves"
+      ],
+      "additionalProperties": false
+    },
+    "Front": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/FrontKind"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "drawer_depth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "drawer_height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "slide_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hinge_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pull_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hinges_per_door": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "hinges_per_door"
+      ],
+      "additionalProperties": false
+    },
+    "Shelf": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ShelfKind"
+        },
+        "elevation": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "elevation",
+        "depth"
+      ],
+      "additionalProperties": false
+    },
+    "Surfaces": {
+      "type": "object",
+      "properties": {
+        "left": {
+          "$ref": "#/$defs/Surface"
+        },
+        "right": {
+          "$ref": "#/$defs/Surface"
+        },
+        "back": {
+          "$ref": "#/$defs/Surface"
+        },
+        "panel_material": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "left",
+        "right",
+        "back"
+      ],
+      "additionalProperties": false
+    },
+    "Sink": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "mount": {
+          "$ref": "#/$defs/SinkMount"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "bowl_width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bowl_front_back": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bowl_depth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "minimum_cabinet": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "center_x": {
+          "$ref": "#/$defs/Length"
+        },
+        "center_y": {
+          "$ref": "#/$defs/Length"
+        },
+        "clearance": {
+          "$ref": "#/$defs/Length"
+        },
+        "source": {
+          "type": "string"
+        },
+        "installation_verified": {
+          "type": "boolean"
+        },
+        "support": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SinkSupport"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plumbing": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Zone"
+          },
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "mount",
+        "width",
+        "depth",
+        "center_x",
+        "center_y",
+        "clearance",
+        "source",
+        "installation_verified",
+        "plumbing"
+      ],
+      "additionalProperties": false
+    },
+    "SinkSupport": {
+      "type": "object",
+      "properties": {
+        "material_id": {
+          "type": "string"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "thickness": {
+          "$ref": "#/$defs/Length"
+        },
+        "elevation": {
+          "$ref": "#/$defs/Length"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "material_id",
+        "width",
+        "thickness",
+        "elevation",
+        "verified",
+        "notes"
+      ],
+      "additionalProperties": false
+    },
+    "Zone": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "x": {
+          "$ref": "#/$defs/Length"
+        },
+        "y": {
+          "$ref": "#/$defs/Length"
+        },
+        "z": {
+          "$ref": "#/$defs/Length"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "height": {
+          "$ref": "#/$defs/Length"
+        }
+      },
+      "required": [
+        "name",
+        "x",
+        "y",
+        "z",
+        "width",
+        "depth",
+        "height"
+      ],
+      "additionalProperties": false
+    },
+    "ConstructionProfile": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source": {
+          "type": "string"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "case_material": {
+          "type": "string"
+        },
+        "back_material": {
+          "type": "string"
+        },
+        "frame_material": {
+          "type": "string"
+        },
+        "drawer_material": {
+          "type": "string"
+        },
+        "drawer_bottom_material": {
+          "type": "string"
+        },
+        "drawer_panel_material": {
+          "type": "string"
+        },
+        "door_panel_material": {
+          "type": "string"
+        },
+        "frame_width": {
+          "$ref": "#/$defs/Length"
+        },
+        "front_frame_width": {
+          "$ref": "#/$defs/Length"
+        },
+        "overlay": {
+          "$ref": "#/$defs/Length"
+        },
+        "door_gap": {
+          "$ref": "#/$defs/Length"
+        },
+        "back_setback": {
+          "$ref": "#/$defs/Length"
+        },
+        "case_rabbet_depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "back_groove_depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "drawer_bottom_recess": {
+          "$ref": "#/$defs/Length"
+        },
+        "drawer_groove_depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "front_tenon": {
+          "$ref": "#/$defs/Length"
+        },
+        "shelf_pin_pitch": {
+          "$ref": "#/$defs/Length"
+        },
+        "edge_allowance": {
+          "$ref": "#/$defs/Length"
+        },
+        "edge_material": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "revision",
+        "source",
+        "verified",
+        "case_material",
+        "back_material",
+        "frame_material",
+        "drawer_material",
+        "drawer_bottom_material",
+        "drawer_panel_material",
+        "door_panel_material",
+        "frame_width",
+        "front_frame_width",
+        "overlay",
+        "door_gap",
+        "back_setback",
+        "case_rabbet_depth",
+        "back_groove_depth",
+        "drawer_bottom_recess",
+        "drawer_groove_depth",
+        "front_tenon",
+        "shelf_pin_pitch",
+        "edge_allowance"
+      ],
+      "additionalProperties": false
+    },
+    "Material": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/MaterialKind"
+        },
+        "nominal": {
+          "type": "string"
+        },
+        "thickness": {
+          "$ref": "#/$defs/Length"
+        },
+        "rough_thickness": {
+          "$ref": "#/$defs/Length"
+        },
+        "grain": {
+          "$ref": "#/$defs/Grain"
+        },
+        "purchase_allowance_percent": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "nominal",
+        "thickness",
+        "rough_thickness",
+        "grain",
+        "purchase_allowance_percent"
+      ],
+      "additionalProperties": false
+    },
+    "Stock": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "material_id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/StockKind"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "length": {
+          "$ref": "#/$defs/Length"
+        },
+        "available": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "price_cents": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "price_unit": {
+          "$ref": "#/$defs/PriceUnit"
+        },
+        "package_quantity": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "existing": {
+          "type": "boolean"
+        },
+        "supplier": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "material_id",
+        "kind",
+        "width",
+        "length",
+        "price_unit",
+        "package_quantity",
+        "existing",
+        "supplier",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "Hardware": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "sku": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/HardwareKind"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source": {
+          "type": "string"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "price_cents": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "price_unit": {
+          "$ref": "#/$defs/PriceUnit"
+        },
+        "package_quantity": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "supplier": {
+          "type": "string"
+        },
+        "slide": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SlideRules"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hinge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HingeRules"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "accessories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AccessoryRequirement"
+          },
+          "maxItems": 128
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "sku",
+        "kind",
+        "revision",
+        "source",
+        "verified",
+        "price_unit",
+        "package_quantity",
+        "supplier",
+        "accessories"
+      ],
+      "additionalProperties": false
+    },
+    "SlideRules": {
+      "type": "object",
+      "properties": {
+        "inside_width_deduction": {
+          "$ref": "#/$defs/Length"
+        },
+        "drawer_length": {
+          "$ref": "#/$defs/Length"
+        },
+        "minimum_depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "maximum_depth": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "min_side_thickness": {
+          "$ref": "#/$defs/Length"
+        },
+        "max_side_thickness": {
+          "$ref": "#/$defs/Length"
+        },
+        "top_clearance": {
+          "$ref": "#/$defs/Length"
+        },
+        "bottom_clearance": {
+          "$ref": "#/$defs/Length"
+        },
+        "bottom_recess": {
+          "$ref": "#/$defs/Length"
+        },
+        "minimum_inside_width": {
+          "$ref": "#/$defs/Length"
+        },
+        "notch_width": {
+          "$ref": "#/$defs/Length"
+        },
+        "notch_height": {
+          "$ref": "#/$defs/Length"
+        },
+        "hook_diameter": {
+          "$ref": "#/$defs/Length"
+        },
+        "hook_depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "inside_width_deduction",
+        "drawer_length",
+        "minimum_depth",
+        "min_side_thickness",
+        "max_side_thickness",
+        "top_clearance",
+        "bottom_clearance",
+        "bottom_recess",
+        "minimum_inside_width",
+        "notch_width",
+        "notch_height",
+        "hook_diameter",
+        "hook_depth",
+        "template"
+      ],
+      "additionalProperties": false
+    },
+    "HingeRules": {
+      "type": "object",
+      "properties": {
+        "overlay": {
+          "$ref": "#/$defs/Length"
+        },
+        "cup_diameter": {
+          "$ref": "#/$defs/Length"
+        },
+        "cup_depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "cup_center_from_edge": {
+          "$ref": "#/$defs/Length"
+        },
+        "screw_spacing": {
+          "$ref": "#/$defs/Length"
+        },
+        "screw_offset": {
+          "$ref": "#/$defs/Length"
+        },
+        "max_door_thickness": {
+          "$ref": "#/$defs/Length"
+        },
+        "opening_degrees": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "overlay",
+        "cup_diameter",
+        "cup_depth",
+        "cup_center_from_edge",
+        "screw_spacing",
+        "screw_offset",
+        "max_door_thickness",
+        "opening_degrees"
+      ],
+      "additionalProperties": false
+    },
+    "CuttingSettings": {
+      "type": "object",
+      "properties": {
+        "kerf": {
+          "$ref": "#/$defs/Length"
+        },
+        "trim": {
+          "$ref": "#/$defs/Length"
+        },
+        "max_panel_width": {
+          "$ref": "#/$defs/Length"
+        },
+        "max_panel_length": {
+          "$ref": "#/$defs/Length"
+        },
+        "prefer_low_cost": {
+          "type": "boolean"
+        },
+        "use_offcuts": {
+          "type": "boolean"
+        },
+        "lumber_trim": {
+          "$ref": "#/$defs/Length"
+        }
+      },
+      "required": [
+        "kerf",
+        "trim",
+        "max_panel_width",
+        "max_panel_length",
+        "prefer_low_cost",
+        "use_offcuts",
+        "lumber_trim"
+      ],
+      "additionalProperties": false
+    },
+    "ProgressRecord": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/BuildState"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "original": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Part"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "fingerprint"
+      ],
+      "additionalProperties": false
+    },
+    "BuildChange": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "part_id": {
+          "type": "string"
+        },
+        "before": {
+          "$ref": "#/$defs/Part"
+        },
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Part"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/BuildState"
+        }
+      },
+      "required": [
+        "revision",
+        "part_id",
+        "before",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "CabinetDocument": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "cabinet-designer-cabinet"
+        },
+        "format_version": {
+          "const": 1
+        },
+        "cabinet": {
+          "$ref": "#/$defs/Cabinet"
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConstructionProfile"
+          },
+          "maxItems": 10000
+        },
+        "materials": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Material"
+          },
+          "maxItems": 10000
+        },
+        "stocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Stock"
+          },
+          "maxItems": 10000
+        },
+        "hardware": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Hardware"
+          },
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "format",
+        "format_version",
+        "cabinet",
+        "profiles",
+        "materials",
+        "stocks",
+        "hardware"
+      ],
+      "additionalProperties": false
+    },
+    "Part": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "cabinet_id": {
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "room_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "material_id": {
+          "type": "string"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "length": {
+          "$ref": "#/$defs/Length"
+        },
+        "thickness": {
+          "$ref": "#/$defs/Length"
+        },
+        "finished_width": {
+          "$ref": "#/$defs/Length"
+        },
+        "finished_length": {
+          "$ref": "#/$defs/Length"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "grain": {
+          "$ref": "#/$defs/Grain"
+        },
+        "allow_rotation": {
+          "type": "boolean"
+        },
+        "origin": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Length"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "axes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Axis"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "machining": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Machining"
+          },
+          "maxItems": 10000
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10000
+        },
+        "assembly_step": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "cabinet_id",
+        "run_id",
+        "room_id",
+        "name",
+        "role",
+        "material_id",
+        "width",
+        "length",
+        "thickness",
+        "finished_width",
+        "finished_length",
+        "quantity",
+        "grain",
+        "allow_rotation",
+        "origin",
+        "axes",
+        "machining",
+        "ready",
+        "notes",
+        "assembly_step"
+      ],
+      "additionalProperties": false
+    },
+    "Machining": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "face": {
+          "type": "string"
+        },
+        "x": {
+          "$ref": "#/$defs/Length"
+        },
+        "y": {
+          "$ref": "#/$defs/Length"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "length": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "face",
+        "x",
+        "y",
+        "width",
+        "length",
+        "depth",
+        "note"
+      ],
+      "additionalProperties": false
+    },
+    "HardwareUse": {
+      "type": "object",
+      "properties": {
+        "hardware_id": {
+          "type": "string"
+        },
+        "cabinet_id": {
+          "type": "string"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "ready": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "hardware_id",
+        "cabinet_id",
+        "quantity",
+        "purpose",
+        "ready"
+      ],
+      "additionalProperties": false
+    },
+    "Issue": {
+      "type": "object",
+      "properties": {
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "entity_id": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "severity",
+        "entity_id",
+        "field",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "Design": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Part"
+          },
+          "maxItems": 10000
+        },
+        "hardware": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HardwareUse"
+          },
+          "maxItems": 10000
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Issue"
+          },
+          "maxItems": 10000
+        },
+        "openings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Opening"
+          },
+          "maxItems": 10000
+        },
+        "assemblies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Assembly"
+          },
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "parts",
+        "hardware",
+        "issues",
+        "openings",
+        "assemblies"
+      ],
+      "additionalProperties": false
+    },
+    "Opening": {
+      "type": "object",
+      "properties": {
+        "cabinet_id": {
+          "type": "string"
+        },
+        "section_id": {
+          "type": "string"
+        },
+        "front_id": {
+          "type": "string"
+        },
+        "x": {
+          "$ref": "#/$defs/Length"
+        },
+        "z": {
+          "$ref": "#/$defs/Length"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "height": {
+          "$ref": "#/$defs/Length"
+        },
+        "front_width": {
+          "$ref": "#/$defs/Length"
+        },
+        "front_height": {
+          "$ref": "#/$defs/Length"
+        },
+        "drawer_inside_width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "drawer_outside_width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "drawer_box_height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cabinet_id",
+        "section_id",
+        "front_id",
+        "x",
+        "z",
+        "width",
+        "height",
+        "front_width",
+        "front_height"
+      ],
+      "additionalProperties": false
+    },
+    "Assembly": {
+      "type": "object",
+      "properties": {
+        "cabinet_id": {
+          "type": "string"
+        },
+        "width": {
+          "$ref": "#/$defs/Length"
+        },
+        "carcass_height": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "elevation": {
+          "$ref": "#/$defs/Length"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10000
+        }
+      },
+      "required": [
+        "cabinet_id",
+        "width",
+        "carcass_height",
+        "depth",
+        "elevation",
+        "steps"
+      ],
+      "additionalProperties": false
+    },
+    "AccessoryRequirement": {
+      "type": "object",
+      "properties": {
+        "hardware_id": {
+          "type": "string"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        }
+      },
+      "required": [
+        "hardware_id",
+        "quantity"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

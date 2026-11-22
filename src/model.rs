@@ -1,0 +1,688 @@
+use crate::measure::Length;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub fn new_id(prefix: &str) -> String {
+    format!("{prefix}-{}", &uuid::Uuid::new_v4().to_string()[..8])
+}
+pub fn l(value: &str) -> Length {
+    value.parse().expect("valid built-in measurement")
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Project {
+    pub format: String,
+    pub format_version: u32,
+    pub id: String,
+    pub name: String,
+    pub revision: u64,
+    pub currency: String,
+    pub rooms: Vec<Room>,
+    pub profiles: Vec<ConstructionProfile>,
+    pub materials: Vec<Material>,
+    pub stocks: Vec<Stock>,
+    pub hardware: Vec<Hardware>,
+    pub cutting: CuttingSettings,
+    pub progress: BTreeMap<String, ProgressRecord>,
+    pub build_history: Vec<BuildChange>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Room {
+    pub id: String,
+    pub name: String,
+    pub width: Length,
+    pub depth: Length,
+    pub ceiling: Length,
+    pub runs: Vec<Run>,
+    pub obstacles: Vec<Obstacle>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Run {
+    pub id: String,
+    pub name: String,
+    pub kind: RunKind,
+    pub x: Length,
+    pub y: Length,
+    pub rotation: i32,
+    pub length: Length,
+    pub row_gap: Length,
+    pub counter_height: Length,
+    pub external_top_thickness: Length,
+    pub upper_gap: Length,
+    pub ceiling_allowance: Length,
+    pub platform: Platform,
+    pub filler_left: Length,
+    pub filler_right: Length,
+    pub fitting_allowance: Length,
+    pub cabinets: Vec<Cabinet>,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RunKind {
+    Wall,
+    Island,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Platform {
+    pub enabled: bool,
+    pub height: Length,
+    pub setback: Length,
+    pub support_spacing: Length,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Obstacle {
+    pub id: String,
+    pub name: String,
+    pub kind: ObstacleKind,
+    pub x: Length,
+    pub y: Length,
+    pub width: Length,
+    pub depth: Length,
+    pub z: Length,
+    pub height: Length,
+    pub clearance: Length,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ObstacleKind {
+    Door,
+    Window,
+    Appliance,
+    Plumbing,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Cabinet {
+    pub id: String,
+    pub name: String,
+    pub kind: CabinetKind,
+    pub row: u8,
+    pub offset: Length,
+    pub mount_height: Length,
+    pub width: Length,
+    pub height: Length,
+    pub depth: Length,
+    pub width_locked: bool,
+    pub min_width: Length,
+    pub max_width: Length,
+    pub profile_id: String,
+    pub profile_override: Option<ConstructionProfile>,
+    pub slide_id: String,
+    pub hinge_id: String,
+    pub pull_id: Option<String>,
+    pub sections: Vec<Section>,
+    pub sinks: Vec<Sink>,
+    pub surfaces: Surfaces,
+    pub notes: String,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CabinetKind {
+    Base,
+    Upper,
+    Tall,
+    Sink,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Section {
+    pub id: String,
+    pub width: Option<Length>,
+    pub fronts: Vec<Front>,
+    pub shelves: Vec<Shelf>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Front {
+    pub id: String,
+    pub kind: FrontKind,
+    pub height: Option<Length>,
+    pub drawer_depth: Option<Length>,
+    pub drawer_height: Option<Length>,
+    pub slide_id: Option<String>,
+    pub hinge_id: Option<String>,
+    pub pull_id: Option<String>,
+    pub hinges_per_door: u32,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FrontKind {
+    Drawer,
+    Door,
+    DoorPair,
+    FalseFront,
+    Apron,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Shelf {
+    pub id: String,
+    pub kind: ShelfKind,
+    pub elevation: Length,
+    pub depth: Length,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ShelfKind {
+    Fixed,
+    Adjustable,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Surfaces {
+    pub left: Surface,
+    pub right: Surface,
+    pub back: Surface,
+    pub panel_material: Option<String>,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Surface {
+    Unfinished,
+    FinishedCarcass,
+    PlainPanel,
+    DecorativePanel,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Sink {
+    pub id: String,
+    pub name: String,
+    pub mount: SinkMount,
+    pub width: Length,
+    pub depth: Length,
+    pub bowl_width: Option<Length>,
+    pub bowl_front_back: Option<Length>,
+    pub bowl_depth: Option<Length>,
+    pub minimum_cabinet: Option<Length>,
+    pub center_x: Length,
+    pub center_y: Length,
+    pub clearance: Length,
+    pub source: String,
+    pub installation_verified: bool,
+    pub support: Option<SinkSupport>,
+    pub plumbing: Vec<Zone>,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SinkMount {
+    DropIn,
+    Undermount,
+    Apron,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SinkSupport {
+    pub material_id: String,
+    pub width: Length,
+    pub thickness: Length,
+    pub elevation: Length,
+    pub verified: bool,
+    pub notes: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Zone {
+    pub name: String,
+    pub x: Length,
+    pub y: Length,
+    pub z: Length,
+    pub width: Length,
+    pub depth: Length,
+    pub height: Length,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ConstructionProfile {
+    pub id: String,
+    pub name: String,
+    pub revision: u32,
+    pub source: String,
+    pub verified: bool,
+    pub case_material: String,
+    pub back_material: String,
+    pub frame_material: String,
+    pub drawer_material: String,
+    pub drawer_bottom_material: String,
+    pub drawer_panel_material: String,
+    pub door_panel_material: String,
+    pub frame_width: Length,
+    pub front_frame_width: Length,
+    pub overlay: Length,
+    pub door_gap: Length,
+    pub back_setback: Length,
+    pub case_rabbet_depth: Length,
+    pub back_groove_depth: Length,
+    pub drawer_bottom_recess: Length,
+    pub drawer_groove_depth: Length,
+    pub front_tenon: Length,
+    pub shelf_pin_pitch: Length,
+    pub edge_allowance: Length,
+    pub edge_material: Option<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Material {
+    pub id: String,
+    pub name: String,
+    pub kind: MaterialKind,
+    pub nominal: String,
+    pub thickness: Length,
+    pub rough_thickness: Length,
+    pub grain: Grain,
+    pub purchase_allowance_percent: f64,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MaterialKind {
+    Sheet,
+    Hardwood,
+    Edging,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Grain {
+    AlongLength,
+    Any,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Stock {
+    pub id: String,
+    pub name: String,
+    pub material_id: String,
+    pub kind: StockKind,
+    pub width: Length,
+    pub length: Length,
+    pub available: Option<u32>,
+    pub price_cents: Option<i64>,
+    pub price_unit: PriceUnit,
+    pub package_quantity: u32,
+    pub existing: bool,
+    pub supplier: String,
+    pub source: String,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum StockKind {
+    Sheet,
+    Board,
+    Offcut,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PriceUnit {
+    Each,
+    Pair,
+    Set,
+    Package,
+    BoardFoot,
+    LinearFoot,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Hardware {
+    pub id: String,
+    pub name: String,
+    pub sku: String,
+    pub kind: HardwareKind,
+    pub revision: u32,
+    pub source: String,
+    pub verified: bool,
+    pub price_cents: Option<i64>,
+    pub price_unit: PriceUnit,
+    pub package_quantity: u32,
+    pub supplier: String,
+    pub slide: Option<SlideRules>,
+    pub hinge: Option<HingeRules>,
+    pub accessories: Vec<AccessoryRequirement>,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum HardwareKind {
+    Slide,
+    Hinge,
+    Pull,
+    Knob,
+    ShelfPin,
+    Mounting,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SlideRules {
+    pub inside_width_deduction: Length,
+    pub drawer_length: Length,
+    pub minimum_depth: Length,
+    pub maximum_depth: Option<Length>,
+    pub min_side_thickness: Length,
+    pub max_side_thickness: Length,
+    pub top_clearance: Length,
+    pub bottom_clearance: Length,
+    pub bottom_recess: Length,
+    pub minimum_inside_width: Length,
+    pub notch_width: Length,
+    pub notch_height: Length,
+    pub hook_diameter: Length,
+    pub hook_depth: Length,
+    pub template: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct HingeRules {
+    pub overlay: Length,
+    pub cup_diameter: Length,
+    pub cup_depth: Length,
+    pub cup_center_from_edge: Length,
+    pub screw_spacing: Length,
+    pub screw_offset: Length,
+    pub max_door_thickness: Length,
+    pub opening_degrees: u32,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct AccessoryRequirement {
+    pub hardware_id: String,
+    pub quantity: u32,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct CuttingSettings {
+    pub kerf: Length,
+    pub trim: Length,
+    pub max_panel_width: Length,
+    pub max_panel_length: Length,
+    pub prefer_low_cost: bool,
+    pub use_offcuts: bool,
+    pub lumber_trim: Length,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ProgressRecord {
+    pub state: BuildState,
+    pub fingerprint: String,
+    pub original: Option<Part>,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BuildState {
+    Planned,
+    Cut,
+    Assembled,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct BuildChange {
+    pub revision: u64,
+    pub part_id: String,
+    pub before: Part,
+    pub after: Option<Part>,
+    pub state: BuildState,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct CabinetDocument {
+    pub format: String,
+    pub format_version: u32,
+    pub cabinet: Cabinet,
+    pub profiles: Vec<ConstructionProfile>,
+    pub materials: Vec<Material>,
+    pub stocks: Vec<Stock>,
+    pub hardware: Vec<Hardware>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub id: String,
+    pub cabinet_id: String,
+    pub run_id: String,
+    pub room_id: String,
+    pub name: String,
+    pub role: String,
+    pub material_id: String,
+    pub width: Length,
+    pub length: Length,
+    pub thickness: Length,
+    pub finished_width: Length,
+    pub finished_length: Length,
+    pub quantity: u32,
+    pub grain: Grain,
+    pub allow_rotation: bool,
+    pub origin: [Length; 3],
+    pub axes: [Axis; 2],
+    pub machining: Vec<Machining>,
+    pub ready: bool,
+    pub notes: Vec<String>,
+    pub assembly_step: u32,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Axis {
+    X,
+    Y,
+    Z,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Machining {
+    pub kind: String,
+    pub face: String,
+    pub x: Length,
+    pub y: Length,
+    pub width: Length,
+    pub length: Length,
+    pub depth: Length,
+    pub note: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct HardwareUse {
+    pub hardware_id: String,
+    pub cabinet_id: String,
+    pub quantity: u32,
+    pub purpose: String,
+    pub ready: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Issue {
+    pub severity: Severity,
+    pub entity_id: String,
+    pub field: String,
+    pub message: String,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    Error,
+    Provisional,
+    Warning,
+}
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Design {
+    pub parts: Vec<Part>,
+    pub hardware: Vec<HardwareUse>,
+    pub issues: Vec<Issue>,
+    pub openings: Vec<Opening>,
+    pub assemblies: Vec<Assembly>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Opening {
+    pub cabinet_id: String,
+    pub section_id: String,
+    pub front_id: String,
+    pub x: Length,
+    pub z: Length,
+    pub width: Length,
+    pub height: Length,
+    pub front_width: Length,
+    pub front_height: Length,
+    pub drawer_inside_width: Option<Length>,
+    pub drawer_outside_width: Option<Length>,
+    pub drawer_box_height: Option<Length>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Assembly {
+    pub cabinet_id: String,
+    pub width: Length,
+    pub carcass_height: Length,
+    pub depth: Length,
+    pub elevation: Length,
+    pub steps: Vec<String>,
+}
+
+impl Project {
+    pub fn material(&self, id: &str) -> Option<&Material> {
+        self.materials.iter().find(|x| x.id == id)
+    }
+    pub fn hardware_item(&self, id: &str) -> Option<&Hardware> {
+        self.hardware.iter().find(|x| x.id == id)
+    }
+    pub fn cabinet(&self, id: &str) -> Option<(&Room, &Run, &Cabinet)> {
+        for room in &self.rooms {
+            for run in &room.runs {
+                if let Some(c) = run.cabinets.iter().find(|c| c.id == id) {
+                    return Some((room, run, c));
+                }
+            }
+        }
+        None
+    }
+    pub fn cabinet_mut(&mut self, id: &str) -> Option<&mut Cabinet> {
+        self.rooms
+            .iter_mut()
+            .flat_map(|r| r.runs.iter_mut())
+            .flat_map(|r| r.cabinets.iter_mut())
+            .find(|c| c.id == id)
+    }
+    pub fn profile<'a>(&'a self, c: &'a Cabinet) -> Option<&'a ConstructionProfile> {
+        c.profile_override
+            .as_ref()
+            .or_else(|| self.profiles.iter().find(|p| p.id == c.profile_id))
+    }
+}
+impl Front {
+    pub fn new(kind: FrontKind) -> Self {
+        Self {
+            id: new_id("front"),
+            kind,
+            height: None,
+            drawer_depth: None,
+            drawer_height: None,
+            slide_id: None,
+            hinge_id: None,
+            pull_id: None,
+            hinges_per_door: 2,
+        }
+    }
+}
+impl Cabinet {
+    pub fn preset(kind: CabinetKind, name: &str) -> Self {
+        let fronts = match kind {
+            CabinetKind::Base => vec![Front::new(FrontKind::Drawer); 3],
+            CabinetKind::Sink => vec![
+                Front::new(FrontKind::FalseFront),
+                Front::new(FrontKind::DoorPair),
+            ],
+            CabinetKind::Tall => vec![Front::new(FrontKind::DoorPair); 2],
+            _ => vec![Front::new(FrontKind::DoorPair)],
+        };
+        let fronts = fronts
+            .into_iter()
+            .map(|mut f| {
+                f.id = new_id("front");
+                f
+            })
+            .collect();
+        Self {
+            id: new_id("cab"),
+            name: name.into(),
+            kind,
+            row: 0,
+            offset: Length::ZERO,
+            mount_height: if kind == CabinetKind::Upper {
+                Length::whole(54)
+            } else {
+                Length::ZERO
+            },
+            width: Length::whole(36),
+            height: match kind {
+                CabinetKind::Upper => Length::whole(36),
+                CabinetKind::Tall => Length::whole(84),
+                _ => l("34 1/2"),
+            },
+            depth: Length::whole(if kind == CabinetKind::Upper { 12 } else { 24 }),
+            width_locked: true,
+            min_width: Length::whole(9),
+            max_width: Length::whole(60),
+            profile_id: "house-face-frame-v1".into(),
+            profile_override: None,
+            slide_id: "blum-563h5330b-v15".into(),
+            hinge_id: "blum-38n355b08-v18".into(),
+            pull_id: Some("pull".into()),
+            sections: vec![Section {
+                id: new_id("section"),
+                width: None,
+                fronts,
+                shelves: vec![],
+            }],
+            sinks: vec![],
+            surfaces: Surfaces {
+                left: Surface::FinishedCarcass,
+                right: Surface::FinishedCarcass,
+                back: Surface::Unfinished,
+                panel_material: None,
+            },
+            notes: String::new(),
+        }
+    }
+}
+impl Run {
+    pub fn new(name: &str, kind: RunKind) -> Self {
+        Self {
+            id: new_id("run"),
+            name: name.into(),
+            kind,
+            x: Length::whole(12),
+            y: Length::whole(12),
+            rotation: 0,
+            length: Length::whole(144),
+            row_gap: Length::ZERO,
+            counter_height: Length::whole(36),
+            external_top_thickness: l("1 1/2"),
+            upper_gap: Length::whole(18),
+            ceiling_allowance: Length::ZERO,
+            platform: Platform {
+                enabled: true,
+                height: Length::whole(4),
+                setback: Length::whole(4),
+                support_spacing: Length::whole(36),
+            },
+            filler_left: Length::ZERO,
+            filler_right: Length::ZERO,
+            fitting_allowance: l("1/2"),
+            cabinets: vec![],
+        }
+    }
+    pub fn upper_height(&self, ceiling: Length) -> Length {
+        ceiling - self.counter_height - self.upper_gap - self.ceiling_allowance
+    }
+}
+impl Room {
+    pub fn new(name: &str) -> Self {
+        Self {
+            id: new_id("room"),
+            name: name.into(),
+            width: Length::whole(240),
+            depth: Length::whole(180),
+            ceiling: Length::whole(108),
+            runs: vec![],
+            obstacles: vec![],
+        }
+    }
+}

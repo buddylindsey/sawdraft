@@ -1,0 +1,465 @@
+use cabinet_designer::{
+    cutting::{self, CutAxis, Offcut},
+    defaults, estimate, export,
+    measure::Length,
+    model::*,
+};
+fn part(id: &str, material: &str, w: &str, lng: &str, quantity: u32) -> Part {
+    Part {
+        id: id.into(),
+        cabinet_id: "cab-a".into(),
+        run_id: "run-a".into(),
+        room_id: "room-a".into(),
+        name: format!("Test {id}"),
+        role: "panel".into(),
+        material_id: material.into(),
+        width: l(w),
+        length: l(lng),
+        thickness: l("3/4"),
+        finished_width: l(w),
+        finished_length: l(lng),
+        quantity,
+        grain: Grain::AlongLength,
+        allow_rotation: false,
+        origin: [Length::ZERO; 3],
+        axes: [Axis::X, Axis::Z],
+        machining: vec![],
+        ready: true,
+        notes: vec![],
+        assembly_step: 1,
+    }
+}
+fn fixture() -> Project {
+    let mut p = defaults::empty_project();
+    p.id = "workshop-fixture".into();
+    p.revision = 42;
+    p.rooms[0].id = "room-a".into();
+    let mut r = Run::new("Shared run", RunKind::Wall);
+    r.id = "run-a".into();
+    for id in ["cab-a", "cab-b"] {
+        let mut c = Cabinet::preset(CabinetKind::Base, id);
+        c.id = id.into();
+        r.cabinets.push(c);
+    }
+    p.rooms[0].runs = vec![r];
+    p.cutting.trim = Length::ZERO;
+    p.cutting.lumber_trim = Length::ZERO;
+    for s in &mut p.stocks {
+        s.price_cents = Some(10000);
+    }
+    p
+}
+fn same(a: &Offcut, b: &Offcut) -> bool {
+    a.x == b.x && a.y == b.y && a.width == b.width && a.length == b.length
+}
+#[test]
+fn every_cut_replays_as_full_guillotine_cut_with_exact_parts_and_kerf() {
+    let mut p = fixture();
+    p.cutting.trim = l("1/4");
+    p.cutting.max_panel_width = l("24");
+    p.cutting.max_panel_length = l("48");
+    let d = Design {
+        parts: vec![part("panel", "ply34", "10", "20", 7)],
+        ..Default::default()
+    };
+    let plan = cutting::optimize(&p, &d);
+    assert!(plan.exclusions.is_empty(), "{:?}", plan.exclusions);
+    assert_eq!(plan.sheets.iter().flat_map(|s| &s.placements).count(), 7);
+    for sheet in &plan.sheets {
+        let mut leaves = vec![Offcut {
+            x: Length::ZERO,
+            y: Length::ZERO,
+            width: sheet.width,
+            length: sheet.length,
+        }];
+        for (i, c) in sheet.cuts.iter().enumerate() {
+            assert_eq!(c.step, i as u32 + 1);
+            assert_eq!(c.kerf, p.cutting.kerf);
+            let index = leaves
+                .iter()
+                .position(|r| same(r, &c.panel))
+                .expect("cut source must exist from earlier full cuts");
+            let r = leaves.remove(index);
+            let (a, b) = match c.axis {
+                CutAxis::Rip => {
+                    assert_eq!(c.start, r.y);
+                    assert_eq!(c.end, r.y + r.length);
+                    let left = c.position - r.x;
+                    (
+                        Offcut {
+                            x: r.x,
+                            y: r.y,
+                            width: left,
+                            length: r.length,
+                        },
+                        Offcut {
+                            x: c.position + c.kerf,
+                            y: r.y,
+                            width: r.width - left - c.kerf,
+                            length: r.length,
+                        },
+                    )
+                }
+                CutAxis::Crosscut => {
+                    assert_eq!(c.start, r.x);
+                    assert_eq!(c.end, r.x + r.width);
+                    let low = c.position - r.y;
+                    (
+                        Offcut {
+                            x: r.x,
+                            y: r.y,
+                            width: r.width,
+                            length: low,
+                        },
+                        Offcut {
+                            x: r.x,
+                            y: c.position + c.kerf,
+                            width: r.width,
+                            length: r.length - low - c.kerf,
+                        },
+                    )
+                }
+            };
+            if a.width > Length::ZERO && a.length > Length::ZERO {
+                leaves.push(a);
+            }
+            if b.width > Length::ZERO && b.length > Length::ZERO {
+                leaves.push(b);
+            }
+        }
+        for placed in &sheet.placements {
+            assert!(
+                placed.width <= p.cutting.max_panel_width
+                    && placed.length <= p.cutting.max_panel_length
+            );
+            assert!(placed.x >= p.cutting.trim && placed.y >= p.cutting.trim);
+            assert!(placed.x + placed.width <= sheet.width - p.cutting.trim);
+            let r = Offcut {
+                x: placed.x,
+                y: placed.y,
+                width: placed.width,
+                length: placed.length,
+            };
+            let i = leaves
+                .iter()
+                .position(|leaf| same(leaf, &r))
+                .expect("every blank must be an executable cut leaf");
+            leaves.remove(i);
+        }
+    }
+}
+#[test]
+fn grain_and_rotation_control_geometric_fit() {
+    let mut p = fixture();
+    p.stocks.retain(|s| s.material_id == "ply34");
+    p.stocks[0].width = l("20");
+    p.stocks[0].length = l("40");
+    let mut a = part("a", "ply34", "30", "10", 1);
+    a.allow_rotation = true;
+    let mut d = Design {
+        parts: vec![a],
+        ..Default::default()
+    };
+    assert_eq!(cutting::optimize(&p, &d).exclusions[0].quantity, 1);
+    d.parts[0].grain = Grain::Any;
+    let c = cutting::optimize(&p, &d);
+    assert!(c.exclusions.is_empty());
+    assert!(c.sheets[0].placements[0].rotated);
+    d.parts[0].allow_rotation = false;
+    assert_eq!(cutting::optimize(&p, &d).exclusions.len(), 1);
+}
+#[test]
+fn offcuts_are_unique_and_stock_limits_are_enforced() {
+    let mut p = fixture();
+    p.stocks.retain(|s| s.material_id == "ply34");
+    let mut off = p.stocks[0].clone();
+    off.id = "one-physical-offcut".into();
+    off.kind = StockKind::Offcut;
+    off.existing = true;
+    off.width = l("20");
+    off.length = l("30");
+    off.available = Some(9);
+    p.stocks[0].available = Some(0);
+    p.stocks.push(off);
+    let d = Design {
+        parts: vec![part("a", "ply34", "18", "28", 2)],
+        ..Default::default()
+    };
+    let c = cutting::optimize(&p, &d);
+    assert_eq!(c.sheets.len(), 1);
+    assert!(c.sheets[0].existing);
+    assert_eq!(c.exclusions[0].quantity, 1);
+    p.cutting.use_offcuts = false;
+    let c = cutting::optimize(&p, &d);
+    assert!(c.sheets.is_empty());
+    assert_eq!(c.exclusions[0].quantity, 2);
+}
+#[test]
+fn thickness_groups_and_lumber_width_are_physical_constraints() {
+    let mut p = fixture();
+    p.stocks
+        .retain(|s| s.material_id == "ply34" || s.material_id == "poplar");
+    let mut d = Design {
+        parts: vec![
+            part("thin", "ply34", "10", "20", 1),
+            part("wrong-thickness", "ply34", "10", "20", 1),
+            part("too-wide", "poplar", "8", "20", 1),
+            part("too-thick", "poplar", "2", "20", 1),
+        ],
+        ..Default::default()
+    };
+    d.parts[1].thickness = l("1/2");
+    d.parts[3].thickness = l("5/4");
+    let c = cutting::optimize(&p, &d);
+    assert_eq!(c.sheets.iter().flat_map(|s| &s.placements).count(), 1);
+    for id in ["wrong-thickness", "too-wide", "too-thick"] {
+        assert!(c.exclusions.iter().any(|e| e.part_id == id));
+    }
+}
+#[test]
+fn readiness_and_panel_limits_exclude_explicitly() {
+    let mut p = fixture();
+    p.cutting.max_panel_width = l("12");
+    let mut a = part("provisional", "ply34", "10", "10", 2);
+    a.ready = false;
+    let d = Design {
+        parts: vec![a, part("oversize", "ply34", "20", "20", 1)],
+        ..Default::default()
+    };
+    let c = cutting::optimize(&p, &d);
+    assert!(c.sheets.is_empty());
+    assert_eq!(c.exclusions.len(), 2);
+    let e = estimate::estimate(&p, &d, &c);
+    assert!(e.purchase_total_cents.is_none());
+    assert!(!e.issues.is_empty());
+}
+#[test]
+fn shared_sheet_and_hardware_packages_round_once_and_allocations_reconcile() {
+    let mut p = fixture();
+    let hardware = p.hardware.iter_mut().find(|h| h.id == "shelf-pin").unwrap();
+    hardware.price_cents = Some(100);
+    hardware.package_quantity = 4;
+    hardware.price_unit = PriceUnit::Package;
+    let mut b = part("b", "ply34", "10", "10", 1);
+    b.cabinet_id = "cab-b".into();
+    let d = Design {
+        parts: vec![part("a", "ply34", "10", "10", 1), b],
+        hardware: vec![
+            HardwareUse {
+                hardware_id: "shelf-pin".into(),
+                cabinet_id: "cab-a".into(),
+                quantity: 3,
+                purpose: "pins".into(),
+                ready: true,
+            },
+            HardwareUse {
+                hardware_id: "shelf-pin".into(),
+                cabinet_id: "cab-b".into(),
+                quantity: 3,
+                purpose: "pins".into(),
+                ready: true,
+            },
+        ],
+        ..Default::default()
+    };
+    let c = cutting::optimize(&p, &d);
+    assert_eq!(c.sheets.len(), 1);
+    let e = estimate::estimate(&p, &d, &c);
+    assert_eq!(e.purchase_total_cents, Some(10200));
+    let pins = e.lines.iter().find(|l| l.id == "shelf-pin").unwrap();
+    assert_eq!(pins.purchase_quantity, 2);
+    assert_eq!(pins.leftover, 2.);
+    for scope in ["cabinet", "run", "room"] {
+        assert_eq!(
+            e.scopes
+                .iter()
+                .filter(|s| s.scope == scope)
+                .map(|s| s.known_purchase_cents)
+                .sum::<i64>(),
+            10200
+        );
+    }
+}
+#[test]
+fn slide_pair_is_one_logical_usage_and_accessories_are_not_expanded_twice() {
+    let mut p = fixture();
+    let h = &mut p.hardware[0];
+    h.price_cents = Some(2700);
+    let d = Design {
+        hardware: vec![HardwareUse {
+            hardware_id: h.id.clone(),
+            cabinet_id: "cab-a".into(),
+            quantity: 3,
+            purpose: "three drawer pairs".into(),
+            ready: true,
+        }],
+        ..Default::default()
+    };
+    let c = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &c);
+    assert_eq!(e.lines.len(), 1);
+    assert_eq!(e.lines[0].purchase_quantity, 3);
+    assert_eq!(e.purchase_total_cents, Some(8100));
+}
+#[test]
+fn missing_price_is_unknown_but_explicit_zero_is_known_and_existing_cash_is_separate() {
+    let mut p = fixture();
+    let d = Design {
+        parts: vec![part("a", "ply34", "10", "10", 1)],
+        ..Default::default()
+    };
+    let stock = p
+        .stocks
+        .iter_mut()
+        .find(|s| s.material_id == "ply34")
+        .unwrap();
+    stock.price_cents = None;
+    let c = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &c);
+    assert!(e.purchase_total_cents.is_none());
+    assert!(!e.missing_prices.is_empty());
+    p.stocks
+        .iter_mut()
+        .find(|s| s.material_id == "ply34")
+        .unwrap()
+        .price_cents = Some(0);
+    let c = cutting::optimize(&p, &d);
+    assert_eq!(estimate::estimate(&p, &d, &c).purchase_total_cents, Some(0));
+    let s = p
+        .stocks
+        .iter_mut()
+        .find(|s| s.material_id == "ply34")
+        .unwrap();
+    s.existing = true;
+    s.price_cents = None;
+    let c = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &c);
+    assert_eq!(e.purchase_total_cents, Some(0));
+    assert_eq!(e.consumed_total_cents, None);
+    assert_eq!(e.lines[0].existing_quantity, 1);
+}
+#[test]
+fn hardwood_finished_rough_selected_and_allowance_are_distinct() {
+    let mut p = fixture();
+    p.materials
+        .iter_mut()
+        .find(|m| m.id == "poplar")
+        .unwrap()
+        .purchase_allowance_percent = 20.;
+    let d = Design {
+        parts: vec![part("rail", "poplar", "2", "24", 2)],
+        ..Default::default()
+    };
+    let c = cutting::optimize(&p, &d);
+    assert_eq!(c.boards.len(), 1);
+    let e = estimate::estimate(&p, &d, &c);
+    let m = &e.materials[0];
+    assert!((m.finished_board_feet - 0.5).abs() < 1e-9);
+    assert!((m.rough_required_board_feet - 2. / 3.).abs() < 1e-9);
+    assert!((m.selected_stock_board_feet - 4.).abs() < 1e-9);
+    assert!((m.estimated_purchase_board_feet - 4.).abs() < 1e-9);
+    assert!(
+        !e.lines.iter().any(|l| l.kind == "estimated_allowance"),
+        "layout waste must not be multiplied again"
+    );
+}
+#[test]
+fn reports_preserve_revision_identifiers_status_and_csv_escaping() {
+    let mut p = fixture();
+    p.rooms.clear();
+    let mut a = part("panel-a", "ply34", "10", "10", 1);
+    a.name = "Panel, \"A\"\nsecond line".into();
+    let mut b = part("panel-b", "ply34", "10", "10", 1);
+    b.ready = false;
+    let d = Design {
+        parts: vec![a, b],
+        ..Default::default()
+    };
+    let c = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &c);
+    let dir =
+        std::env::temp_dir().join(format!("cabinet-workshop-report-{}", uuid::Uuid::new_v4()));
+    let files = export::export_all(&p, &d, &c, &e, &dir).unwrap();
+    assert_eq!(files.len(), 13);
+    let all = std::fs::read_to_string(dir.join("parts-all.csv")).unwrap();
+    assert!(all.contains("\"Panel, \"\"A\"\"\nsecond line\""));
+    assert!(all.contains("workshop-fixture,42,panel-b"));
+    assert!(all.contains("provisional"));
+    let ready = std::fs::read_to_string(dir.join("parts-ready.csv")).unwrap();
+    assert!(ready.contains("panel-a"));
+    assert!(!ready.contains("panel-b"));
+    let pdf = std::fs::read(dir.join("workshop-revision-42.pdf")).unwrap();
+    assert!(pdf.starts_with(b"%PDF-1.4"));
+    let source = String::from_utf8(pdf).unwrap();
+    assert!(source.contains("revision 42"));
+    assert!(source.contains("panel-a"));
+    assert!(source.contains("INCOMPLETE"));
+    let mut stale = e.clone();
+    stale.revision += 1;
+    assert!(export::export_all(&p, &d, &c, &stale, &dir).is_err());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn tiny_shared_purchase_never_creates_negative_scope_costs() {
+    let mut p = fixture();
+    for i in 2..7 {
+        let mut c = Cabinet::preset(CabinetKind::Base, "tiny share");
+        c.id = format!("cab-{i}");
+        p.rooms[0].runs[0].cabinets.push(c);
+    }
+    let h = p.hardware.iter_mut().find(|h| h.id == "shelf-pin").unwrap();
+    h.package_quantity = 10;
+    h.price_cents = Some(4);
+    let uses = p.rooms[0].runs[0]
+        .cabinets
+        .iter()
+        .map(|c| HardwareUse {
+            hardware_id: "shelf-pin".into(),
+            cabinet_id: c.id.clone(),
+            quantity: 1,
+            purpose: "one pin".into(),
+            ready: true,
+        })
+        .collect();
+    let d = Design {
+        hardware: uses,
+        ..Default::default()
+    };
+    let c = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &c);
+    assert_eq!(e.purchase_total_cents, Some(4));
+    let costs: Vec<_> = e.scopes.iter().filter(|s| s.scope == "cabinet").collect();
+    assert_eq!(costs.len(), 7);
+    assert!(costs.iter().all(|s| s.known_purchase_cents >= 0));
+    assert_eq!(costs.iter().map(|s| s.known_purchase_cents).sum::<i64>(), 4);
+}
+
+#[test]
+fn finite_stock_must_supply_the_whole_priced_package() {
+    let mut p = fixture();
+    let s = p
+        .stocks
+        .iter_mut()
+        .find(|s| s.material_id == "ply34")
+        .unwrap();
+    s.package_quantity = 4;
+    s.available = Some(1);
+    let d = Design {
+        parts: vec![part("one", "ply34", "10", "10", 1)],
+        ..Default::default()
+    };
+    let c = cutting::optimize(&p, &d);
+    assert_eq!(c.exclusions.len(), 1);
+    assert!(c.sheets.is_empty());
+    p.stocks
+        .iter_mut()
+        .find(|s| s.material_id == "ply34")
+        .unwrap()
+        .available = Some(4);
+    let c = cutting::optimize(&p, &d);
+    assert!(c.exclusions.is_empty());
+    let e = estimate::estimate(&p, &d, &c);
+    assert_eq!(e.lines[0].purchase_quantity, 1);
+    assert_eq!(e.purchase_total_cents, Some(10000));
+}

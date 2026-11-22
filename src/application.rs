@@ -1,0 +1,495 @@
+use crate::{engine, measure::Length, model::*, persistence};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+
+#[derive(Clone, Debug)]
+pub struct PartImpact {
+    pub part_id: String,
+    pub name: String,
+    pub before: Part,
+    pub after: Option<Part>,
+    pub state: BuildState,
+}
+#[derive(Clone, Debug)]
+pub struct ChangePreview {
+    pub project: Project,
+    pub design: Design,
+    pub impacts: Vec<PartImpact>,
+    pub summary: Vec<String>,
+}
+pub struct Session {
+    pub project: Project,
+    pub design: Design,
+    pub dirty: bool,
+    pub path: Option<PathBuf>,
+    undo: Vec<Project>,
+    redo: Vec<Project>,
+}
+impl Session {
+    pub fn new(project: Project) -> Self {
+        let design = calculate_safely(&project);
+        Self {
+            project,
+            design,
+            dirty: false,
+            path: None,
+            undo: vec![],
+            redo: vec![],
+        }
+    }
+    pub fn preview_project(&self, project: Project) -> ChangePreview {
+        let design = calculate_safely(&project);
+        let mut impacts = vec![];
+        for (id, record) in &self.project.progress {
+            if record.state == BuildState::Planned {
+                continue;
+            }
+            let before = self.design.parts.iter().find(|p| &p.id == id);
+            let after = design.parts.iter().find(|p| &p.id == id);
+            if before.map(part_fingerprint) != after.map(part_fingerprint)
+                && let Some(before) = record.original.as_ref().or(before)
+            {
+                impacts.push(PartImpact {
+                    part_id: id.clone(),
+                    name: before.name.clone(),
+                    before: before.clone(),
+                    after: after.cloned(),
+                    state: record.state,
+                });
+            }
+        }
+        let mut summary = vec![format!(
+            "{} -> {} cabinets; {} -> {} parts; {} issues in proposed design",
+            cabinets(&self.project).len(),
+            cabinets(&project).len(),
+            self.design.parts.len(),
+            design.parts.len(),
+            design.issues.len()
+        )];
+        for old in cabinets(&self.project) {
+            match project.cabinet(&old.id) {
+                None => summary.push(format!("Remove cabinet: {}", old.name)),
+                Some((_, _, new)) if new != old => summary.push(format!(
+                    "Change {}: {} x {} x {} -> {} x {} x {}",
+                    old.name,
+                    old.width.display(),
+                    old.height.display(),
+                    old.depth.display(),
+                    new.width.display(),
+                    new.height.display(),
+                    new.depth.display()
+                )),
+                _ => {}
+            }
+        }
+        for new in cabinets(&project) {
+            if self.project.cabinet(&new.id).is_none() {
+                summary.push(format!("Add cabinet: {}", new.name));
+            }
+        }
+        if project.materials != self.project.materials
+            || project.hardware != self.project.hardware
+            || project.stocks != self.project.stocks
+            || project.profiles != self.project.profiles
+        {
+            summary.push("Material, construction, stock, hardware or pricing settings changed; quantities and costs will be recalculated.".into());
+        }
+        ChangePreview {
+            project,
+            design,
+            impacts,
+            summary,
+        }
+    }
+    pub fn apply(&mut self, mut preview: ChangePreview) -> Result<(), String> {
+        persistence::validate_references(&preview.project)?;
+        if preview.project == self.project {
+            return Ok(());
+        }
+        preview.project.revision = self.project.revision.saturating_add(1);
+        // Physical progress cannot be changed by an imported design or profile update.
+        preview.project.progress = self.project.progress.clone();
+        preview.project.build_history = self.project.build_history.clone();
+        for impact in preview.impacts {
+            preview.project.build_history.push(BuildChange {
+                revision: preview.project.revision,
+                part_id: impact.part_id,
+                before: impact.before,
+                after: impact.after,
+                state: impact.state,
+            });
+        }
+        self.undo.push(self.project.clone());
+        if self.undo.len() > 64 {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+        self.project = preview.project;
+        self.design = calculate_safely(&self.project);
+        self.dirty = true;
+        Ok(())
+    }
+    pub fn undo(&mut self) -> bool {
+        if let Some(mut previous) = self.undo.pop() {
+            previous.progress = self.project.progress.clone();
+            previous.build_history = self.project.build_history.clone();
+            previous.revision = self.project.revision.saturating_add(1);
+            self.redo.push(self.project.clone());
+            self.project = previous;
+            self.design = calculate_safely(&self.project);
+            self.dirty = true;
+            true
+        } else {
+            false
+        }
+    }
+    pub fn redo(&mut self) -> bool {
+        if let Some(mut next) = self.redo.pop() {
+            next.progress = self.project.progress.clone();
+            next.build_history = self.project.build_history.clone();
+            next.revision = self.project.revision.saturating_add(1);
+            self.undo.push(self.project.clone());
+            self.project = next;
+            self.design = calculate_safely(&self.project);
+            self.dirty = true;
+            true
+        } else {
+            false
+        }
+    }
+    pub fn save(&mut self) -> Result<(), String> {
+        let path = self
+            .path
+            .clone()
+            .ok_or("Choose Save As for a new project")?;
+        persistence::save_project(&self.project, &path)?;
+        self.dirty = false;
+        Ok(())
+    }
+    pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
+        persistence::save_project(&self.project, path)?;
+        self.path = Some(path.to_owned());
+        self.dirty = false;
+        Ok(())
+    }
+    pub fn open(&mut self, path: &Path) -> Result<(), String> {
+        let p = persistence::load_project(path)?;
+        *self = Self::new(p);
+        self.path = Some(path.to_owned());
+        Ok(())
+    }
+    pub fn save_recovery(&self) -> Result<Option<PathBuf>, String> {
+        if !self.dirty {
+            return Ok(None);
+        }
+        let path = if let Some(p) = &self.path {
+            p.clone()
+        } else {
+            let root = std::env::var_os("XDG_STATE_HOME")
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
+                .unwrap_or_else(std::env::temp_dir)
+                .join("cabinet-designer");
+            std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+            root.join("unsaved.cabinet.json")
+        };
+        persistence::save_recovery(&self.project, &path).map(Some)
+    }
+    pub fn mark_progress(&mut self, entity_id: &str, state: BuildState) -> Result<(), String> {
+        let parts: Vec<_> = self
+            .design
+            .parts
+            .iter()
+            .filter(|p| p.id == entity_id || p.cabinet_id == entity_id || p.run_id == entity_id)
+            .cloned()
+            .collect();
+        if parts.is_empty() {
+            return Err("Select a cabinet, run or part with generated components".into());
+        }
+        if state != BuildState::Planned && parts.iter().any(|p| !p.ready) {
+            return Err(
+                "Resolve provisional construction before marking these parts cut or assembled"
+                    .into(),
+            );
+        }
+        for part in parts {
+            self.project.progress.insert(
+                part.id.clone(),
+                ProgressRecord {
+                    state,
+                    fingerprint: part_fingerprint(&part),
+                    original: Some(part),
+                },
+            );
+        }
+        self.project.revision = self.project.revision.saturating_add(1);
+        self.dirty = true;
+        Ok(())
+    }
+    pub fn preview_import(
+        &self,
+        input: &str,
+        room_id: &str,
+        run_id: &str,
+    ) -> Result<ChangePreview, String> {
+        if input.len() > 32 * 1024 * 1024 {
+            return Err("Import exceeds the 32 MiB document limit".into());
+        }
+        let value: serde_json::Value = serde_json::from_str(input).map_err(|e| e.to_string())?;
+        if value.get("format").and_then(|v| v.as_str()) == Some("cabinet-designer") {
+            let p = persistence::parse_project(input)?;
+            if p.id != self.project.id {
+                return Err("This is a different whole-house project. Use Open to inspect it, or import a standalone cabinet into the current project.".into());
+            }
+            return Ok(self.preview_project(p));
+        }
+        let mut doc = persistence::parse_cabinet(input)?;
+        let mut p = self.project.clone();
+        if !p
+            .rooms
+            .iter()
+            .any(|r| r.id == room_id && r.runs.iter().any(|v| v.id == run_id))
+        {
+            return Err("Select the destination room and run before importing a cabinet".into());
+        }
+        let mut remap = BTreeMap::new();
+        macro_rules! merge {
+            ($field:ident,$prefix:expr) => {
+                for incoming in &doc.$field {
+                    if let Some(existing) = p.$field.iter().find(|v| v.id == incoming.id) {
+                        if existing != incoming {
+                            remap.insert(incoming.id.clone(), new_id($prefix));
+                        }
+                    }
+                }
+                if !remap.is_empty() {
+                    doc = remap_document(&doc, &remap)?;
+                    remap.clear();
+                }
+                for item in &doc.$field {
+                    if !p.$field.iter().any(|x| x.id == item.id) {
+                        p.$field.push(item.clone());
+                    }
+                }
+            };
+        }
+        merge!(materials, "material");
+        merge!(hardware, "hardware");
+        merge!(stocks, "stock");
+        merge!(profiles, "profile");
+        remap.insert(doc.cabinet.id.clone(), new_id("cab"));
+        for s in &doc.cabinet.sections {
+            remap.insert(s.id.clone(), new_id("section"));
+            for f in &s.fronts {
+                remap.insert(f.id.clone(), new_id("front"));
+            }
+            for shelf in &s.shelves {
+                remap.insert(shelf.id.clone(), new_id("shelf"));
+            }
+        }
+        for sink in &doc.cabinet.sinks {
+            remap.insert(sink.id.clone(), new_id("sink"));
+        }
+        doc = remap_document(&doc, &remap)?;
+        let run = p
+            .rooms
+            .iter_mut()
+            .find(|r| r.id == room_id)
+            .unwrap()
+            .runs
+            .iter_mut()
+            .find(|r| r.id == run_id)
+            .unwrap();
+        doc.cabinet.offset = run
+            .cabinets
+            .iter()
+            .filter(|c| c.row == doc.cabinet.row && c.mount_height == doc.cabinet.mount_height)
+            .map(|c| c.offset + c.width)
+            .max()
+            .unwrap_or(run.filler_left);
+        run.cabinets.push(doc.cabinet);
+        persistence::validate_references(&p)?;
+        Ok(self.preview_project(p))
+    }
+}
+fn remap_document(
+    doc: &CabinetDocument,
+    map: &BTreeMap<String, String>,
+) -> Result<CabinetDocument, String> {
+    fn visit(v: &mut serde_json::Value, map: &BTreeMap<String, String>, key: &str) {
+        match v {
+            serde_json::Value::String(s)
+                if key == "id" || key.ends_with("_id") || key.ends_with("_material") =>
+            {
+                if let Some(new) = map.get(s) {
+                    *s = new.clone();
+                }
+            }
+            serde_json::Value::Array(a) => {
+                for v in a {
+                    visit(v, map, key)
+                }
+            }
+            serde_json::Value::Object(o) => {
+                for (k, v) in o {
+                    visit(v, map, k)
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut value = serde_json::to_value(doc).map_err(|e| e.to_string())?;
+    visit(&mut value, map, "");
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+fn cabinets(p: &Project) -> Vec<&Cabinet> {
+    p.rooms
+        .iter()
+        .flat_map(|r| r.runs.iter())
+        .flat_map(|r| r.cabinets.iter())
+        .collect()
+}
+pub fn calculate_safely(p: &Project) -> Design {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(||engine::calculate(p))).unwrap_or_else(|_|Design{
+        issues:vec![Issue{severity:Severity::Error,entity_id:p.id.clone(),field:"construction".into(),message:"Calculation could not represent this design. Check measurement precision, dimensions and construction parameters; no parts are ready to cut.".into()}],..Design::default()
+    })
+}
+pub fn part_fingerprint(part: &Part) -> String {
+    let physical = (
+        &part.material_id,
+        part.width,
+        part.length,
+        part.thickness,
+        part.finished_width,
+        part.finished_length,
+        part.quantity,
+        part.grain,
+        &part.axes,
+        &part.machining,
+    );
+    let bytes = serde_json::to_vec(&physical).expect("serializable physical part");
+    let mut hash = 0xcbf29ce484222325u64;
+    for b in bytes {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+pub fn fit_run(project: &Project, run_id: &str) -> Result<Project, String> {
+    let mut p = project.clone();
+    let run = p
+        .rooms
+        .iter_mut()
+        .flat_map(|r| r.runs.iter_mut())
+        .find(|r| r.id == run_id)
+        .ok_or("Select a run")?;
+    let mut groups: BTreeMap<(u8, Length), Vec<usize>> = BTreeMap::new();
+    for (i, c) in run.cabinets.iter().enumerate() {
+        groups.entry((c.row, c.mount_height)).or_default().push(i);
+    }
+    for indices in groups.values() {
+        let mut budget = run.length - run.filler_left - run.filler_right - run.fitting_allowance;
+        for i in indices {
+            let c = &run.cabinets[*i];
+            if let Some(mat) = c
+                .surfaces
+                .panel_material
+                .as_deref()
+                .and_then(|id| project.material(id))
+                .or_else(|| {
+                    project
+                        .profile(c)
+                        .and_then(|v| project.material(&v.case_material))
+                })
+            {
+                for surface in [c.surfaces.left, c.surfaces.right] {
+                    if matches!(surface, Surface::PlainPanel | Surface::DecorativePanel) {
+                        budget = budget - mat.thickness;
+                    }
+                }
+            }
+        }
+        let mut adjustable: Vec<usize> = vec![];
+        for i in indices {
+            let c = &run.cabinets[*i];
+            if c.width_locked {
+                budget = budget - c.width;
+            } else {
+                adjustable.push(*i);
+            }
+        }
+        if budget < Length::ZERO {
+            return Err(
+                "Fixed cabinets, fillers, panels and fitting allowance exceed the run".into(),
+            );
+        }
+        let mut remaining = adjustable.clone();
+        while !remaining.is_empty() {
+            let each = budget / remaining.len() as i64;
+            let constrained: Vec<_> = remaining
+                .iter()
+                .copied()
+                .filter(|i| each < run.cabinets[*i].min_width || each > run.cabinets[*i].max_width)
+                .collect();
+            if constrained.is_empty() {
+                for i in &remaining {
+                    run.cabinets[*i].width = each;
+                }
+                budget = Length::ZERO;
+                break;
+            }
+            for i in constrained {
+                let c = &mut run.cabinets[i];
+                let value = if each < c.min_width {
+                    c.min_width
+                } else {
+                    c.max_width
+                };
+                c.width = value;
+                budget = budget - value;
+                remaining.retain(|j| *j != i);
+            }
+            if budget < Length::ZERO {
+                return Err(
+                    "Minimum adjustable cabinet widths do not fit the available space".into(),
+                );
+            }
+        }
+        if !adjustable.is_empty() && budget > Length::ZERO {
+            return Err("Maximum cabinet widths cannot fill the available space; add a filler or another cabinet".into());
+        }
+        let mut offset = run.filler_left + run.fitting_allowance / 2;
+        for i in indices {
+            let c = &mut run.cabinets[*i];
+            let panel = c
+                .surfaces
+                .panel_material
+                .as_deref()
+                .and_then(|id| project.material(id))
+                .or_else(|| {
+                    project
+                        .profile(c)
+                        .and_then(|v| project.material(&v.case_material))
+                })
+                .map(|m| m.thickness)
+                .unwrap_or(Length::ZERO);
+            if matches!(
+                c.surfaces.left,
+                Surface::PlainPanel | Surface::DecorativePanel
+            ) {
+                offset = offset + panel;
+            }
+            c.offset = offset;
+            offset = offset + c.width;
+            if matches!(
+                c.surfaces.right,
+                Surface::PlainPanel | Surface::DecorativePanel
+            ) {
+                offset = offset + panel;
+            }
+        }
+    }
+    Ok(p)
+}

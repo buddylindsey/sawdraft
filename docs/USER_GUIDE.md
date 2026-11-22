@@ -1,0 +1,71 @@
+# Cabinet Designer user guide
+
+Cabinet Designer is an offline Linux application for planning straight cabinet runs and islands, inspecting self-built rectangular cabinet parts, and producing workshop documents. A saved project contains the whole house and its embedded construction, material and hardware inputs. No account is required.
+
+## First design
+
+1. Start with `cargo run --release`. To explore the supplied house example, use `cargo run --release -- --demo`. Example prices are demonstration values, not supplier quotations.
+2. Click **+ Room**, enter room dimensions and ceiling height in **Details**, and press Enter or leave a measurement field to commit it.
+3. Add a **Straight run** or **Island**. Enter usable length, fillers and fitting allowance. Run position is measured from the room origin; rotation places the independent run in the floor plan.
+4. Click a cabinet preset. The usual base has three equal visible drawer fronts and three self-built rectangular wooden boxes. Other presets include drawer above paired doors, doors only, sink bases, uppers, tall cabinets and a three-cabinet double vanity.
+5. Enter cabinet width, installed height, depth and position. Depth stops at the face-frame front plane; projecting fronts are separate. Base installed height includes its separate platform; carcass height subtracts the platform once.
+6. Review issues at the bottom. Clicking one selects its object and explains the input or conflict. Planning can remain provisional; provisional parts are excluded from ready-to-cut allocations.
+7. Inspect parts, enter actual material measurements and prices, then review **Cutting Plan** and **Purchases** before exporting.
+
+Measurements accept whole inches (`24`), fractions (`3/4`), mixed fractions (`24 1/2`), decimal inches and explicit `in`, `ft`, or `mm`. The application preserves exact rational inches, including manufacturer millimeter conversions. Display rounding and reopening do not round saved inputs.
+
+## Finding your way around
+
+The left panel lists rooms, runs and cabinets. Selecting a cabinet immediately opens its exploded inspection. Numbered parts refer to the same physical identities as cut lists and exports. Center tabs switch between **Plan**, **Elevation**, **Cabinet**, **Cutting Plan** and **Purchases**. The right panel exposes selected source inputs; issues and save feedback appear at the bottom.
+
+The cabinet toolbar directly exposes **Exploded**, **Front**, **Back**, **Left**, **Right**, **Top**, **Bottom** and **Section**. Click a drawn part or a part in the left list for raw blank/finished dimensions, thickness, material, grain, machining and assembly step. **Edit controlling cabinet inputs** returns to source dimensions. Derived cut sizes are not independently editable.
+
+Toggle **Dimensions** to reduce clutter. Scroll over drawings to zoom, middle-drag to pan, and use **Fit view** to restore automatic fitting. In Plan and Elevation, drag cabinets along their run; positions snap to 1/8 inch. Numeric offsets provide precision. **Duplicate** renews cabinet, section, front, shelf and sink identities. Earlier/later controls reorder adjacent cabinets.
+
+## Runs, uppers and islands
+
+A run contains independently positioned cabinets. Fixed widths stay fixed during fitting. Clear **Keep width fixed when fitting** and enter minimum/maximum widths for cabinets that may resize. **Preview fit to run** proposes widths and positions after fillers, applied panels and fitting clearance. Apply or cancel the concrete proposal.
+
+Upper height uses ceiling minus desired finished counter height, upper gap and ceiling allowance. For a 108-inch ceiling, a 36-inch reference and 18-inch gap, the envelope is 54 inches before allowance. **Fill upper height from ceiling** applies it. **Split uppers into two stacked boxes** creates distinct cabinets with separate identities. Check shelves, mounting and construction readiness for both.
+
+An island can have a finished back or opposing storage. **Add opposing storage row** duplicates face 1 with new identities on face 2. Assign cabinets to either face, set the row gap, and inspect face-specific elevations. Left, right and back surface controls select finished carcass or applied plain/decorative panels. Applied material participates in parts, fit and purchases.
+
+Countertop thickness is an external height reference. The app does not design countertop outlines, overhangs, fabrication templates or purchases.
+
+## Fronts, shelves and sinks
+
+Sections are ordinary side-by-side rectangular compartments. Section width means its clear frame opening; automatic sections share remaining clear width after frame members and explicit openings. Fronts are ordered top to bottom. Front height controls the visible assembled front. Empty heights share remaining space; openings, rails and drawer boxes follow construction and hardware rules.
+
+Add/remove ordinary drawers, single/paired doors, false fronts and apron presentations in the section editor. Drawer depth/height overrides affect the wooden box separately from its front. Select cabinet hardware or a supported front override. Fixed shelves generate joint details; adjustable shelves generate pin locations. Edit shelf elevation/depth and inspect sections for clashes.
+
+For sinks enter manufacturer model/source, outside dimensions, the separate minimum-cabinet requirement, bowl width, front-to-back dimension, bowl drop, centers, clearance and installation verification. Missing bowl/minimum data prevents a proposal from pretending that outside width establishes fit. Multiple basins and plumbing reservation zones are supported. Source JSON exposes full support/plumbing inputs. Manufacturer/site support requirements must be supplied; visual fit is not a structural load rating.
+
+The double-vanity preset creates sink base, center drawers, sink base. A shared carcass can use multiple sections and sinks through source JSON. Rectangular drawers remain subject to basin, plumbing, frame, partition and shelf interference checks. U-shaped/cutout drawers are outside the model.
+
+## Materials, hardware, cutting and cost
+
+Open **Project · materials & prices** for material actual thickness, purchase thickness/allowance, stock dimensions, available quantities, existing/offcut state, prices and hardware package sizes. An unchecked **Price entered** is unknown; entered zero is explicit zero. Prices are manually entered estimates. Hardware identity, revision, rules, source and accessories are embedded in the project.
+
+New cabinets start with the first matching slide, hinge and pull in the embedded hardware catalog. Existing cabinet/front assignments retain their explicit product IDs. Choose different cabinet or front hardware in its own details; reorder catalog entries in source JSON to change the starting products for future cabinets.
+
+**Advanced · source JSON** exposes complete source inputs, including construction overrides, hardware rules/accessories, sink supports and stock catalogs. It validates and previews changes. Custom profiles remain within the documented supported rule model.
+
+**Cutting Plan** shows feasible sheet/board allocations, part labels, orientation, owned stock, waste, leftovers and executable cut sequences. It respects material/thickness identity, grain, rotation, kerf, trims, availability and manageable-panel limits. The chosen feasible plan is not a claim of global optimality. Review every exclusion and constraint.
+
+**Purchases** separates requirements, rounded whole-stock/package purchases, owned quantities, leftovers, consumed value, known purchase totals and missing prices. Compatible needs round together at project scope. Cabinet/run/room allocations share those purchases; do not round each allocation independently and sum it as another shopping list. Hardwood finished volume differs from purchase basis; one board foot is 144 cubic inches and purchase allowances remain separate.
+
+## Saving, importing, progress and exporting
+
+**Save** or Ctrl+S writes an editable `.cabinet.json` project. **Save As** saves a separate path. Open, New and close prompt for unsaved edits. Deliberate saves retain a previous-save backup. Recovery snapshots operate separately about every 30 seconds while the interface is rendering. Opening a saved project offers recovery for review instead of silently replacing the deliberate save.
+
+**Import JSON** accepts standalone cabinets or generated updates to the same project. Select a destination room/run, paste or read JSON, then validate and preview. Cabinet identities renew and conflicting embedded settings resolve through the common import operation. Use **Open** for a different whole-house project. Cancel preserves the original.
+
+Record **Planned**, **Cut** or **Assembled** in cabinet/part details. Ready dimensions are required before recording cut/assembled work. Edits to started parts preview old/new dimensions, material, changed machining or removal. The project retains prior physical details. Undo/redo changes the design while retaining physical history; it does not undo a real cut.
+
+The top **Output** selector chooses project, room, run or cabinet export scope. Cabinet exports explicitly include the selected run's shared platform. A scoped export is an independently rounded job and can need different whole-sheet/package purchases; the Purchases scope rows instead allocate the complete project's shared purchases.
+
+**Export PDF + CSV** writes printable plans and cut, hardware, purchase and cost tables to a chosen directory. Labels preserve revision and part identities. Native saving remains separate from reports. Review provisional/excluded items and incomplete estimates before cutting or buying.
+
+## Supported boundaries
+
+The first release models independent straight runs, single/opposing-row islands, face-frame construction inputs, rectangular self-built wooden drawers, ordinary doors/fronts and supported profiles. It does not include corner construction, arbitrary geometry/joinery, plumbing-shaped drawers, CNC output, countertop design, structural certification, cloud accounts or automatic pricing. Custom inputs can remain provisional when verified construction, hardware or site information is missing.
