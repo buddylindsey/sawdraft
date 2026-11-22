@@ -169,9 +169,7 @@ fn scene_page(p: &Project, title: &str, scene: &Scene, pages: &mut Vec<String>) 
     c.push_str("0.45 w\n");
     for shape in &scene.shapes {
         match shape {
-            Shape::Rect {
-                x, y, w, h, label, ..
-            } => {
+            Shape::Rect { x, y, w, h, .. } => {
                 if let Shape::Rect { fill, stroke, .. } = shape {
                     colors(&mut c, fill, stroke);
                 }
@@ -181,16 +179,9 @@ fn scene_page(p: &Project, title: &str, scene: &Scene, pages: &mut Vec<String>) 
                     w * scale,
                     h * scale
                 ));
-                if !label.is_empty() && w * scale > 6. && h * scale > 6. {
-                    let size = (w * scale / (label.len().max(1) as f64 * 0.55)).min(8.);
-                    if size >= 4.5 {
-                        text_at(&mut c, px + 2., py + h * scale / 2., size, label);
-                    }
-                }
             }
             Shape::Polygon {
                 points,
-                label,
                 fill,
                 stroke,
                 ..
@@ -204,13 +195,6 @@ fn scene_page(p: &Project, title: &str, scene: &Scene, pages: &mut Vec<String>) 
                         c.push_str(&format!("{x:.2} {y:.2} l "));
                     }
                     c.push_str("h B\n");
-                    if !label.is_empty() {
-                        let n = points.len() as f64;
-                        let x = points.iter().map(|q| q[0]).sum::<f64>() / n;
-                        let y = points.iter().map(|q| q[1]).sum::<f64>() / n;
-                        let (x, y) = xy(x, y);
-                        text_at(&mut c, x, y, 7., label);
-                    }
                 }
             }
             Shape::Line {
@@ -818,6 +802,12 @@ pub fn export_all(
                 format!("{}", index + 1),
                 Some(part.part_id.clone()),
                 "#e2d2b4",
+            );
+            scene.text(
+                5. + part.x.inches() + part.width.inches() / 2.,
+                5. + stock.length.inches() - part.y.inches() - part.length.inches() / 2.,
+                format!("{}", index + 1),
+                1.2,
             );
         }
         scene.text(

@@ -915,6 +915,7 @@ impl Builder<'_> {
         {
             self.block_since(start);
         }
+        self.interior_conflicts(c, start);
         self.sinks(room, run, c, p, h, inner_back, start);
         self.d.assemblies.push(Assembly{cabinet_id:c.id.clone(),width:w,carcass_height:h,depth:c.depth,elevation,steps:vec![
             "1. Measure actual stock; cut labeled blanks and machine coordinated back grooves and bottom rabbets.".into(),
@@ -1628,6 +1629,34 @@ impl Builder<'_> {
             }
         }
     }
+    fn interior_conflicts(&mut self, c: &Cabinet, start: usize) {
+        let parts = &self.d.parts[start..];
+        let mut conflicts = vec![];
+        for (i, shelf) in parts
+            .iter()
+            .enumerate()
+            .filter(|(_, part)| part.role == "shelf")
+        {
+            let zone = part_zone(shelf);
+            for (j, other) in parts.iter().enumerate() {
+                if j == i || (other.role == "shelf" && j < i) {
+                    continue;
+                }
+                if (other.role == "shelf" || other.role.starts_with("drawer-"))
+                    && part_intersects(other, &zone)
+                {
+                    conflicts.push(format!(
+                        "{} intersects {}. Move/remove the shelf or change the drawer layout.",
+                        shelf.name, other.name
+                    ));
+                }
+            }
+        }
+        for message in conflicts {
+            self.issue(Severity::Error, &c.id, "interior.interference", message);
+            self.block_since(start);
+        }
+    }
     fn sinks(
         &mut self,
         room: &Room,
@@ -1644,6 +1673,15 @@ impl Builder<'_> {
         }
         let mut zones: Vec<(&str, Zone)> = vec![];
         for sink in &c.sinks {
+            if sink.clearance < Z
+                || sink.width <= Z
+                || sink.depth <= Z
+                || sink.minimum_cabinet.is_some_and(|value| value <= Z)
+            {
+                self.issue(Severity::Error, &c.id, "sink.clearance", "Sink outside dimensions and supplied minimum cabinet must be positive; mounting clearance cannot be negative.");
+                self.block_since(start);
+                continue;
+            }
             let complete = sink.minimum_cabinet.is_some()
                 && sink.bowl_width.is_some()
                 && sink.bowl_front_back.is_some()
@@ -1773,8 +1811,7 @@ impl Builder<'_> {
             let conflicts: Vec<String> = self.d.parts[start..]
                 .iter()
                 .filter(|part| {
-                    part.role != "sink-support"
-                        && part.role != "front-panel"
+                    part.role != "front-panel"
                         && part.role != "front-stile"
                         && part.role != "front-rail"
                 })
@@ -2035,7 +2072,7 @@ fn zone_intersects(a: &Zone, b: &Zone) -> bool {
         && intersects(a.y, a.y + a.depth, b.y, b.y + b.depth)
         && intersects(a.z, a.z + a.height, b.z, b.z + b.height)
 }
-fn part_intersects(p: &Part, z: &Zone) -> bool {
+fn part_zone(p: &Part) -> Zone {
     let mut size = [p.thickness; 3];
     let axis = |a: Axis| match a {
         Axis::X => 0,
@@ -2044,7 +2081,7 @@ fn part_intersects(p: &Part, z: &Zone) -> bool {
     };
     size[axis(p.axes[0])] = p.finished_width;
     size[axis(p.axes[1])] = p.finished_length;
-    let a = Zone {
+    Zone {
         name: p.name.clone(),
         x: p.origin[0],
         y: p.origin[1],
@@ -2052,7 +2089,10 @@ fn part_intersects(p: &Part, z: &Zone) -> bool {
         width: size[0],
         depth: size[1],
         height: size[2],
-    };
+    }
+}
+fn part_intersects(p: &Part, z: &Zone) -> bool {
+    let a = part_zone(p);
     if !zone_intersects(&a, z) {
         return false;
     }

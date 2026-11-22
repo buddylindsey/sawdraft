@@ -518,15 +518,22 @@ impl DesignerApp {
             }
             ui.horizontal(|ui| {
                 for (w, label) in [
-                    (Workspace::Plan, "Plan"),
-                    (Workspace::Elevation, "Elevation"),
+                    (Workspace::Plan, "Layout"),
                     (Workspace::Cabinet, "Cabinet"),
-                    (Workspace::Cutting, "Cutting Plan"),
-                    (Workspace::Purchases, "Purchases"),
+                    (Workspace::Purchases, "Shopping & Building"),
                 ] {
-                    let r = ui.selectable_label(self.workspace == w, label);
+                    let active = match w {
+                        Workspace::Plan => {
+                            matches!(self.workspace, Workspace::Plan | Workspace::Elevation)
+                        }
+                        Workspace::Purchases => {
+                            matches!(self.workspace, Workspace::Purchases | Workspace::Cutting)
+                        }
+                        _ => self.workspace == w,
+                    };
+                    let r = ui.selectable_label(active, label);
                     self.remember(format!("workspace.{w:?}"), &r);
-                    if r.clicked() {
+                    if r.clicked() && !active {
                         self.workspace = w;
                         self.pan = Vec2::ZERO;
                         self.zoom = 1.;
@@ -534,6 +541,35 @@ impl DesignerApp {
                 }
             });
             ui.separator();
+            if matches!(self.workspace, Workspace::Plan | Workspace::Elevation) {
+                ui.horizontal(|ui| {
+                    for (w, label) in [
+                        (Workspace::Plan, "Plan"),
+                        (Workspace::Elevation, "Elevation"),
+                    ] {
+                        let r = ui.selectable_label(self.workspace == w, label);
+                        self.remember(format!("workspace.{w:?}"), &r);
+                        if r.clicked() {
+                            self.workspace = w;
+                            self.pan = Vec2::ZERO;
+                            self.zoom = 1.;
+                        }
+                    }
+                });
+            } else if matches!(self.workspace, Workspace::Purchases | Workspace::Cutting) {
+                ui.horizontal(|ui| {
+                    for (w, label) in [
+                        (Workspace::Purchases, "Shopping list"),
+                        (Workspace::Cutting, "Cutting plans"),
+                    ] {
+                        let r = ui.selectable_label(self.workspace == w, label);
+                        self.remember(format!("workspace.{w:?}"), &r);
+                        if r.clicked() {
+                            self.workspace = w;
+                        }
+                    }
+                });
+            }
             match self.workspace {
                 Workspace::Cutting => self.cutting(ui),
                 Workspace::Purchases => self.purchases(ui),
