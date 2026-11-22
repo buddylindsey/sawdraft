@@ -47,7 +47,7 @@ fn configured_shelf_cannot_duplicate_the_automatic_tall_shelf() {
     let mut c = Cabinet::preset(CabinetKind::Tall, "Tall");
     c.sections[0].shelves.push(Shelf {
         id: "shelf".into(),
-        kind: ShelfKind::Fixed,
+        kind: ShelfKind::Adjustable,
         elevation: l("56"),
         depth: l("20"),
     });
