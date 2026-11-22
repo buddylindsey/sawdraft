@@ -367,7 +367,13 @@
           },
           "maxItems": 10000
         },
-        "enclosure_panels":{"type":"array","items":{"$ref":"#/$defs/EnclosurePanel"},"maxItems":2},
+        "enclosure_panels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EnclosurePanel"
+          },
+          "maxItems": 2
+        },
         "door_swing_zones": {
           "type": "array",
           "items": {
@@ -395,17 +401,42 @@
     "EnclosurePanel": {
       "type": "object",
       "properties": {
-        "id": {"type":"string"},
-        "side": {"$ref":"#/$defs/Alignment"},
-        "material_id": {"type":"string"},
-        "height": {"$ref":"#/$defs/Length"},
-        "depth": {"$ref":"#/$defs/Length"},
-        "mount_height": {"$ref":"#/$defs/Length"},
-        "verified": {"type":"boolean"},
-        "source": {"type":"string"}
+        "id": {
+          "type": "string"
+        },
+        "side": {
+          "$ref": "#/$defs/Alignment"
+        },
+        "material_id": {
+          "type": "string"
+        },
+        "height": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "mount_height": {
+          "$ref": "#/$defs/Length"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        }
       },
-      "required":["id","side","material_id","height","depth","mount_height","verified","source"],
-      "additionalProperties":false
+      "required": [
+        "id",
+        "side",
+        "material_id",
+        "height",
+        "depth",
+        "mount_height",
+        "verified",
+        "source"
+      ],
+      "additionalProperties": false
     },
     "FridgeLink": {
       "type": "object",
@@ -577,7 +608,8 @@
           "items": {
             "type": "string"
           },
-          "maxItems": 10000
+          "maxItems": 1,
+          "minItems": 1
         },
         "part_prefix": {
           "type": "string"

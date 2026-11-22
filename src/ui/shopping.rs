@@ -240,7 +240,7 @@ impl DesignerApp {
                     ui.label(line.purchase_cost_cents.map(|c|format!("Purchase estimate {} {:.2}",e.currency,c as f64/100.)).unwrap_or_else(||"Price unknown".into()));
                     ui.small(&line.note);
                     let contributors=crate::purchasing::contributors(&report.project,&report.design,&report.cuts,line);
-                    let header=ui.collapsing("Contributing cabinets / parts / cutting maps",|ui|{
+                    let header=egui::CollapsingHeader::new("Contributing cabinets / parts / cutting maps").id_salt((&line.id,"contributors")).show(ui,|ui|{
                         for (index,c) in contributors.into_iter().enumerate() {
                             ui.push_id(index,|ui| {
                             ui.label(&c.description);

@@ -507,7 +507,10 @@ This ticket publishes the specification only. Implementation belongs to a separa
 
 ## TICKET-002: Make cabinet layout, editing, purchasing, and built-in planning usable
 
-**Status:** in-progress
+**Status:** done
+**Completed:** 2026-11-22
+
+**Completion evidence:** Implemented on `implement/cabinet-refinements` in d6746f0 and e075f13 plus final verification fixes. All 73 integration/UI/workshop tests pass; strict all-target/all-feature Clippy and diff checks pass. Native elevation/shopping workspaces and representative scoped PDFs were visually inspected. Independent Standards and Spec reviews found four issues (independent-base import dimensions, global physical identity, linked-upper controls, gap-preview detail); all were fixed and cleared in focused re-review. Native verification also found and fixed duplicate purchasing/cutting disclosure IDs. Built-in construction and unsupplied appliance/site data remain explicitly provisional as specified.
 **Created:** 2026-11-22
 **Implementation started:** 2026-11-22; foundation dependency verified through 0450b1b. Architecture consultation completed; implementation extends shared project operations and keeps scope calculations independent of GUI selection.
 **Depends on:** TICKET-001; implement against the existing application and coordinate its unfinished work.
@@ -572,7 +575,7 @@ Use bounded straight runs with visible gaps and reservations, reliable snapping 
 - This ticket records the user's accepted 2026-11-22 feedback and researched workflow recommendations. It refines TICKET-001; unrelated construction, cutting, costing, offline operation, saving, and interoperability requirements remain.
 - Remove exploded-view commands, default views, exports, help, and acceptance requirements. Retain assembled six-side views, sections, drawer/part inspection, assembly relationships, numbered parts, and assembly notes.
 - Historical exploded-view tests do not preserve the feature as a requirement. Replace their coverage with the retained selection and inspection behavior.
-- Keep this ticket ready-for-agent until implementation starts. TICKET-001 remains in-progress; this document update does not assert either ticket is implemented.
+- Ticket status and completion evidence record implementation verification; the original acceptance requirements below remain the source of truth.
 
 #### Guided workspace and direct editing
 

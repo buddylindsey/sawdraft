@@ -198,7 +198,7 @@ pub struct Run {
     pub appliance_openings: Vec<ApplianceOpening>,
     #[serde(default)]
     pub built_ins: Vec<BuiltInGroup>,
-    /// None is legacy automatic intent; Some spans persist until an explicit platform edit.
+    /// None derives independent per-cabinet bases from run defaults; Some stores individual base settings.
     #[serde(default)]
     pub platform_spans: Option<Vec<PlatformSpan>>,
 }

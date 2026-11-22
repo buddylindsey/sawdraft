@@ -2698,38 +2698,42 @@ impl DesignerApp {
                         }
                     }
                     ui.label(format!("Unused area: {:.1} sq in", stock.waste_area));
-                    ui.collapsing("Executable cutting sequence", |ui| {
-                        for cut in &stock.cuts {
-                            ui.label(format!(
-                                "{}. {:?} at {} · segment {} to {} · kerf {}. {}",
-                                cut.step,
-                                cut.axis,
-                                cut.position.display(),
-                                cut.start.display(),
-                                cut.end.display(),
-                                cut.kerf.display(),
-                                cut.note
-                            ));
-                            ui.small(format!(
-                                "Parent panel: {} × {}, reference x {}, y {}",
-                                cut.panel.width.display(),
-                                cut.panel.length.display(),
-                                cut.panel.x.display(),
-                                cut.panel.y.display()
-                            ));
-                        }
-                    });
-                    ui.collapsing("Reusable leftovers", |ui| {
-                        for remnant in &stock.leftovers {
-                            ui.label(format!(
-                                "{} × {} · reference x {}, y {}",
-                                remnant.width.display(),
-                                remnant.length.display(),
-                                remnant.x.display(),
-                                remnant.y.display()
-                            ));
-                        }
-                    });
+                    egui::CollapsingHeader::new("Executable cutting sequence")
+                        .id_salt((&stock.id, "sequence"))
+                        .show(ui, |ui| {
+                            for cut in &stock.cuts {
+                                ui.label(format!(
+                                    "{}. {:?} at {} · segment {} to {} · kerf {}. {}",
+                                    cut.step,
+                                    cut.axis,
+                                    cut.position.display(),
+                                    cut.start.display(),
+                                    cut.end.display(),
+                                    cut.kerf.display(),
+                                    cut.note
+                                ));
+                                ui.small(format!(
+                                    "Parent panel: {} × {}, reference x {}, y {}",
+                                    cut.panel.width.display(),
+                                    cut.panel.length.display(),
+                                    cut.panel.x.display(),
+                                    cut.panel.y.display()
+                                ));
+                            }
+                        });
+                    egui::CollapsingHeader::new("Reusable leftovers")
+                        .id_salt((&stock.id, "leftovers"))
+                        .show(ui, |ui| {
+                            for remnant in &stock.leftovers {
+                                ui.label(format!(
+                                    "{} × {} · reference x {}, y {}",
+                                    remnant.width.display(),
+                                    remnant.length.display(),
+                                    remnant.x.display(),
+                                    remnant.y.display()
+                                ));
+                            }
+                        });
                 });
             }
             ui.collapsing("Excluded / unresolved parts", |ui| {

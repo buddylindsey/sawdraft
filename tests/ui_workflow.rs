@@ -701,3 +701,64 @@ fn refrigerator_alignment_control_updates_the_saved_link() {
         Length::whole(29)
     );
 }
+
+#[test]
+fn shopping_scope_stays_captured_until_use_selected_is_clicked() {
+    let project = cabinet_designer::persistence::parse_project(include_str!(
+        "../examples/layout-refinements.cabinet.json"
+    ))
+    .unwrap();
+    let first = project.rooms[0].runs[0].cabinets[0].id.clone();
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(project);
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, &format!("tree.{first}"));
+    click(&ctx, &mut app, "scope.selector");
+    click(&ctx, &mut app, "scope.Cabinet");
+    click(&ctx, &mut app, "workspace.Purchases");
+    fn visible_text(ctx: &egui::Context, app: &mut DesignerApp) -> String {
+        let output = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1650., 1100.))),
+                ..Default::default()
+            },
+            |ctx| app.show(ctx),
+        );
+        fn text(shape: &egui::Shape, out: &mut String) {
+            match shape {
+                egui::Shape::Text(t) => {
+                    out.push_str(t.galley.text());
+                    out.push('\n');
+                }
+                egui::Shape::Vec(shapes) => {
+                    for s in shapes {
+                        text(s, out)
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = String::new();
+        for s in output.shapes {
+            text(&s.shape, &mut out);
+        }
+        assert!(
+            !out.contains("First use of widget ID"),
+            "Duplicate interactive widget identity: {out}"
+        );
+        out
+    }
+    assert!(
+        visible_text(&ctx, &mut app).contains("Shopping & Building · cabinet · Kitchen drawers")
+    );
+    click(&ctx, &mut app, "tree.example-second");
+    click(&ctx, &mut app, "workspace.Purchases");
+    assert!(
+        visible_text(&ctx, &mut app).contains("Shopping & Building · cabinet · Kitchen drawers")
+    );
+    click(&ctx, &mut app, "scope.use_selected");
+    assert!(
+        visible_text(&ctx, &mut app)
+            .contains("Shopping & Building · cabinet · Second drawer cabinet")
+    );
+}
