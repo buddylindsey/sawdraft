@@ -39,7 +39,41 @@ impl Session {
             redo: vec![],
         }
     }
-    pub fn preview_project(&self, project: Project) -> ChangePreview {
+    pub fn preview_project(&self, mut project: Project) -> ChangePreview {
+        let mut sizing_issues = vec![];
+        for room in &project.rooms {
+            for run in &room.runs {
+                if !run.auto_upper_height {
+                    continue;
+                }
+                let old = self
+                    .project
+                    .rooms
+                    .iter()
+                    .find(|r| r.id == room.id)
+                    .and_then(|r| {
+                        r.runs
+                            .iter()
+                            .find(|old| old.id == run.id)
+                            .map(|old| (r, old))
+                    });
+                if old.is_some_and(|(r, old)| {
+                    r.ceiling != room.ceiling
+                        || old.counter_height != run.counter_height
+                        || old.upper_gap != run.upper_gap
+                        || old.ceiling_allowance != run.ceiling_allowance
+                }) {
+                    sizing_issues.push(run.id.clone());
+                }
+            }
+        }
+        let mut sizing_notes = vec![];
+        for id in sizing_issues {
+            if let Err(error) = crate::upper_layout::resize_uppers(&mut project, &id) {
+                sizing_notes.push(error);
+            }
+        }
+
         let design = calculate_safely(&project);
         let mut impacts = vec![];
         for (id, record) in &self.project.progress {
@@ -68,6 +102,7 @@ impl Session {
             design.parts.len(),
             design.issues.len()
         )];
+        summary.extend(sizing_notes);
         for old in cabinets(&self.project) {
             match project.cabinet(&old.id) {
                 None => summary.push(format!("Remove cabinet: {}", old.name)),
@@ -302,6 +337,30 @@ impl Session {
             .iter_mut()
             .find(|r| r.id == run_id)
             .unwrap();
+        let mut source_note = None;
+        if doc.cabinet.kind != CabinetKind::Upper
+            && let Some(source) = &doc.source_platform
+        {
+            let old_base = if source.enabled {
+                source.height
+            } else {
+                Length::ZERO
+            };
+            let new_base = if run.platform.enabled {
+                run.platform.height
+            } else {
+                Length::ZERO
+            };
+            if old_base != new_base {
+                doc.cabinet.height = doc.cabinet.height - old_base + new_base;
+                source_note = Some(format!(
+                    "Preserved source carcass/front dimensions: source platform {}, target platform {}; adjusted installed height to {}.",
+                    old_base, new_base, doc.cabinet.height
+                ));
+            }
+        }
+        doc.cabinet.stack_group = None;
+        doc.cabinet.stack_order = 0;
         doc.cabinet.offset = run
             .cabinets
             .iter()
@@ -311,7 +370,11 @@ impl Session {
             .unwrap_or(run.filler_left);
         run.cabinets.push(doc.cabinet);
         persistence::validate_references(&p)?;
-        Ok(self.preview_project(p))
+        let mut preview = self.preview_project(p);
+        if let Some(note) = source_note {
+            preview.summary.push(note);
+        }
+        Ok(preview)
     }
 }
 fn remap_document(
@@ -492,4 +555,74 @@ pub fn fit_run(project: &Project, run_id: &str) -> Result<Project, String> {
         }
     }
     Ok(p)
+}
+
+/// Export a source subset without regenerating or resizing physical parts.
+/// Shared parts retain their original dimensions and identities, even when another cabinet owns them.
+pub fn scoped_export(
+    project: &Project,
+    design: &Design,
+    scope: &str,
+    id: &str,
+) -> Result<(Project, Design), String> {
+    use std::collections::BTreeSet;
+    let mut selected = BTreeSet::new();
+    let mut rooms = BTreeSet::new();
+    let mut runs = BTreeSet::new();
+    for room in &project.rooms {
+        for run in &room.runs {
+            for cab in &run.cabinets {
+                if scope == "project"
+                    || (scope == "room" && room.id == id)
+                    || (scope == "run" && run.id == id)
+                    || (scope == "cabinet" && cab.id == id)
+                {
+                    selected.insert(cab.id.clone());
+                    rooms.insert(room.id.clone());
+                    runs.insert(run.id.clone());
+                }
+            }
+        }
+    }
+    if scope == "project" {
+        return Ok((project.clone(), design.clone()));
+    }
+    if !["room", "run", "cabinet"].contains(&scope) {
+        return Err("Unknown export scope".into());
+    }
+    if selected.is_empty() {
+        return Err("Select a scope containing cabinets before exporting".into());
+    }
+    let mut p = project.clone();
+    p.rooms.retain(|r| rooms.contains(&r.id));
+    for room in &mut p.rooms {
+        room.runs.retain(|r| runs.contains(&r.id));
+        for run in &mut room.runs {
+            run.cabinets.retain(|c| selected.contains(&c.id));
+        }
+    }
+    p.name = format!(
+        "{} - {} scope; shared physical platform retained",
+        p.name, scope
+    );
+    let mut d = design.clone();
+    d.parts.retain(|part| {
+        selected.contains(&part.cabinet_id)
+            || part.shared_with.iter().any(|c| selected.contains(c))
+            || (part.role == "platform"
+                && runs.contains(&part.run_id)
+                && part.shared_with.is_empty())
+    });
+    d.hardware.retain(|h| selected.contains(&h.cabinet_id));
+    d.openings.retain(|o| selected.contains(&o.cabinet_id));
+    d.assemblies.retain(|a| selected.contains(&a.cabinet_id));
+    let part_ids: BTreeSet<_> = d.parts.iter().map(|p| p.id.clone()).collect();
+    d.issues.retain(|i| {
+        selected.contains(&i.entity_id)
+            || rooms.contains(&i.entity_id)
+            || runs.contains(&i.entity_id)
+            || part_ids.contains(&i.entity_id)
+            || i.entity_id == project.id
+    });
+    Ok((p, d))
 }

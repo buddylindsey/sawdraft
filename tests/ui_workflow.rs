@@ -1,5 +1,177 @@
 #![cfg(feature = "gui")]
 #[test]
+fn stacked_uppers_partition_shelves_and_keep_one_automatic_envelope() {
+    use cabinet_designer::model::{Cabinet, Run, RunKind, Shelf, ShelfKind};
+    let mut project = defaults::empty_project();
+    let room_id = project.rooms[0].id.clone();
+    let mut run = Run::new("Upper wall", RunKind::Wall);
+    let run_id = run.id.clone();
+    run.auto_upper_height = true;
+    let mut upper = Cabinet::preset(CabinetKind::Upper, "Full-height upper");
+    upper.height = "54".parse().unwrap();
+    upper.mount_height = "54".parse().unwrap();
+    upper.sections[0].fronts[0].height = Some("52".parse().unwrap());
+    upper.sections[0].shelves = vec![
+        Shelf {
+            id: "lower-shelf".into(),
+            kind: ShelfKind::Adjustable,
+            elevation: "18".parse().unwrap(),
+            depth: "10".parse().unwrap(),
+        },
+        Shelf {
+            id: "higher-shelf".into(),
+            kind: ShelfKind::Adjustable,
+            elevation: "32".parse().unwrap(),
+            depth: "10".parse().unwrap(),
+        },
+    ];
+    run.cabinets.push(upper);
+    project.rooms[0].runs.push(run);
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(project);
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, &format!("tree.{run_id}"));
+    click(&ctx, &mut app, "run.upper_stack");
+    let cabinets = &app.session.project.rooms[0].runs[0].cabinets;
+    assert_eq!(cabinets.len(), 2);
+    let lower = &cabinets[0];
+    let top = &cabinets[1];
+    assert_eq!(lower.height, "27".parse::<Length>().unwrap());
+    assert_eq!(top.height, "27".parse::<Length>().unwrap());
+    assert_eq!(top.mount_height, "81".parse::<Length>().unwrap());
+    assert_eq!(lower.stack_group, top.stack_group);
+    assert!(lower.stack_group.is_some());
+    assert_eq!((lower.stack_order, top.stack_order), (0, 1));
+    assert_eq!(
+        lower.sections[0].shelves[0].elevation,
+        "18".parse::<Length>().unwrap()
+    );
+    assert_eq!(
+        top.sections[0].shelves[0].elevation,
+        "5".parse::<Length>().unwrap()
+    );
+    assert!(
+        cabinets
+            .iter()
+            .flat_map(|c| &c.sections)
+            .flat_map(|s| &s.fronts)
+            .all(|f| f.height.is_none())
+    );
+    assert_ne!(lower.sections[0].id, top.sections[0].id);
+    click(&ctx, &mut app, &format!("tree.{room_id}"));
+    edit(&ctx, &mut app, "room.ceiling", "102");
+    let cabinets = &app.session.project.rooms[0].runs[0].cabinets;
+    assert_eq!(cabinets[0].height, "24".parse::<Length>().unwrap());
+    assert_eq!(cabinets[1].height, "24".parse::<Length>().unwrap());
+    assert_eq!(cabinets[0].mount_height, "54".parse::<Length>().unwrap());
+    assert_eq!(cabinets[1].mount_height, "78".parse::<Length>().unwrap());
+    assert_eq!(
+        cabinets[0].sections[0].shelves[0].elevation,
+        "16".parse::<Length>().unwrap()
+    );
+    assert_eq!(
+        cabinets[1].sections[0].shelves[0].elevation,
+        "40/9".parse::<Length>().unwrap()
+    );
+    click(&ctx, &mut app, &format!("tree.{run_id}"));
+    click(&ctx, &mut app, "run.upper_auto");
+    assert_eq!(
+        app.session.project.rooms[0].runs[0].cabinets[1].mount_height,
+        "78".parse::<Length>().unwrap(),
+        "Fill keeps the stacked column contiguous instead of putting both boxes at 54"
+    );
+}
+#[test]
+fn persisted_hardware_defaults_update_inherited_cabinets_and_keep_overrides() {
+    use cabinet_designer::model::HardwareKind;
+    let mut project = defaults::empty_project();
+    let original = project
+        .hardware
+        .iter()
+        .find(|h| h.kind == HardwareKind::Pull)
+        .unwrap()
+        .clone();
+    let mut alternate = original.clone();
+    alternate.id = "alternate-pull".into();
+    alternate.name = "Alternate pull".into();
+    project.hardware.push(alternate.clone());
+    project.hardware_defaults.pull_id = Some(original.id.clone());
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(project);
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "add_run");
+    click(&ctx, &mut app, "preset.three");
+    let inherited_id = app.cabinet_id.clone().unwrap();
+    assert_eq!(
+        app.session
+            .project
+            .cabinet(&inherited_id)
+            .unwrap()
+            .2
+            .pull_id,
+        None
+    );
+    assert!(
+        app.session
+            .project
+            .cabinet(&inherited_id)
+            .unwrap()
+            .2
+            .slide_id
+            .is_empty()
+    );
+    click(&ctx, &mut app, "cabinet.duplicate");
+    let explicit_id = app.cabinet_id.clone().unwrap();
+    click(&ctx, &mut app, "cabinet.construction");
+    click(&ctx, &mut app, "cabinet.pull");
+    click(
+        &ctx,
+        &mut app,
+        &format!("cabinet.pull.option.{}", original.id),
+    );
+    click(&ctx, &mut app, "project.settings");
+    click(&ctx, &mut app, "defaults.pull");
+    click(
+        &ctx,
+        &mut app,
+        &format!("defaults.pull.option.{}", alternate.id),
+    );
+    assert_eq!(
+        app.session.project.hardware_defaults.pull_id,
+        Some(alternate.id.clone())
+    );
+    let inherited = app.session.project.cabinet(&inherited_id).unwrap().2;
+    let explicit = app.session.project.cabinet(&explicit_id).unwrap().2;
+    assert_eq!(
+        app.session
+            .project
+            .effective_hardware_id(inherited, HardwareKind::Pull),
+        Some(alternate.id.as_str())
+    );
+    assert_eq!(
+        app.session
+            .project
+            .effective_hardware_id(explicit, HardwareKind::Pull),
+        Some(original.id.as_str())
+    );
+    click(&ctx, &mut app, &format!("tree.{explicit_id}"));
+    if !app.widget_rects.contains_key("cabinet.pull") {
+        click(&ctx, &mut app, "cabinet.construction");
+    }
+    click(&ctx, &mut app, "cabinet.pull");
+    click(&ctx, &mut app, "cabinet.pull.none");
+    let explicit = app.session.project.cabinet(&explicit_id).unwrap().2;
+    assert_eq!(explicit.pull_id, Some(String::new()));
+    assert_eq!(
+        app.session
+            .project
+            .effective_hardware_id(explicit, HardwareKind::Pull),
+        None,
+        "Explicit no-hardware is distinct from inheritance"
+    );
+}
+
+#[test]
 fn reviewing_recovery_preserves_physical_progress_and_the_deliberate_save() {
     use cabinet_designer::{
         application::part_fingerprint,
@@ -66,7 +238,7 @@ fn plan_drag_snaps_and_zoom_does_not_change_source_dimensions() {
     let ctx = egui::Context::default();
     let mut project = defaults::empty_project();
     project.rooms.clear();
-    let mut app = DesignerApp::new(project, None);
+    let mut app = isolated_app(project);
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_room");
     click(&ctx, &mut app, "add_run");
@@ -155,7 +327,7 @@ fn generated_cabinet_import_is_validated_previewed_and_cancellable() {
     let ctx = egui::Context::default();
     let mut project = defaults::empty_project();
     project.rooms.clear();
-    let mut app = DesignerApp::new(project, None);
+    let mut app = isolated_app(project);
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_room");
     click(&ctx, &mut app, "add_run");
@@ -196,6 +368,16 @@ use cabinet_designer::{
     ui::{DesignerApp, Workspace},
 };
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
+fn isolated_app(project: cabinet_designer::model::Project) -> DesignerApp {
+    // Keep unrelated real desktop recovery files out of deterministic UI fixtures.
+    let recovery_base = std::env::temp_dir().join(format!(
+        "cabinet-ui-{}.json",
+        cabinet_designer::model::new_id("test")
+    ));
+    let mut app = DesignerApp::new(project, Some(recovery_base));
+    app.session.path = None;
+    app
+}
 fn frame(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) {
     let _ = ctx.run(
         RawInput {
@@ -208,7 +390,36 @@ fn frame(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) {
 }
 fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
     // Let newly opened/closed windows finish positioning before locating a real pointer target.
-    for _ in 0..4 { frame(ctx, app, vec![]); }
+    for _ in 0..4 {
+        frame(ctx, app, vec![]);
+    }
+    // Scroll a real properties/tree viewport when a required input is below its visible area.
+    for _ in 0..16 {
+        let Some(target) = app.widget_rects.get(key).copied() else {
+            break;
+        };
+        let p = target.center();
+        if (115.0..=940.0).contains(&p.y) || p.x > 230. && p.x < 1300. {
+            break;
+        }
+        let pointer = Pos2::new(p.x.clamp(20., 1615.), 500.);
+        let delta = if p.y > 940. { -260. } else { 260. };
+        frame(
+            ctx,
+            app,
+            vec![
+                Event::PointerMoved(pointer),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0., delta),
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+        for _ in 0..5 {
+            frame(ctx, app, vec![]);
+        }
+    }
     let p = app
         .widget_rects
         .get(key)
@@ -279,7 +490,7 @@ fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
     let ctx = egui::Context::default();
     let mut project = defaults::empty_project();
     project.rooms.clear();
-    let mut app = DesignerApp::new(project, None);
+    let mut app = isolated_app(project);
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_room");
     assert_eq!(app.session.project.rooms.len(), 1);
@@ -296,7 +507,7 @@ fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
             .len(),
         3
     );
-    assert!(app.widget_rects.contains_key("view.Exploded"));
+    assert!(app.widget_rects.contains_key("view.Front"));
     edit(&ctx, &mut app, "cabinet.width", "42 1/2");
     assert_eq!(
         app.session.project.cabinet(&id).unwrap().2.width,
@@ -312,32 +523,23 @@ fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
         app.session.project.cabinet(&id).unwrap().2.width,
         "42 1/2".parse::<Length>().unwrap()
     );
-    for name in [
-        "Front", "Back", "Left", "Right", "Top", "Bottom", "Section", "Exploded",
-    ] {
+    for name in ["Front", "Back", "Left", "Right", "Top", "Bottom", "Section"] {
         click(&ctx, &mut app, &format!("view.{name}"));
         assert_eq!(app.workspace, Workspace::Cabinet);
         assert!(app.widget_rects.keys().any(|k| k.starts_with("drawing.")));
     }
-    // Choose the last painted physical part: an earlier part can be hidden behind a later panel.
-    let key = app
+    // A listed physical part opens the same dimensioned part inspection as a drawing hit.
+    let part_id = app
         .session
         .design
         .parts
         .iter()
-        .rev()
-        .map(|part| format!("drawing.{}", part.id))
-        .find(|key| app.widget_rects.contains_key(key))
-        .expect("Exploded drawing has a visible selectable physical part");
-    click(&ctx, &mut app, &key);
-    assert!(
-        app.session
-            .design
-            .parts
-            .iter()
-            .any(|p| p.id == app.selected),
-        "An overlapping exploded view must select the visible physical part under the pointer"
-    );
+        .find(|p| p.cabinet_id == id)
+        .unwrap()
+        .id
+        .clone();
+    click(&ctx, &mut app, &format!("part.{part_id}"));
+    assert_eq!(app.selected, part_id);
     assert!(app.widget_rects.contains_key("part.edit_cabinet"));
     click(&ctx, &mut app, "part.edit_cabinet");
     assert_eq!(app.selected, id);
@@ -368,7 +570,7 @@ fn fitting_is_previewed_and_cancel_does_not_change_the_design() {
     let ctx = egui::Context::default();
     let mut project = defaults::empty_project();
     project.rooms.clear();
-    let mut app = DesignerApp::new(project, None);
+    let mut app = isolated_app(project);
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_room");
     click(&ctx, &mut app, "add_run");

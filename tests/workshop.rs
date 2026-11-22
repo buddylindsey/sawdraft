@@ -27,6 +27,7 @@ fn part(id: &str, material: &str, w: &str, lng: &str, quantity: u32) -> Part {
         ready: true,
         notes: vec![],
         assembly_step: 1,
+        shared_with: vec![],
     }
 }
 fn fixture() -> Project {

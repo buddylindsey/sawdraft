@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cabinet Designer Project v1",
+  "title": "Cabinet Designer v1 Project",
   "$ref": "#/$defs/Project",
   "$defs": {
     "RunKind": {
@@ -136,6 +136,101 @@
       "pattern": "^-?(?:[0-9]+(?:\\.[0-9]{1,6})?|[0-9]+\\s+[0-9]+/[1-9][0-9]*|[0-9]+/[1-9][0-9]*)(?:\\s*(?:in|mm|ft|\"|'))?$",
       "description": "Exact rational length; inches by default. Examples: 36 in, 34 1/2 in, 533 mm. Drawing conversions do not alter this value."
     },
+    "HardwareDefaults": {
+      "type": "object",
+      "properties": {
+        "slide_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hinge_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pull_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shelf_pin_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "PinRules": {
+      "type": "object",
+      "properties": {
+        "diameter": {
+          "$ref": "#/$defs/Length"
+        },
+        "depth": {
+          "$ref": "#/$defs/Length"
+        },
+        "front_offset": {
+          "$ref": "#/$defs/Length"
+        },
+        "rear_offset": {
+          "$ref": "#/$defs/Length"
+        }
+      },
+      "required": [
+        "diameter",
+        "depth",
+        "front_offset",
+        "rear_offset"
+      ],
+      "additionalProperties": false
+    },
+    "ApronSpec": {
+      "type": "object",
+      "properties": {
+        "opening_width": {
+          "$ref": "#/$defs/Length"
+        },
+        "opening_height": {
+          "$ref": "#/$defs/Length"
+        },
+        "remove_front_stretcher": {
+          "type": "boolean"
+        },
+        "verified": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "opening_width",
+        "opening_height",
+        "remove_front_stretcher",
+        "verified"
+      ],
+      "additionalProperties": false
+    },
     "Project": {
       "type": "object",
       "properties": {
@@ -195,6 +290,9 @@
         },
         "cutting": {
           "$ref": "#/$defs/CuttingSettings"
+        },
+        "hardware_defaults": {
+          "$ref": "#/$defs/HardwareDefaults"
         },
         "progress": {
           "type": "object",
@@ -298,6 +396,9 @@
         },
         "row_gap": {
           "$ref": "#/$defs/Length"
+        },
+        "auto_upper_height": {
+          "type": "boolean"
         },
         "counter_height": {
           "$ref": "#/$defs/Length"
@@ -438,7 +539,8 @@
         },
         "row": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 255
         },
         "offset": {
           "$ref": "#/$defs/Length"
@@ -512,6 +614,48 @@
         },
         "notes": {
           "type": "string"
+        },
+        "scribe_left": {
+          "$ref": "#/$defs/Length"
+        },
+        "scribe_right": {
+          "$ref": "#/$defs/Length"
+        },
+        "stack_group": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stack_order": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "shelf_pin_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mounting_fasteners": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -646,7 +790,8 @@
         },
         "hinges_per_door": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 1,
+          "maximum": 8
         }
       },
       "required": [
@@ -799,6 +944,16 @@
             "$ref": "#/$defs/Zone"
           },
           "maxItems": 10000
+        },
+        "apron": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApronSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -923,6 +1078,12 @@
         },
         "door_panel_material": {
           "type": "string"
+        },
+        "case_inset_left": {
+          "$ref": "#/$defs/Length"
+        },
+        "case_inset_right": {
+          "$ref": "#/$defs/Length"
         },
         "frame_width": {
           "$ref": "#/$defs/Length"
@@ -1074,7 +1235,9 @@
         "price_cents": {
           "anyOf": [
             {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
             },
             {
               "type": "null"
@@ -1086,7 +1249,8 @@
         },
         "package_quantity": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 1,
+          "maximum": 1000000
         },
         "existing": {
           "type": "boolean"
@@ -1141,7 +1305,9 @@
         "price_cents": {
           "anyOf": [
             {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
             },
             {
               "type": "null"
@@ -1153,7 +1319,8 @@
         },
         "package_quantity": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 1,
+          "maximum": 1000000
         },
         "supplier": {
           "type": "string"
@@ -1183,7 +1350,17 @@
           "items": {
             "$ref": "#/$defs/AccessoryRequirement"
           },
-          "maxItems": 128
+          "maxItems": 10000
+        },
+        "pin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PinRules"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1316,6 +1493,24 @@
       ],
       "additionalProperties": false
     },
+    "AccessoryRequirement": {
+      "type": "object",
+      "properties": {
+        "hardware_id": {
+          "type": "string"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        }
+      },
+      "required": [
+        "hardware_id",
+        "quantity"
+      ],
+      "additionalProperties": false
+    },
     "CuttingSettings": {
       "type": "object",
       "properties": {
@@ -1424,6 +1619,16 @@
         },
         "cabinet": {
           "$ref": "#/$defs/Cabinet"
+        },
+        "source_platform": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Platform"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "profiles": {
           "type": "array",
@@ -1550,6 +1755,13 @@
         "assembly_step": {
           "type": "integer",
           "minimum": 0
+        },
+        "shared_with": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10000
         }
       },
       "required": [
@@ -1825,24 +2037,6 @@
         "depth",
         "elevation",
         "steps"
-      ],
-      "additionalProperties": false
-    },
-    "AccessoryRequirement": {
-      "type": "object",
-      "properties": {
-        "hardware_id": {
-          "type": "string"
-        },
-        "quantity": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 128
-        }
-      },
-      "required": [
-        "hardware_id",
-        "quantity"
       ],
       "additionalProperties": false
     }

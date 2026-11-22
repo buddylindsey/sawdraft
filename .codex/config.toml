@@ -1,0 +1,7 @@
+# Project-specific cost defaults. Role files override these model/effort values.
+# This limits concurrent agents, not total tokens or credits.
+# Leave the main chat's model, service tier, and permissions unchanged.
+[agents]
+max_concurrent_threads_per_session = 2
+default_subagent_model = "gpt-6-luna"
+default_subagent_reasoning_effort = "high"

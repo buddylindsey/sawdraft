@@ -210,11 +210,13 @@ pub fn empty_project() -> Project {
             source:"Standard Cabinet Plans (local reference), clarified with Blum 2025 hardware; Ana White wall-carcass and Woodshop Diaries pantry construction. See docs/CONSTRUCTION.md; no structural load certification.".into(),
             verified:true,case_material:"ply34".into(),back_material:"ply14".into(),frame_material:"poplar".into(),
             drawer_material:"drawer58".into(),drawer_bottom_material:"ply14".into(),drawer_panel_material:"mdf12".into(),door_panel_material:"mdf14".into(),
+            case_inset_left:Length::ZERO,case_inset_right:Length::ZERO,
             frame_width:l("1 1/2"),front_frame_width:l("2 5/8"),overlay:l("1/2"),door_gap:l("1/8"),
             back_setback:l("3/4"),case_rabbet_depth:l("1/2"),back_groove_depth:l("1/4"),
             drawer_bottom_recess:Length::mm(13,1),drawer_groove_depth:l("1/4"),front_tenon:l("3/4"),
             shelf_pin_pitch:l("1 1/4"),edge_allowance:Length::ZERO,edge_material:None,
         }],materials,stocks,hardware,
+        hardware_defaults:HardwareDefaults{slide_id:Some("blum-563h5330b-v15".into()),hinge_id:Some("blum-38n355b08-v18".into()),pull_id:Some("pull".into()),shelf_pin_id:Some("shelf-pin".into())},
         cutting:CuttingSettings{kerf:l("1/8"),trim:l("1/4"),max_panel_width:Length::whole(48),max_panel_length:Length::whole(96),prefer_low_cost:false,use_offcuts:true,lumber_trim:l("1/2")},
         progress:BTreeMap::new(),build_history:vec![]}
 }
@@ -260,6 +262,7 @@ fn hardware(
         slide: None,
         hinge: None,
         accessories: vec![],
+        pin: None,
     }
 }
 pub fn example_sink(width: Length, minimum: Length) -> Sink {
@@ -280,6 +283,7 @@ pub fn example_sink(width: Length, minimum: Length) -> Sink {
         installation_verified: false,
         support: None,
         plumbing: vec![],
+        apron: None,
     }
 }
 pub fn demo_project() -> Project {

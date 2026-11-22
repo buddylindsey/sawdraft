@@ -85,8 +85,56 @@ impl Builder<'_> {
             finished_width:w,finished_length:len,quantity:1,grain:material.map(|m|m.grain).unwrap_or(Grain::Any),
             allow_rotation:material.is_some_and(|m|m.grain==Grain::Any),origin,axes,machining:vec![],ready,
             notes:vec![format!("Construction {} revision {}. Raw blank includes {} allowance at every edge; final dimensions exclude it.",p.id,p.revision,allowance)],
-            assembly_step:step,
+            assembly_step:step,shared_with:vec![],
         });
+        // Only sheet edges exposed toward a cabinet front are treated automatically.
+        // Frame-hidden case edges and framed/decorative panel edges are intentionally excluded.
+        if matches!(role, "shelf" | "fixed-shelf" | "applied-panel")
+            && material.is_some_and(|m| m.kind == MaterialKind::Sheet)
+            && let Some(edge_id) = p.edge_material.as_deref()
+            && let Some(edge_axis) = axes.iter().position(|a| *a == Axis::Y)
+        {
+            let edge = self.p.material(edge_id);
+            let band = edge.map(|m| m.thickness).unwrap_or(Z);
+            let dimension = if edge_axis == 0 { w } else { len };
+            if edge.is_none_or(|m| m.kind != MaterialKind::Edging) || band <= Z || band >= dimension
+            {
+                self.issue(Severity::Error,&c.id,"edge_material","Front edge treatment requires a selected edging material with a positive thickness smaller than the panel.");
+                self.d.parts[i].ready = false;
+            } else {
+                if edge_axis == 0 {
+                    self.d.parts[i].finished_width = w - band;
+                    self.d.parts[i].width = w - band + allowance * 2;
+                } else {
+                    self.d.parts[i].finished_length = len - band;
+                    self.d.parts[i].length = len - band + allowance * 2;
+                }
+                let mut edge_origin = origin;
+                edge_origin[1] = origin[1] + dimension - band;
+                let (ew, el, ea) = if edge_axis == 0 {
+                    (t, len, [Axis::X, axes[1]])
+                } else {
+                    (t, w, [Axis::Z, axes[0]])
+                };
+                let edge_part = self.part(
+                    room,
+                    run,
+                    c,
+                    p,
+                    &format!("{key}/front-edge"),
+                    &format!("{name} front edging"),
+                    "edge-band",
+                    edge_id,
+                    ew,
+                    el,
+                    edge_origin,
+                    ea,
+                    step,
+                );
+                self.d.parts[edge_part].notes.push(format!("Glue to the visible front edge after trimming the substrate. Finished assembly retains {} × {}; band thickness {} is deducted from the substrate before separate trim allowance.",w,len,band));
+                self.d.parts[i].notes.push(format!("Front edge substrate is reduced by {} for edging {}; assembled finished envelope remains {} × {}.",band,edge_id,w,len));
+            }
+        }
         i
     }
     fn mach(
@@ -112,27 +160,84 @@ impl Builder<'_> {
             note: note.into(),
         });
     }
-    fn hw(&mut self, c: &Cabinet, id: &str, q: u32, purpose: &str, ready: bool) {
-        if q == 0 {
-            return;
+    // A hardware tree is expanded centrally; callers emit the selected root exactly once.
+    fn hw(&mut self, c: &Cabinet, id: &str, q: u32, purpose: &str, ready: bool) -> bool {
+        let mut uses = vec![];
+        let valid = self.expand_hardware(c, id, q, purpose, &mut vec![], &mut uses);
+        for (id, quantity, purpose) in uses {
+            self.d.hardware.push(HardwareUse {
+                hardware_id: id,
+                cabinet_id: c.id.clone(),
+                quantity,
+                purpose,
+                ready: ready && valid,
+            });
         }
-        let h = self.p.hardware_item(id);
-        let ok = h.is_some_and(|h| h.verified);
-        if !ok {
+        valid
+    }
+    fn expand_hardware(
+        &mut self,
+        c: &Cabinet,
+        id: &str,
+        q: u32,
+        purpose: &str,
+        path: &mut Vec<String>,
+        uses: &mut Vec<(String, u32, String)>,
+    ) -> bool {
+        if q == 0 {
+            return true;
+        }
+        if path.iter().any(|v| v == id) {
+            self.issue(Severity::Provisional,&c.id,"hardware",format!("Hardware accessory cycle at '{id}'; resolve the catalog dependency before fabrication."));
+            return false;
+        }
+        let Some(h) = self.p.hardware_item(id) else {
             self.issue(
                 Severity::Provisional,
                 &c.id,
                 "hardware",
-                format!("Select and verify hardware '{id}' for {purpose}."),
+                format!("Missing hardware '{id}' for {purpose}."),
+            );
+            uses.push((id.into(), q, purpose.into()));
+            return false;
+        };
+        let geometric = matches!(
+            h.kind,
+            HardwareKind::Slide | HardwareKind::Hinge | HardwareKind::ShelfPin
+        );
+        let mut valid = !geometric || h.verified;
+        if !valid {
+            self.issue(
+                Severity::Provisional,
+                &c.id,
+                "hardware",
+                format!("Verify dimensional hardware '{id}' for {purpose}."),
             );
         }
-        self.d.hardware.push(HardwareUse {
-            hardware_id: id.into(),
-            cabinet_id: c.id.clone(),
-            quantity: q,
-            purpose: purpose.into(),
-            ready: ready && ok,
-        });
+        uses.push((id.into(), q, purpose.into()));
+        path.push(id.into());
+        for accessory in &h.accessories {
+            if let Some(quantity) = q.checked_mul(accessory.quantity) {
+                valid &= self.expand_hardware(
+                    c,
+                    &accessory.hardware_id,
+                    quantity,
+                    "required accessory",
+                    path,
+                    uses,
+                );
+            } else {
+                self.issue(
+                    Severity::Provisional,
+                    &c.id,
+                    "hardware",
+                    format!("Accessory quantity overflow under '{id}'; reduce catalog quantities."),
+                );
+                valid = false;
+            }
+        }
+        path.pop();
+        valid
     }
     fn block_since(&mut self, start: usize) {
         for p in &mut self.d.parts[start..] {
@@ -177,17 +282,21 @@ impl Builder<'_> {
                 .map(|c| c.offset + c.width + self.panel_t(c, c.surfaces.right))
                 .max()
                 .unwrap_or(Z)
-                + run.filler_right
-                + run.fitting_allowance;
+                + run.filler_right;
             let left = cs
                 .iter()
                 .map(|c| c.offset - self.panel_t(c, c.surfaces.left))
                 .min()
                 .unwrap_or(Z);
+            let mut fit_invalid = false;
+            let reserve = (run.fitting_allowance - (left - run.filler_left).max(Z)).max(Z);
+            let extent = extent + reserve;
             if left < run.filler_left {
+                fit_invalid = true;
                 self.issue(Severity::Error,&run.id,"fit","Left filler/end panel overlaps the first cabinet; move its offset to leave the required space.");
             }
             if extent > run.length {
+                fit_invalid = true;
                 self.issue(Severity::Error,&run.id,"fit",format!("Row {} occupies {} including right filler, end panels and allowance, exceeding run {}.",row+1,extent,run.length));
             }
             for (i, c) in cs.iter().enumerate() {
@@ -214,6 +323,11 @@ impl Builder<'_> {
                 self.platform(room, run, row);
             }
             self.fillers(room, run, row);
+            if fit_invalid {
+                for cabinet in &cs {
+                    self.block_cabinet(&cabinet.id);
+                }
+            }
         }
     }
     fn panel_t(&self, c: &Cabinet, s: Surface) -> Length {
@@ -243,7 +357,7 @@ impl Builder<'_> {
     }
     fn block_cabinet(&mut self, id: &str) {
         for p in &mut self.d.parts {
-            if p.cabinet_id == id {
+            if p.cabinet_id == id || p.shared_with.iter().any(|shared| shared == id) {
                 p.ready = false;
             }
         }
@@ -269,6 +383,20 @@ impl Builder<'_> {
         let ft = self.material_t(&p.frame_material);
         let (elevation, h) = self.elevation_height(run, c);
         let w = c.width;
+        let il = p.case_inset_left;
+        let ir = p.case_inset_right;
+        let cw = w - il - ir;
+        let apron = supported_apron(c).cloned();
+        if il < Z
+            || ir < Z
+            || cw <= t * 2
+            || il + t > p.frame_width
+            || ir + t > p.frame_width
+            || c.scribe_left < Z
+            || c.scribe_right < Z
+        {
+            self.issue(Severity::Error,&c.id,"case_inset","Case insets and scribe blanks must be nonnegative, leave a usable carcass and keep each side behind its frame stile.");
+        }
         let d = c.depth - ft;
         let f = p.frame_width;
         let g = p.back_groove_depth;
@@ -332,7 +460,7 @@ impl Builder<'_> {
             self.issue(Severity::Error,&c.id,"joinery","Back groove, bottom rabbet or rear setback is incompatible with actual case material.");
         }
         let enclosed = matches!(c.kind, CabinetKind::Upper | CabinetKind::Tall);
-        for (side, x) in [("left", Z), ("right", w - t)] {
+        for (side, x) in [("left", il), ("right", il + cw - t)] {
             let i = self.part(
                 room,
                 run,
@@ -366,11 +494,11 @@ impl Builder<'_> {
             }
         }
         let bottom_w = if enclosed {
-            w - t * 2
+            cw - t * 2
         } else {
-            w - t * 2 + r * 2
+            cw - t * 2 + r * 2
         };
-        let bottom_x = if enclosed { t } else { t - r };
+        let bottom_x = il + if enclosed { t } else { t - r };
         let i = self.part(
             room,
             run,
@@ -410,9 +538,9 @@ impl Builder<'_> {
                 "enclosed carcass top",
                 "case-top",
                 &p.case_material,
-                w - t * 2,
+                cw - t * 2,
                 d,
-                [t, Z, h - t],
+                [il + t, Z, h - t],
                 [Axis::X, Axis::Y],
                 3,
             );
@@ -422,7 +550,7 @@ impl Builder<'_> {
                 "underside",
                 Z,
                 back_y,
-                w - t * 2,
+                cw - t * 2,
                 bt,
                 g,
                 "Back top groove.",
@@ -437,21 +565,25 @@ impl Builder<'_> {
                     &format!("{name} rear mounting rail"),
                     "mounting-rail",
                     &p.case_material,
-                    w - t * 2,
+                    cw - t * 2,
                     inch(7, 2),
-                    [t, inner_back, z],
+                    [il + t, inner_back, z],
                     [Axis::X, Axis::Z],
                     3,
                 );
                 self.mach(i,"pocket_holes","rear",Z,Z,t,inch(7,2),Z,"Attach ends to case sides; fastening into wall must pass through rail into verified studs.");
             }
             self.issue(Severity::Warning,&c.id,"mounting","Verify wall substrate, stud locations, fastener schedule and installed loads on site; no structural capacity is certified by this plan.");
+            let mount_ready = c.mounting_fasteners.is_some();
+            if !mount_ready {
+                self.issue(Severity::Provisional,&c.id,"mounting_fasteners","Enter the site-confirmed wall mounting fastener quantity; four is a provisional purchasing allowance.");
+            }
             self.hw(
                 c,
                 "mounting-screw",
-                4,
-                "provisional wall stud fastening allowance; confirm schedule on site",
-                false,
+                c.mounting_fasteners.unwrap_or(4),
+                "wall stud fastening",
+                mount_ready,
             );
         } else {
             // Top-front/rear stretchers horizontal; rear lower rail vertical.
@@ -461,7 +593,7 @@ impl Builder<'_> {
                     d - inch(4, 1),
                     h - t,
                     [Axis::X, Axis::Y],
-                    w - t * 2,
+                    cw - t * 2,
                     inch(4, 1),
                 ),
                 (
@@ -469,7 +601,7 @@ impl Builder<'_> {
                     Z,
                     h - t,
                     [Axis::X, Axis::Y],
-                    w - t * 2,
+                    cw - t * 2,
                     inch(4, 1),
                 ),
                 (
@@ -477,7 +609,7 @@ impl Builder<'_> {
                     inner_back,
                     h - inch(4, 1) - t,
                     [Axis::X, Axis::Z],
-                    w - t * 2,
+                    cw - t * 2,
                     inch(4, 1),
                 ),
                 (
@@ -485,10 +617,13 @@ impl Builder<'_> {
                     inner_back,
                     t,
                     [Axis::X, Axis::Z],
-                    w - t * 2,
+                    cw - t * 2,
                     inch(4, 1),
                 ),
             ] {
+                if name == "top-front" && apron.as_ref().is_some_and(|a| a.remove_front_stretcher) {
+                    continue;
+                }
                 let i = self.part(
                     room,
                     run,
@@ -500,11 +635,14 @@ impl Builder<'_> {
                     &p.case_material,
                     bw,
                     bl,
-                    [t, y, z],
+                    [il + t, y, z],
                     axes,
                     3,
                 );
                 self.mach(i,"pocket_holes","ends",Z,Z,t,bl,Z,"Glue and pocket screw brace ends; rear braces accept installation fastening into studs.");
+                if name == "top-back" {
+                    self.mach(i,"groove","underside",Z,back_y,bw,bt,g,"Back top edge engages this coordinated underside groove; stop at the same top groove plane as the side grooves.");
+                }
             }
         }
         let back = self.part(
@@ -516,16 +654,16 @@ impl Builder<'_> {
             "grooved carcass back",
             "case-back",
             &p.back_material,
-            w - t * 2 + g * 2,
+            cw - t * 2 + g * 2,
             h - t * 2 + g * 2,
-            [t - g, back_y, t - g],
+            [il + t - g, back_y, t - g],
             [Axis::X, Axis::Z],
             3,
         );
         self.d.parts[back].notes.push("Back groove coordinates are measured from each part's rear/bottom reference edges; dry-fit and square before attaching final brace.".into());
         // Two full-height stiles; rails fit between them.
         for (side, x) in [("left", Z), ("right", w - f)] {
-            self.part(
+            let i = self.part(
                 room,
                 run,
                 c,
@@ -540,8 +678,26 @@ impl Builder<'_> {
                 [Axis::X, Axis::Z],
                 4,
             );
+            let scribe = if side == "left" {
+                c.scribe_left
+            } else {
+                c.scribe_right
+            };
+            self.d.parts[i].width = self.d.parts[i].width + scribe;
+            if scribe > Z {
+                self.d.parts[i].notes.push(format!("Extra {} scribe stock is on the outer {} edge of this raw blank; trim to the recorded finished width before installation.",scribe,side));
+            }
+            if let Some(a) = &apron {
+                let notch = ((a.opening_width - (w - f * 2)) / 2).max(Z);
+                if notch > Z {
+                    self.mach(i,"notch","front",if side == "left" {f-notch} else {Z},h-a.opening_height,notch,a.opening_height,ft,"Remove upper inner stile edge for the centered verified apron opening; preserve the outer stile.");
+                }
+            }
         }
         for (name, z) in [("bottom", Z), ("top", h - f)] {
+            if name == "top" && apron.is_some() {
+                continue;
+            }
             let i = self.part(
                 room,
                 run,
@@ -663,12 +819,12 @@ impl Builder<'_> {
                 if let Some((x, sw)) = bounds {
                     let z = h - Length::whole(24);
                     let shelf_x = if c.sections.first().is_some_and(|a| a.id == s.id) {
-                        t
+                        il + t
                     } else {
                         x - (f - t) / 2
                     };
                     let shelf_right = if c.sections.last().is_some_and(|a| a.id == s.id) {
-                        w - t
+                        w - ir - t
                     } else {
                         x + sw + (f - t) / 2
                     };
@@ -751,6 +907,14 @@ impl Builder<'_> {
                 }
             }
         }
+        if c.sections
+            .iter()
+            .flat_map(|s| &s.fronts)
+            .any(|front| front.kind == FrontKind::Apron)
+            && apron.is_none()
+        {
+            self.block_since(start);
+        }
         self.sinks(room, run, c, p, h, inner_back, start);
         self.d.assemblies.push(Assembly{cabinet_id:c.id.clone(),width:w,carcass_height:h,depth:c.depth,elevation,steps:vec![
             "1. Measure actual stock; cut labeled blanks and machine coordinated back grooves and bottom rabbets.".into(),
@@ -785,6 +949,7 @@ impl Builder<'_> {
         let f = p.frame_width;
         let ft = self.material_t(&p.frame_material);
         let t = self.material_t(&p.case_material);
+        let apron = supported_apron(c);
         let n = s.fronts.len();
         let clear_h = h - f * (n as i64 + 1);
         let visible_sum = clear_h + p.overlay * (n as i64 * 2);
@@ -794,7 +959,9 @@ impl Builder<'_> {
             .filter_map(|f| f.height)
             .fold(Z, |a, x| a + x);
         let auto = s.fronts.iter().filter(|f| f.height.is_none()).count();
-        if n == 0 || fixed > visible_sum || (auto == 0 && fixed != visible_sum) {
+        if n == 0
+            || (apron.is_none() && (fixed > visible_sum || (auto == 0 && fixed != visible_sum)))
+        {
             self.issue(Severity::Error,&c.id,"front.height","Front heights must fill the section after accounting for face-frame rails and overlays.");
         }
         let auto_h = if auto > 0 {
@@ -803,10 +970,26 @@ impl Builder<'_> {
             Z
         };
         // Front list is top-to-bottom.
-        let mut top = h - f;
+        let mut top = if apron.is_some() { h } else { h - f };
         for (fi, front) in s.fronts.iter().enumerate() {
-            let front_h = front.height.unwrap_or(auto_h);
-            let oh = front_h - p.overlay * 2;
+            let front_h = if let Some(a) = apron {
+                let required = if fi == 0 {
+                    a.opening_height
+                } else {
+                    h - a.opening_height - f * 2 + p.overlay * 2
+                };
+                if front.height.is_some_and(|value| value != required) {
+                    self.issue(Severity::Error,&c.id,"apron","Explicit front height conflicts with the verified apron opening and lower door layout.");
+                }
+                required
+            } else {
+                front.height.unwrap_or(auto_h)
+            };
+            let oh = if apron.is_some() && fi == 0 {
+                front_h
+            } else {
+                front_h - p.overlay * 2
+            };
             let oz = top - oh;
             if oh <= Z {
                 self.issue(
@@ -816,14 +999,19 @@ impl Builder<'_> {
                     "Visible front height must exceed twice its overlay.",
                 );
             }
-            let fw = w + p.overlay * 2;
+            let apron_opening = apron.filter(|_| fi == 0);
+            let fw = apron_opening
+                .map(|a| a.opening_width)
+                .unwrap_or(w + p.overlay * 2);
             let mut o = Opening {
                 cabinet_id: c.id.clone(),
                 section_id: s.id.clone(),
                 front_id: front.id.clone(),
-                x,
+                x: apron_opening
+                    .map(|a| (c.width - a.opening_width) / 2)
+                    .unwrap_or(x),
                 z: oz,
-                width: w,
+                width: apron_opening.map(|a| a.opening_width).unwrap_or(w),
                 height: oh,
                 front_width: fw,
                 front_height: front_h,
@@ -897,34 +1085,25 @@ impl Builder<'_> {
                     }
                     self.pull(c, front, count);
                 }
-                FrontKind::FalseFront | FrontKind::Apron => {
+                FrontKind::FalseFront => {
                     self.shaker(
                         room,
                         run,
                         c,
                         p,
                         &format!("{}/front", front.id),
-                        if front.kind == FrontKind::Apron {
-                            "apron presentation front"
-                        } else {
-                            "false drawer front"
-                        },
+                        "false drawer front",
                         fw,
                         front_h,
                         [x - p.overlay, c.depth, oz - p.overlay],
                         true,
                     );
-                    if front.kind == FrontKind::Apron {
-                        self.issue(Severity::Provisional,&c.id,"apron","Apron-front opening and removable rails require the sink manufacturer's exact installation detail; front is a presentation until verified.");
-                        for part in self
-                            .d
-                            .parts
-                            .iter_mut()
-                            .filter(|a| a.id.starts_with(&format!("{}/{}", c.id, front.id)))
-                        {
-                            part.ready = false;
-                        }
+                }
+                FrontKind::Apron => {
+                    if apron.is_none() {
+                        self.issue(Severity::Provisional,&c.id,"apron","Supply a verified apron opening for one apron sink and one section with apron above doors. Other apron arrangements require a supported construction detail.");
                     }
+                    // The sink itself occupies this opening; no wooden Shaker cover is fabricated.
                 }
             }
             self.d.openings.push(o);
@@ -937,12 +1116,12 @@ impl Builder<'_> {
                 Z
             };
             let shelf_x = if c.sections.first().is_some_and(|a| a.id == s.id) {
-                t
+                p.case_inset_left + t
             } else {
                 x - (f - t) / 2
             };
             let shelf_right = if c.sections.last().is_some_and(|a| a.id == s.id) {
-                c.width - t
+                c.width - p.case_inset_right - t
             } else {
                 x + w + (f - t) / 2
             };
@@ -982,35 +1161,57 @@ impl Builder<'_> {
             if shelf.kind == ShelfKind::Fixed {
                 self.mach(i,"pocket_holes","underside",Z,Z,t,depth,Z,"Fasten shelf ends to side supports/partitions with stock-appropriate pocket screws.");
             } else {
-                self.hw(c, "shelf-pin", 4, "adjustable shelf supports", true);
-                let pitch = p.shelf_pin_pitch;
-                if pitch <= Z {
-                    self.issue(
-                        Severity::Error,
-                        &c.id,
-                        "shelf_pin_pitch",
-                        "Shelf-pin pitch must be positive.",
-                    );
-                } else {
-                    self.mach(i,"shelf_pin_reference","case_inside",x,shelf.elevation,mm(5),depth,Z,format!("Four supports at elevation {}; two rows per side, {} pitch. Drill actual selected pin diameter/depth; stop below outside surface. Front/back rows 37 mm from shelf support edges.",shelf.elevation,pitch));
-                    // Actual bore marks belong to the two vertical supporting parts.
+                let id = self
+                    .p
+                    .effective_hardware_id(c, HardwareKind::ShelfPin)
+                    .unwrap_or("shelf-pin");
+                let hardware = self.p.hardware_item(id);
+                let pin = hardware.and_then(|h| h.pin.as_ref());
+                let verified = hardware.is_some_and(|h| h.verified)
+                    && pin.is_some_and(|r| {
+                        r.diameter > Z
+                            && r.depth > Z
+                            && r.depth < t
+                            && r.front_offset > Z
+                            && r.rear_offset > Z
+                            && r.front_offset + r.rear_offset < depth
+                    })
+                    && p.shelf_pin_pitch > Z;
+                let dependencies = self.hw(c, id, 4, "adjustable shelf supports", verified);
+                if !verified || !dependencies {
+                    self.d.parts[i].ready = false;
+                    self.issue(Severity::Provisional,&c.id,"shelf_pin_id","Select a verified shelf-pin diameter, stopped bore depth and front/rear offsets fitting the actual supports; no unverified bores are generated.");
+                } else if let Some(rule) = pin {
                     let support_ids: Vec<usize> = self
                         .d
                         .parts
                         .iter()
                         .enumerate()
                         .filter(|(_, a)| {
-                            a.cabinet_id == c.id && (a.role == "case-side" || a.role == "partition")
+                            a.cabinet_id == c.id
+                                && matches!(a.role.as_str(), "case-side" | "partition")
                         })
                         .filter(|(_, a)| {
-                            let support_x = a.origin[0];
-                            (support_x - x).abs() <= f + t || (support_x - (x + w)).abs() <= f + t
+                            a.origin[0] + a.thickness == shelf_x || a.origin[0] == shelf_right
                         })
                         .map(|(j, _)| j)
                         .collect();
+                    if support_ids.len() != 2 {
+                        self.d.parts[i].ready = false;
+                        self.issue(
+                            Severity::Error,
+                            &c.id,
+                            "shelf_pin_id",
+                            "Shelf pin supports do not match both actual side/partition faces.",
+                        );
+                    }
                     for j in support_ids {
-                        for y in [inner_back + mm(37), inner_back + depth - mm(37)] {
-                            self.mach(j,"shelf_pin","inside",y,shelf.elevation,mm(5),mm(5),mm(10),"Nominal 5 mm pin pilot; verify selected pin geometry and use depth stop. Position is measured from case rear/bottom.");
+                        let reference_y = self.d.parts[j].origin[1];
+                        for y in [
+                            inner_back + rule.rear_offset,
+                            inner_back + depth - rule.front_offset,
+                        ] {
+                            self.mach(j,"shelf_pin","inside",y-reference_y,shelf.elevation-rule.diameter/2,rule.diameter,rule.diameter,rule.depth,format!("Selected {} stopped bore, measured from this part's rear/bottom. Round peg top supports shelf at its specified bottom elevation; pitch {}.",id,p.shelf_pin_pitch));
                         }
                     }
                 }
@@ -1018,7 +1219,11 @@ impl Builder<'_> {
         }
     }
     fn pull(&mut self, c: &Cabinet, f: &Front, count: u32) {
-        if let Some(id) = f.pull_id.as_ref().or(c.pull_id.as_ref()) {
+        if let Some(id) = f
+            .pull_id
+            .as_deref()
+            .or(self.p.effective_hardware_id(c, HardwareKind::Pull))
+        {
             self.hw(
                 c,
                 id,
@@ -1200,7 +1405,12 @@ impl Builder<'_> {
         inside_depth: Length,
     ) {
         let start = self.d.parts.len();
-        let id = f.slide_id.as_deref().unwrap_or(&c.slide_id);
+        let id = f
+            .slide_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .or(self.p.effective_hardware_id(c, HardwareKind::Slide))
+            .unwrap_or("");
         let hardware = self.p.hardware_item(id);
         let Some(slide) = hardware.and_then(|h| h.slide.as_ref()) else {
             self.issue(Severity::Provisional,&c.id,"slide_id","Select a supported slide profile with complete dimensional rules; drawer box is excluded.");
@@ -1218,7 +1428,10 @@ impl Builder<'_> {
         o.drawer_inside_width = Some(iw);
         o.drawer_outside_width = Some(ow);
         o.drawer_box_height = Some(dh);
-        let ready = hardware.is_some_and(|h| h.verified)
+        let machining_supported =
+            id == "blum-563h5330b-v15" && hardware.is_some_and(|h| h.sku == "563H5330B");
+        let ready = machining_supported
+            && hardware.is_some_and(|h| h.verified)
             && iw >= slide.minimum_inside_width
             && dt >= slide.min_side_thickness
             && dt <= slide.max_side_thickness
@@ -1230,6 +1443,9 @@ impl Builder<'_> {
             && p.drawer_bottom_recess == slide.bottom_recess
             && p.drawer_groove_depth > Z
             && p.drawer_groove_depth < dt;
+        if !machining_supported {
+            self.issue(Severity::Provisional,&c.id,"drawer_machining","Custom slide dimensions are used for the provisional box, but hook coordinates and lock drilling are supported only for the embedded Blum 563H5330B profile. Supply a supported machining contract before fabrication.");
+        }
         if !ready {
             self.issue(Severity::Provisional,&c.id,"drawer",format!("Drawer {} does not satisfy verified slide width/thickness/depth/height/recess rules. Inside cabinet depth {}, drawer side {}, box height {}. Do not cut its box.",f.id,inside_depth,dt,dh));
         }
@@ -1273,7 +1489,7 @@ impl Builder<'_> {
                 5,
             );
             self.mach(i,"groove","inside",Z,p.drawer_bottom_recess,iw,bt,groove,"Butt joints between full-length sides: end length equals inside width; do not subtract side thickness a second time.");
-            if name == "back" {
+            if name == "back" && machining_supported {
                 for (side, nx) in [("left", Z), ("right", iw - slide.notch_width)] {
                     self.mach(
                         i,
@@ -1292,7 +1508,7 @@ impl Builder<'_> {
                 for x in [mm(7), iw - mm(7)] {
                     self.mach(i,"bore","rear",x,mm(11),slide.hook_diameter,slide.hook_diameter,slide.hook_depth,format!("Rear hook; use {} template to establish exact reference and alignment.",slide.template));
                 }
-            } else {
+            } else if name == "front" && machining_supported {
                 self.mach(i,"template","inside_front_bottom",Z,Z,Z,Z,Z,format!("Use {} for both locking devices; 2.5 mm pilot and installation angle are template-controlled.",slide.template));
             }
         }
@@ -1319,19 +1535,10 @@ impl Builder<'_> {
         if !ready {
             self.block_since(start);
         }
-        self.hw(c, id, 1, "drawer runner pair/set", ready);
-        if let Some(hardware) = hardware {
-            for accessory in &hardware.accessories {
-                self.hw(
-                    c,
-                    &accessory.hardware_id,
-                    accessory.quantity,
-                    "slide profile required accessory",
-                    ready,
-                );
-            }
+        if !self.hw(c, id, 1, "drawer runner pair/set", ready) {
+            self.block_since(start);
         }
-        if ow > dl * 2 {
+        if machining_supported && ow > dl * 2 {
             self.issue(Severity::Warning,&c.id,"drawer_width","Blum recommends optional lateral stabilization when drawer width exceeds twice drawer length; this does not increase load capacity.");
         }
         if bt <= Z || p.drawer_bottom_recess + bt >= dh {
@@ -1355,7 +1562,12 @@ impl Builder<'_> {
         w: Length,
         h: Length,
     ) {
-        let id = f.hinge_id.as_deref().unwrap_or(&c.hinge_id);
+        let id = f
+            .hinge_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .or(self.p.effective_hardware_id(c, HardwareKind::Hinge))
+            .unwrap_or("");
         let hardware = self.p.hardware_item(id);
         let Some(rule) = hardware.and_then(|h| h.hinge.as_ref()) else {
             self.issue(
@@ -1393,7 +1605,9 @@ impl Builder<'_> {
             self.block_since(start);
         }
         self.issue(Severity::Warning,&c.id,"door_weight","Confirm actual door weight against Blum's hinge-count guide. Height bands 40/60/80/100 inches are conservative application policy, not a load certification.");
-        self.hw(c, id, count, "door hinges", ready);
+        if !self.hw(c, id, count, "door hinges", ready) {
+            self.block_since(start);
+        }
         let stile_suffix = if left { "/stile-left" } else { "/stile-right" };
         if let Some(i) =
             (start..self.d.parts.len()).find(|&i| self.d.parts[i].id.ends_with(stile_suffix))
@@ -1436,10 +1650,38 @@ impl Builder<'_> {
                 && sink.bowl_depth.is_some()
                 && sink.installation_verified
                 && !sink.source.trim().is_empty()
-                && !sink.plumbing.is_empty();
+                && !sink.plumbing.is_empty()
+                && sink
+                    .plumbing
+                    .iter()
+                    .all(|zone| zone.width > Z && zone.depth > Z && zone.height > Z)
+                && sink.bowl_width.is_some_and(|v| v > Z)
+                && sink.bowl_front_back.is_some_and(|v| v > Z)
+                && sink.bowl_depth.is_some_and(|v| v > Z);
             if !complete {
                 self.issue(Severity::Provisional,&c.id,"sink","Missing verified minimum cabinet/bowl/mounting/plumbing information; sink cabinet remains provisional.");
                 self.block_since(start);
+            }
+            if sink
+                .plumbing
+                .iter()
+                .any(|zone| zone.width <= Z || zone.depth <= Z || zone.height <= Z)
+            {
+                self.issue(Severity::Provisional,&c.id,"sink.plumbing","Every plumbing reserve needs positive width, depth and height; empty geometry is not installation evidence.");
+                self.block_since(start);
+            }
+            if sink.mount == SinkMount::Apron {
+                match supported_apron(c) {
+                    Some(a)
+                        if a.opening_width >= c.width - p.frame_width * 2
+                            && a.opening_width < c.width
+                            && a.opening_height > Z
+                            && a.opening_height < h - p.frame_width * 2 => {}
+                    _ => {
+                        self.issue(Severity::Provisional,&c.id,"apron","Verify a positive centered apron opening that leaves outer stiles and lower doors; supported layout is one apron sink, one section, apron above doors.");
+                        self.block_since(start);
+                    }
+                }
             }
             if sink.minimum_cabinet.is_some_and(|m| c.width < m) {
                 self.issue(
@@ -1463,8 +1705,8 @@ impl Builder<'_> {
                 height: bh + sink.clearance,
             };
             let t = self.material_t(&p.case_material);
-            if zone.x < t
-                || zone.x + zone.width > c.width - t
+            if zone.x < p.case_inset_left + t
+                || zone.x + zone.width > c.width - p.case_inset_right - t
                 || zone.y < inner_back
                 || zone.y + zone.depth > c.depth - self.material_t(&p.frame_material)
                 || zone.z < t
@@ -1482,7 +1724,7 @@ impl Builder<'_> {
                 zones.push((&sink.id, plumbing.clone()));
             }
             if let Some(support) = &sink.support {
-                let available = c.width - t * 2;
+                let available = c.width - p.case_inset_left - p.case_inset_right - t * 2;
                 let depth = (c.depth - self.material_t(&p.frame_material) - inner_back).max(Z);
                 for (name, y) in [
                     ("rear", inner_back),
@@ -1502,14 +1744,17 @@ impl Builder<'_> {
                         &support.material_id,
                         available,
                         support.width,
-                        [t, y, support.elevation],
+                        [p.case_inset_left + t, y, support.elevation],
                         [Axis::X, Axis::Y],
                         3,
                     );
                     self.d.parts[i].notes.push(support.notes.clone());
                     if !support.verified
                         || self.material_t(&support.material_id) != support.thickness
+                        || support.width <= Z
                         || support.width > depth
+                        || support.elevation < t
+                        || support.elevation + support.thickness > h
                     {
                         self.d.parts[i].ready = false;
                         self.issue(Severity::Provisional,&c.id,"sink.support","Verify the sink support design, stock thickness, mounting and load requirement.");
@@ -1587,6 +1832,7 @@ impl Builder<'_> {
             groups.push(vec![c]);
         }
         for group in groups {
+            let platform_start = self.d.parts.len();
             let first = group[0];
             let Some(p) = self.p.profile(first) else {
                 continue;
@@ -1655,6 +1901,11 @@ impl Builder<'_> {
                 x = (x + run.platform.support_spacing).min(span - t);
                 support += 1;
             }
+            let ids: Vec<String> = group.iter().map(|c| c.id.clone()).collect();
+            for part in &mut self.d.parts[platform_start..] {
+                part.shared_with = ids.clone();
+                part.notes.push(format!("Shared once by cabinets: {}. Span is the contiguous compatible platform group.",ids.join(", ")));
+            }
         }
     }
     fn fillers(&mut self, room: &Room, run: &Run, row: u8) {
@@ -1707,25 +1958,11 @@ impl Builder<'_> {
         let mut boxes = vec![];
         for run in &room.runs {
             for c in &run.cabinets {
-                let (elev, h) = self.elevation_height(run, c);
-                let front = self
-                    .p
-                    .profile(c)
-                    .map(|p| self.material_t(&p.frame_material))
-                    .unwrap_or(Z);
-                let pt = self.panel_t(c, c.surfaces.back);
-                let y0 = if c.row == 0 {
-                    -pt
-                } else {
-                    -c.depth - front - run.row_gap
-                };
-                let y1 = if c.row == 0 {
-                    c.depth + front
-                } else {
-                    -run.row_gap + pt
-                };
-                let x0 = c.offset - self.panel_t(c, c.surfaces.left);
-                let x1 = c.offset + c.width + self.panel_t(c, c.surfaces.right);
+                let envelope = crate::placement::envelope(self.p, run, c);
+                let x0 = envelope.x;
+                let y0 = envelope.y;
+                let x1 = x0 + envelope.width;
+                let y1 = y0 + envelope.depth;
                 let points =
                     [(x0, y0), (x0, y1), (x1, y0), (x1, y1)].map(|(x, y)| transform(run, x, y));
                 let bx = points.iter().map(|p| p.0).min().unwrap();
@@ -1745,10 +1982,10 @@ impl Builder<'_> {
                     name: c.name.clone(),
                     x: bx,
                     y: by,
-                    z: elev,
+                    z: envelope.z,
                     width: ex - bx,
                     depth: ey - by,
-                    height: h,
+                    height: envelope.height,
                 };
                 for obstacle in &room.obstacles {
                     let cl = obstacle.clearance;
@@ -1816,7 +2053,27 @@ fn part_intersects(p: &Part, z: &Zone) -> bool {
         depth: size[1],
         height: size[2],
     };
-    zone_intersects(&a, z)
+    if !zone_intersects(&a, z) {
+        return false;
+    }
+    // Through-notches remove material, rather than leaving a false rectangular collision.
+    if p.role == "frame-stile" && p.axes == [Axis::X, Axis::Z] {
+        let x0 = a.x.max(z.x);
+        let x1 = (a.x + a.width).min(z.x + z.width);
+        let z0 = a.z.max(z.z);
+        let z1 = (a.z + a.height).min(z.z + z.height);
+        if p.machining.iter().any(|op| {
+            op.kind == "notch"
+                && op.depth >= p.thickness
+                && a.x + op.x <= x0
+                && a.x + op.x + op.width >= x1
+                && a.z + op.y <= z0
+                && a.z + op.y + op.length >= z1
+        }) {
+            return false;
+        }
+    }
+    true
 }
 fn transform(r: &Run, x: Length, y: Length) -> (Length, Length) {
     let (x, y) = match r.rotation.rem_euclid(360) {
@@ -1826,4 +2083,27 @@ fn transform(r: &Run, x: Length, y: Length) -> (Length, Length) {
         _ => (x, y),
     };
     (r.x + x, r.y + y)
+}
+
+/// The first supported apron construction detail: a single centered apron above doors.
+fn supported_apron(c: &Cabinet) -> Option<&ApronSpec> {
+    if c.sinks.len() != 1 || c.sections.len() != 1 {
+        return None;
+    }
+    let sink = &c.sinks[0];
+    let fronts = &c.sections[0].fronts;
+    if sink.mount != SinkMount::Apron
+        || fronts.len() != 2
+        || fronts[0].kind != FrontKind::Apron
+        || !matches!(fronts[1].kind, FrontKind::Door | FrontKind::DoorPair)
+    {
+        return None;
+    }
+    sink.apron.as_ref().filter(|a| {
+        a.verified
+            && a.opening_width > Z
+            && a.opening_width < c.width
+            && a.opening_height > Z
+            && a.opening_height < c.height
+    })
 }

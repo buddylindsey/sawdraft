@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum View {
-    Exploded,
     Front,
     Back,
     Left,
@@ -14,8 +13,7 @@ pub enum View {
     Section,
 }
 impl View {
-    pub const ALL: [View; 8] = [
-        Self::Exploded,
+    pub const ALL: [View; 7] = [
         Self::Front,
         Self::Back,
         Self::Left,
@@ -26,7 +24,6 @@ impl View {
     ];
     pub fn label(self) -> &'static str {
         match self {
-            Self::Exploded => "Exploded assembly",
             Self::Front => "Front",
             Self::Back => "Back",
             Self::Left => "Left",
@@ -180,7 +177,6 @@ fn project(point: [f64; 3], view: View, w: f64, d: f64, h: f64) -> [f64; 2] {
         View::Right => [y, h - z],
         View::Top => [x, d - y],
         View::Bottom => [x, y],
-        View::Exploded => [x + 0.60 * y, h - z + 0.35 * y],
     }
 }
 pub fn cabinet_scene(
@@ -226,89 +222,8 @@ pub fn cabinet_scene(
         View::Right => "Looking from the right; front is at the right edge",
         View::Section => "Front section; fronts/back omitted to expose the interior",
         View::Front => "Looking at the cabinet fronts",
-        View::Exploded => "Exploded projection; numbered pieces retain their assembly relationship",
     };
     scene.text(2., 4.2, orientation, 1.0);
-    if view == View::Exploded {
-        let parts: Vec<_> = design
-            .parts
-            .iter()
-            .filter(|part| part.cabinet_id == id)
-            .collect();
-        let mut polygons = vec![];
-        let mut min = [0f64; 2];
-        let mut max = [w + d * 0.6, h + d * 0.35];
-        for (i, part) in parts.iter().enumerate() {
-            let dims = extents(part);
-            let mut origin = part.origin.map(Length::inches);
-            origin[2] += local_base;
-            let center = [w / 2., d / 2., h / 2.];
-            for a in 0..3 {
-                origin[a] += (origin[a] + dims[a] / 2. - center[a]) * 0.30;
-            }
-            let lower = part.role.to_lowercase();
-            if lower.contains("back") {
-                origin[1] -= 8.;
-            }
-            if lower.contains("front") || lower.contains("frame") || lower.contains("door") {
-                origin[1] += 8.;
-            }
-            if lower.contains("drawer") {
-                origin[1] += 12.;
-            }
-            let a = axis(part.axes[0]);
-            let b = axis(part.axes[1]);
-            let mut corners = vec![];
-            for (da, db) in [(0., 0.), (dims[a], 0.), (dims[a], dims[b]), (0., dims[b])] {
-                let mut point = origin;
-                point[a] += da;
-                point[b] += db;
-                let q = project(point, view, w, d, h);
-                for k in 0..2 {
-                    min[k] = min[k].min(q[k]);
-                    max[k] = max[k].max(q[k]);
-                }
-                corners.push(q);
-            }
-            polygons.push((corners, part, i + 1));
-        }
-        let shift = [margin - min[0], margin + 3. - min[1]];
-        scene.width = max[0] - min[0] + 2. * margin + 22.;
-        scene.height = (max[1] - min[1] + 2. * margin + 6.).max(20. + parts.len() as f64 * 1.9);
-        for (mut points, part, n) in polygons {
-            for q in &mut points {
-                q[0] += shift[0];
-                q[1] += shift[1];
-            }
-            let center = [
-                points.iter().map(|x| x[0]).sum::<f64>() / 4.,
-                points.iter().map(|x| x[1]).sum::<f64>() / 4.,
-            ];
-            scene.shapes.push(Shape::Polygon {
-                points,
-                label: format!("{n}"),
-                id: Some(part.id.clone()),
-                fill: color(part, selected).into(),
-                stroke: INK.into(),
-            });
-            scene.text(center[0], center[1], n.to_string(), 1.3);
-            let x = scene.width - 22.;
-            let y = 8. + n as f64 * 1.9;
-            scene.text(x, y, format!("{n}. {}", part.name), 1.);
-        }
-        scene.text(
-            3.,
-            scene.height - 3.,
-            "Select a numbered piece for its cut dimensions, joints and assembly step.",
-            1.2,
-        );
-        if let Some(assembly) = design.assemblies.iter().find(|a| a.cabinet_id == id)
-            && let Some(step) = assembly.steps.first()
-        {
-            scene.text(3., scene.height - 1., step.clone(), 1.0);
-        }
-        return scene;
-    }
     let mut parts: Vec<_> = design.parts.iter().filter(|a| a.cabinet_id == id).collect();
     parts.sort_by(|a, b| a.origin[1].cmp(&b.origin[1]));
     if view == View::Back {
@@ -486,23 +401,10 @@ pub fn plan_scene(
         "#faf8f3",
     );
     for run in &room.runs {
-        let first_depth = run
-            .cabinets
-            .iter()
-            .filter(|c| c.row == 0 && c.kind != CabinetKind::Upper)
-            .map(|c| c.depth.inches())
-            .fold(0., f64::max);
         for c in &run.cabinets {
-            let x = if c.row == 1 {
-                run.length.inches() - c.offset.inches() - c.width.inches()
-            } else {
-                c.offset.inches()
-            };
-            let y = if c.row == 1 {
-                first_depth + run.row_gap.inches()
-            } else {
-                0.
-            };
+            let [body_x, body_y] = crate::placement::body_origin(p, run, c);
+            let x = body_x.inches();
+            let y = body_y.inches();
             let corners = vec![
                 transform(run, x, y),
                 transform(run, x + c.width.inches(), y),

@@ -258,7 +258,7 @@ fn fitting_preserves_locked_widths_and_accounts_for_allowance() {
     assert!(fit_run(&p, &id).is_err());
 }
 #[test]
-fn all_sides_exploded_and_part_drawings_are_derived_and_labeled() {
+fn all_sides_and_part_drawings_are_derived_and_labeled() {
     let (mut p, id) = fixture();
     p.cabinet_mut(&id).unwrap().name = "<Kitchen & drawers>".into();
     let s = Session::new(p);

@@ -1,6 +1,6 @@
 use crate::{cutting::CutPlan, model::*};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Estimate {
     pub project_id: String,
@@ -62,6 +62,13 @@ fn unit(u: PriceUnit) -> String {
         PriceUnit::LinearFoot => "linear foot",
     }
     .into()
+}
+fn checked_money(v: f64) -> Option<i64> {
+    if v.is_finite() && v >= 0. && v < i64::MAX as f64 {
+        Some(v.round() as i64)
+    } else {
+        None
+    }
 }
 fn money(v: f64) -> i64 {
     v.round() as i64
@@ -149,9 +156,13 @@ fn allocate(
                     purchase_total_cents: Some(0),
                 });
             if let Some(c) = share {
-                s.known_purchase_cents += c;
+                s.known_purchase_cents = s.known_purchase_cents.checked_add(c).unwrap_or(i64::MAX);
                 if let Some(v) = &mut s.purchase_total_cents {
-                    *v += c;
+                    if let Some(sum) = v.checked_add(c) {
+                        *v = sum;
+                    } else {
+                        s.purchase_total_cents = None;
+                    }
                 }
             } else {
                 s.purchase_total_cents = None;
@@ -159,6 +170,28 @@ fn allocate(
         }
     }
     let _ = p;
+}
+// Split one physical component among distinct members present in this purchasing scope.
+fn add_part_weight(
+    p: &Project,
+    part: &Part,
+    amount: f64,
+    weights: &mut BTreeMap<(String, String, String), f64>,
+) {
+    let members: BTreeSet<&str> = std::iter::once(part.cabinet_id.as_str())
+        .chain(part.shared_with.iter().map(String::as_str))
+        .filter(|id| p.cabinet(id).is_some())
+        .collect();
+    if members.is_empty() {
+        return;
+    }
+    let share = amount / members.len() as f64;
+    for id in members {
+        let (room, run, _) = p.cabinet(id).expect("filtered member");
+        for key in scope_keys(p, id, &run.id, &room.id) {
+            *weights.entry(key).or_default() += share;
+        }
+    }
 }
 fn part_weights(
     p: &Project,
@@ -172,9 +205,7 @@ fn part_weights(
         .filter(|x| x.material_id == material && x.ready)
     {
         let amount = part.width.inches() * part.length.inches() * part.quantity as f64;
-        for k in scope_keys(p, &part.cabinet_id, &part.run_id, &part.room_id) {
-            *w.entry(k).or_default() += amount;
-        }
+        add_part_weight(p, part, amount, &mut w);
     }
     w
 }
@@ -251,15 +282,18 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
         let purchase = if required == 0 {
             Some(0)
         } else {
-            stock.price_cents.map(|v| money(v as f64 * billed))
+            stock
+                .price_cents
+                .and_then(|v| checked_money(v as f64 * billed))
         };
         let used_area: f64 = plans
             .iter()
             .flat_map(|p| &p.placements)
             .map(|p| p.width.inches() * p.length.inches())
             .sum();
-        let consumed = stock_price(stock, m)
-            .map(|price| money(price * used_area / (stock.width.inches() * stock.length.inches())));
+        let consumed = stock_price(stock, m).and_then(|price| {
+            checked_money(price * used_area / (stock.width.inches() * stock.length.inches()))
+        });
         let leftover_area: f64 = plans
             .iter()
             .flat_map(|p| &p.leftovers)
@@ -279,10 +313,12 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
         let mut weights = BTreeMap::new();
         for placement in plans.iter().flat_map(|p| &p.placements) {
             if let Some(part) = design.parts.iter().find(|p| p.id == placement.part_id) {
-                for k in scope_keys(project, &part.cabinet_id, &part.run_id, &part.room_id) {
-                    *weights.entry(k).or_default() +=
-                        placement.width.inches() * placement.length.inches();
-                }
+                add_part_weight(
+                    project,
+                    part,
+                    placement.width.inches() * placement.length.inches(),
+                    &mut weights,
+                );
             }
         }
         allocate(project, &mut scopes, purchase, &weights);
@@ -370,7 +406,7 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
                     })
                 })
                 .min_by(f64::total_cmp);
-            let cost = price.map(|v| money(v * extra));
+            let cost = price.and_then(|v| checked_money(v * extra));
             allocate(
                 project,
                 &mut scopes,
@@ -411,10 +447,10 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
         };
         let package = h.package_quantity.max(1);
         let packages = quantity.div_ceil(package);
-        let cost = h.price_cents.map(|v| v * packages as i64);
+        let cost = h.price_cents.and_then(|v| v.checked_mul(packages as i64));
         let consumed = h
             .price_cents
-            .map(|v| money(v as f64 * quantity as f64 / package as f64));
+            .and_then(|v| checked_money(v as f64 * quantity as f64 / package as f64));
         if h.price_cents.is_none() {
             e.missing_prices.push(h.name.clone());
         }
@@ -429,8 +465,21 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
         allocate(project, &mut scopes, cost, &weights);
         e.lines.push(PurchaseLine{id:h.id.clone(),kind:"hardware".into(),name:h.name.clone(),unit:unit(h.price_unit),required:quantity as f64,purchase_quantity:packages,existing_quantity:0,leftover:(packages*package-quantity) as f64,billed_quantity:packages as f64,unit_price_cents:h.price_cents,purchase_cost_cents:cost,consumed_cost_cents:consumed,note:format!("{package} configured product units per priced package; pair/set products count one use per pair/set. Accessories are separate resolved hardware lines.")});
     }
-    e.known_purchase_cents = e.lines.iter().filter_map(|l| l.purchase_cost_cents).sum();
-    e.known_consumed_cents = e.lines.iter().filter_map(|l| l.consumed_cost_cents).sum();
+    let purchase_sum = e
+        .lines
+        .iter()
+        .filter_map(|l| l.purchase_cost_cents)
+        .try_fold(0i64, |a, b| a.checked_add(b));
+    let consumed_sum = e
+        .lines
+        .iter()
+        .filter_map(|l| l.consumed_cost_cents)
+        .try_fold(0i64, |a, b| a.checked_add(b));
+    e.known_purchase_cents = purchase_sum.unwrap_or(0);
+    e.known_consumed_cents = consumed_sum.unwrap_or(0);
+    if purchase_sum.is_none() || consumed_sum.is_none() {
+        e.issues.push("Monetary total exceeds supported integer range; subtotal is unavailable (shown as zero).".into());
+    }
     e.purchase_total_cents = if incomplete
         || !e.issues.is_empty()
         || e.lines.iter().any(|l| l.purchase_cost_cents.is_none())
@@ -439,12 +488,14 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
     } else {
         Some(e.known_purchase_cents)
     };
-    e.consumed_total_cents =
-        if incomplete || e.lines.iter().any(|l| l.consumed_cost_cents.is_none()) {
-            None
-        } else {
-            Some(e.known_consumed_cents)
-        };
+    e.consumed_total_cents = if incomplete
+        || consumed_sum.is_none()
+        || e.lines.iter().any(|l| l.consumed_cost_cents.is_none())
+    {
+        None
+    } else {
+        Some(e.known_consumed_cents)
+    };
     if incomplete {
         for s in scopes.values_mut() {
             s.purchase_total_cents = None;

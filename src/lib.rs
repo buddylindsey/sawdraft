@@ -8,5 +8,7 @@ pub mod export;
 pub mod measure;
 pub mod model;
 pub mod persistence;
+pub mod placement;
 #[cfg(feature = "gui")]
 pub mod ui;
+pub mod upper_layout;

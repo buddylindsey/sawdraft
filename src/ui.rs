@@ -96,7 +96,7 @@ impl DesignerApp {
             cabinet_id: None,
             workspace: Workspace::Plan,
             widget_rects: BTreeMap::new(),
-            view: View::Exploded,
+            view: View::Front,
             part_view: false,
             dimensions: true,
             face: 0,
@@ -159,7 +159,7 @@ impl DesignerApp {
                     "top" => View::Top,
                     "bottom" => View::Bottom,
                     "section" => View::Section,
-                    _ => View::Exploded,
+                    _ => View::Front,
                 };
             }
         }
@@ -216,7 +216,7 @@ impl DesignerApp {
                         self.run_id = run.id.clone();
                         self.cabinet_id = Some(cabinet.id.clone());
                         self.workspace = Workspace::Cabinet;
-                        self.view = View::Exploded;
+                        self.view = View::Front;
                         self.part_view = false;
                         self.pan = Vec2::ZERO;
                         self.zoom = 1.;
@@ -295,6 +295,13 @@ impl DesignerApp {
             && self.recovery.is_none()
             && !self.import_open
             && !self.advanced_open;
+        if editing_enabled
+            && !ctx.wants_keyboard_input()
+            && self.cabinet_id.as_deref() == Some(self.selected.as_str())
+            && ctx.input(|i| i.key_pressed(egui::Key::Delete))
+        {
+            self.status = "remove-request".into();
+        }
         let mut visuals = egui::Visuals::light();
         visuals.panel_fill = Color32::from_rgb(246, 247, 245);
         visuals.window_fill = Color32::from_rgb(252, 252, 249);
@@ -670,27 +677,11 @@ impl DesignerApp {
         if let Some(profile) = project.profiles.first() {
             cab.profile_id = profile.id.clone();
         }
-        if let Some(h) = project
-            .hardware
-            .iter()
-            .find(|h| h.kind == HardwareKind::Slide)
-        {
-            cab.slide_id = h.id.clone();
-        }
-        if let Some(h) = project
-            .hardware
-            .iter()
-            .find(|h| h.kind == HardwareKind::Hinge)
-        {
-            cab.hinge_id = h.id.clone();
-        }
-        if let Some(h) = project
-            .hardware
-            .iter()
-            .find(|h| matches!(h.kind, HardwareKind::Pull | HardwareKind::Knob))
-        {
-            cab.pull_id = Some(h.id.clone());
-        }
+        // Empty slide/hinge and None handle/pin deliberately inherit persisted project defaults.
+        cab.slide_id.clear();
+        cab.hinge_id.clear();
+        cab.pull_id = None;
+        cab.shelf_pin_id = None;
         cab.offset = run
             .cabinets
             .iter()
@@ -720,28 +711,36 @@ impl DesignerApp {
             cab.sinks.push(default_sink(cab.width));
         }
         if kind == CabinetKind::Upper {
-            if let Some(room) = self
-                .session
-                .project
-                .rooms
-                .iter()
-                .find(|r| r.id == self.room_id)
+            if run.auto_upper_height
+                && let Some(room) = self
+                    .session
+                    .project
+                    .rooms
+                    .iter()
+                    .find(|r| r.id == self.room_id)
             {
-                cab.height = run.upper_height(room.ceiling);
-                cab.mount_height = run.counter_height + run.upper_gap;
+                let available = run.upper_height(room.ceiling);
+                if available > Length::ZERO {
+                    cab.height = available;
+                } else {
+                    self.status =
+                        "Upper envelope is not positive; correct the installation references."
+                            .into();
+                }
             }
+            cab.mount_height = run.counter_height + run.upper_gap;
             cab.sections[0].shelves.push(Shelf {
                 id: new_id("shelf"),
                 kind: ShelfKind::Adjustable,
-                elevation: l("18"),
-                depth: l("10"),
+                elevation: cab.height / 2,
+                depth: (cab.depth - l("2")).max(l("1")),
             });
         }
         self.selected = cab.id.clone();
         self.cabinet_id = Some(cab.id.clone());
         run.cabinets.push(cab);
         self.workspace = Workspace::Cabinet;
-        self.view = View::Exploded;
+        self.view = View::Front;
         self.part_view = false;
         self.buffers.clear();
     }
@@ -837,15 +836,36 @@ impl DesignerApp {
         if let Some(id) = cab_id {
             let profiles = project.profiles.clone();
             let hardware = project.hardware.clone();
+            let materials = project.materials.clone();
+            let upper_auto = project
+                .cabinet(&id)
+                .is_some_and(|(_, run, c)| c.kind == CabinetKind::Upper && run.auto_upper_height);
             let profile = project
                 .cabinet(&id)
                 .and_then(|(_, _, c)| project.profile(c))
                 .cloned();
             if let Some(cab) = project.cabinet_mut(&id) {
-                ui.strong("Cabinet inputs");
-                ui.text_edit_singleline(&mut cab.name);
+                ui.horizontal(|ui| {
+                    ui.strong(&cab.name);
+                    if self.button(ui, "cabinet.delete", "Delete cabinet") {
+                        self.status = "remove-request".into();
+                    }
+                });
+                let name = ui.text_edit_singleline(&mut cab.name);
+                self.remember("cabinet.name", &name);
                 self.length(ui, "cabinet.width", "Width", &mut cab.width);
-                self.length(ui, "cabinet.height", "Installed height", &mut cab.height);
+                if upper_auto {
+                    ui.small("This upper follows the run's ceiling envelope. Switch to manual height to edit this box.");
+                    if self.button(
+                        ui,
+                        "cabinet.manual_height",
+                        "Switch run to manual upper heights",
+                    ) {
+                        self.status = "manual-upper-request".into();
+                    }
+                } else {
+                    self.length(ui, "cabinet.height", "Installed height", &mut cab.height);
+                }
                 self.length(ui, "cabinet.depth", "Depth to frame", &mut cab.depth);
                 self.length(ui, "cabinet.offset", "Run position", &mut cab.offset);
                 self.length(
@@ -853,6 +873,18 @@ impl DesignerApp {
                     "cabinet.mount",
                     "Mount elevation",
                     &mut cab.mount_height,
+                );
+                self.length(
+                    ui,
+                    "cabinet.scribe_left",
+                    "Left scribe allowance",
+                    &mut cab.scribe_left,
+                );
+                self.length(
+                    ui,
+                    "cabinet.scribe_right",
+                    "Right scribe allowance",
+                    &mut cab.scribe_right,
                 );
                 ui.checkbox(&mut cab.width_locked, "Keep width fixed when fitting");
                 if !cab.width_locked {
@@ -870,9 +902,6 @@ impl DesignerApp {
                         /* handled below without borrowing the run */
                         self.status = "duplicate-request".into();
                     }
-                    if self.button(ui, "cabinet.delete", "Remove") {
-                        self.status = "remove-request".into();
-                    }
                     if self.button(ui, "cabinet.earlier", "← Earlier") {
                         self.status = "earlier-request".into();
                     }
@@ -880,7 +909,7 @@ impl DesignerApp {
                         self.status = "later-request".into();
                     }
                 });
-                ui.collapsing("Construction & hardware", |ui| {
+                let construction=ui.collapsing("Construction & hardware", |ui| {
                     egui::ComboBox::from_id_salt("profile")
                         .selected_text(&cab.profile_id)
                         .show_ui(ui, |ui| {
@@ -904,16 +933,13 @@ impl DesignerApp {
                         &hardware,
                         HardwareKind::Hinge,
                     );
-                    let mut pull = cab.pull_id.clone().unwrap_or_default();
-                    choose_hardware(
-                        ui,
-                        "pull",
-                        "Front handle",
-                        &mut pull,
-                        &hardware,
-                        HardwareKind::Pull,
-                    );
-                    cab.pull_id = if pull.is_empty() { None } else { Some(pull) };
+                    self.optional_hardware(ui,"cabinet.pull","Front handle",&mut cab.pull_id,&hardware,HardwareKind::Pull,true);
+                    self.optional_hardware(ui,"cabinet.shelf_pin","Shelf support product",&mut cab.shelf_pin_id,&hardware,HardwareKind::ShelfPin,true);
+                    let mut supplied=cab.mounting_fasteners.is_some();
+                    let r=ui.checkbox(&mut supplied,"Mounting fastener quantity supplied");self.remember("cabinet.mounting_supplied",&r);
+                    if r.changed(){cab.mounting_fasteners=if supplied{Some(4)}else{None};}
+                    if let Some(n)=&mut cab.mounting_fasteners{ui.horizontal(|ui|{ui.label("Mounting fasteners");let r=ui.add(egui::DragValue::new(n).range(0..=200));self.remember("cabinet.mounting_quantity",&r);});}
+                    ui.small("Mounting quantity is site-specific; verify fastener product, substrate and support instructions.");
                     if let Some(p) = &profile {
                         ui.small(format!(
                             "{} · rev {} · {}",
@@ -941,9 +967,13 @@ impl DesignerApp {
                         );
                         self.length(ui, "override.overlay", "Front overlay", &mut p.overlay);
                         self.length(ui, "override.gap", "Paired door gap", &mut p.door_gap);
+                        self.length(ui,"override.case_inset_left","Left carcass inset",&mut p.case_inset_left);
+                        self.length(ui,"override.case_inset_right","Right carcass inset",&mut p.case_inset_right);
+                        ui.small("Carcass insets are measured inside the frame envelope; scribe extensions remain separate.");
                         ui.small("All override parameters are available in source JSON.");
                     }
                 });
+                self.remember("cabinet.construction", &construction.header_response);
                 ui.collapsing("Finished surfaces", |ui| {
                     surface(ui, "surface_left", "Left", &mut cab.surfaces.left);
                     surface(ui, "surface_right", "Right", &mut cab.surfaces.right);
@@ -1066,6 +1096,15 @@ impl DesignerApp {
                                             );
                                             front.hinge_id =
                                                 if hinge.is_empty() { None } else { Some(hinge) };
+                                            self.optional_hardware(
+                                                ui,
+                                                &format!("{prefix}.pull"),
+                                                "Front handle override",
+                                                &mut front.pull_id,
+                                                &hardware,
+                                                HardwareKind::Pull,
+                                                true,
+                                            );
                                         });
                                 });
                             }
@@ -1150,6 +1189,36 @@ impl DesignerApp {
                             self.length(ui,&format!("sink.{i}.clearance"),"Required clearance",&mut sink.clearance);
                             ui.label("Manufacturer installation source");ui.text_edit_singleline(&mut sink.source);
                             ui.checkbox(&mut sink.installation_verified,"Installation data checked");
+                            if sink.mount==SinkMount::Apron{
+                                let mut defined=sink.apron.is_some();
+                                let r=ui.checkbox(&mut defined,"Apron front opening specified");self.remember(format!("sink.{i}.apron.enabled"),&r);
+                                if r.changed(){sink.apron=if defined{Some(ApronSpec{opening_width:sink.width,opening_height:l("9"),remove_front_stretcher:false,verified:false})}else{None};}
+                                if let Some(apron)=&mut sink.apron{
+                                    self.length(ui,&format!("sink.{i}.apron.width"),"Apron opening width",&mut apron.opening_width);
+                                    self.length(ui,&format!("sink.{i}.apron.height"),"Apron opening height",&mut apron.opening_height);
+                                    ui.checkbox(&mut apron.remove_front_stretcher,"Manufacturer requires front stretcher omission");
+                                    ui.checkbox(&mut apron.verified,"Apron opening / support instructions checked");
+                                }
+                            }
+                            let mut support_defined=sink.support.is_some();
+                            let r=ui.checkbox(&mut support_defined,"Sink support arrangement specified");self.remember(format!("sink.{i}.support.enabled"),&r);
+                            if r.changed(){
+                                sink.support=if support_defined{
+                                    materials.iter().find(|m|m.kind==MaterialKind::Sheet).map(|m|SinkSupport{material_id:m.id.clone(),width:l("3"),thickness:m.thickness,elevation:l("24"),verified:false,notes:String::new()})
+                                }else{None};
+                            }
+                            if let Some(support)=&mut sink.support{
+                                ui.label("Support stock");
+                                egui::ComboBox::from_id_salt(format!("sink.{i}.support.material")).selected_text(&support.material_id).show_ui(ui,|ui|{
+                                    for material in &materials{if ui.selectable_value(&mut support.material_id,material.id.clone(),&material.name).changed(){support.thickness=material.thickness;}}
+                                });
+                                self.length(ui,&format!("sink.{i}.support.width"),"Support member width",&mut support.width);
+                                self.length(ui,&format!("sink.{i}.support.thickness"),"Actual support thickness",&mut support.thickness);
+                                self.length(ui,&format!("sink.{i}.support.elevation"),"Support elevation",&mut support.elevation);
+                                ui.label("Mounting / load / installation reference");ui.text_edit_multiline(&mut support.notes);
+                                ui.checkbox(&mut support.verified,"Manufacturer-approved support arrangement checked");
+                                ui.small("This records supplied construction instructions; it does not certify a load rating.");
+                            }
                             ui.small("Outside width alone does not establish cabinet fit. Enter the manufacturer's minimum and actual bowl envelope.");
                             if self.button(ui,&format!("sink.{i}.plumbing"),"+ Plumbing reservation"){sink.plumbing.push(Zone{name:"Drain / supply".into(),x:l("12"),y:l("0"),z:l("0"),width:l("8"),depth:l("12"),height:l("24")});}
                             for (zi,z) in sink.plumbing.iter_mut().enumerate(){
@@ -1279,10 +1348,24 @@ impl DesignerApp {
                     ui.text_edit_multiline(&mut cab.notes);
                 });
             }
+            if self.status == "manual-upper-request" {
+                if let Some(run) = project
+                    .rooms
+                    .iter_mut()
+                    .flat_map(|r| &mut r.runs)
+                    .find(|r| r.id == self.run_id)
+                {
+                    run.auto_upper_height = false;
+                }
+                self.status="Run upper heights are now manual; Fill upper height reenables automatic sizing.".into();
+                self.buffers.clear();
+            }
             if self.status == "duplicate-request" {
                 if let Some((_, _, c)) = project.cabinet(&id) {
                     let mut c = c.clone();
                     renew_cabinet(&mut c);
+                    c.stack_group = None;
+                    c.stack_order = 0;
                     c.name.push_str(" copy");
                     c.offset = c.offset + c.width;
                     self.selected = c.id.clone();
@@ -1512,32 +1595,22 @@ impl DesignerApp {
                 run.ceiling_allowance,
                 run.upper_height(ceiling)
             ));
+            let automatic = ui.checkbox(
+                &mut run.auto_upper_height,
+                "Automatically follow ceiling / installation references",
+            );
+            self.remember("run.auto_upper_height", &automatic);
+            if automatic.changed() && run.auto_upper_height {
+                self.status = "resize-uppers-request".into();
+            }
             if self.button(ui, "run.upper_auto", "Fill upper height from ceiling") {
-                let height = run.upper_height(ceiling);
-                let mount = run.counter_height + run.upper_gap;
-                for c in &mut run.cabinets {
-                    if c.kind == CabinetKind::Upper {
-                        c.height = height;
-                        c.mount_height = mount;
-                    }
-                }
+                run.auto_upper_height = true;
+                self.status = "resize-uppers-request".into();
             }
             if self.button(ui, "run.upper_stack", "Split uppers into two stacked boxes") {
-                let mut extra = Vec::new();
-                for c in &mut run.cabinets {
-                    if c.kind == CabinetKind::Upper {
-                        let original_height = c.height;
-                        c.height = original_height / 2;
-                        let mut top = c.clone();
-                        renew_cabinet(&mut top);
-                        top.name.push_str(" · top");
-                        top.height = original_height - c.height;
-                        top.mount_height = c.mount_height + c.height;
-                        extra.push(top);
-                    }
-                }
-                run.cabinets.extend(extra);
+                self.status = "split-uppers-request".into();
             }
+            ui.small("Automatic sizing treats a stacked column as one envelope. Manual cabinet height edits require switching this run to manual.");
             ui.checkbox(&mut run.platform.enabled, "Separate leveled platform");
             self.length(
                 ui,
@@ -1553,6 +1626,16 @@ impl DesignerApp {
                 &mut run.platform.support_spacing,
             );
             ui.small("The app uses countertop thickness only as an external height reference.");
+            if self.status == "resize-uppers-request" || self.status == "split-uppers-request" {
+                let splitting = self.status == "split-uppers-request";
+                let result = if splitting {
+                    crate::upper_layout::split_uppers(project, &self.run_id)
+                } else {
+                    crate::upper_layout::resize_uppers(project, &self.run_id)
+                };
+                self.status=match result{Ok(())=>if splitting{"Upper columns split. Shelves stay in their correct box; a shelf at the split becomes the new box boundary."}else{"Upper columns follow the available envelope; stack height shares and local shelf positions are preserved."}.into(),Err(e)=>e};
+                self.buffers.clear();
+            }
             if self.button(ui, "run.fit", "Preview fit to run") {
                 match fit_run(project, &self.run_id) {
                     Ok(p) => self.proposal(p, true),
@@ -1570,7 +1653,81 @@ impl DesignerApp {
         ui.label("Choose a room, run, cabinet or part in the tree.");
         self.catalog(ui, project);
     }
+    // The selector needs identity, scope semantics and the hardware catalog together.
+    #[allow(clippy::too_many_arguments)]
+    fn optional_hardware(
+        &mut self,
+        ui: &mut egui::Ui,
+        key: &str,
+        label: &str,
+        value: &mut Option<String>,
+        hardware: &[Hardware],
+        kind: HardwareKind,
+        inherit: bool,
+    ) {
+        ui.label(label);
+        let text = match value.as_deref() {
+            None => {
+                if inherit {
+                    "Use inherited default"
+                } else {
+                    "No project default"
+                }
+            }
+            Some("") => "No hardware",
+            Some(id) => hardware
+                .iter()
+                .find(|h| h.id == id)
+                .map(|h| h.name.as_str())
+                .unwrap_or(id),
+        }
+        .to_string();
+        let menu = egui::ComboBox::from_id_salt(key)
+            .selected_text(text)
+            .show_ui(ui, |ui| {
+                let r = ui.selectable_value(
+                    value,
+                    None,
+                    if inherit {
+                        "Use inherited default"
+                    } else {
+                        "No project default"
+                    },
+                );
+                self.remember(format!("{key}.inherit"), &r);
+                if inherit {
+                    let r = ui.selectable_value(value, Some(String::new()), "No hardware");
+                    self.remember(format!("{key}.none"), &r);
+                }
+                for product in hardware.iter().filter(|h| {
+                    h.kind == kind || (kind == HardwareKind::Pull && h.kind == HardwareKind::Knob)
+                }) {
+                    let r = ui.selectable_value(value, Some(product.id.clone()), &product.name);
+                    self.remember(format!("{key}.option.{}", product.id), &r);
+                }
+            });
+        self.remember(key, &menu.response);
+    }
     fn catalog(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        egui::CollapsingHeader::new("Project hardware defaults").default_open(true).show(ui,|ui|{
+            ui.small("Inherited assignments follow these saved project defaults. Explicit cabinet/front overrides stay unchanged.");
+            self.optional_hardware(ui,"defaults.slide","Drawer slides",&mut project.hardware_defaults.slide_id,&project.hardware,HardwareKind::Slide,false);
+            self.optional_hardware(ui,"defaults.hinge","Door hinges",&mut project.hardware_defaults.hinge_id,&project.hardware,HardwareKind::Hinge,false);
+            self.optional_hardware(ui,"defaults.pull","Handles / knobs",&mut project.hardware_defaults.pull_id,&project.hardware,HardwareKind::Pull,false);
+            self.optional_hardware(ui,"defaults.shelf_pin","Shelf supports",&mut project.hardware_defaults.shelf_pin_id,&project.hardware,HardwareKind::ShelfPin,false);
+        });
+        ui.collapsing("Construction defaults",|ui|{
+            for profile in &mut project.profiles{
+                ui.push_id(&profile.id,|ui|{
+                    ui.strong(&profile.name);
+                    self.length(ui,&format!("profile.{}.inset_left",profile.id),"Left carcass inset",&mut profile.case_inset_left);
+                    self.length(ui,&format!("profile.{}.inset_right",profile.id),"Right carcass inset",&mut profile.case_inset_right);
+                    self.length(ui,&format!("profile.{}.frame",profile.id),"Frame member width",&mut profile.frame_width);
+                    self.length(ui,&format!("profile.{}.overlay",profile.id),"Front overlay",&mut profile.overlay);
+                    ui.small("Changing shared construction parameters recalculates inheriting cabinets and previews effects on started work.");
+                });
+            }
+        });
         ui.collapsing("Materials · actual thickness", |ui| {
             for m in &mut project.materials {
                 ui.group(|ui| {
@@ -1660,7 +1817,31 @@ impl DesignerApp {
                 });
             }
         });
-        ui.collapsing("Hardware · products & package prices",|ui|{for h in &mut project.hardware{ui.group(|ui|{ui.strong(&h.name);ui.label(format!("{} · revision {}",h.sku,h.revision));ui.hyperlink_to("Manufacturer data",&h.source);price(ui,&h.id,&mut h.price_cents,&mut h.price_unit,&mut h.package_quantity);ui.small("Dimensional hardware parameters and new profiles use source JSON; cabinet and front assignments use their own detail panels.");});}});
+        ui.collapsing("Hardware · products & package prices",|ui|{
+            if self.button(ui,"hardware.add_pin","+ Shelf-support product"){
+                project.hardware.push(Hardware{id:new_id("shelf-pin"),name:"New shelf support — enter product".into(),sku:String::new(),kind:HardwareKind::ShelfPin,revision:1,source:String::new(),verified:false,price_cents:None,price_unit:PriceUnit::Each,package_quantity:1,supplier:String::new(),slide:None,hinge:None,accessories:vec![],pin:Some(PinRules{diameter:Length::mm(5,1),depth:Length::mm(8,1),front_offset:l("2"),rear_offset:l("2")})});
+            }
+            for h in &mut project.hardware{
+                ui.push_id(&h.id,|ui|{ui.group(|ui|{
+                    ui.text_edit_singleline(&mut h.name);
+                    ui.horizontal(|ui|{ui.label("SKU");ui.text_edit_singleline(&mut h.sku);});
+                    ui.horizontal(|ui|{ui.label("Revision");ui.add(egui::DragValue::new(&mut h.revision).range(1..=10000));});
+                    ui.label("Manufacturer specification / installation source");ui.text_edit_singleline(&mut h.source);
+                    ui.checkbox(&mut h.verified,"Manufacturer dimensional rules checked");
+                    if h.kind==HardwareKind::ShelfPin{
+                        if h.pin.is_none()&&self.button(ui,&format!("pin.{}.add_rules",h.id),"Enter support drilling rules"){h.pin=Some(PinRules{diameter:Length::mm(5,1),depth:Length::mm(8,1),front_offset:l("2"),rear_offset:l("2")});}
+                        if let Some(pin)=&mut h.pin{
+                            for (field,label,value) in [("diameter","Bore diameter",&mut pin.diameter),("depth","Bore depth",&mut pin.depth),("front_offset","Front-edge offset",&mut pin.front_offset),("rear_offset","Rear-edge offset",&mut pin.rear_offset)]{
+                                self.length(ui,&format!("pin.{}.{field}",h.id),label,value);
+                            }
+                            ui.small("Use the selected support maker's diameter, depth and setbacks. A generic 5 mm name alone does not establish these rules.");
+                        }
+                    }
+                    price(ui,&h.id,&mut h.price_cents,&mut h.price_unit,&mut h.package_quantity);
+                    ui.small("Slide/hinge rule parameters and accessories remain available in source JSON.");
+                });});
+            }
+        });
         ui.collapsing("Cutting constraints", |ui| {
             self.length(ui, "cutting.kerf", "Saw kerf", &mut project.cutting.kerf);
             self.length(
@@ -1826,7 +2007,6 @@ impl DesignerApp {
         ui.horizontal_wrapped(|ui| {
             if self.workspace == Workspace::Cabinet {
                 for (v, label) in [
-                    (View::Exploded, "Exploded"),
                     (View::Front, "Front"),
                     (View::Back, "Back"),
                     (View::Left, "Left"),
@@ -2265,60 +2445,35 @@ impl DesignerApp {
             for scope in estimate.scopes.iter().filter(|s|self.output_scope==OutputScope::Project||wanted==Some(s.id.as_str())){
                 ui.label(format!("{} · {}: {} {:.2}{}",scope.scope,scope.name,estimate.currency,scope.known_purchase_cents as f64/100.,if scope.purchase_total_cents.is_none(){" known; incomplete"}else{""}));
             }
-            ui.small("These allocations reconcile to the complete project's shared purchases. A separate scoped export recomputes that job and may require different stock/package rounding.");
+            ui.small("These allocations reconcile to the complete project's shared purchases. A scoped export preserves this revision's physical parts, including the full shared platform, and may require different stock/package rounding.");
         });
     }
-    fn scoped_project(&self) -> Result<Project, String> {
-        let mut p = self.session.project.clone();
-        match self.output_scope {
-            OutputScope::Project => {}
-            OutputScope::Room => p.rooms.retain(|r| r.id == self.room_id),
-            OutputScope::Run => {
-                for r in &mut p.rooms {
-                    r.runs.retain(|run| run.id == self.run_id);
-                }
-                p.rooms.retain(|r| !r.runs.is_empty());
-            }
-            OutputScope::Cabinet => {
-                let id = self
-                    .cabinet_id
-                    .as_ref()
-                    .ok_or("Select a cabinet before exporting cabinet scope")?;
-                for r in &mut p.rooms {
-                    for run in &mut r.runs {
-                        run.cabinets.retain(|c| &c.id == id);
-                    }
-                    r.runs.retain(|run| !run.cabinets.is_empty());
-                }
-                p.rooms.retain(|r| !r.runs.is_empty());
-            }
-        }
-        if p.rooms.is_empty() {
-            return Err(
-                "Select a room/run/cabinet in the project tree before exporting this scope".into(),
-            );
-        }
-        if self.output_scope != OutputScope::Project {
-            p.name = format!(
-                "{} · {:?} standalone job (includes shared run platform)",
-                p.name, self.output_scope
-            );
-        }
-        Ok(p)
+    fn scoped_design(&self) -> Result<(Project, Design), String> {
+        let (scope, id) = match self.output_scope {
+            OutputScope::Project => ("project", self.session.project.id.as_str()),
+            OutputScope::Room => ("room", self.room_id.as_str()),
+            OutputScope::Run => ("run", self.run_id.as_str()),
+            OutputScope::Cabinet => (
+                "cabinet",
+                self.cabinet_id
+                    .as_deref()
+                    .ok_or("Select a cabinet before exporting cabinet scope")?,
+            ),
+        };
+        crate::application::scoped_export(&self.session.project, &self.session.design, scope, id)
     }
     fn export(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .set_title("Export workshop PDF and CSV files")
             .pick_folder()
         {
-            let project = match self.scoped_project() {
+            let (project, design) = match self.scoped_design() {
                 Ok(p) => p,
                 Err(e) => {
                     self.status = e;
                     return;
                 }
             };
-            let design = crate::application::calculate_safely(&project);
             let cut = crate::cutting::optimize(&project, &design);
             let estimate = crate::estimate::estimate(&project, &design, &cut);
             self.status = match crate::export::export_all(&project, &design, &cut, &estimate, &path)
@@ -2542,13 +2697,13 @@ fn choose_hardware(
                 .find(|h| h.id == *id)
                 .map(|h| h.name.as_str())
                 .unwrap_or(if id.is_empty() {
-                    "Use cabinet default / none"
+                    "Use inherited default"
                 } else {
                     id
                 }),
         )
         .show_ui(ui, |ui| {
-            ui.selectable_value(id, String::new(), "Use cabinet default / none");
+            ui.selectable_value(id, String::new(), "Use inherited default");
             for h in hardware.iter().filter(|h| {
                 h.kind == kind || (kind == HardwareKind::Pull && h.kind == HardwareKind::Knob)
             }) {
@@ -2635,6 +2790,7 @@ fn default_sink(width: Length) -> Sink {
         installation_verified: false,
         support: None,
         plumbing: vec![],
+        apron: None,
     }
 }
 fn renew_cabinet(c: &mut Cabinet) {

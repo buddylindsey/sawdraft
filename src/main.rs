@@ -19,7 +19,7 @@ fn run() -> Result<(), String> {
     };
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "Cabinet Designer\n  cabinet-designer [--demo] [--project HOUSE.cabinet.json]\n  cabinet-designer --generate-demo HOUSE.cabinet.json\n  cabinet-designer --validate HOUSE.cabinet.json\n  cabinet-designer --export HOUSE.cabinet.json OUTPUT_FOLDER\n  cabinet-designer --export-cabinet HOUSE.cabinet.json CABINET_ID OUTPUT.cabinet.json\n  cabinet-designer --schema [cabinet]\n  cabinet-designer --demo --snapshot PREVIEW.png [--view exploded|front|plan|elevation|cutting|costs]\n\nNo account or network service is required. Missing sink specifications and prices remain explicit, not assumed."
+            "Cabinet Designer\n  cabinet-designer [--demo] [--project HOUSE.cabinet.json]\n  cabinet-designer --generate-demo HOUSE.cabinet.json\n  cabinet-designer --validate HOUSE.cabinet.json\n  cabinet-designer --export HOUSE.cabinet.json OUTPUT_FOLDER\n  cabinet-designer --export-cabinet HOUSE.cabinet.json CABINET_ID OUTPUT.cabinet.json\n  cabinet-designer --schema [cabinet]\n  cabinet-designer --demo --snapshot PREVIEW.png [--view front|back|left|right|top|bottom|section|part|plan|elevation|cutting|costs]\n\nNo account or network service is required. Missing sink specifications and prices remain explicit, not assumed."
         );
         return Ok(());
     }
@@ -94,7 +94,7 @@ fn run() -> Result<(), String> {
     {
         use cabinet_designer::ui::DesignerApp;
         let snapshot = value("--snapshot").map(PathBuf::from);
-        let view = value("--view").unwrap_or("exploded").to_string();
+        let view = value("--view").unwrap_or("front").to_string();
         let options = eframe::NativeOptions {
             viewport: eframe::egui::ViewportBuilder::default()
                 .with_inner_size([1600., 1000.])

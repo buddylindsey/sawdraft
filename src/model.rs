@@ -2,6 +2,31 @@ use crate::measure::Length;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct HardwareDefaults {
+    pub slide_id: Option<String>,
+    pub hinge_id: Option<String>,
+    pub pull_id: Option<String>,
+    pub shelf_pin_id: Option<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PinRules {
+    pub diameter: Length,
+    pub depth: Length,
+    pub front_offset: Length,
+    pub rear_offset: Length,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ApronSpec {
+    pub opening_width: Length,
+    pub opening_height: Length,
+    pub remove_front_stretcher: bool,
+    pub verified: bool,
+}
+
 pub fn new_id(prefix: &str) -> String {
     format!("{prefix}-{}", &uuid::Uuid::new_v4().to_string()[..8])
 }
@@ -24,6 +49,8 @@ pub struct Project {
     pub stocks: Vec<Stock>,
     pub hardware: Vec<Hardware>,
     pub cutting: CuttingSettings,
+    #[serde(default)]
+    pub hardware_defaults: HardwareDefaults,
     pub progress: BTreeMap<String, ProgressRecord>,
     pub build_history: Vec<BuildChange>,
 }
@@ -49,6 +76,8 @@ pub struct Run {
     pub rotation: i32,
     pub length: Length,
     pub row_gap: Length,
+    #[serde(default)]
+    pub auto_upper_height: bool,
     pub counter_height: Length,
     pub external_top_thickness: Length,
     pub upper_gap: Length,
@@ -119,6 +148,15 @@ pub struct Cabinet {
     pub sinks: Vec<Sink>,
     pub surfaces: Surfaces,
     pub notes: String,
+    #[serde(default)]
+    pub scribe_left: Length,
+    #[serde(default)]
+    pub scribe_right: Length,
+    pub stack_group: Option<String>,
+    #[serde(default)]
+    pub stack_order: u8,
+    pub shelf_pin_id: Option<String>,
+    pub mounting_fasteners: Option<u32>,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -207,6 +245,7 @@ pub struct Sink {
     pub installation_verified: bool,
     pub support: Option<SinkSupport>,
     pub plumbing: Vec<Zone>,
+    pub apron: Option<ApronSpec>,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -252,6 +291,10 @@ pub struct ConstructionProfile {
     pub drawer_bottom_material: String,
     pub drawer_panel_material: String,
     pub door_panel_material: String,
+    #[serde(default)]
+    pub case_inset_left: Length,
+    #[serde(default)]
+    pub case_inset_right: Length,
     pub frame_width: Length,
     pub front_frame_width: Length,
     pub overlay: Length,
@@ -343,6 +386,7 @@ pub struct Hardware {
     pub slide: Option<SlideRules>,
     pub hinge: Option<HingeRules>,
     pub accessories: Vec<AccessoryRequirement>,
+    pub pin: Option<PinRules>,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -432,6 +476,7 @@ pub struct CabinetDocument {
     pub format: String,
     pub format_version: u32,
     pub cabinet: Cabinet,
+    pub source_platform: Option<Platform>,
     pub profiles: Vec<ConstructionProfile>,
     pub materials: Vec<Material>,
     pub stocks: Vec<Stock>,
@@ -461,6 +506,8 @@ pub struct Part {
     pub ready: bool,
     pub notes: Vec<String>,
     pub assembly_step: u32,
+    #[serde(default)]
+    pub shared_with: Vec<String>,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -537,6 +584,39 @@ pub struct Assembly {
 }
 
 impl Project {
+    pub fn effective_hardware_id<'a>(
+        &'a self,
+        c: &'a Cabinet,
+        kind: HardwareKind,
+    ) -> Option<&'a str> {
+        let id = match kind {
+            HardwareKind::Slide => {
+                if c.slide_id.is_empty() {
+                    self.hardware_defaults.slide_id.as_deref()
+                } else {
+                    Some(c.slide_id.as_str())
+                }
+            }
+            HardwareKind::Hinge => {
+                if c.hinge_id.is_empty() {
+                    self.hardware_defaults.hinge_id.as_deref()
+                } else {
+                    Some(c.hinge_id.as_str())
+                }
+            }
+            HardwareKind::Pull | HardwareKind::Knob => c
+                .pull_id
+                .as_deref()
+                .or(self.hardware_defaults.pull_id.as_deref()),
+            HardwareKind::ShelfPin => c
+                .shelf_pin_id
+                .as_deref()
+                .or(self.hardware_defaults.shelf_pin_id.as_deref()),
+            _ => None,
+        };
+        id.filter(|id| !id.is_empty())
+    }
+
     pub fn material(&self, id: &str) -> Option<&Material> {
         self.materials.iter().find(|x| x.id == id)
     }
@@ -639,6 +719,12 @@ impl Cabinet {
                 panel_material: None,
             },
             notes: String::new(),
+            scribe_left: Length::ZERO,
+            scribe_right: Length::ZERO,
+            stack_group: None,
+            stack_order: 0,
+            shelf_pin_id: None,
+            mounting_fasteners: None,
         }
     }
 }
@@ -653,6 +739,7 @@ impl Run {
             rotation: 0,
             length: Length::whole(144),
             row_gap: Length::ZERO,
+            auto_upper_height: true,
             counter_height: Length::whole(36),
             external_top_thickness: l("1 1/2"),
             upper_gap: Length::whole(18),

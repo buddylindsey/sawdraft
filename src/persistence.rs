@@ -25,6 +25,7 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
     wrapper.materials = doc.materials.clone();
     wrapper.stocks = doc.stocks.clone();
     wrapper.hardware = doc.hardware.clone();
+    wrapper.hardware_defaults = HardwareDefaults::default();
     let mut room = Room::new("Import validation");
     let mut run = Run::new("Import validation", RunKind::Wall);
     run.cabinets.push(doc.cabinet.clone());
@@ -100,18 +101,39 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
                 return Err(format!("{}: invalid accessory quantity", h.id));
             }
         }
-        check_accessories(p, &h.id, &mut BTreeSet::new(), 0)?;
-        if h.package_quantity == 0 || h.price_cents.is_some_and(|v| v < 0) {
+
+        if h.package_quantity == 0
+            || h.price_cents
+                .is_some_and(|v| !(0..=1_000_000_000).contains(&v))
+        {
             return Err(format!(
-                "{}: package quantity must be positive and price nonnegative",
+                "{}: package quantity must be positive and price between zero and 1000000000 cents",
                 h.id
             ));
+        }
+    }
+    validate_accessory_graph(p)?;
+    for id in [
+        &p.hardware_defaults.slide_id,
+        &p.hardware_defaults.hinge_id,
+        &p.hardware_defaults.pull_id,
+        &p.hardware_defaults.shelf_pin_id,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if !id.is_empty() {
+            need_hardware(p, id)?;
         }
     }
     for stock in &p.stocks {
         add(&stock.id)?;
         need_material(p, &stock.material_id)?;
-        if stock.package_quantity == 0 || stock.price_cents.is_some_and(|v| v < 0) {
+        if stock.package_quantity == 0
+            || stock
+                .price_cents
+                .is_some_and(|v| !(0..=1_000_000_000).contains(&v))
+        {
             return Err(format!("{}: invalid price/package quantity", stock.id));
         }
         if stock.width <= crate::measure::Length::ZERO
@@ -146,8 +168,13 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
                         need_hardware(p, id)?;
                     }
                 }
-                if let Some(id) = &cabinet.pull_id {
-                    need_hardware(p, id)?;
+                for id in [&cabinet.pull_id, &cabinet.shelf_pin_id]
+                    .into_iter()
+                    .flatten()
+                {
+                    if !id.is_empty() {
+                        need_hardware(p, id)?;
+                    }
                 }
                 if let Some(id) = &cabinet.surfaces.panel_material {
                     need_material(p, id)?;
@@ -160,7 +187,9 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
                             .into_iter()
                             .flatten()
                         {
-                            need_hardware(p, id)?;
+                            if !id.is_empty() {
+                                need_hardware(p, id)?;
+                            }
                         }
                     }
                     for shelf in &section.shelves {
@@ -178,25 +207,55 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
     }
     Ok(())
 }
-fn check_accessories(
-    p: &Project,
-    id: &str,
-    path: &mut BTreeSet<String>,
-    depth: usize,
-) -> Result<(), String> {
-    if depth > 32 || !path.insert(id.to_owned()) {
-        return Err(format!(
-            "Cyclic or excessively deep hardware accessory reference: {id}"
-        ));
-    }
-    if let Some(h) = p.hardware_item(id) {
-        for a in &h.accessories {
-            check_accessories(p, &a.hardware_id, path, depth + 1)?;
+fn validate_accessory_graph(p: &Project) -> Result<(), String> {
+    use std::collections::BTreeMap;
+    fn visit(
+        p: &Project,
+        id: &str,
+        path: &mut BTreeSet<String>,
+        memo: &mut BTreeMap<String, (u32, u64)>,
+        depth: u32,
+    ) -> Result<(u32, u64), String> {
+        if let Some(value) = memo.get(id) {
+            return Ok(*value);
         }
+        if depth > 32 || !path.insert(id.to_owned()) {
+            return Err(format!(
+                "Cyclic or excessively deep hardware accessory reference: {id}"
+            ));
+        }
+        let h = p
+            .hardware_item(id)
+            .ok_or_else(|| format!("Unknown hardware reference: {id}"))?;
+        let mut height = 1;
+        let mut units = 1u64;
+        for a in &h.accessories {
+            let (child_height, child_units) = visit(p, &a.hardware_id, path, memo, depth + 1)?;
+            height = height.max(child_height + 1);
+            units = units
+                .checked_add(
+                    child_units
+                        .checked_mul(a.quantity as u64)
+                        .ok_or("Accessory quantity overflow")?,
+                )
+                .ok_or("Accessory quantity overflow")?;
+            if height > 32 || units > 10000 {
+                return Err(format!(
+                    "Hardware {id}: accessory expansion exceeds the supported depth/count (32 levels / 10000 units)"
+                ));
+            }
+        }
+        path.remove(id);
+        memo.insert(id.to_owned(), (height, units));
+        Ok((height, units))
     }
-    path.remove(id);
+    let mut memo = BTreeMap::new();
+    for h in &p.hardware {
+        visit(p, &h.id, &mut BTreeSet::new(), &mut memo, 0)?;
+    }
     Ok(())
 }
+
 fn check_profile(p: &Project, v: &ConstructionProfile) -> Result<(), String> {
     for id in [
         &v.case_material,
@@ -306,11 +365,31 @@ pub fn atomic_write(path: &Path, data: &[u8], backup: bool) -> Result<(), String
     result
 }
 pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String> {
-    let (_, _, c) = p.cabinet(id).ok_or("Select a cabinet first")?;
+    let (_, run, c) = p.cabinet(id).ok_or("Select a cabinet first")?;
+    let mut c = c.clone();
+    c.slide_id = p
+        .effective_hardware_id(&c, HardwareKind::Slide)
+        .unwrap_or("")
+        .to_owned();
+    c.hinge_id = p
+        .effective_hardware_id(&c, HardwareKind::Hinge)
+        .unwrap_or("")
+        .to_owned();
+    c.pull_id = Some(
+        p.effective_hardware_id(&c, HardwareKind::Pull)
+            .unwrap_or("")
+            .to_owned(),
+    );
+    c.shelf_pin_id = Some(
+        p.effective_hardware_id(&c, HardwareKind::ShelfPin)
+            .unwrap_or("")
+            .to_owned(),
+    );
     Ok(CabinetDocument {
         format: "cabinet-designer-cabinet".into(),
         format_version: 1,
-        cabinet: c.clone(),
+        cabinet: c,
+        source_platform: Some(run.platform.clone()),
         profiles: p.profiles.clone(),
         materials: p.materials.clone(),
         stocks: p.stocks.clone(),
