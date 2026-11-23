@@ -762,3 +762,262 @@ fn shopping_scope_stays_captured_until_use_selected_is_clicked() {
             .contains("Shopping & Building · cabinet · Second drawer cabinet")
     );
 }
+
+fn ux_text(ctx: &egui::Context, app: &mut DesignerApp, size: Vec2, events: Vec<Event>) -> String {
+    let output = ctx.run(
+        RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        },
+        |ctx| app.show(ctx),
+    );
+    fn collect(shape: &egui::Shape, out: &mut String) {
+        match shape {
+            egui::Shape::Text(t) => {
+                out.push_str(t.galley.text());
+                out.push('\n');
+            }
+            egui::Shape::Vec(v) => {
+                for s in v {
+                    collect(s, out)
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = String::new();
+    for shape in output.shapes {
+        collect(&shape.shape, &mut out);
+    }
+    out
+}
+#[test]
+fn rejected_dimensions_restore_accepted_value_and_are_not_retried() {
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(defaults::empty_project());
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "add_run");
+    edit(&ctx, &mut app, "run.length", "60");
+    click(&ctx, &mut app, "preset.three");
+    let id = app.cabinet_id.clone().unwrap();
+    let before = app.session.project.clone();
+    edit(&ctx, &mut app, "cabinet.width", "80");
+    assert_eq!(app.session.project, before);
+    assert_eq!(
+        app.session.project.cabinet(&id).unwrap().2.width,
+        Length::whole(36)
+    );
+    let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
+    assert!(
+        text.contains("Not applied: 80") && text.contains("Accepted value: 36 in"),
+        "{text}"
+    );
+    assert!(!text.contains("Accepted design has no issues"));
+    assert!(app.widget_rects.contains_key("error.cabinet.width"));
+    let saved = serde_json::to_string(&app.session.project).unwrap();
+    assert_eq!(
+        cabinet_designer::persistence::parse_project(&saved)
+            .unwrap()
+            .cabinet(&id)
+            .unwrap()
+            .2
+            .width,
+        Length::whole(36)
+    );
+    edit(&ctx, &mut app, "cabinet.width", "42");
+    assert_eq!(
+        app.session.project.cabinet(&id).unwrap().2.width,
+        Length::whole(42)
+    );
+    assert!(!app.widget_rects.contains_key("error.cabinet.width"));
+    edit(&ctx, &mut app, "cabinet.depth", "nonsense");
+    assert!(app.widget_rects.contains_key("error.cabinet.depth"));
+    let accepted = app.session.project.clone();
+    let run = app.run_id.clone();
+    click(&ctx, &mut app, &format!("tree.{run}"));
+    assert_eq!(accepted, app.session.project);
+    assert!(!app.widget_rects.keys().any(|k| k.starts_with("error.")));
+}
+#[test]
+fn readable_units_and_untouched_fields_do_not_change_the_exact_design() {
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(defaults::empty_project());
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "add_run");
+    click(&ctx, &mut app, "preset.three");
+    click(&ctx, &mut app, "cabinet.drawer.1");
+    let before = app.session.project.clone();
+    let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
+    assert!(text.contains("Assembled box outside"));
+    assert!(text.contains('≈'));
+    assert!(!text.contains("303/508"));
+    click(&ctx, &mut app, "units.selector");
+    click(&ctx, &mut app, "units.Millimeters");
+    assert_eq!(before, app.session.project);
+    let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
+    assert!(text.contains("mm"));
+    click(&ctx, &mut app, "drawer.depth");
+    ux_text(
+        &ctx,
+        &mut app,
+        Vec2::new(1650., 1100.),
+        vec![Event::Key {
+            key: Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    assert_eq!(before, app.session.project);
+}
+#[test]
+fn minimum_window_keeps_canvas_and_essential_controls_reachable() {
+    for size in [
+        Vec2::new(1000., 700.),
+        Vec2::new(1280., 800.),
+        Vec2::new(1600., 1000.),
+    ] {
+        let project = cabinet_designer::persistence::parse_project(include_str!(
+            "../examples/layout-refinements.cabinet.json"
+        ))
+        .unwrap();
+        let ctx = egui::Context::default();
+        let mut app = isolated_app(project);
+        app.set_view_for_capture("elevation");
+        for _ in 0..5 {
+            ux_text(&ctx, &mut app, size, vec![]);
+        }
+        let canvas = app.widget_rects["drawing.canvas"];
+        assert!(
+            canvas.width() >= 450. && canvas.height() >= 180.,
+            "size {size:?} canvas {canvas:?}"
+        );
+        for key in [
+            "save",
+            "export",
+            "scope.selector",
+            "scope.use_selected",
+            "panels.house",
+            "panels.details",
+            "units.selector",
+            "drawing.fit",
+        ] {
+            let r = app.widget_rects[key];
+            assert!(
+                r.left() >= 0. && r.right() <= size.x && r.top() >= 0. && r.bottom() <= size.y,
+                "{key} outside {size:?}: {r:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn one_contextual_kick_plate_can_be_customized_reset_and_undone() {
+    let p = cabinet_designer::persistence::parse_project(include_str!(
+        "../examples/layout-refinements.cabinet.json"
+    ))
+    .unwrap();
+    let first = p.rooms[0].runs[0].cabinets[0].id.clone();
+    let other = "example-second";
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(p);
+    app.set_view_for_capture("front");
+    frame(&ctx, &mut app, vec![]);
+    let original: Vec<_> = app
+        .session
+        .design
+        .parts
+        .iter()
+        .filter(|part| part.cabinet_id == other)
+        .map(|part| {
+            (
+                part.id.clone(),
+                cabinet_designer::application::part_fingerprint(part),
+            )
+        })
+        .collect();
+    click(&ctx, &mut app, "base.panel");
+    click(&ctx, &mut app, "base.customize");
+    let key = format!("layout.platform.platform-{first}.height");
+    edit(&ctx, &mut app, &key, "5");
+    assert_eq!(
+        cabinet_designer::placement::base_height(
+            &app.session.project.rooms[0].runs[0],
+            app.session.project.cabinet(&first).unwrap().2
+        ),
+        Length::whole(5)
+    );
+    for (id, fingerprint) in &original {
+        let after = app
+            .session
+            .design
+            .parts
+            .iter()
+            .find(|part| part.id == *id)
+            .unwrap();
+        assert_eq!(
+            *fingerprint,
+            cabinet_designer::application::part_fingerprint(after)
+        );
+    }
+    assert!(app.widget_rects["drawing.canvas"].height() > 400.);
+    click(&ctx, &mut app, "base.reset");
+    assert_eq!(
+        cabinet_designer::placement::base_height(
+            &app.session.project.rooms[0].runs[0],
+            app.session.project.cabinet(&first).unwrap().2
+        ),
+        Length::whole(4)
+    );
+    click(&ctx, &mut app, "undo");
+    assert_eq!(
+        cabinet_designer::placement::base_height(
+            &app.session.project.rooms[0].runs[0],
+            app.session.project.cabinet(&first).unwrap().2
+        ),
+        Length::whole(5)
+    );
+}
+#[test]
+fn guided_appliance_controls_do_not_offer_duplicate_refrigerator_uppers() {
+    let p = cabinet_designer::persistence::parse_project(include_str!(
+        "../examples/layout-refinements.cabinet.json"
+    ))
+    .unwrap();
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(p);
+    app.set_view_for_capture("elevation");
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "tree.example-fridge");
+    assert!(
+        !app.widget_rects
+            .contains_key("layout.opening.add_fridge_upper")
+    );
+    let key = app
+        .widget_rects
+        .keys()
+        .find(|key| key.contains("inspect") && key.contains("fridge"))
+        .cloned()
+        .expect("Existing upper navigation");
+    click(&ctx, &mut app, &key);
+    assert_eq!(app.cabinet_id.as_deref(), Some("example-fridge-upper"));
+}
+#[test]
+fn accepted_save_does_not_capture_a_rejected_dimension() {
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(defaults::empty_project());
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "add_run");
+    edit(&ctx, &mut app, "run.length", "60");
+    click(&ctx, &mut app, "preset.three");
+    let id = app.cabinet_id.clone().unwrap();
+    let path = std::env::temp_dir().join(format!("ux-save-{}.json", uuid::Uuid::new_v4()));
+    app.session.path = Some(path.clone());
+    edit(&ctx, &mut app, "cabinet.width", "80");
+    click(&ctx, &mut app, "save");
+    let saved = cabinet_designer::persistence::load_project(&path).unwrap();
+    assert_eq!(saved.cabinet(&id).unwrap().2.width, Length::whole(36));
+    std::fs::remove_file(path).unwrap();
+}

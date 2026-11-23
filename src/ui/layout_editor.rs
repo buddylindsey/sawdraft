@@ -131,93 +131,6 @@ impl DesignerApp {
             }
         });
         ui.small("Appliance presets are editable planning placeholders. Enter the selected model's required opening and clearances.");
-        ui.collapsing("Independent cabinet kick plates", |ui| {
-            if self.button(
-                ui,
-                "layout.platform.materialize",
-                "Create individual kick plates",
-            ) {
-                let mut next = project.clone();
-                crate::layout::materialize_platforms(&mut next);
-                self.proposal(next, true);
-            }
-            let spans = crate::layout::run(project, &run_id)
-                .and_then(|(_, r)| r.platform_spans.clone())
-                .unwrap_or_default();
-            for span in spans {
-                ui.push_id(&span.id, |ui| {
-                    let owner = span
-                        .members
-                        .first()
-                        .and_then(|id| project.cabinet(id))
-                        .map(|(_, _, c)| c.name.as_str())
-                        .unwrap_or("Separate base");
-                    ui.label(format!("{owner} · {} wide at {}", span.width, span.offset));
-                    if self.button(
-                        ui,
-                        &format!("layout.platform.remove.{}", span.id),
-                        "Remove this kick plate",
-                    ) {
-                        let mut next = project.clone();
-                        if let Some(r) = next
-                            .rooms
-                            .iter_mut()
-                            .flat_map(|r| &mut r.runs)
-                            .find(|r| r.id == run_id)
-                            && let Some(spans) = &mut r.platform_spans
-                        {
-                            spans.retain(|s| s.id != span.id);
-                        }
-                        self.proposal(next, true);
-                    }
-                    let mut next = project.clone();
-                    let mut changed = false;
-                    if let Some(item) = next
-                        .rooms
-                        .iter_mut()
-                        .flat_map(|r| &mut r.runs)
-                        .find(|r| r.id == run_id)
-                        .and_then(|r| r.platform_spans.as_mut())
-                        .and_then(|v| v.iter_mut().find(|s| s.id == span.id))
-                    {
-                        changed |= self.edit_length(
-                            ui,
-                            &format!("layout.platform.{}.offset", span.id),
-                            "Offset",
-                            &mut item.offset,
-                        );
-                        changed |= self.edit_length(
-                            ui,
-                            &format!("layout.platform.{}.width", span.id),
-                            "Width",
-                            &mut item.width,
-                        );
-                        changed |= self.edit_length(
-                            ui,
-                            &format!("layout.platform.{}.depth", span.id),
-                            "Depth",
-                            &mut item.depth,
-                        );
-                        changed |= self.edit_length(
-                            ui,
-                            &format!("layout.platform.{}.height", span.id),
-                            "Base height",
-                            &mut item.platform.height,
-                        );
-                        changed |= self.edit_length(
-                            ui,
-                            &format!("layout.platform.{}.setback", span.id),
-                            "Setback",
-                            &mut item.platform.setback,
-                        );
-                        changed |= ui.checkbox(&mut item.platform.enabled, "Enabled").changed();
-                    }
-                    if changed {
-                        self.proposal(next, true);
-                    }
-                });
-            }
-        });
     }
 
     /// Properties for selectable appliance openings and built-in planning groups.
@@ -233,6 +146,17 @@ impl DesignerApp {
         }) {
             let run_id = run.id.clone();
             let opening_id = opening.id.clone();
+            let linked_upper = project
+                .rooms
+                .iter()
+                .flat_map(|r| &r.runs)
+                .flat_map(|r| &r.cabinets)
+                .find(|c| {
+                    c.above_appliance
+                        .as_ref()
+                        .is_some_and(|link| link.opening_id == opening_id)
+                })
+                .map(|c| (c.id.clone(), c.name.clone()));
             ui.heading(&opening.name);
             ui.label(format!("{:?} · run {}", opening.kind, run.name));
             let mut next = project.clone();
@@ -312,8 +236,10 @@ impl DesignerApp {
                 let name = ui.text_edit_singleline(&mut item.name);
                 changed |= name.changed();
                 ui.label("Appliance evidence");
+                ui.label("Appliance model");
                 let model = ui.text_edit_singleline(&mut item.model);
                 changed |= model.changed();
+                ui.label("Manufacturer/source reference");
                 let source = ui.text_edit_singleline(&mut item.source);
                 changed |= source.changed();
                 changed |= ui
@@ -322,30 +248,29 @@ impl DesignerApp {
                         "Supplied clearances verified",
                     )
                     .changed();
-                if item.kind == ApplianceKind::Refrigerator
-                    && self.button(
+                if item.kind == ApplianceKind::Refrigerator {
+                    if let Some((cabinet_id, cabinet_name)) = &linked_upper {
+                        ui.label(format!("Linked upper: {cabinet_name}"));
+                        if self.button(
+                            ui,
+                            "layout.opening.inspect_fridge_upper",
+                            format!("Inspect {cabinet_name}").as_str(),
+                        ) {
+                            self.select(cabinet_id.clone());
+                        }
+                    } else if self.button(
                         ui,
                         "layout.opening.add_fridge_upper",
-                        "Preview cabinet above refrigerator",
-                    )
-                {
-                    match crate::layout::add_fridge_upper(project, &opening_id) {
-                        Ok(p) => self.proposal(p, true),
-                        Err(e) => self.status = e,
+                        "Add cabinet above refrigerator",
+                    ) {
+                        match crate::layout::add_fridge_upper(project, &opening_id) {
+                            Ok(p) => self.proposal(p, true),
+                            Err(e) => self.status = e,
+                        }
                     }
                 }
-                let referenced = project
-                    .rooms
-                    .iter()
-                    .flat_map(|r| &r.runs)
-                    .flat_map(|r| &r.cabinets)
-                    .any(|c| {
-                        c.above_appliance
-                            .as_ref()
-                            .is_some_and(|f| f.opening_id == opening_id)
-                    });
-                if referenced {
-                    ui.label("This refrigerator opening is linked to a cabinet above; remove or relink that cabinet first.");
+                if linked_upper.is_some() {
+                    ui.label("Delete the linked upper before deleting this refrigerator opening.");
                 } else if self.button(ui, "layout.opening.delete", "Delete opening") {
                     let mut deletion = project.clone();
                     for r in deletion.rooms.iter_mut().flat_map(|r| &mut r.runs) {
@@ -449,11 +374,15 @@ impl DesignerApp {
                         "Column width",
                         &mut column.width,
                     );
-                    for id in &column.modules {
+                    for (module_index, id) in column.modules.iter().enumerate() {
+                        let module_name = project
+                            .cabinet(id)
+                            .map(|(_, _, cabinet)| cabinet.name.clone())
+                            .unwrap_or_else(|| format!("Module {}", module_index + 1));
                         if self.button(
                             ui,
                             &format!("layout.builtin.module.{id}"),
-                            &format!("Inspect module {id}"),
+                            &format!("Inspect {module_name}"),
                         ) {
                             self.select(id.clone());
                         }

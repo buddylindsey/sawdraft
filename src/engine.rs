@@ -496,7 +496,14 @@ impl Builder<'_> {
                 "Cabinet exceeds the ceiling installation envelope.",
             );
         }
-        if c.kind == CabinetKind::Upper && c.mount_height < run.counter_height + run.upper_gap {
+        if c.kind == CabinetKind::Upper
+            && c.above_appliance.is_none()
+            && !run
+                .built_ins
+                .iter()
+                .any(|g| g.columns.iter().any(|col| col.modules.contains(&c.id)))
+            && c.mount_height < run.counter_height + run.upper_gap
+        {
             self.issue(
                 Severity::Warning,
                 &c.id,

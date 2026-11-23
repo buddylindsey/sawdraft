@@ -78,21 +78,44 @@ impl DesignerApp {
             .count();
         let mut visible_label = format!("{} · drawer {}", cabinet_name, front_index);
         if let Some(o) = &opening {
-            visible_label.push_str(&format!(" · {} × {}", o.front_width, o.front_height));
+            visible_label.push_str(&format!(
+                " · {} × {}",
+                self.dimension(o.front_width),
+                self.dimension(o.front_height)
+            ));
         }
 
         ui.heading("Selected drawer");
         ui.strong(&visible_label);
-        ui.label(format!("Front ID: {front_id}"));
+        ui.collapsing("Exact dimensions / technical details", |ui| {
+            ui.label(format!("Front ID: {front_id}"));
+            if let Some(o) = &opening {
+                ui.label(format!(
+                    "Exact front {} × {}; opening {} × {}",
+                    o.front_width, o.front_height, o.width, o.height
+                ));
+                ui.label(format!(
+                    "Exact box width: {:?}; inside width: {:?}; height: {:?}",
+                    o.drawer_outside_width.map(|v| v.to_string()),
+                    o.drawer_inside_width.map(|v| v.to_string()),
+                    o.drawer_box_height.map(|v| v.to_string())
+                ));
+            }
+        });
         ui.small("This selected front and its rectangular box are one drawer assembly.");
         ui.separator();
         if let Some(o) = &opening {
             ui.strong("Calculated dimensions");
             ui.label(format!(
                 "Visible front: {} W × {} H",
-                o.front_width, o.front_height
+                self.dimension(o.front_width),
+                self.dimension(o.front_height)
             ));
-            ui.label(format!("Clear opening: {} W × {} H", o.width, o.height));
+            ui.label(format!(
+                "Clear opening: {} W × {} H",
+                self.dimension(o.width),
+                self.dimension(o.height)
+            ));
             if let (Some(profile), Some(slide), Some(ow), Some(iw), Some(box_h)) = (
                 profile.as_ref(),
                 slide_product.as_ref().and_then(|h| h.slide.as_ref()),
@@ -110,18 +133,23 @@ impl DesignerApp {
                     .unwrap_or(Length::ZERO);
                 let depth = front.drawer_depth.unwrap_or(slide.drawer_length);
                 ui.label(format!(
-                    "Assembled box outside: {ow} W × {box_h} H × {depth} D"
+                    "Assembled box outside: {} W × {} H × {} D",
+                    self.dimension(ow),
+                    self.dimension(box_h),
+                    self.dimension(depth)
                 ));
                 ui.label(format!(
                     "Usable interior (derived): {} W × {} H × {} D",
-                    iw,
-                    box_h - profile.drawer_bottom_recess - bottom_t,
-                    depth - side_t * 2
+                    self.dimension(iw),
+                    self.dimension(box_h - profile.drawer_bottom_recess - bottom_t),
+                    self.dimension(depth - side_t * 2)
                 ));
+                ui.collapsing("How the box size is calculated",|ui|{
                 ui.small(format!("Width rule: opening {} − slide deduction {} = inside {}; add 2 × actual side thickness {} = outside {}. Bottom recess {} comes from construction profile; bottom thickness {} comes from selected material.",
-                    o.width, slide.inside_width_deduction, iw, side_t, ow, profile.drawer_bottom_recess, bottom_t));
+                    self.dimension(o.width), self.dimension(slide.inside_width_deduction), self.dimension(iw), self.dimension(side_t), self.dimension(ow), self.dimension(profile.drawer_bottom_recess), self.dimension(bottom_t)));
                 ui.small(format!("Profile {} · rev {} · {}. Dimensions use selected material thickness and current opening.",
                     profile.name, profile.revision, if profile.verified { "verified profile" } else { "provisional profile" }));
+                });
             } else {
                 ui.colored_label(Color32::from_rgb(172,94,19), "Box dimensions unavailable: select a slide with dimensional rules and a construction profile.");
             }
@@ -225,7 +253,7 @@ impl DesignerApp {
                 h.sku,
                 h.slide
                     .as_ref()
-                    .map(|s| s.drawer_length.to_string())
+                    .map(|s| self.dimension(s.drawer_length))
                     .unwrap_or_else(|| "rules unavailable".into()),
                 h.package_quantity,
                 h.price_cents
@@ -236,15 +264,15 @@ impl DesignerApp {
                 "Slide clearances: top {}, bottom {}, width deduction {}.",
                 h.slide
                     .as_ref()
-                    .map(|s| s.top_clearance.to_string())
+                    .map(|s| self.dimension(s.top_clearance))
                     .unwrap_or_default(),
                 h.slide
                     .as_ref()
-                    .map(|s| s.bottom_clearance.to_string())
+                    .map(|s| self.dimension(s.bottom_clearance))
                     .unwrap_or_default(),
                 h.slide
                     .as_ref()
-                    .map(|s| s.inside_width_deduction.to_string())
+                    .map(|s| self.dimension(s.inside_width_deduction))
                     .unwrap_or_default()
             ));
         } else {
@@ -276,12 +304,12 @@ impl DesignerApp {
                 ui.label(format!(
                     "{} · raw {} × {} × {} · finished {} × {} × {}",
                     part.name,
-                    part.width,
-                    part.length,
-                    part.thickness,
-                    part.finished_width,
-                    part.finished_length,
-                    part.thickness
+                    self.dimension(part.width),
+                    self.dimension(part.length),
+                    self.dimension(part.thickness),
+                    self.dimension(part.finished_width),
+                    self.dimension(part.finished_length),
+                    self.dimension(part.thickness)
                 ));
                 if self.button(
                     ui,

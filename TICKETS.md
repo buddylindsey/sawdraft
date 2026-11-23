@@ -717,3 +717,154 @@ Public product/help documentation was reviewed on 2026-11-22; competitor applica
 Implementation remains a separate workflow.
 
 ---
+
+
+## TICKET-003: Make everyday cabinet design understandable and usable without coaching
+
+**Status:** in-progress
+**Created:** 2026-11-22
+**Depends On:** TICKET-002
+
+### Problem Statement
+
+The usability assessment after TICKET-002 exercised the native application through room/run setup, layout, drawer inspection, refrigerator openings, independent kick plates, built-in planning, and shopping at 1600×1000, 1280×800, and the supported 1000×700 minimum window size. The application exposes the required capabilities, but beginners can still misunderstand accepted dimensions, lose the drawing while editing, struggle with impractical displayed fractions, and have difficulty finding a clear next step or purchase quantity.
+
+A reproduced trust problem is particularly important: entering an 80-inch cabinet width in a 60-inch run leaves 80 visible in the input while the accepted cabinet and drawing remain 36 inches wide. A rejected-change message appears separately beside a green “No design issues” message. The user cannot confidently tell which value will be saved or used for cutting.
+
+Expanding independent kick-plate controls for only two cabinets pushes the drawing almost completely offscreen at 1600×1000. At 1000×700, the toolbar clips and the elevation becomes tiny with overlapping labels. Drawer dimensions such as 26 303/508 inches are mathematically exact but difficult to interpret or use in a workshop. Buying output and construction warnings still demand too much interpretation.
+
+### Solution
+
+Refine the existing three workspaces so the common path is obvious: measure the room and run, reserve appliance spaces, place and inspect cabinets, resolve actionable problems, and obtain a clearly scoped shopping list. Preserve a usable drawing area, show trustworthy accepted-versus-unapplied values, edit one cabinet's independent kick plate in context, and present measurements and purchase quantities in practical language.
+
+This ticket refines overlapping usability requirements in TICKET-002. Preserve the existing cabinet, drawer, appliance, built-in, cutting, saving, and physical-progress behavior. Prioritize rejected-edit feedback and canvas visibility before further presentation refinements.
+
+### User Stories
+
+1. As a beginner, I want to know whether an entered dimension was accepted, so that I can trust the drawing and saved design.
+2. As a cabinet builder, I want a rejected value and the last accepted value clearly distinguished, so that I do not build from an unapplied edit.
+3. As a homeowner, I want errors beside the controlling input, so that I can correct a problem without searching a separate log.
+4. As a homeowner, I want accepted edits, Undo, and Redo reflected consistently in fields and drawings, so that stale text does not suggest another design.
+5. As a homeowner, I want to select one cabinet and edit its independent kick plate in the Details panel, so that I can adjust its base while viewing the result.
+6. As a homeowner, I want default and customized kick-plate settings identified, so that I understand what affects one cabinet and what supplies defaults.
+7. As a beginner, I want existing kick plates shown as existing, so that I am not asked to create assemblies already included in my design.
+8. As a homeowner, I want the drawing to remain visible while I edit cabinets and bases, so that I can see the effect of a change.
+9. As a laptop user, I want essential controls and readable layouts at the supported minimum window size, so that I do not need a large monitor.
+10. As a homeowner, I want side panels to collapse or resize appropriately, so that unrelated settings do not crowd the active workspace.
+11. As a cabinet builder, I want measurements in readable inch or metric units, so that I can interpret the design and hardware requirements.
+12. As a cabinet builder, I want approximations clearly identified and exact values available, so that readable presentation does not hide a fit requirement.
+13. As a homeowner, I want a simple list stating how many sheets, boards, and hardware packages to buy, so that purchasing does not require interpreting calculation terminology.
+14. As a homeowner, I want material, thickness, stock size, quantity, price, and scope shown together, so that I can purchase the right items.
+15. As a homeowner, I want consumption, existing stock, leftovers, and combined-project allocations available as details, so that I can investigate without cluttering the shopping list.
+16. As a homeowner, I want incomplete estimates identified without implying a zero-cost build, so that missing prices and excluded construction remain understandable.
+17. As a beginner, I want a clear next step during setup, so that I can progress from room measurements to a useful cabinet layout without coaching.
+18. As a homeowner, I want one clear appliance-space workflow, so that the opening I add supports constraints, refrigerator uppers, and enclosure planning where applicable.
+19. As a beginner, I want optional construction and source-data controls separated from routine design, so that advanced settings do not obscure common tasks.
+20. As a homeowner, I want issues grouped by cabinet or appliance name and ordered by urgency, so that I know which problem to address first.
+21. As a cabinet builder, I want warnings to identify a controlling input or verification task, so that I can take a concrete next action.
+22. As a homeowner, I want repeated warnings consolidated without losing affected-part information, so that important problems are not buried in repetition.
+23. As a homeowner, I want these usability changes to preserve my design, physical progress, and saved files, so that clearer presentation does not silently change construction.
+
+### Implementation Decisions
+
+#### 1. Trustworthy editing and validation — highest priority
+
+- Keep the shared project operations authoritative for accepted geometry. The properties panel, drawing, parts, quantities, saved JSON, and exports must describe that accepted design consistently.
+- A rejected edit must not look accepted. Either restore the accepted value with an inline explanation or retain a clearly marked unapplied draft while showing the accepted value. Use one consistent interaction across required and optional length inputs.
+- Identify the object, invalid input, reason, and a feasible correction where known. Put the feedback beside the field; a transient status message alone is insufficient.
+- Distinguish design validity from a failed edit attempt. Do not display an unqualified success message that appears to approve the rejected value. Preserve useful information about the accepted design without concealing the failed input.
+- Save/export must use accepted data and must not imply that an unresolved draft was applied. A rejected input must not alter accepted dimensions, physical identities, progress, or purchase quantities.
+- Clear or reconcile field drafts after selection changes, accepted proposals, cancellation, Undo/Redo, and linked/group recalculation. An unrelated rejected draft must not be retried silently on another action.
+- Retain existing preview and build-history protections for changes affecting cut or assembled parts.
+
+#### 2. Contextual independent kick-plate editing and canvas protection — highest priority
+
+- Expose the selected cabinet's kick-plate height, setback, dimensions, enabled state, and relevant default/custom status in the contextual Details panel. Keep each cabinet's assembly independent.
+- Do not place a full run's expanded base forms above the drawing. Scrolling properties must not scroll the drawing out of reach or consume its viewport.
+- Cabinets whose kick plates are derived from defaults must still show their effective existing base and offer a clear customization action. Avoid “Create” wording for an assembly already generated and purchased by the design.
+- Distinguish resetting a cabinet to defaults, disabling/removing its base, and changing run defaults. Make the effect on existing customized cabinets explicit; do not change neighbors silently.
+- Preserve selection, base ownership, stable part IDs, scoped quantities, deletion-leaves-gap behavior, and Undo/Redo.
+
+#### 3. Window-size behavior and drawing legibility — highest priority
+
+- Support the existing 1000×700 minimum and verify 1280×800 and 1600×1000. Essential actions must remain reachable without moving the window beyond the screen.
+- Adapt or wrap the toolbar and permit side panels to collapse/resize. Preserve access to Save, scope selection, Use selected item, workspace navigation, and contextual common actions.
+- Keep irrelevant cabinet-editing controls from occupying shopping space unnecessarily. Preserve selection when switching workspaces or collapsing panels.
+- Maintain a useful canvas when properties and warnings expand. Keep pan, zoom, and fit controls discoverable. Dense controls require their own bounded scrolling rather than displacing the drawing.
+- Fit drawings and labels to the available viewport. Avoid unreadable text collisions by selecting relevant dimensions, using zoom-dependent detail, or another consistent presentation that retains access to dimensioned inspection.
+
+#### 4. Practical measurement presentation
+
+- Offer readable inch and metric presentation using a shared formatting policy across contextual dimensions, drawings, and any affected reports. Avoid large reduced-fraction denominators as the ordinary display for metric-derived hardware sizes.
+- Preserve exact rational source/calculation values and manufacturer dimensions. Changing display units or precision must not alter geometry, validation, machining, cutting, cost, revisions of physical design, or part identities.
+- Clearly distinguish rounded display approximations from exact and fabrication-controlling dimensions. Keep exact values and the applicable hardware rule available on demand.
+- Do not reinterpret a rounded display string as a new input on focus loss without a deliberate edit. Switching units or merely inspecting a field must not round the stored measurement.
+- Retain fractional-inch entry and the supported metric input. Do not silently round fabrication output or introduce an unverified hardware tolerance.
+
+#### 5. A purchasing list that leads with what to buy
+
+- Lead with a compact list or table identifying scope name, material/product, thickness where relevant, physical stock size, whole quantity to buy, selling unit/package contents, and entered purchase cost.
+- Use direct wording such as “Buy 2 sheets — 5/8-inch plywood, 4×8.” A sheet row must not describe its quantity as generic pieces/packages; hardware rows must distinguish required installed units from purchased packages.
+- Put consumption, stock allocation, leftovers, contributors, cutting-map links, and calculation explanations in expandable details. Label each detail's actual units, including square feet, board feet, stock pieces, and hardware units.
+- Preserve captured scope and the explicit Use selected item action. Clearly separate a standalone scoped buying plan from a share of combined project purchases, using plain-language labels and explanation.
+- Preserve whole-stock/package rounding, existing/offcut behavior, hardwood purchase allowances, missing prices, and provisional exclusions. Simplifying the view must not omit required purchases or count shared stock more than once.
+- Where no usable estimate can be produced, explain what is unavailable and why. Known zero subtotal plus excluded parts must not appear to be the complete build cost.
+- Keep GUI and affected PDF/CSV headings, units, scope, basis, and revision consistent. Retain provenance and technical detail for workshop use.
+
+#### 6. Guided setup and a clear appliance workflow
+
+- Provide visible, state-appropriate guidance from room → run → appliance spaces → cabinets. Explain the immediate next action and identify sample/default measurements that the user needs to replace with site measurements.
+- Make the first useful straight-run layout possible without source JSON, internal IDs, or advanced construction/profile editing. Preserve direct editing for experienced users; a rigid wizard is not required.
+- Present one clear way to add a cabinet-run appliance opening, with range, dishwasher, ice machine, refrigerator, and generic choices. Explain position, clear opening, body size, and supplied clearance data in context.
+- Avoid competing controls both called appliance that create different kinds of objects without explanation. If room-level obstacles remain necessary, clearly distinguish their purpose and limitations; do not silently convert or delete older obstacles.
+- Preserve refrigerator-upper links and optional real enclosure components. Existing refrigerator links should lead to inspecting/editing that cabinet rather than offering an action that predictably fails because a linked cabinet already exists.
+- Keep advanced evidence, service zones, construction rules, and JSON accessible but separate from the common path. Missing manufacturer/site information must remain provisional.
+
+#### 7. Actionable issues and build readiness
+
+- Group issues by human-readable room/run/cabinet/appliance identity and order blocking errors before provisional verification tasks and informational warnings. Keep internal IDs/field keys available in advanced details.
+- Each issue should explain the practical problem, what it affects, and a specific input or verification task to address. Navigation should select the relevant object or controlling input where supported.
+- Consolidate equivalent repeated warnings, retaining the affected cabinet/drawer/part membership and access to individual details.
+- Apply warnings to the relevant planning context. Ordinary countertop-to-upper references must not create a misleading installation warning for a legitimate stacked built-in module or refrigerator-upper relationship.
+- Preserve construction, hardware, appliance, and site verification limits. Reducing warning clutter must not suppress real conflicts, falsely mark parts ready, or imply verified structural support.
+
+#### 8. Existing boundaries and compatibility
+
+- Extend the existing GUI, application edit/preview operations, shared measurement presentation, issue presentation, and purchasing/report presentation responsibilities. Keep one coherent project model and reuse the approved project-operation testing boundary.
+- This is a usability refinement, not a redesign of cabinet construction or the native file format. No new document version is required by this specification. If persisted display preferences require a contract change, document compatibility and consult the project architect before implementation.
+- Preserve existing saved projects, standalone imports, links, locks, independent base ownership, construction-profile snapshots, revisions, and physical progress. Presentation preferences are not physical design edits.
+
+### Testing Decisions
+
+Use the same project-operation seam and separate GUI checks already approved by the user. Extend existing real pointer/key-event workflows, layout operations, refinement persistence, kick-plate, and scoped purchasing tests. Assertions should describe what the user sees and what the accepted project actually contains. Native captures provide visual evidence; automated pass counts alone do not establish beginner usability.
+
+1. Rejected width regression: create a 60-inch run with a 36-inch cabinet; enter 80 and commit. Verify the accepted cabinet/drawing/parts/save/reopen remain 36, the field clearly communicates rejection and accepted width, and feedback does not appear to approve 80. Correct to a feasible width and verify acceptance.
+2. Editing lifecycle: cover malformed, nonpositive, out-of-bounds, reserved-space, locked, and impossible linked/group edits. Verify Enter, focus loss, selecting another item, cancellation, Undo/Redo, and saving with an unapplied draft do not silently apply stale text or corrupt accepted state.
+3. Independent bases: use several cabinets with inherited and custom bases. Select and edit one base while the drawing stays visible; verify ownership, IDs, defaults/reset semantics, neighbor geometry, purchase scope, delete/undo, and save/reopen.
+4. Window-size checks: run native GUI workflows at 1000×700, 1280×800, and 1600×1000 with long project/cabinet names, multiple issues, expanded properties, and several kick plates. Inspect toolbar reachability, panel scrolling/collapse, useful canvas area, readable labels, and preserved selection.
+5. Measurement presentation: exercise fractional-inch input, equal drawer divisions, and manufacturer metric dimensions that previously produced values such as 26 303/508 inches. Verify readable inch/metric presentation, approximation identification, exact-value access, and unchanged underlying dimensions/machining/cuts after unit changes or focus without editing.
+6. Shopping: compare cabinet/run/room/project scopes, standalone purchases, and combined allocations using multiple sheet thicknesses/sizes, hardwood, existing stock/offcuts, and packaged hardware. Verify plain whole-quantity purchase rows, correct unit-specific details, provenance links, missing prices, and unavailable estimates with provisional exclusions. Selection alone must not change captured scope.
+7. Beginner walkthrough: start a new project; replace default measurements; create a run; reserve a dishwasher; add a three-drawer base and upper; align them; inspect a drawer; adjust its cabinet's kick plate; delete a cabinet and keep the gap; undo; find and export the whole-run shopping list. Assess discoverability without relying on instructions from the developer or raw JSON.
+8. Appliance navigation: use the ordinary guided add action for each opening kind; verify the resulting constraint behavior. Add a refrigerator upper, revisit the opening, and navigate to/edit the existing linked cabinet. Older room obstacles remain understandable and preserved.
+9. Issue presentation: create a blocking overlap plus missing appliance data and repeated hardware warnings. Verify urgency ordering, readable object names, affected-item details, useful navigation, and unchanged readiness decisions. Check built-in and refrigerator cases for irrelevant ordinary-upper warnings.
+10. Output inspection: visually inspect representative cabinet/drawer drawings, scoped shopping output, and any PDF pages affected by formatting changes. Confirm source revision, units, approximate/exact distinctions, scope/basis, quantities, and legibility; retain detailed fabrication information.
+
+### Out of Scope
+
+- New cabinet families, drawer construction systems, appliance procurement, countertop design, corners, 3D, photorealism, or CNC output.
+- Replacing the domain/construction engine, introducing a separate GUI design model, or weakening exact measurement and physical-progress contracts.
+- Silently changing part dimensions or manufacturer tolerances to obtain nicer-looking fractions.
+- Suppressing unresolved construction, appliance, hardware, or site requirements to present a falsely complete estimate or ready-to-cut design.
+- Unrequested automatic gap closing, rearrangement, base merging, or conversion of existing room obstacles.
+- Deployment, external sharing, a user study with recruited participants, or claiming usability validation from automated checks alone.
+
+### Further Notes
+
+- This ticket captures all seven findings accepted from the latest usability assessment. The assessment used native captures and injected pointer/keyboard events with sample projects; it was not an independent novice-user study.
+- Reproduction priorities: rejected 80-inch edit in a 60-inch run; two expanded base forms hiding the drawing; minimum-size toolbar/canvas clipping; large denominator drawer dimensions; technical buying labels; competing appliance entry paths; and repeated ID-heavy warnings in built-in previews.
+- Existing native evidence was captured under the temporary cabinet-usability-audit directory. Reproduce the observable behavior from the scenarios above rather than depending on temporary files being retained.
+- Select ordinary responsive-layout details and a documented presentation precision during implementation. The particular inch increment/metric decimal default and exact control layout were not decided in the assessment; preserve hardware applicability and keep approximations explicit.
+- Implement the high-priority trust and canvas issues first. Complete the other accepted refinements and their checks before marking this ticket done.
+- The user has authorized updating the specification here. Implementation is a separate workflow; no application changes are made by this ticket update.
+
+---

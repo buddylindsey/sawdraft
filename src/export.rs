@@ -58,7 +58,15 @@ fn status(p: &Part, c: &CutPlan) -> &'static str {
 fn plain(s: &str) -> String {
     s.chars()
         .map(|c| {
-            if c.is_ascii() && (!c.is_control() || c == '\t') {
+            if c == '≈' {
+                '~'
+            } else if c == '×' {
+                'x'
+            } else if c == '−' {
+                '-'
+            } else if c == '→' {
+                '>'
+            } else if c.is_ascii() && (!c.is_control() || c == '\t') {
                 c
             } else {
                 '?'
@@ -164,7 +172,14 @@ fn scene_page(p: &Project, title: &str, scene: &Scene, pages: &mut Vec<String>) 
     let mut c = page(p, title);
     let scale = (710. / scene.width.max(1.)).min(485. / scene.height.max(1.));
     let ox = 36. + (710. - scene.width * scale) / 2.;
-    let top = 532.;
+    text_at(
+        &mut c,
+        36.,
+        535.,
+        7.,
+        "Drawing labels marked ~ are display approximations. Use exact CSV cut dimensions and verified hardware rules for fabrication.",
+    );
+    let top = 522.;
     let xy = |x: f64, y: f64| (ox + x * scale, top - y * scale);
     c.push_str("0.45 w\n");
     for shape in &scene.shapes {
@@ -232,7 +247,9 @@ fn scene_page(p: &Project, title: &str, scene: &Scene, pages: &mut Vec<String>) 
                 let k = r * 0.5522847498;
                 c.push_str(&format!("{:.2} {y:.2} m {:.2} {:.2} {:.2} {:.2} {x:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {y:.2} c {:.2} {:.2} {:.2} {:.2} {x:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {y:.2} c B\n",x+r,x+r,y+k,x+k,y+r,y+r,x-k,y+r,x-r,y+k,x-r,x-r,y-k,x-k,y-r,y-r,x+k,y-r,x+r,y-k,x+r));
             }
-            Shape::Text { x, y, text, size } => {
+            Shape::Text {
+                x, y, text, size, ..
+            } => {
                 let (px, py) = xy(*x, *y);
                 let available = (scene.width - x).max(1.) * scale;
                 let font = (size * scale)

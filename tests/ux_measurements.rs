@@ -1,0 +1,58 @@
+use cabinet_designer::{
+    defaults, drawing, engine,
+    measure::{DisplayUnits, Length},
+    model::*,
+};
+#[test]
+fn display_precision_is_explicit_and_does_not_change_native_values() {
+    let value = Length::mm(533, 1);
+    let native = serde_json::to_string(&value).unwrap();
+    assert!(DisplayUnits::Inches.format(value).starts_with('≈'));
+    assert_eq!(DisplayUnits::Millimeters.format(value), "533.00 mm");
+    assert_eq!(Length::inch(3, 4).display(), "3/4 in");
+    assert_eq!(native, serde_json::to_string(&value).unwrap());
+    assert_eq!(serde_json::from_str::<Length>(&native).unwrap(), value);
+}
+#[test]
+fn dimensioned_scene_uses_typed_measurements_in_either_unit() {
+    let mut p = defaults::empty_project();
+    let mut run = Run::new("Measured wall", RunKind::Wall);
+    run.fitting_allowance = Length::ZERO;
+    run.cabinets
+        .push(Cabinet::preset(CabinetKind::Base, "Drawers"));
+    p.rooms[0].runs.push(run);
+    let c = &p.rooms[0].runs[0].cabinets[0];
+    let d = engine::calculate(&p);
+    let scene = drawing::cabinet_scene(&p, &d, &c.id, drawing::View::Front, None, true);
+    let exact = serde_json::to_string(&p).unwrap();
+    let metric = scene.clone().present(DisplayUnits::Millimeters);
+    assert!(
+        metric
+            .shapes
+            .iter()
+            .any(|s| matches!(s,drawing::Shape::Text{text,..} if text.contains("914.40 mm")))
+    );
+    assert_eq!(exact, serde_json::to_string(&p).unwrap());
+    assert_eq!(scene.width, metric.width);
+    assert_eq!(scene.height, metric.height);
+}
+#[test]
+fn new_invalid_dimension_is_rejected_but_provisional_new_cabinet_can_be_planned() {
+    use cabinet_designer::application::Session;
+    let mut p = defaults::empty_project();
+    let mut run = Run::new("Measured wall", RunKind::Wall);
+    run.cabinets
+        .push(Cabinet::preset(CabinetKind::Base, "Drawers"));
+    let id = run.cabinets[0].id.clone();
+    p.rooms[0].runs.push(run);
+    let mut s = Session::new(p);
+    let before = s.project.clone();
+    let mut next = before.clone();
+    next.cabinet_mut(&id).unwrap().height = Length::whole(1);
+    assert!(s.apply(s.preview_project(next)).is_err());
+    assert_eq!(s.project, before);
+    let mut bad = before.clone();
+    bad.rooms[0].width = Length::whole(-1);
+    assert!(s.apply(s.preview_project(bad)).is_err());
+    assert_eq!(s.project, before);
+}

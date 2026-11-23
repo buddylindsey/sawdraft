@@ -1,0 +1,244 @@
+#![cfg(feature = "gui")]
+use cabinet_designer::{
+    defaults,
+    measure::Length,
+    model::*,
+    ui::{DesignerApp, Workspace},
+};
+use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
+fn frame(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) -> String {
+    let output = ctx.run(
+        RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1600., 1000.))),
+            events,
+            ..Default::default()
+        },
+        |ctx| app.show(ctx),
+    );
+    fn collect(shape: &egui::Shape, out: &mut String) {
+        match shape {
+            egui::Shape::Text(t) => {
+                out.push_str(t.galley.text());
+                out.push('\n');
+            }
+            egui::Shape::Vec(v) => {
+                for s in v {
+                    collect(s, out)
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut text = String::new();
+    for shape in output.shapes {
+        collect(&shape.shape, &mut text);
+    }
+    text
+}
+fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
+    for _ in 0..3 {
+        frame(ctx, app, vec![]);
+    }
+    let pos = app
+        .widget_rects
+        .get(key)
+        .unwrap_or_else(|| panic!("Missing control {key}"))
+        .center();
+    for pressed in [true, false] {
+        frame(
+            ctx,
+            app,
+            vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    frame(ctx, app, vec![]);
+}
+fn fixture() -> DesignerApp {
+    let mut p = defaults::empty_project();
+    p.id = "shopping-home".into();
+    p.name = "Our house".into();
+    let mut run = Run::new("Kitchen", RunKind::Wall);
+    run.id = "kitchen".into();
+    let mut cab = Cabinet::preset(CabinetKind::Base, "Sink base");
+    cab.id = "base".into();
+    run.cabinets.push(cab);
+    p.rooms[0].runs = vec![run];
+    p.stocks
+        .retain(|s| s.kind == StockKind::Sheet && s.material_id == "ply34");
+    for stock in &mut p.stocks {
+        stock.package_quantity = 2;
+        stock.price_unit = PriceUnit::Package;
+        stock.price_cents = Some(10000);
+    }
+    let hardware = p
+        .hardware
+        .iter_mut()
+        .find(|h| h.kind == HardwareKind::Hinge)
+        .unwrap();
+    hardware.price_unit = PriceUnit::Pair;
+    hardware.package_quantity = 3;
+    hardware.price_cents = Some(1200);
+    let hardware_id = hardware.id.clone();
+    let room_id = p.rooms[0].id.clone();
+    let mut app = DesignerApp::new(
+        p,
+        Some(std::env::temp_dir().join(format!("shopping-ux-{}.json", new_id("test")))),
+    );
+    app.session.path = None;
+    app.workspace = Workspace::Purchases;
+    app.session.design = Design {
+        parts: vec![Part {
+            id: "panel".into(),
+            cabinet_id: "base".into(),
+            room_id,
+            run_id: "kitchen".into(),
+            name: "Cabinet side".into(),
+            role: "side".into(),
+            material_id: "ply34".into(),
+            width: Length::whole(12),
+            length: Length::whole(20),
+            thickness: "3/4".parse().unwrap(),
+            finished_width: Length::whole(12),
+            finished_length: Length::whole(20),
+            quantity: 1,
+            grain: Grain::AlongLength,
+            allow_rotation: false,
+            origin: [Length::ZERO; 3],
+            axes: [Axis::X, Axis::Z],
+            machining: vec![],
+            ready: true,
+            notes: vec![],
+            assembly_step: 1,
+            shared_with: vec![],
+        }],
+        hardware: vec![HardwareUse {
+            hardware_id,
+            cabinet_id: "base".into(),
+            quantity: 4,
+            purpose: "Doors".into(),
+            ready: true,
+        }],
+        ..Default::default()
+    };
+    app
+}
+#[test]
+fn buying_rows_show_physical_stock_and_hardware_package_contents_then_reveal_details() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(text.contains("Buy 2 sheets"), "{text}");
+    assert!(
+        text.contains("Buy 2 packages · 3 pairs per package"),
+        "{text}"
+    );
+    assert!(text.contains("Buy for this scope"));
+    assert!(text.contains("Share of house purchases"));
+    assert!(text.contains("Our house"));
+    assert!(!text.contains("whole stock pieces/packages"));
+    assert!(!text.contains("Captured scope shopping-home"));
+    assert!(!text.contains("Required installed:"));
+    let key = format!(
+        "purchase.details.{}",
+        app.session.design.hardware[0].hardware_id
+    );
+    click(&ctx, &mut app, &key);
+    for _ in 0..4 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(text.contains("Required installed: 4 pairs"), "{text}");
+    assert!(text.contains("package surplus: 2 pairs"));
+    assert!(
+        app.widget_rects
+            .keys()
+            .any(|k| k.starts_with("purchase.cabinet."))
+    );
+}
+#[test]
+fn all_excluded_parts_produce_unavailable_estimate_instead_of_zero_build_cost() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    app.session.design.hardware.clear();
+    app.session.design.parts[0].width = Length::whole(200);
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(
+        text.contains("Estimate unavailable for Our house"),
+        "{text}"
+    );
+    assert!(text.contains("1 excluded parts"));
+    assert!(!text.contains("0.00 estimated purchase cost"));
+}
+
+#[test]
+fn allocations_hide_buy_rows_and_missing_prices_stay_explicit() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    click(&ctx, &mut app, "shopping.basis.allocation");
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(text.contains("Share of house purchase cost"), "{text}");
+    assert!(!text.contains("Buy 2 sheets"));
+    assert!(!text.contains("consumed raw panels"));
+    assert!(text.contains("not a separate shopping list"));
+    let mut app = fixture();
+    for stock in &mut app.session.project.stocks {
+        stock.price_cents = None;
+    }
+    app.session.design.hardware.clear();
+    let ctx = egui::Context::default();
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(text.contains("1 missing prices"), "{text}");
+    assert!(text.contains("Estimate unavailable"));
+    assert!(text.contains("Price missing"));
+}
+
+#[test]
+fn board_foot_pricing_still_displays_a_whole_board_to_buy() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    let mut board = defaults::empty_project()
+        .stocks
+        .into_iter()
+        .find(|s| s.material_id == "poplar")
+        .unwrap();
+    board.price_unit = PriceUnit::BoardFoot;
+    board.price_cents = Some(1000);
+    board.package_quantity = 100;
+    app.session.project.stocks.push(board);
+    let mut part = app.session.design.parts[0].clone();
+    part.id = "frame-rail".into();
+    part.name = "Frame rail".into();
+    part.material_id = "poplar".into();
+    part.width = Length::whole(2);
+    part.finished_width = part.width;
+    app.session.design.parts = vec![part];
+    app.session.design.hardware.clear();
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(text.contains("Buy 1 board"), "{text}");
+    assert!(!text.contains("Buy 100 boards"));
+    assert!(text.contains("Poplar"));
+    assert!(!text.contains("board ft ·"));
+}

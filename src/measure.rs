@@ -51,12 +51,36 @@ impl Length {
         step * (self.inches() / step.inches()).round() as i64
     }
     pub fn display(self) -> String {
-        if *self.0.denom() <= 128 {
-            return self.to_string();
-        }
-        format!("{:.3} in ({:.2} mm)", self.inches(), self.millimeters())
+        DisplayUnits::Inches.format(self)
     }
 }
+/// Presentation only. Exact Display/serde and arithmetic remain unchanged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DisplayUnits {
+    #[default]
+    Inches,
+    Millimeters,
+}
+impl DisplayUnits {
+    pub fn input(self, value: Length) -> String {
+        match self {
+            Self::Inches if *value.0.denom() <= 64 && 64 % *value.0.denom() == 0 => {
+                value.to_string()
+            }
+            Self::Inches => format!("{:.3} in", value.inches()),
+            Self::Millimeters => format!("{:.2} mm", value.millimeters()),
+        }
+    }
+    pub fn format(self, value: Length) -> String {
+        let text = self.input(value);
+        if text.parse::<Length>().ok() == Some(value) {
+            text
+        } else {
+            format!("≈{text}")
+        }
+    }
+}
+
 impl FromStr for Length {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {

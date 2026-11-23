@@ -78,7 +78,26 @@ pub enum Shape {
         y: f64,
         text: String,
         size: f64,
+        #[serde(default)]
+        measurement: Option<DimensionText>,
     },
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DimensionText {
+    pub values: Vec<Length>,
+    pub labels: Vec<String>,
+}
+impl DimensionText {
+    fn format(&self, units: crate::measure::DisplayUnits) -> String {
+        let mut text = self.labels.first().cloned().unwrap_or_default();
+        for (index, value) in self.values.iter().enumerate() {
+            text.push_str(&units.format(*value));
+            if let Some(label) = self.labels.get(index + 1) {
+                text.push_str(label);
+            }
+        }
+        text
+    }
 }
 const INK: &str = "#264653";
 const WOOD: &str = "#e8d6b9";
@@ -98,7 +117,41 @@ impl Scene {
             y,
             text: text.into(),
             size,
+            measurement: None,
         });
+    }
+    pub fn measurement(
+        &mut self,
+        x: f64,
+        y: f64,
+        values: Vec<Length>,
+        labels: Vec<&str>,
+        size: f64,
+    ) {
+        let measurement = DimensionText {
+            values,
+            labels: labels.into_iter().map(str::to_owned).collect(),
+        };
+        self.shapes.push(Shape::Text {
+            x,
+            y,
+            text: measurement.format(crate::measure::DisplayUnits::Inches),
+            size,
+            measurement: Some(measurement),
+        });
+    }
+    pub fn present(mut self, units: crate::measure::DisplayUnits) -> Self {
+        for shape in &mut self.shapes {
+            if let Shape::Text {
+                text,
+                measurement: Some(value),
+                ..
+            } = shape
+            {
+                *text = value.format(units);
+            }
+        }
+        self
     }
     pub fn line(&mut self, x1: f64, y1: f64, x2: f64, y2: f64) {
         self.shapes.push(Shape::Line {
@@ -131,17 +184,17 @@ impl Scene {
             stroke: INK.into(),
         });
     }
-    fn hdim(&mut self, x: f64, y: f64, w: f64, text: String) {
+    fn hdim(&mut self, x: f64, y: f64, w: f64, value: Length) {
         self.line(x, y, x + w, y);
         self.line(x, y - 0.7, x, y + 0.7);
         self.line(x + w, y - 0.7, x + w, y + 0.7);
-        self.text(x + w * 0.2, y - 0.7, text, 1.3);
+        self.measurement(x + w * 0.2, y - 0.7, vec![value], vec!["", ""], 1.3);
     }
-    fn vdim(&mut self, x: f64, y: f64, h: f64, text: String) {
+    fn vdim(&mut self, x: f64, y: f64, h: f64, value: Length) {
         self.line(x, y, x, y + h);
         self.line(x - 0.7, y, x + 0.7, y);
         self.line(x - 0.7, y + h, x + 0.7, y + h);
-        self.text(x + 0.8, y + h * 0.5, text, 1.3);
+        self.measurement(x + 0.8, y + h * 0.5, vec![value], vec!["", ""], 1.3);
     }
 }
 fn extents(p: &Part) -> [f64; 3] {
@@ -323,10 +376,11 @@ pub fn cabinet_scene(
                 }
             }
             if dimensions {
-                scene.text(
+                scene.measurement(
                     x + 0.4,
                     y + o.height.inches() / 2.,
-                    format!("Opening {} x {}", o.width.display(), o.height.display()),
+                    vec![o.width, o.height],
+                    vec!["Opening ", " × ", ""],
                     0.95,
                 );
             }
@@ -378,26 +432,22 @@ pub fn cabinet_scene(
             margin,
             margin + 3. + vertical.inches() + 3.,
             horizontal.inches(),
-            horizontal.display(),
+            horizontal,
         );
-        scene.vdim(2., margin + 3., vertical.inches(), vertical.display());
-        scene.text(
+        scene.vdim(2., margin + 3., vertical.inches(), vertical);
+        scene.measurement(
             margin,
             scene.height - 1.5,
-            format!(
-                "Depth to frame: {}; fronts project separately",
-                c.depth.display()
-            ),
+            vec![c.depth],
+            vec!["Depth to frame: ", "; fronts project separately"],
             1.1,
         );
         if !matches!(view, View::Top | View::Bottom) && local_base > 0. {
-            scene.text(
+            scene.measurement(
                 margin,
                 scene.height - 3.,
-                format!(
-                    "Installed height includes {} independent kick plate",
-                    crate::placement::base_height(run, c).display()
-                ),
+                vec![crate::placement::base_height(run, c)],
+                vec!["Installed height includes ", " independent kick plate"],
                 1.0,
             );
         }
@@ -508,7 +558,13 @@ pub fn plan_scene_band(
                     x.inches() + width.inches() / 2.,
                     y.inches() + depth / 2.,
                 );
-                s.text(q[0] + margin, q[1] + margin, format!("Gap {}", width), 1.1);
+                s.measurement(
+                    q[0] + margin,
+                    q[1] + margin,
+                    vec![width],
+                    vec!["Gap ", ""],
+                    1.1,
+                );
             }
         }
         for opening in &run.appliance_openings {
@@ -691,16 +747,22 @@ pub fn plan_scene_band(
                 stroke: INK.into(),
             });
             let center = transform(run, x + c.width.inches() / 2., y + c.depth.inches() / 2.);
-            s.text(
-                center[0] + margin - c.width.inches() * 0.3,
-                center[1] + margin,
-                if dimensions {
-                    format!("{} | {}", c.name, c.width.display())
-                } else {
-                    c.name.clone()
-                },
-                1.6,
-            );
+            if dimensions {
+                s.measurement(
+                    center[0] + margin - c.width.inches() * 0.3,
+                    center[1] + margin,
+                    vec![c.width],
+                    vec![&format!("{} | ", c.name), ""],
+                    1.6,
+                );
+            } else {
+                s.text(
+                    center[0] + margin - c.width.inches() * 0.3,
+                    center[1] + margin,
+                    c.name.clone(),
+                    1.6,
+                );
+            }
             for sink in &c.sinks {
                 let sx = sink.center_x.inches() - sink.width.inches() / 2.;
                 let sy = sink.center_y.inches() - sink.depth.inches() / 2.;
@@ -763,9 +825,9 @@ pub fn plan_scene_band(
             margin,
             margin + room.depth.inches() + 6.,
             room.width.inches(),
-            room.width.display(),
+            room.width,
         );
-        s.vdim(3., margin, room.depth.inches(), room.depth.display());
+        s.vdim(3., margin, room.depth.inches(), room.depth);
     }
     s
 }
@@ -832,10 +894,11 @@ pub fn elevation_scene_band(
                 "#eeede4"
             },
         );
-        s.text(
+        s.measurement(
             margin + gap.start.inches() + 0.5,
             margin + h - z.inches() - band_height.inches() / 2.,
-            format!("Gap {}", gap.end - gap.start),
+            vec![gap.end - gap.start],
+            vec!["Gap ", ""],
             1.1,
         );
     }
@@ -857,10 +920,11 @@ pub fn elevation_scene_band(
         );
         s.text(x + 0.5, y + 4., opening.name.clone(), 1.2);
         if dimensions {
-            s.text(
+            s.measurement(
                 x + 0.5,
                 y + 7.,
-                format!("Opening {} × {}", opening.width, opening.height),
+                vec![opening.width, opening.height],
+                vec!["Opening ", " × ", ""],
                 1.0,
             );
         }
@@ -1003,22 +1067,18 @@ pub fn elevation_scene_band(
         }
         s.text(x + 1., y + 3., c.name.clone(), 1.4);
         if dimensions {
-            s.text(
+            s.measurement(
                 x + 1.,
                 y + 6.,
-                format!("{} x {}", c.width.display(), c.height.display()),
+                vec![c.width, c.height],
+                vec!["", " × ", ""],
                 1.2,
             );
         }
     }
     if dimensions {
-        s.hdim(
-            margin,
-            margin + h + 6.,
-            run.length.inches(),
-            run.length.display(),
-        );
-        s.vdim(2., margin, h, room.ceiling.display());
+        s.hdim(margin, margin + h + 6., run.length.inches(), run.length);
+        s.vdim(2., margin, h, room.ceiling);
     }
     s
 }
@@ -1059,8 +1119,8 @@ pub fn part_scene(p: &Project, design: &Design, part_id: &str, dimensions: bool)
         }
     }
     if dimensions {
-        s.hdim(m, m + h + 3., w, part.width.display());
-        s.vdim(2., m, h, part.length.display());
+        s.hdim(m, m + h + 3., w, part.width);
+        s.vdim(2., m, h, part.length);
     }
     let mat = p
         .material(&part.material_id)
@@ -1180,7 +1240,9 @@ pub fn scene_svg(scene: &Scene) -> String {
                     "<line x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" stroke=\"{stroke}\" stroke-width=\"0.12\"/>"
                 )
             }
-            Shape::Text { x, y, text, size } => {
+            Shape::Text {
+                x, y, text, size, ..
+            } => {
                 svg += &format!(
                     "<text x=\"{x}\" y=\"{y}\" font-size=\"{size}\" font-family=\"sans-serif\" fill=\"{INK}\">{}</text>",
                     escape(text)

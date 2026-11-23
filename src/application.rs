@@ -266,11 +266,29 @@ impl Session {
             blocking_errors: operation_errors,
         }
     }
-    pub fn apply(&mut self, mut preview: ChangePreview) -> Result<(), String> {
+    pub fn validate_change(&self, preview: &ChangePreview) -> Result<(), String> {
         if !preview.blocking_errors.is_empty() {
             return Err(preview.blocking_errors.join("\n"));
         }
         persistence::validate_references(&preview.project)?;
+        if let Some(issue) = preview.design.issues.iter().find(|issue| {
+            issue.severity == Severity::Error
+                && !(preview.project.cabinet(&issue.entity_id).is_some()
+                    && self.project.cabinet(&issue.entity_id).is_none())
+                && !self.design.issues.iter().any(|old| {
+                    old.severity == issue.severity
+                        && old.entity_id == issue.entity_id
+                        && old.field == issue.field
+                        && old.message == issue.message
+                })
+        }) {
+            let name = preview
+                .project
+                .cabinet(&issue.entity_id)
+                .map(|(_, _, c)| c.name.as_str())
+                .unwrap_or(&issue.entity_id);
+            return Err(format!("{name}: {}", issue.message));
+        }
         let prior: std::collections::BTreeSet<_> = self
             .project
             .rooms
@@ -299,6 +317,10 @@ impl Session {
                 ));
             }
         }
+        Ok(())
+    }
+    pub fn apply(&mut self, mut preview: ChangePreview) -> Result<(), String> {
+        self.validate_change(&preview)?;
         if preview.project == self.project {
             return Ok(());
         }

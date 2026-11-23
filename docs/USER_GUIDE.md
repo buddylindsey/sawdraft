@@ -80,3 +80,17 @@ Delete cabinet is beside its name. Deleting leaves a gap and preserves every nei
 Click a drawer front, or its drawer button in the cabinet panel, to inspect front, opening, box and usable dimensions, slide rules and associated parts. Lock visible front height or clear opening height; Equalize clears drawer-height locks in that section.
 
 Shopping & Building keeps a captured scope (including its name). Use selected explicitly to change its target. Standalone shopping plan calculates whole stock and packages for that scope. Share of combined project purchases displays allocation only; it is not a list of whole sheets to buy. Expand a purchase to inspect contributing parts and cutting maps. Exports default to concise front/section build sheets; detailed part/machining pages are optional.
+
+### Everyday editing and smaller screens
+
+Length edits commit on Enter or when leaving an edited field. A rejected measurement restores the accepted value and shows the attempted value and reason beside the field. The saved project and cutting calculations retain accepted values. Undo, Redo and changing selection clear obsolete field drafts. Save processes the field commit before saving; rejected text is not saved as geometry.
+
+Use House and Details in the toolbar to open or collapse panels. House starts collapsed below 1200 pixels; Details starts hidden in Shopping & Building to give the list more room. The selection is retained. Room/run guidance identifies the next action; replace starting dimensions with measured site values. Add appliances through the selected run's Add appliance opening control. Existing room obstacles are retained separately and do not establish refrigerator-upper links.
+
+The selected floor cabinet's Kick plate section is in Details. It shows an existing inherited base even before customization. Customize saves independent settings; neighboring bases keep their physical dimensions and identities. Saved snapshots are distinguished from live run defaults. Reset to current run defaults updates only that cabinet's base. Built-in base height is controlled from its group while each bottom module keeps its own assembly.
+
+Inches/Millimeters changes presentation only, without changing project revision or exact construction dimensions. Inch display keeps ordinary fractions through 1/64; other values use three decimals. Metric display uses two decimals. The approximation mark (≈) identifies a display rounding; hover over an input or open the drawer's technical details for exact values. Merely focusing an input does not replace an exact value with its rounded display. Printed drawing approximations use ~; exact cut and machining dimensions remain in the CSV output. Never substitute a rounded drawing label for a fabrication dimension or a manufacturer rule.
+
+Shopping leads with physical sheets, boards, or hardware packages to buy. Expand usage/details for existing stock, consumption, leftovers and purchase contributors. Buy for this scope recalculates whole purchases for the named scope; Share of house purchases is an allocation of the combined project plan. An unavailable or incomplete estimate identifies missing prices or excluded parts. A zero known subtotal does not mean a zero-cost build.
+
+Review lists use Fix, Verify and Note, ordered by urgency and named object. Repeated messages are consolidated; technical details retain the affected identities. Missing manufacturer or mounting evidence remains provisional.

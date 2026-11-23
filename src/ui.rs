@@ -1,7 +1,10 @@
 //! Native desktop interface. Editable values always change the authoritative project.
+mod base_editor;
 mod drawer_inspection;
+mod input_fields;
 mod layout_editor;
 mod layout_extras;
+mod navigation;
 mod shopping;
 use crate::{
     application::{ChangePreview, Session, fit_run},
@@ -63,7 +66,16 @@ pub struct DesignerApp {
     layout_gaps: Vec<crate::layout::Gap>,
     alignment_target: String,
     buffers: BTreeMap<String, String>,
+    units: crate::measure::DisplayUnits,
+    field_errors: BTreeMap<String, String>,
+    dirty_fields: std::collections::BTreeSet<String>,
+    field_attempts: BTreeMap<String, (String, String)>,
+    input_entity: String,
+    input_revision: u64,
+    show_house: Option<bool>,
+    show_details: Option<bool>,
     pending: Option<ChangePreview>,
+    save_requested: Option<bool>,
     pending_recovery: bool,
     replace: Option<ReplaceAction>,
     allow_close: bool,
@@ -91,6 +103,8 @@ impl DesignerApp {
             .and_then(|r| r.runs.first())
             .map(|r| r.id.clone())
             .unwrap_or_default();
+        let input_revision = project.revision;
+        let input_entity = room_id.clone();
         let output_target = project.id.clone();
         let mut session = Session::new(project);
         session.path = path.clone();
@@ -128,7 +142,16 @@ impl DesignerApp {
             layout_gaps: vec![],
             alignment_target: String::new(),
             buffers: BTreeMap::new(),
+            units: crate::measure::DisplayUnits::Inches,
+            field_errors: BTreeMap::new(),
+            dirty_fields: std::collections::BTreeSet::new(),
+            field_attempts: BTreeMap::new(),
+            input_entity,
+            input_revision,
+            show_house: None,
+            show_details: None,
             pending: None,
+            save_requested: None,
             pending_recovery: false,
             replace: None,
             allow_close: false,
@@ -200,7 +223,7 @@ impl DesignerApp {
     }
     fn select(&mut self, id: String) {
         if self.selected != id {
-            self.buffers.clear();
+            self.clear_input_drafts();
         }
         if id.starts_with("gap:") {
             let found = self.session.project.rooms.iter().find_map(|room| {
@@ -298,11 +321,17 @@ impl DesignerApp {
         let preview = self.session.preview_project(project);
         if always || !preview.impacts.is_empty() {
             self.pending = Some(preview);
+            self.buffers.clear();
+            self.dirty_fields.clear();
         } else {
-            self.status = match self.session.apply(preview) {
-                Ok(()) => "Design updated. Parts and estimates recalculated.".into(),
-                Err(e) => e,
-            };
+            match self.session.apply(preview) {
+                Ok(()) => {
+                    self.status = "Design updated. Parts and estimates recalculated.".into();
+                    self.buffers.clear();
+                    self.dirty_fields.clear();
+                }
+                Err(error) => self.reject_edit(&error),
+            }
         }
     }
     fn save(&mut self, as_new: bool) -> bool {
@@ -320,8 +349,12 @@ impl DesignerApp {
         };
         match result {
             Ok(()) => {
-                self.status =
-                    "Project saved; the previous deliberate save is kept as a backup.".into();
+                self.status = if self.dirty_fields.is_empty() && self.field_errors.is_empty() {
+                    "Project saved; previous deliberate save kept as a backup.".into()
+                } else {
+                    "Accepted design saved; unapplied or rejected field text is not included."
+                        .into()
+                };
                 true
             }
             Err(e) => {
@@ -357,6 +390,15 @@ impl DesignerApp {
     /// Render one egui frame. Tests call this through Context::run with real pointer/key events.
     pub fn show(&mut self, ctx: &egui::Context) {
         self.widget_rects.clear();
+        self.field_attempts.clear();
+        if self.input_entity != self.selected {
+            self.clear_input_drafts();
+            self.input_entity = self.selected.clone();
+        } else if self.input_revision != self.session.project.revision {
+            self.buffers.clear();
+            self.dirty_fields.clear();
+        }
+        self.input_revision = self.session.project.revision;
         ctx.request_repaint_after(Duration::from_secs(1));
         let editing_enabled = self.pending.is_none()
             && self.replace.is_none()
@@ -381,244 +423,222 @@ impl DesignerApp {
             s.spacing.button_padding = Vec2::new(10., 6.);
         });
         if editing_enabled && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S)) {
-            self.save(false);
+            self.save_requested = Some(false);
         }
         if editing_enabled && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) {
             self.session.undo();
-            self.buffers.clear();
+            self.clear_input_drafts();
         }
         if editing_enabled && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Y)) {
             self.session.redo();
-            self.buffers.clear();
+            self.clear_input_drafts();
         }
-        egui::TopBottomPanel::top("toolbar").show(ctx,|ui|{if !editing_enabled{ui.disable();}
-            ui.horizontal(|ui|{
-                ui.label(egui::RichText::new("CABINET / WORKSHOP").strong().size(19.).color(Color32::from_rgb(23,83,79)));
-                ui.separator();
-                if self.button(ui,"new","New"){self.request_replace(ReplaceAction::New);}
-                if self.button(ui,"open","Open")&& let Some(p)=rfd::FileDialog::new().add_filter("Cabinet JSON",&["json"]).pick_file(){self.request_replace(ReplaceAction::Open(p));}
-                if self.button(ui,"save","Save"){self.save(false);}
-                if self.button(ui,"save_as","Save As"){self.save(true);}
-                if self.button(ui,"undo","Undo"){self.session.undo();self.buffers.clear();}
-                if self.button(ui,"redo","Redo"){self.session.redo();self.buffers.clear();}
-                if self.button(ui,"import","Import JSON"){self.import_open=true;}
-                if self.button(ui,"export","Export PDF + CSV"){self.export();}
-            });
-            ui.horizontal(|ui|{
-                ui.label(format!("{}  ·  revision {}{}",self.session.project.name,self.session.project.revision,if self.session.dirty{"  ·  unsaved"}else{""}));
-                ui.separator();ui.small("1  Measure room   →   2  Arrange cabinets   →   3  Review parts   →   4  Cut & buy");
-                ui.separator();
-                let previous_scope=self.output_scope;
-                let scope_control=egui::ComboBox::from_id_salt("output_scope").selected_text(format!("Scope: {:?}",self.output_scope)).show_ui(ui,|ui|{
-                    for scope in [OutputScope::Project,OutputScope::Room,OutputScope::Run,OutputScope::Cabinet,OutputScope::BuiltIn]{
-                        let response=ui.selectable_value(&mut self.output_scope,scope,format!("{scope:?}"));
-                        self.remember(format!("scope.{scope:?}"),&response);
-                    }
-                });
-                self.remember("scope.selector",&scope_control.response);
-                if previous_scope!=self.output_scope{self.capture_scope();}
-                if self.button(ui,"scope.use_selected","Use selected item"){self.capture_scope();}
-                ui.small(self.scope_name());
-                if self.button(ui,"source","Source JSON"){self.advanced_text=serde_json::to_string_pretty(&self.session.project).unwrap_or_default();self.advanced_open=true;}
-            });
-        });
+        self.toolbar(ctx, editing_enabled);
         let mut draft = self.session.project.clone();
         let source_revision = draft.revision;
-        egui::TopBottomPanel::bottom("issues").resizable(true).default_height(124.).min_height(70.).show(ctx,|ui|{if !editing_enabled{ui.disable();}
-            ui.horizontal(|ui|{ui.strong(format!("Review · {} issues",self.session.design.issues.len()));ui.separator();ui.label(&self.status);});
-            egui::ScrollArea::vertical().id_salt("issues_scroll").show(ui,|ui|{
-                let issues=self.session.design.issues.clone();
-                if issues.is_empty(){ui.colored_label(Color32::from_rgb(30,111,106),"No design issues. Review the cutting plan before making physical cuts.");}
-                for (i,issue) in issues.iter().enumerate(){
-                    let label=format!("{:?} · {} · {}  →  {}",issue.severity,issue.entity_id,issue.field,issue.message);
-                    let r=ui.add(egui::Button::new(label).wrap().selected(self.selected==issue.entity_id));
-                    self.remember(format!("issue.{i}"),&r);
-                    if r.clicked(){self.select(issue.entity_id.clone());self.status=format!("Review {}: {}",issue.field,issue.message);}
-                }
-            });
-        });
-        egui::SidePanel::left("hierarchy")
-            .resizable(true)
-            .default_width(235.)
-            .width_range(185.0..=370.0)
-            .show(ctx, |ui| {
-                if !editing_enabled {
-                    ui.disable();
-                }
-                ui.heading("Your house");
-                ui.small("Select a cabinet to inspect its assembly.");
-                if self.button(ui, "project.settings", "Project · materials & prices") {
-                    self.selected = draft.id.clone();
-                    self.cabinet_id = None;
-                    self.buffers.clear();
-                }
-                if self.button(ui, "add_room", "+ Room") {
-                    let room = Room::new("New room");
-                    self.room_id = room.id.clone();
-                    self.selected = room.id.clone();
-                    draft.rooms.push(room);
-                }
-                egui::ScrollArea::vertical()
-                    .id_salt("tree_scroll")
-                    .show(ui, |ui| {
-                        let rooms = draft.rooms.clone();
-                        for room in rooms {
-                            let r = ui.selectable_label(
-                                self.selected == room.id,
-                                format!("▣  {}", room.name),
-                            );
-                            self.remember(format!("tree.{}", room.id), &r);
-                            if r.clicked() {
-                                self.select(room.id.clone());
-                            }
-                            ui.indent(&room.id, |ui| {
-                                for run in room.runs {
-                                    let r = ui.selectable_label(
-                                        self.selected == run.id,
-                                        format!(
-                                            "{}  {}",
-                                            if run.kind == RunKind::Island {
-                                                "◈"
-                                            } else {
-                                                "━"
-                                            },
-                                            run.name
-                                        ),
-                                    );
-                                    self.remember(format!("tree.{}", run.id), &r);
-                                    if r.clicked() {
-                                        self.select(run.id.clone());
+        self.issues_panel(ctx, editing_enabled);
+        let compact = ctx.content_rect().width() < 1200.;
+        let house_visible = self.show_house.unwrap_or(!compact);
+        let shopping = matches!(self.workspace, Workspace::Purchases | Workspace::Cutting);
+        if house_visible {
+            egui::SidePanel::left("hierarchy")
+                .resizable(true)
+                .default_width(235.)
+                .width_range(185.0..=370.0)
+                .show(ctx, |ui| {
+                    if !editing_enabled {
+                        ui.disable();
+                    }
+                    ui.heading("Your house");
+                    ui.small("Select a cabinet to inspect its assembly.");
+                    if self.button(ui, "project.settings", "Project · materials & prices") {
+                        self.selected = draft.id.clone();
+                        self.cabinet_id = None;
+                        self.buffers.clear();
+                    }
+                    if self.button(ui, "add_room", "+ Room") {
+                        let room = Room::new("New room");
+                        self.room_id = room.id.clone();
+                        self.selected = room.id.clone();
+                        draft.rooms.push(room);
+                    }
+                    egui::ScrollArea::vertical()
+                        .id_salt("tree_scroll")
+                        .show(ui, |ui| {
+                            let rooms = draft.rooms.clone();
+                            for room in rooms {
+                                let r = ui.selectable_label(
+                                    self.selected == room.id,
+                                    format!("▣  {}", room.name),
+                                );
+                                self.remember(format!("tree.{}", room.id), &r);
+                                if r.clicked() {
+                                    self.select(room.id.clone());
+                                }
+                                ui.indent(&room.id, |ui| {
+                                    for run in room.runs {
+                                        let r = ui.selectable_label(
+                                            self.selected == run.id,
+                                            format!(
+                                                "{}  {}",
+                                                if run.kind == RunKind::Island {
+                                                    "◈"
+                                                } else {
+                                                    "━"
+                                                },
+                                                run.name
+                                            ),
+                                        );
+                                        self.remember(format!("tree.{}", run.id), &r);
+                                        if r.clicked() {
+                                            self.select(run.id.clone());
+                                        }
+                                        ui.indent(&run.id, |ui| {
+                                            for opening in &run.appliance_openings {
+                                                let response = ui.selectable_label(
+                                                    self.selected == opening.id,
+                                                    format!(
+                                                        "Opening · {} · {}",
+                                                        opening.name, opening.width
+                                                    ),
+                                                );
+                                                self.remember(
+                                                    format!("tree.{}", opening.id),
+                                                    &response,
+                                                );
+                                                if response.clicked() {
+                                                    self.select(opening.id.clone());
+                                                }
+                                            }
+                                            for group in &run.built_ins {
+                                                let response = ui.selectable_label(
+                                                    self.selected == group.id,
+                                                    format!("Built-in · {}", group.name),
+                                                );
+                                                self.remember(
+                                                    format!("tree.{}", group.id),
+                                                    &response,
+                                                );
+                                                if response.clicked() {
+                                                    self.select(group.id.clone());
+                                                }
+                                            }
+                                            for cab in &run.cabinets {
+                                                let r = ui.selectable_label(
+                                                    self.selected == cab.id,
+                                                    format!("▤  {} · {}", cab.name, cab.width),
+                                                );
+                                                self.remember(format!("tree.{}", cab.id), &r);
+                                                if r.clicked() {
+                                                    self.select(cab.id.clone());
+                                                }
+                                            }
+                                        });
                                     }
-                                    ui.indent(&run.id, |ui| {
-                                        for opening in &run.appliance_openings {
-                                            let response = ui.selectable_label(
-                                                self.selected == opening.id,
-                                                format!(
-                                                    "Opening · {} · {}",
-                                                    opening.name, opening.width
-                                                ),
-                                            );
-                                            self.remember(
-                                                format!("tree.{}", opening.id),
-                                                &response,
-                                            );
-                                            if response.clicked() {
-                                                self.select(opening.id.clone());
-                                            }
-                                        }
-                                        for group in &run.built_ins {
-                                            let response = ui.selectable_label(
-                                                self.selected == group.id,
-                                                format!("Built-in · {}", group.name),
-                                            );
-                                            self.remember(format!("tree.{}", group.id), &response);
-                                            if response.clicked() {
-                                                self.select(group.id.clone());
-                                            }
-                                        }
-                                        for cab in &run.cabinets {
-                                            let r = ui.selectable_label(
-                                                self.selected == cab.id,
-                                                format!("▤  {} · {}", cab.name, cab.width),
-                                            );
-                                            self.remember(format!("tree.{}", cab.id), &r);
-                                            if r.clicked() {
-                                                self.select(cab.id.clone());
-                                            }
-                                        }
-                                    });
+                                });
+                            }
+                            ui.separator();
+                            ui.strong("Add to this room");
+                            ui.horizontal(|ui| {
+                                if self.button(ui, "add_run", "+ Straight run") {
+                                    self.add_run(&mut draft, RunKind::Wall);
+                                }
+                                if self.button(ui, "add_island", "+ Island") {
+                                    self.add_run(&mut draft, RunKind::Island);
                                 }
                             });
-                        }
-                        ui.separator();
-                        ui.strong("Add to this room");
-                        ui.horizontal(|ui| {
-                            if self.button(ui, "add_run", "+ Straight run") {
-                                self.add_run(&mut draft, RunKind::Wall);
-                            }
-                            if self.button(ui, "add_island", "+ Island") {
-                                self.add_run(&mut draft, RunKind::Island);
-                            }
-                        });
-                        ui.separator();
-                        ui.strong("Cabinet presets");
-                        ui.small("Rectangular self-built wooden boxes");
-                        for (key, label, kind, preset) in [
-                            (
-                                "preset.three",
-                                "▤  Three equal drawers",
-                                CabinetKind::Base,
-                                0,
-                            ),
-                            (
-                                "preset.drawer_doors",
-                                "▥  Drawer above doors",
-                                CabinetKind::Base,
-                                1,
-                            ),
-                            ("preset.doors", "▥  Doors only", CabinetKind::Base, 2),
-                            ("preset.sink", "▱  Sink base", CabinetKind::Sink, 0),
-                            ("preset.upper", "▣  Upper cabinet", CabinetKind::Upper, 0),
-                            ("preset.tall", "▯  Tall cabinet", CabinetKind::Tall, 0),
-                        ] {
-                            if self.preset_button(ui, key, label, kind, preset) {
-                                self.add_cabinet(
-                                    &mut draft,
-                                    kind,
-                                    preset,
-                                    label
-                                        .trim_start_matches(['▤', '▥', '▱', '▣', '▯', ' '])
-                                        .trim(),
-                                );
-                            }
-                        }
-                        if self.button(ui, "preset.vanity", "▥ ▤ ▥  Double vanity") {
-                            self.add_vanity(&mut draft);
-                        }
-                        if let Some(id) = self.cabinet_id.clone() {
                             ui.separator();
-                            ui.strong("Cabinet parts");
-                            let parts: Vec<_> = self
-                                .session
-                                .design
-                                .parts
-                                .iter()
-                                .filter(|p| p.cabinet_id == id || p.shared_with.contains(&id))
-                                .cloned()
-                                .collect();
-                            for part in parts {
-                                let r = ui.selectable_label(
-                                    self.selected == part.id,
-                                    format!(
-                                        "{:02}  {} ×{}",
-                                        part.assembly_step, part.name, part.quantity
-                                    ),
-                                );
-                                self.remember(format!("part.{}", part.id), &r);
-                                if r.clicked() {
-                                    self.select(part.id.clone());
+                            ui.strong("Cabinet presets");
+                            ui.small("Rectangular self-built wooden boxes");
+                            for (key, label, kind, preset) in [
+                                (
+                                    "preset.three",
+                                    "▤  Three equal drawers",
+                                    CabinetKind::Base,
+                                    0,
+                                ),
+                                (
+                                    "preset.drawer_doors",
+                                    "▥  Drawer above doors",
+                                    CabinetKind::Base,
+                                    1,
+                                ),
+                                ("preset.doors", "▥  Doors only", CabinetKind::Base, 2),
+                                ("preset.sink", "▱  Sink base", CabinetKind::Sink, 0),
+                                ("preset.upper", "▣  Upper cabinet", CabinetKind::Upper, 0),
+                                ("preset.tall", "▯  Tall cabinet", CabinetKind::Tall, 0),
+                            ] {
+                                if self.preset_button(ui, key, label, kind, preset) {
+                                    self.add_cabinet(
+                                        &mut draft,
+                                        kind,
+                                        preset,
+                                        label
+                                            .trim_start_matches(['▤', '▥', '▱', '▣', '▯', ' '])
+                                            .trim(),
+                                    );
                                 }
                             }
-                        }
-                    });
-            });
-        egui::SidePanel::right("properties").resizable(true).default_width(325.).width_range(265.0..=520.0).show(ctx,|ui|{if !editing_enabled{ui.disable();}
-            ui.heading("Details");
-            ui.small("Inputs are editable. Calculated cuts stay linked to these inputs.");
-            egui::ScrollArea::vertical().id_salt("properties_scroll").show(ui,|ui|{
-                self.properties(ui,&mut draft);
-                ui.separator();
-                if self.button(ui,"advanced","Advanced · source JSON") {
-                    self.advanced_text=serde_json::to_string_pretty(&draft).unwrap_or_default();self.advanced_open=true;
-                }
-                ui.small("Profiles, stock, hardware rules, prices, plumbing and every supported input are also editable as validated source JSON.");
-            });
-        });
+                            if self.button(ui, "preset.vanity", "▥ ▤ ▥  Double vanity") {
+                                self.add_vanity(&mut draft);
+                            }
+                            if let Some(id) = self.cabinet_id.clone() {
+                                ui.separator();
+                                ui.strong("Cabinet parts");
+                                let parts: Vec<_> = self
+                                    .session
+                                    .design
+                                    .parts
+                                    .iter()
+                                    .filter(|p| p.cabinet_id == id || p.shared_with.contains(&id))
+                                    .cloned()
+                                    .collect();
+                                for part in parts {
+                                    let r = ui.selectable_label(
+                                        self.selected == part.id,
+                                        format!(
+                                            "{:02}  {} ×{}",
+                                            part.assembly_step, part.name, part.quantity
+                                        ),
+                                    );
+                                    self.remember(format!("part.{}", part.id), &r);
+                                    if r.clicked() {
+                                        self.select(part.id.clone());
+                                    }
+                                }
+                            }
+                        });
+                });
+        }
+        if self.show_details.unwrap_or(!shopping) {
+            egui::SidePanel::right("properties")
+                .resizable(true)
+                .default_width(305.)
+                .width_range(245.0..=420.0)
+                .show(ctx, |ui| {
+                    if !editing_enabled {
+                        ui.disable();
+                    }
+                    ui.heading("Details");
+                    ui.small("Inputs are editable. Calculated cuts stay linked to these inputs.");
+                    egui::ScrollArea::vertical()
+                        .id_salt("properties_scroll")
+                        .show(ui, |ui| {
+                            self.properties(ui, &mut draft);
+                            ui.separator();
+                            if self.button(ui, "advanced", "Advanced · source JSON") {
+                                self.advanced_text =
+                                    serde_json::to_string_pretty(&draft).unwrap_or_default();
+                                self.advanced_open = true;
+                            }
+                        });
+                });
+        }
         egui::CentralPanel::default().show(ctx, |ui| {
             if !editing_enabled {
                 ui.disable();
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 for (w, label) in [
                     (Workspace::Plan, "Layout"),
                     (Workspace::Cabinet, "Cabinet"),
@@ -687,6 +707,13 @@ impl DesignerApp {
             self.proposal(draft, false);
         }
         self.dialogs(ctx);
+        if let Some(as_new) = self.save_requested.take() {
+            if self.pending.is_none() {
+                self.save(as_new);
+            } else {
+                self.status = "Review or cancel the proposed change before saving.".into();
+            }
+        }
         if self.last_recovery.elapsed() > Duration::from_secs(30) && self.session.dirty {
             if let Err(e) = self.session.save_recovery() {
                 self.status = format!("Recovery write failed: {e}");
@@ -897,77 +924,6 @@ impl DesignerApp {
         self.add_cabinet(project, CabinetKind::Base, 0, "Center drawers");
         self.add_cabinet(project, CabinetKind::Sink, 0, "Right basin");
     }
-    fn length(&mut self, ui: &mut egui::Ui, key: &str, label: &str, value: &mut Length) {
-        ui.horizontal(|ui| {
-            ui.label(label);
-            let text = self
-                .buffers
-                .entry(key.into())
-                .or_insert_with(|| value.to_string());
-            let r = ui.add(
-                egui::TextEdit::singleline(text)
-                    .id_salt(key)
-                    .desired_width(105.),
-            );
-            let commit =
-                r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-            let parsed = if commit {
-                Some(text.parse::<Length>())
-            } else {
-                None
-            };
-            self.remember(key, &r);
-            if let Some(result) = parsed {
-                match result {
-                    Ok(v) => {
-                        *value = v;
-                    }
-                    Err(e) => {
-                        self.status = e;
-                    }
-                }
-            }
-        });
-    }
-    fn optional_length(
-        &mut self,
-        ui: &mut egui::Ui,
-        key: &str,
-        label: &str,
-        value: &mut Option<Length>,
-    ) {
-        ui.horizontal(|ui| {
-            ui.label(label);
-            let text = self
-                .buffers
-                .entry(key.into())
-                .or_insert_with(|| value.map(|v| v.to_string()).unwrap_or_default());
-            let r = ui.add(
-                egui::TextEdit::singleline(text)
-                    .id_salt(key)
-                    .hint_text("auto / unknown")
-                    .desired_width(100.),
-            );
-            let commit =
-                r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-            let parsed = if commit {
-                Some(if text.trim().is_empty() {
-                    Ok(None)
-                } else {
-                    text.parse::<Length>().map(Some)
-                })
-            } else {
-                None
-            };
-            self.remember(key, &r);
-            if let Some(result) = parsed {
-                match result {
-                    Ok(v) => *value = v,
-                    Err(e) => self.status = e,
-                }
-            }
-        });
-    }
     fn properties(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         if self.drawer_properties(ui, project) || self.layout_properties(ui, project) {
             return;
@@ -1002,6 +958,7 @@ impl DesignerApp {
                 .cabinet(&id)
                 .and_then(|(_, _, c)| project.profile(c))
                 .cloned();
+            self.base_properties(ui, project, &id);
             if let Some(cab) = project.cabinet_mut(&id) {
                 ui.horizontal(|ui| {
                     ui.strong(&cab.name);
@@ -1718,11 +1675,14 @@ impl DesignerApp {
                 "Tape-measure input: 24, 24 1/2, 3/4 in. Millimeters such as 533 mm remain exact.",
             );
             ui.separator();
-            ui.strong("Openings & reserved spaces");
+            ui.strong("Room openings & obstacles");
+            ui.small("Reserve ranges, dishwashers and refrigerators using Add appliance opening in Layout for the selected run. Room obstacles below do not provide refrigerator-upper links.");
+            ui.small(
+                "Starting room dimensions are defaults. Replace them with your site measurements.",
+            );
             for kind in [
                 ObstacleKind::Door,
                 ObstacleKind::Window,
-                ObstacleKind::Appliance,
                 ObstacleKind::Plumbing,
             ] {
                 if self.button(
@@ -1867,6 +1827,7 @@ impl DesignerApp {
             }
             ui.small("Automatic sizing treats a stacked column as one envelope. Manual cabinet height edits require switching this run to manual.");
             ui.checkbox(&mut run.platform.enabled, "Default independent kick plates");
+            ui.small("Defaults supply bases still using run settings and newly added cabinets. Saved cabinet base settings stay unchanged.");
             self.length(
                 ui,
                 "run.platform_height",
@@ -2259,6 +2220,7 @@ impl DesignerApp {
         }
     }
     fn drawing(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        self.setup_guidance(ui, project);
         if matches!(self.workspace, Workspace::Plan | Workspace::Elevation) {
             self.layout_tools(ui, project);
         }
@@ -2292,7 +2254,10 @@ impl DesignerApp {
                     ui.selectable_value(&mut self.part_view, true, "Selected part");
                 }
             }
-            if self.workspace == Workspace::Elevation {
+            if self.workspace == Workspace::Elevation
+                && crate::layout::run(project, &self.run_id)
+                    .is_some_and(|(_, r)| r.kind == RunKind::Island)
+            {
                 ui.selectable_value(&mut self.face, 0, "Face 1");
                 ui.selectable_value(&mut self.face, 1, "Opposing face 2");
             }
@@ -2344,10 +2309,11 @@ impl DesignerApp {
                 }
             }
         };
-        ui.small("Click to select · drag cabinets with visible edge guides · Shift bypasses snapping · scroll to zoom · middle-drag to pan");
+        ui.small("Drag to move · Shift: no snap · wheel: zoom · middle-drag: pan");
         self.paint_scene(ui, scene, project);
     }
     fn paint_scene(&mut self, ui: &mut egui::Ui, scene: Scene, project: &mut Project) {
+        let scene = scene.present(self.units);
         let (rect, response) = ui.allocate_exact_size(
             ui.available_size().max(Vec2::new(100., 100.)),
             Sense::click_and_drag(),
@@ -2372,6 +2338,8 @@ impl DesignerApp {
         }
         let point = |x: f64, y: f64| origin + Vec2::new(x as f32 * scale, y as f32 * scale);
         let mut hits = Vec::new();
+        let mut text_bounds: Vec<Rect> = vec![];
+        let mut hidden_labels = false;
         for shape in scene.shapes {
             match shape {
                 Shape::Rect {
@@ -2467,16 +2435,52 @@ impl DesignerApp {
                         Stroke::new(1., color(&stroke)),
                     );
                 }
-                Shape::Text { x, y, text, size } => {
-                    painter.text(
-                        point(x, y),
-                        egui::Align2::LEFT_TOP,
+                Shape::Text {
+                    x,
+                    y,
+                    text,
+                    size: _,
+                    ..
+                } => {
+                    let pos = point(x, y);
+                    let available = hits
+                        .iter()
+                        .rev()
+                        .find(|(r, _, _)| r.contains(pos))
+                        .map(|(r, _, _)| (r.right() - pos.x - 2.).max(24.))
+                        .unwrap_or(rect.right() - pos.x - 4.)
+                        .max(24.);
+                    let mut job = egui::text::LayoutJob::simple(
                         text,
-                        egui::FontId::proportional((size as f32).clamp(10., 16.)),
+                        egui::FontId::proportional(11.),
                         Color32::from_rgb(42, 58, 51),
+                        available,
                     );
+                    job.wrap.max_rows = 1;
+                    job.wrap.break_anywhere = true;
+                    job.wrap.overflow_character = Some('…');
+                    let galley = painter.layout_job(job);
+                    let bounds = Rect::from_min_size(pos, galley.size());
+                    if text_bounds
+                        .iter()
+                        .any(|prior| prior.intersects(bounds.expand(1.)))
+                    {
+                        hidden_labels = true;
+                    } else if rect.intersects(bounds) {
+                        painter.galley(pos, galley, Color32::from_rgb(42, 58, 51));
+                        text_bounds.push(bounds);
+                    }
                 }
             }
+        }
+        if hidden_labels {
+            painter.text(
+                rect.left_bottom() + Vec2::new(8., -16.),
+                egui::Align2::LEFT_TOP,
+                "Zoom in for more dimensions",
+                egui::FontId::proportional(11.),
+                Color32::from_rgb(42, 58, 51),
+            );
         }
         if let Some(pos) = response.interact_pointer_pos() {
             let hit = hits
@@ -2776,8 +2780,8 @@ impl DesignerApp {
             egui::Window::new("Review proposed change").collapsible(false).resizable(true).default_width(710.).show(ctx,|ui|{
                 let preview=self.pending.as_ref().unwrap();
                 ui.label("Inspect the consequences before applying this design.");
-                for summary in &preview.summary{ui.label(summary);}
-                egui::ScrollArea::vertical().max_height(400.).show(ui,|ui|{
+                egui::ScrollArea::vertical().max_height((ctx.content_rect().height()*0.65).min(500.)).show(ui,|ui|{
+                    for summary in &preview.summary{ui.label(summary);}
                     for impact in &preview.impacts{
                         ui.group(|ui|{
                             ui.strong(format!("{} · physically {:?}",impact.name,impact.state));
@@ -2786,10 +2790,18 @@ impl DesignerApp {
                             ui.collapsing("Full old/new part details",|ui|{ui.monospace(serde_json::to_string_pretty(&(before,&impact.after)).unwrap_or_default());});
                         });
                     }
-                    for issue in &preview.design.issues {ui.label(format!("{:?}: {}",issue.severity,issue.message));}
+                    let mut grouped=std::collections::BTreeMap::new();
+                    for issue in &preview.design.issues{
+                        let rank=match issue.severity{Severity::Error=>0,Severity::Provisional=>1,Severity::Warning=>2};
+                        *grouped.entry((rank,issue.entity_id.clone(),issue.message.clone())).or_insert(0usize)+=1;
+                    }
+                    for ((rank,id,message),count) in grouped{
+                        let name=preview.project.cabinet(&id).map(|(_,_,c)|c.name.clone()).or_else(||preview.project.rooms.iter().flat_map(|r|&r.runs).flat_map(|r|r.built_ins.iter().map(|g|(&g.id,&g.name)).chain(r.appliance_openings.iter().map(|o|(&o.id,&o.name)))).find(|(key,_)|**key==id).map(|(_,name)|name.clone())).unwrap_or_else(||"Project / run".into());
+                        ui.label(format!("{} · {name}: {message}{}",match rank{0=>"Fix",1=>"Verify",_=>"Note"},if count>1{format!(" ({count} occurrences)")}else{String::new()}));
+                    }
                 });
                 for error in &preview.blocking_errors { ui.colored_label(Color32::RED,error); }
-                let valid=preview.blocking_errors.is_empty();
+                let valid=self.session.validate_change(preview).is_ok();
                 ui.horizontal(|ui|{ui.add_enabled_ui(valid,|ui|{apply=self.button(ui,"preview.apply","Apply proposed change");});cancel=self.button(ui,"preview.cancel","Cancel");});
             });
             if apply && let Some(p) = self.pending.take() {
@@ -2826,13 +2838,13 @@ impl DesignerApp {
                         Err(e) => e,
                     };
                 }
-                self.buffers.clear();
+                self.clear_input_drafts();
                 self.normalize_selection();
             }
             if cancel {
                 self.pending = None;
                 self.pending_recovery = false;
-                self.buffers.clear();
+                self.clear_input_drafts();
                 self.normalize_selection();
                 self.status = "Proposal cancelled. Original design retained.".into();
             }
