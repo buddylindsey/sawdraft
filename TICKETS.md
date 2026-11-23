@@ -1046,7 +1046,7 @@ This explicitly supersedes earlier requirements to expose executable cutting seq
 
 ## TICKET-007: Size cabinets before adding and design from elevation
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-23
 
 ### Problem Statement
@@ -1085,6 +1085,14 @@ Use shared operations and real GUI event seams. Cover exact 30-inch base and upp
 ### Out of Scope
 
 New cabinet construction, new appliance purchasing integrations, automatic neighbor rearrangement, new 3D/plan tooling, new countertops, or physical schema changes.
+
+### Completion Notes
+
+Implemented on `implement/TICKET-007-elevation-placement` in `73a322b` and review fix `d2afa36`. Cabinet/upper presets that exceed the selected interval now open a width dialog prefilled with the exact fitting body width and offset. Complete upper geometry, shelf, preset identities and inherited hardware are preserved. Add-here also offers the shared fit suggestion. Undercounter refrigerator and custom-label appliance presets expose label and clear dimensions before commit using compatible Other semantics. The Plan pane/coordinate branches are removed; elevation uses whole-cabinet-first/component-next selection with stable viewport and contextual Details.
+
+Architecture consultation covered full preset reuse, exact panel/scribe fitting, immutable target/revision and generic appliance compatibility. Independent review found a failed vanity insertion lost its selected-gap state after rollback; the project and complete insertion/selection state now restore, with a regression proving a subsequent individual cabinet succeeds in that same space. Focused re-review returned clear.
+
+Verification: all 119 tests passed; strict all-target/all-feature Clippy, formatting/diff checks and GUI build passed. Tests cover 30-inch base/upper placement, shelf/mount preservation, cancel/Escape, stale revisions, applied panels/scribes, no fallback, failed compound rollback, save/undo, undercounter metadata/readiness and two-stage selection after real wheel zoom/middle-pan. Native eframe captures exercised the base overflow/edit/add flow at 1600×1000, a 30-inch upper dialog/add at 1000×700, both custom-labeled appliance presets, and whole/component lower/upper selection at both sizes. The new dialogs, appliance form and elevation/Details results were visually inspected. No blocking findings remain.
 
 ### Further Notes
 
