@@ -126,7 +126,7 @@ impl DesignerApp {
             room_id,
             run_id,
             cabinet_id: None,
-            workspace: Workspace::Plan,
+            workspace: Workspace::Elevation,
             widget_rects: BTreeMap::new(),
             view: View::Front,
             part_view: false,
@@ -675,7 +675,11 @@ impl DesignerApp {
                     let r = ui.selectable_label(active, label);
                     self.remember(format!("workspace.{w:?}"), &r);
                     if r.clicked() && !active {
-                        self.workspace = w;
+                        self.workspace = if w == Workspace::Plan {
+                            Workspace::Elevation
+                        } else {
+                            w
+                        };
                         self.pan = Vec2::ZERO;
                         self.zoom = 1.;
                     }
@@ -2902,7 +2906,7 @@ impl DesignerApp {
                         .unwrap_or_default();
                     self.selected = self.room_id.clone();
                     self.cabinet_id = None;
-                    self.workspace = Workspace::Plan;
+                    self.workspace = Workspace::Elevation;
                     self.status="Recovered snapshot opened with its physical progress/history. Deliberate save is unchanged until you Save.".into();
                 } else {
                     self.status = match self.session.apply(p) {

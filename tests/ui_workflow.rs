@@ -246,6 +246,9 @@ fn plan_drag_snaps_and_zoom_does_not_change_source_dimensions() {
     let id = app.cabinet_id.clone().unwrap();
     let original = app.session.project.cabinet(&id).unwrap().2.clone();
     click(&ctx, &mut app, "workspace.Plan");
+    assert_eq!(app.workspace, Workspace::Elevation);
+    click(&ctx, &mut app, "workspace.Plan");
+    assert_eq!(app.workspace, Workspace::Plan);
     let rect = app.widget_rects[&format!("drawing.{id}")];
     let start = rect.center();
     let scale = rect.width() / original.width.inches() as f32;

@@ -16,7 +16,7 @@ Measurements accept whole inches (`24`), fractions (`3/4`), mixed fractions (`24
 
 ## Finding your way around
 
-The left panel lists rooms, runs and cabinets. Selecting a cabinet immediately opens its front inspection. Numbered parts refer to the same physical identities as cut lists and exports. The main workspaces are **Layout**, **Cabinet**, and **Shopping & Building**. Layout offers plan/elevation views; Shopping & Building offers the shopping list and cutting plans. The right panel exposes selected source inputs; issues and save feedback appear at the bottom.
+The left panel lists rooms, runs and cabinets. Selecting a cabinet immediately opens its front inspection. Numbered parts refer to the same physical identities as cut lists and exports. The main workspaces are **Layout**, **Cabinet**, and **Shopping & Building**. Layout opens in Elevation; choose Plan for the overhead view. Shopping & Building offers the shopping list and cutting plans. The right panel exposes selected source inputs; issues and save feedback appear at the bottom.
 
 The cabinet toolbar directly exposes **Front**, **Back**, **Left**, **Right**, **Top**, **Bottom** and **Section**. Click a drawn part or a part in the left list for raw blank/finished dimensions, thickness, material, grain, machining and assembly step. **Edit controlling cabinet inputs** returns to source dimensions. Derived cut sizes are not independently editable.
 
