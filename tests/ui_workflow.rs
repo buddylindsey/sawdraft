@@ -234,7 +234,7 @@ fn reviewing_recovery_preserves_physical_progress_and_the_deliberate_save() {
 }
 
 #[test]
-fn plan_drag_snaps_and_zoom_does_not_change_source_dimensions() {
+fn elevation_drag_snaps_and_zoom_does_not_change_source_dimensions() {
     let ctx = egui::Context::default();
     let mut project = defaults::empty_project();
     project.rooms.clear();
@@ -245,10 +245,9 @@ fn plan_drag_snaps_and_zoom_does_not_change_source_dimensions() {
     click(&ctx, &mut app, "preset.three");
     let id = app.cabinet_id.clone().unwrap();
     let original = app.session.project.cabinet(&id).unwrap().2.clone();
-    click(&ctx, &mut app, "workspace.Plan");
+    click(&ctx, &mut app, "workspace.Elevation");
     assert_eq!(app.workspace, Workspace::Elevation);
-    click(&ctx, &mut app, "workspace.Plan");
-    assert_eq!(app.workspace, Workspace::Plan);
+    assert!(!app.widget_rects.contains_key("workspace.Plan"));
     let rect = app.widget_rects[&format!("drawing.{id}")];
     let start = rect.center();
     let scale = rect.width() / original.width.inches() as f32;
@@ -597,7 +596,7 @@ fn appliance_reservation_drawer_inspection_and_deletion_leave_a_real_gap() {
     let mut app = isolated_app(defaults::empty_project());
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
-    click(&ctx, &mut app, "workspace.Plan");
+    click(&ctx, &mut app, "workspace.Elevation");
     select_first_empty(&ctx, &mut app);
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.Dishwasher");
@@ -659,7 +658,7 @@ fn canceling_new_appliance_clears_the_temporary_selection() {
     let mut app = isolated_app(defaults::empty_project());
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
-    click(&ctx, &mut app, "workspace.Plan");
+    click(&ctx, &mut app, "workspace.Elevation");
     select_first_empty(&ctx, &mut app);
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.Refrigerator");
@@ -1182,8 +1181,11 @@ fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
     let before = app.session.project.clone();
     click(&ctx, &mut app, "preset.three");
     assert_eq!(before, app.session.project);
-    click(&ctx, &mut app, "insert.choice");
-    click(&ctx, &mut app, "insert.choice.ThreeDrawers");
+    assert!(
+        app.widget_rects.contains_key("insert.width"),
+        "Narrow selected space opens sizing dialog"
+    );
+    edit(&ctx, &mut app, "insert.width", "80");
     click(&ctx, &mut app, "insert.add");
     assert_eq!(before, app.session.project);
     edit(&ctx, &mut app, "insert.width", "24");

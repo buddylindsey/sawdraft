@@ -2,6 +2,7 @@
 mod base_editor;
 mod cutting_view;
 mod drawer_inspection;
+mod elevation_view;
 mod input_fields;
 mod insert;
 mod layout_editor;
@@ -24,7 +25,6 @@ use std::{
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Workspace {
-    Plan,
     Elevation,
     Cabinet,
     Cutting,
@@ -67,6 +67,7 @@ pub struct DesignerApp {
     layout_band_upper: bool,
     selected_gap: Option<crate::layout::Gap>,
     insert_draft: Option<insert::InsertDraft>,
+    width_dialog: Option<insert::InsertDraft>,
     layout_gaps: Vec<crate::layout::Gap>,
     alignment_target: String,
     buffers: BTreeMap<String, String>,
@@ -145,6 +146,7 @@ impl DesignerApp {
             layout_band_upper: false,
             selected_gap: None,
             insert_draft: None,
+            width_dialog: None,
             layout_gaps: vec![],
             alignment_target: String::new(),
             buffers: BTreeMap::new(),
@@ -188,7 +190,7 @@ impl DesignerApp {
             self.select(id);
         }
         match name {
-            "plan" => self.workspace = Workspace::Plan,
+            "plan" => self.workspace = Workspace::Elevation,
             "elevation" => self.workspace = Workspace::Elevation,
             "cutting" => self.workspace = Workspace::Cutting,
             "costs" => self.workspace = Workspace::Purchases,
@@ -231,6 +233,7 @@ impl DesignerApp {
         if self.selected != id {
             self.clear_input_drafts();
             self.insert_draft = None;
+            self.width_dialog = None;
             if !id.starts_with("gap:") {
                 self.selected_gap = None;
             }
@@ -420,7 +423,8 @@ impl DesignerApp {
             && self.replace.is_none()
             && self.recovery.is_none()
             && !self.import_open
-            && !self.advanced_open;
+            && !self.advanced_open
+            && self.width_dialog.is_none();
         if editing_enabled
             && !ctx.wants_keyboard_input()
             && self.cabinet_id.as_deref() == Some(self.selected.as_str())
@@ -662,14 +666,12 @@ impl DesignerApp {
             }
             ui.horizontal_wrapped(|ui| {
                 for (w, label) in [
-                    (Workspace::Plan, "Layout"),
+                    (Workspace::Elevation, "Layout"),
                     (Workspace::Cabinet, "Cabinet"),
                     (Workspace::Purchases, "Shopping & Building"),
                 ] {
                     let active = match w {
-                        Workspace::Plan => {
-                            matches!(self.workspace, Workspace::Plan | Workspace::Elevation)
-                        }
+                        Workspace::Elevation => self.workspace == Workspace::Elevation,
                         Workspace::Purchases => {
                             matches!(self.workspace, Workspace::Purchases | Workspace::Cutting)
                         }
@@ -678,33 +680,14 @@ impl DesignerApp {
                     let r = ui.selectable_label(active, label);
                     self.remember(format!("workspace.{w:?}"), &r);
                     if r.clicked() && !active {
-                        self.workspace = if w == Workspace::Plan {
-                            Workspace::Elevation
-                        } else {
-                            w
-                        };
+                        self.workspace = w;
                         self.pan = Vec2::ZERO;
                         self.zoom = 1.;
                     }
                 }
             });
             ui.separator();
-            if matches!(self.workspace, Workspace::Plan | Workspace::Elevation) {
-                ui.horizontal(|ui| {
-                    for (w, label) in [
-                        (Workspace::Plan, "Plan"),
-                        (Workspace::Elevation, "Elevation"),
-                    ] {
-                        let r = ui.selectable_label(self.workspace == w, label);
-                        self.remember(format!("workspace.{w:?}"), &r);
-                        if r.clicked() {
-                            self.workspace = w;
-                            self.pan = Vec2::ZERO;
-                            self.zoom = 1.;
-                        }
-                    }
-                });
-            } else if matches!(self.workspace, Workspace::Purchases | Workspace::Cutting) {
+            if matches!(self.workspace, Workspace::Purchases | Workspace::Cutting) {
                 ui.horizontal(|ui| {
                     for (w, label) in [
                         (Workspace::Purchases, "Shopping list"),
@@ -724,6 +707,7 @@ impl DesignerApp {
                 _ => self.drawing(ui, &mut draft),
             }
         });
+        self.cabinet_width_dialog(ctx, &mut draft);
         if source_revision != self.session.project.revision {
             draft.progress = self.session.project.progress.clone();
             draft.build_history = self.session.project.build_history.clone();
@@ -850,7 +834,13 @@ impl DesignerApp {
         room.runs.push(run);
         self.buffers.clear();
     }
-    fn add_cabinet(&mut self, project: &mut Project, kind: CabinetKind, preset: u8, name: &str) {
+    fn add_cabinet(
+        &mut self,
+        project: &mut Project,
+        kind: CabinetKind,
+        preset: u8,
+        name: &str,
+    ) -> bool {
         if self.selected.starts_with("gap:")
             && !self.selected_gap.as_ref().is_some_and(|gap| {
                 gap.run_id == self.run_id
@@ -862,99 +852,48 @@ impl DesignerApp {
             self.status =
                 "The selected empty area changed. Select an empty area again; nothing was added."
                     .into();
-            return;
+            return false;
         }
-        if !project
-            .rooms
-            .iter()
-            .any(|r| r.runs.iter().any(|run| run.id == self.run_id))
-        {
+        if crate::layout::run(project, &self.run_id).is_none() {
             self.add_run(project, RunKind::Wall);
         }
-        let placement_source = project.clone();
-        let run = project
-            .rooms
-            .iter_mut()
-            .flat_map(|r| &mut r.runs)
-            .find(|r| r.id == self.run_id)
-            .unwrap();
+        let (room, run) = crate::layout::run(project, &self.run_id).unwrap();
         let mut cab = Cabinet::preset(kind, name);
         if let Some(profile) = project.profiles.first() {
             cab.profile_id = profile.id.clone();
         }
-        // Empty slide/hinge and None handle/pin deliberately inherit persisted project defaults.
         cab.slide_id.clear();
         cab.hinge_id.clear();
         cab.pull_id = None;
         cab.shelf_pin_id = None;
-        let z = if kind == CabinetKind::Upper {
-            run.counter_height + run.upper_gap
-        } else {
-            Length::ZERO
-        };
-        let band_height = if kind == CabinetKind::Upper && run.auto_upper_height {
-            placement_source
-                .rooms
-                .iter()
-                .find(|r| r.id == self.room_id)
-                .map(|room| run.upper_height(room.ceiling))
-                .unwrap_or(cab.height)
-        } else {
-            cab.height
-        };
-        let target = if let Some(gap) = self.selected_gap.as_ref().filter(|g| g.run_id == run.id) {
-            if (kind == CabinetKind::Upper && gap.z != z)
-                || (kind != CabinetKind::Upper && gap.z != Length::ZERO)
-                || gap.end - gap.start < cab.width
-            {
-                self.status="The preset does not fit the selected empty area. Use Add here in Details to adjust its width; no other space was used.".into();
-                return;
-            }
-            Some(gap.clone())
-        } else {
-            crate::layout::gaps(&placement_source, &run.id, self.face, z, band_height)
-                .into_iter()
-                .find(|g| g.end - g.start >= cab.width)
-        };
-        if let Some(gap) = target {
-            cab.offset = gap.start;
-            cab.row = gap.row;
-        } else {
-            self.status="No valid gap fits this cabinet. Select a wider gap, edit the run, or use a narrower/custom cabinet.".into();
-            return;
-        }
+        cab.row = self.face;
         if preset == 1 {
             cab.sections[0].fronts = vec![
                 Front::new(FrontKind::Drawer),
                 Front::new(FrontKind::DoorPair),
             ];
             cab.sections[0].fronts[0].height = Some(l("6"));
-        }
-        if preset == 2 {
+        } else if preset == 2 {
             cab.sections[0].fronts = vec![Front::new(FrontKind::DoorPair)];
         }
         if kind == CabinetKind::Sink {
             cab.sinks.push(default_sink(cab.width));
         }
+        let z = if kind == CabinetKind::Upper {
+            run.counter_height + run.upper_gap
+        } else {
+            Length::ZERO
+        };
         if kind == CabinetKind::Upper {
-            if run.auto_upper_height
-                && let Some(room) = self
-                    .session
-                    .project
-                    .rooms
-                    .iter()
-                    .find(|r| r.id == self.room_id)
-            {
-                let available = run.upper_height(room.ceiling);
-                if available > Length::ZERO {
-                    cab.height = available;
-                } else {
-                    self.status =
-                        "Upper envelope is not positive; correct the installation references."
-                            .into();
-                }
+            cab.mount_height = z;
+            if run.auto_upper_height {
+                cab.height = run.upper_height(room.ceiling);
             }
-            cab.mount_height = run.counter_height + run.upper_gap;
+            if cab.height <= Length::ZERO {
+                self.status =
+                    "Upper envelope is not positive; correct installation references.".into();
+                return false;
+            }
             cab.sections[0].shelves.push(Shelf {
                 id: new_id("shelf"),
                 kind: ShelfKind::Adjustable,
@@ -962,20 +901,90 @@ impl DesignerApp {
                 depth: (cab.depth - l("2")).max(l("1")),
             });
         }
-        self.selected = cab.id.clone();
-        self.cabinet_id = Some(cab.id.clone());
-        run.cabinets.push(cab);
+        let gaps = if let Some(gap) = self.selected_gap.as_ref() {
+            if gap.z != z {
+                self.status="Select empty space in the upper area for an upper, or the lower area for a base cabinet.".into();
+                return false;
+            }
+            vec![gap.clone()]
+        } else {
+            crate::layout::gaps(project, &run.id, self.face, z, cab.height)
+        };
+        let mut fitting = Vec::new();
+        let mut reason =
+            "No empty area is available for this cabinet in the selected row and height band."
+                .to_owned();
+        for gap in gaps {
+            match crate::layout::fit_cabinet_to_gap(project, &gap, &cab) {
+                Ok(fitted) => fitting.push((gap, fitted)),
+                Err(error) => reason = error,
+            }
+        }
+        let choice = fitting
+            .iter()
+            .position(|(_, fit)| fit.width >= cab.width)
+            .or_else(|| {
+                fitting
+                    .iter()
+                    .enumerate()
+                    .max_by_key(|(_, (_, fit))| fit.width)
+                    .map(|(index, _)| index)
+            });
+        let Some(index) = choice else {
+            self.status = reason;
+            return false;
+        };
+        let (gap, fitted) = fitting.swap_remove(index);
+        if fitted.width < cab.width {
+            self.clear_input_drafts();
+            self.width_dialog = Some(insert::InsertDraft::sized_cabinet(
+                gap,
+                self.session.project.revision,
+                cab.width,
+                fitted,
+            ));
+            return false;
+        }
+        cab.offset = fitted.offset;
+        cab.row = fitted.row;
+        let id = cab.id.clone();
+        match crate::layout::place_in_gap(project, &gap, &crate::layout::GapItem::cabinet(cab)) {
+            Ok(next) => *project = next,
+            Err(error) => {
+                self.status = error;
+                return false;
+            }
+        }
+        self.selected = id.clone();
+        self.cabinet_id = Some(id);
         self.selected_gap = None;
         self.insert_draft = None;
         self.workspace = Workspace::Cabinet;
         self.view = View::Front;
         self.part_view = false;
-        self.buffers.clear();
+        self.clear_input_drafts();
+        true
     }
     fn add_vanity(&mut self, project: &mut Project) {
-        self.add_cabinet(project, CabinetKind::Sink, 0, "Left basin");
-        self.add_cabinet(project, CabinetKind::Base, 0, "Center drawers");
-        self.add_cabinet(project, CabinetKind::Sink, 0, "Right basin");
+        let before = project.clone();
+        let selected = self.selected.clone();
+        let cabinet = self.cabinet_id.clone();
+        let workspace = self.workspace;
+        for (kind, name) in [
+            (CabinetKind::Sink, "Left basin"),
+            (CabinetKind::Base, "Center drawers"),
+            (CabinetKind::Sink, "Right basin"),
+        ] {
+            if !self.add_cabinet(project, kind, 0, name) {
+                *project = before;
+                self.selected = selected;
+                self.cabinet_id = cabinet;
+                self.workspace = workspace;
+                self.width_dialog = None;
+                self.status="Not enough space for the complete three-cabinet vanity. Add and size the individual cabinets instead; nothing was added.".into();
+                return;
+            }
+        }
     }
     fn properties(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         if self.gap_properties(ui, project)
@@ -2291,388 +2300,6 @@ impl DesignerApp {
                     self.dimension(old.length),
                     self.dimension(old.thickness)
                 ));
-            }
-        }
-    }
-    fn drawing(&mut self, ui: &mut egui::Ui, project: &mut Project) {
-        self.setup_guidance(ui, project);
-        if matches!(self.workspace, Workspace::Plan | Workspace::Elevation) {
-            self.layout_tools(ui, project);
-        }
-        ui.horizontal_wrapped(|ui| {
-            if self.workspace == Workspace::Cabinet {
-                for (v, label) in [
-                    (View::Front, "Front"),
-                    (View::Back, "Back"),
-                    (View::Left, "Left"),
-                    (View::Right, "Right"),
-                    (View::Top, "Top"),
-                    (View::Bottom, "Bottom"),
-                    (View::Section, "Section"),
-                ] {
-                    let r = ui.selectable_label(self.view == v && !self.part_view, label);
-                    self.remember(format!("view.{label}"), &r);
-                    if r.clicked() {
-                        self.view = v;
-                        self.part_view = false;
-                        self.zoom = 1.;
-                        self.pan = Vec2::ZERO;
-                    }
-                }
-                if self
-                    .session
-                    .design
-                    .parts
-                    .iter()
-                    .any(|p| p.id == self.selected)
-                {
-                    ui.selectable_value(&mut self.part_view, true, "Selected part");
-                }
-            }
-            if self.workspace == Workspace::Elevation
-                && crate::layout::run(project, &self.run_id)
-                    .is_some_and(|(_, r)| r.kind == RunKind::Island)
-            {
-                ui.selectable_value(&mut self.face, 0, "Face 1");
-                ui.selectable_value(&mut self.face, 1, "Opposing face 2");
-            }
-            ui.checkbox(&mut self.dimensions, "Dimensions");
-            if self.button(ui, "drawing.fit", "Fit view") {
-                self.zoom = 1.;
-                self.pan = Vec2::ZERO;
-            }
-        });
-        if self.workspace == Workspace::Cabinet && self.cabinet_id.is_none() {
-            ui.label("Select a cabinet in the project tree, or add a preset.");
-            return;
-        }
-        let scene = match self.workspace {
-            Workspace::Plan => drawing::plan_scene_band(
-                &self.session.project,
-                &self.session.design,
-                &self.room_id,
-                Some(&self.selected),
-                self.dimensions,
-                self.layout_band_upper,
-            ),
-            Workspace::Elevation => drawing::elevation_scene_band(
-                &self.session.project,
-                &self.session.design,
-                &self.run_id,
-                self.face,
-                Some(&self.selected),
-                self.dimensions,
-                self.layout_band_upper,
-            ),
-            _ => {
-                if self.part_view {
-                    drawing::part_scene(
-                        &self.session.project,
-                        &self.session.design,
-                        &self.selected,
-                        self.dimensions,
-                    )
-                } else {
-                    drawing::cabinet_scene(
-                        &self.session.project,
-                        &self.session.design,
-                        self.cabinet_id.as_deref().unwrap_or(""),
-                        self.view,
-                        Some(&self.selected),
-                        self.dimensions,
-                    )
-                }
-            }
-        };
-        ui.small("Drag to move · Shift: no snap · wheel: zoom · middle-drag: pan");
-        self.paint_scene(ui, scene, project);
-    }
-    fn paint_scene(&mut self, ui: &mut egui::Ui, scene: Scene, project: &mut Project) {
-        let scene = scene.present(self.units);
-        let (rect, response) = ui.allocate_exact_size(
-            ui.available_size().max(Vec2::new(100., 100.)),
-            Sense::click_and_drag(),
-        );
-        self.remember("drawing.canvas", &response);
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 6., Color32::from_rgb(235, 239, 235));
-        let scale = ((rect.width() - 60.) / scene.width.max(1.) as f32)
-            .min((rect.height() - 60.) / scene.height.max(1.) as f32)
-            * self.zoom;
-        let origin = rect.center()
-            - Vec2::new(scene.width as f32, scene.height as f32) * scale / 2.
-            + self.pan;
-        if response.hovered() {
-            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-            if scroll.abs() > 0.1 {
-                self.zoom = (self.zoom * (scroll * 0.002).exp()).clamp(0.15, 12.);
-            }
-        }
-        if response.dragged_by(egui::PointerButton::Middle) {
-            self.pan += response.drag_delta();
-        }
-        let point = |x: f64, y: f64| origin + Vec2::new(x as f32 * scale, y as f32 * scale);
-        let mut hits = Vec::new();
-        let mut text_bounds: Vec<Rect> = vec![];
-        let mut hidden_labels = false;
-        for shape in scene.shapes {
-            match shape {
-                Shape::Rect {
-                    x,
-                    y,
-                    w,
-                    h,
-                    label,
-                    id,
-                    fill,
-                    stroke,
-                } => {
-                    let r = Rect::from_min_size(
-                        point(x, y),
-                        Vec2::new(w as f32 * scale, h as f32 * scale),
-                    );
-                    painter.rect_filled(r, 1., color(&fill));
-                    painter.rect_stroke(
-                        r,
-                        1.,
-                        Stroke::new(
-                            if id.as_deref() == Some(&self.selected) {
-                                2.5
-                            } else {
-                                1.
-                            },
-                            color(&stroke),
-                        ),
-                        egui::StrokeKind::Inside,
-                    );
-                    let _ = label; // Shape labels are metadata; explicit Text shapes supply visible annotations.
-                    if let Some(id) = id {
-                        self.widget_rects
-                            .entry(format!("drawing.{id}"))
-                            .or_insert(r);
-                        hits.push((
-                            r,
-                            vec![
-                                r.left_top(),
-                                r.right_top(),
-                                r.right_bottom(),
-                                r.left_bottom(),
-                            ],
-                            id,
-                        ));
-                    }
-                }
-                Shape::Polygon {
-                    points,
-                    label,
-                    id,
-                    fill,
-                    stroke,
-                } => {
-                    let points: Vec<_> = points.into_iter().map(|p| point(p[0], p[1])).collect();
-                    let r = Rect::from_points(&points);
-                    painter.add(egui::Shape::convex_polygon(
-                        points.clone(),
-                        color(&fill),
-                        Stroke::new(1., color(&stroke)),
-                    ));
-                    let _ = label; // Number/name text is emitted once by the shared drawing scene.
-                    if let Some(id) = id {
-                        self.widget_rects
-                            .entry(format!("drawing.{id}"))
-                            .or_insert(r);
-                        hits.push((r, points, id));
-                    }
-                }
-                Shape::Circle {
-                    x,
-                    y,
-                    r,
-                    fill,
-                    stroke,
-                } => {
-                    painter.circle(
-                        point(x, y),
-                        (r as f32 * scale).max(1.5),
-                        color(&fill),
-                        Stroke::new(1., color(&stroke)),
-                    );
-                }
-                Shape::Line {
-                    x1,
-                    y1,
-                    x2,
-                    y2,
-                    stroke,
-                } => {
-                    painter.line_segment(
-                        [point(x1, y1), point(x2, y2)],
-                        Stroke::new(1., color(&stroke)),
-                    );
-                }
-                Shape::Text {
-                    x,
-                    y,
-                    text,
-                    size: _,
-                    ..
-                } => {
-                    let pos = point(x, y);
-                    let available = hits
-                        .iter()
-                        .rev()
-                        .find(|(r, _, _)| r.contains(pos))
-                        .map(|(r, _, _)| (r.right() - pos.x - 2.).max(24.))
-                        .unwrap_or(rect.right() - pos.x - 4.)
-                        .max(24.);
-                    let mut job = egui::text::LayoutJob::simple(
-                        text,
-                        egui::FontId::proportional(11.),
-                        Color32::from_rgb(42, 58, 51),
-                        available,
-                    );
-                    job.wrap.max_rows = 1;
-                    job.wrap.break_anywhere = true;
-                    job.wrap.overflow_character = Some('…');
-                    let galley = painter.layout_job(job);
-                    let bounds = Rect::from_min_size(pos, galley.size());
-                    if text_bounds
-                        .iter()
-                        .any(|prior| prior.intersects(bounds.expand(1.)))
-                    {
-                        hidden_labels = true;
-                    } else if rect.intersects(bounds) {
-                        painter.galley(pos, galley, Color32::from_rgb(42, 58, 51));
-                        text_bounds.push(bounds);
-                    }
-                }
-            }
-        }
-        if hidden_labels {
-            painter.text(
-                rect.left_bottom() + Vec2::new(8., -16.),
-                egui::Align2::LEFT_TOP,
-                "Zoom in for more dimensions",
-                egui::FontId::proportional(11.),
-                Color32::from_rgb(42, 58, 51),
-            );
-        }
-        if let Some(pos) = response.interact_pointer_pos() {
-            let hit = hits
-                .iter()
-                .rev()
-                .find(|(r, points, _)| r.contains(pos) && point_in_polygon(pos, points))
-                .map(|(_, _, id)| id.clone());
-            if response.clicked()
-                && let Some(id) = hit.clone()
-            {
-                let prior_workspace = self.workspace;
-                let cabinet_hit = project.cabinet(&id).is_some();
-                self.select(id);
-                if cabinet_hit && matches!(prior_workspace, Workspace::Plan | Workspace::Elevation)
-                {
-                    self.workspace = prior_workspace;
-                }
-            }
-            let drag_cabinet = hit.and_then(|id| {
-                project
-                    .rooms
-                    .iter()
-                    .flat_map(|r| &r.runs)
-                    .flat_map(|r| &r.cabinets)
-                    .find(|c| {
-                        c.id == id
-                            || c.sections
-                                .iter()
-                                .any(|s| s.fronts.iter().any(|f| f.id == id))
-                    })
-                    .map(|c| c.id.clone())
-            });
-            if response.drag_started()
-                && matches!(self.workspace, Workspace::Plan | Workspace::Elevation)
-                && let Some(id) = drag_cabinet
-                && let Some((_, _, c)) = project.cabinet(&id)
-            {
-                self.drag_start = Some((
-                    id.clone(),
-                    c.offset,
-                    ui.input(|i| i.pointer.press_origin()).unwrap_or(pos),
-                ));
-                self.selected = id.clone();
-                self.cabinet_id = Some(id);
-                self.buffers.clear();
-            }
-            if (response.dragged() || response.drag_stopped())
-                && let Some((id, start, pointer_start)) = self.drag_start.clone()
-                && let Some((_, run, cabinet)) = project.cabinet(&id)
-            {
-                let delta = (pos - pointer_start) / scale;
-                let angle = (run.rotation as f32).to_radians();
-                let row_sign = if cabinet.row == 1 { -1. } else { 1. };
-                let inches = if self.workspace == Workspace::Plan {
-                    (delta.x * angle.cos() + delta.y * angle.sin()) * row_sign
-                } else {
-                    delta.x
-                };
-                let candidate = (start + Length::from_inches(inches as f64)).snap(l("1/8"));
-                let (offset, target) = if self.snap_enabled && !ui.input(|i| i.modifiers.shift) {
-                    crate::layout::snap_offset(
-                        project,
-                        &id,
-                        candidate,
-                        Length::from_inches((8. / scale) as f64),
-                    )
-                } else {
-                    (candidate, None)
-                };
-                let proposed = crate::layout::move_cabinet(project, &id, offset);
-                let valid = proposed.is_ok();
-                if let Some(bounds) = self.widget_rects.get(&format!("drawing.{id}")) {
-                    let distance = (offset - start).inches() as f32 * scale;
-                    let shift = if self.workspace == Workspace::Plan {
-                        Vec2::new(angle.cos(), angle.sin()) * distance * row_sign
-                    } else {
-                        Vec2::new(distance, 0.)
-                    };
-                    let preview = bounds.translate(shift);
-                    let color = if valid {
-                        Color32::from_rgb(20, 125, 110)
-                    } else {
-                        Color32::from_rgb(180, 55, 30)
-                    };
-                    painter.rect_stroke(
-                        preview,
-                        0.,
-                        Stroke::new(2., color),
-                        egui::StrokeKind::Outside,
-                    );
-                    painter.line_segment(
-                        [preview.left_top(), preview.left_bottom()],
-                        Stroke::new(2., color),
-                    );
-                    let label = match &proposed {
-                        Err(error) => error.clone(),
-                        Ok(_) => format!(
-                            "{} · position {} · hold Shift to bypass snapping",
-                            target.unwrap_or_else(|| "Move".into()),
-                            offset
-                        ),
-                    };
-                    painter.text(
-                        rect.left_top() + Vec2::new(10., 10.),
-                        egui::Align2::LEFT_TOP,
-                        label,
-                        egui::FontId::proportional(12.),
-                        color,
-                    );
-                }
-                if response.drag_stopped() {
-                    self.drag_start = None;
-                    match proposed {
-                        Ok(next) => *project = next,
-                        Err(error) => self.status = error,
-                    }
-                }
             }
         }
     }

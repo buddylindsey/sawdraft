@@ -16,11 +16,11 @@ Measurements accept whole inches (`24`), fractions (`3/4`), mixed fractions (`24
 
 ## Finding your way around
 
-The left panel lists rooms, runs and cabinets. Selecting a cabinet immediately opens its front inspection. Numbered parts refer to the same physical identities as cut lists and exports. The main workspaces are **Layout**, **Cabinet**, and **Shopping & Building**. Layout opens in Elevation; choose Plan for the overhead view. Shopping & Building offers the shopping list and cutting plans. The right panel exposes selected source inputs; issues and save feedback appear at the bottom.
+The left panel lists rooms, runs and cabinets. Selecting a cabinet immediately opens its front inspection. Numbered parts refer to the same physical identities as cut lists and exports. The main workspaces are **Layout**, **Cabinet**, and **Shopping & Building**. Layout uses Elevation; the interactive top-down Plan pane has been removed. Shopping & Building offers the shopping list and cutting plans. The right panel exposes selected source inputs; issues and save feedback appear at the bottom.
 
 The cabinet toolbar directly exposes **Front**, **Back**, **Left**, **Right**, **Top**, **Bottom** and **Section**. Click a drawn part or a part in the left list for raw blank/finished dimensions, thickness, material, grain, machining and assembly step. **Edit controlling cabinet inputs** returns to source dimensions. Derived cut sizes are not independently editable.
 
-Toggle **Dimensions** to reduce clutter. Scroll over drawings to zoom, middle-drag to pan, and use **Fit view** to restore automatic fitting. In Plan and Elevation, drag cabinets along their run; positions snap to 1/8 inch. Numeric offsets provide precision. **Duplicate** renews cabinet, section, front, shelf and sink identities. Earlier/later controls reorder adjacent cabinets.
+Toggle **Dimensions** to reduce clutter. Scroll over drawings to zoom, middle-drag to pan, and use **Fit view** to restore automatic fitting. In Elevation, drag cabinets along their run; positions snap to 1/8 inch. Numeric offsets provide precision. **Duplicate** renews cabinet, section, front, shelf and sink identities. Earlier/later controls reorder adjacent cabinets.
 
 ## Runs, uppers and islands
 
@@ -112,3 +112,12 @@ In **Cutting plans**, start with **Blanks by size**. Work through one material a
 Export the scope to get a PDF that starts with the shopping summary and grouped blank schedule, named cabinet front-view overview and run elevations, then grouped blanks and stock maps/label legends before cabinet reference drawings. **shop-summary.csv** and **cut-list-grouped.csv** accompany the detailed technical files; the latter retains exact dimensions and stable part labels. The packing engine compares twelve feasible strategies and keeps the better plan under its configured objective. It is a practical heuristic, not a guarantee of the best possible nesting.
 
 The report begins with cabinet names and front elevations, including room/run/face context and cabinet dimensions, so you can identify the design before using the grouped parts. Executable cutting sequences have been removed from the app and report export.
+
+
+## Fitting cabinets into remaining space
+
+Select an empty area to choose exactly where the cabinet belongs, then click a preset. If the preset is too wide, **Choose cabinet width** opens with a fitting width already suggested. A 30-inch opening can receive a 30-inch cabinet directly. The body width accounts for applied side panels and scribes; the dialog shows the available interval and position. Edit width or choose the suggested maximum, then **Add here**. Cancel or Escape leaves the design untouched. Without a selected interval, the app uses a fitting available interval or proposes the widest available space for confirmation. Upper presets retain their mounting height, shelf and ceiling envelope when narrowed.
+
+In Elevation, the first click inside a different cabinet or upper selects the whole cabinet and opens Details. Click a front, sink or part within the active cabinet to inspect that component. Both clicks keep Elevation and your zoom/pan. The explicit Cabinet workspace still provides all side and part views.
+
+For below-counter equipment, choose **Undercounter refrigerator** or **Undercounter appliance (custom label)** from Add here. Edit the label and clear width, height and depth before adding; a label such as Beverage fridge, Ice maker or Wine cooler can describe the actual equipment. These are real appliance openings, with unverified planning dimensions until model/clearance evidence is supplied; plain Reserved empty space remains a separate choice. Full-height refrigerator upper-link actions do not apply to these generic undercounter openings.

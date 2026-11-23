@@ -675,6 +675,28 @@ impl GapItem {
         }
     }
 }
+/// Size a complete new cabinet to the selected interval, retaining its construction and identity.
+/// The cabinet body excludes applied side treatments, so both width and offset must change.
+pub fn fit_cabinet_to_gap(p: &Project, g: &Gap, c: &Cabinet) -> Result<Cabinet, String> {
+    current_gap(p, g)?;
+    let (left, right) = horizontal(p, c);
+    let left_allowance = c.offset - left;
+    let right_allowance = right - c.offset - c.width;
+    let width = g.end - g.start - left_allowance - right_allowance;
+    if width <= Z {
+        return Err("No positive cabinet width remains after panels and scribes".into());
+    }
+    let mut fitted = c.clone();
+    fitted.offset = g.start + left_allowance;
+    fitted.width = width;
+    for sink in &mut fitted.sinks {
+        if sink.center_x == c.width / 2 {
+            sink.center_x = width / 2;
+        }
+    }
+    place_in_gap(p, g, &GapItem::cabinet(fitted.clone()))?;
+    Ok(fitted)
+}
 pub fn place_in_gap(p: &Project, g: &Gap, item: &GapItem) -> Result<Project, String> {
     current_gap(p, g)?;
     let (_, r) = run(p, &g.run_id).ok_or("Select an existing run")?;

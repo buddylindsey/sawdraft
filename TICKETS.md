@@ -1042,3 +1042,52 @@ All 111 tests, strict all-target/all-feature Clippy, formatting/diff checks and 
 This explicitly supersedes earlier requirements to expose executable cutting sequences in reports. The project still validates internally that selected layouts are feasible.
 
 ---
+
+
+## TICKET-007: Size cabinets before adding and design from elevation
+
+**Status:** in-progress
+**Created:** 2026-11-23
+
+### Problem Statement
+
+A preset wider than a remaining 30-inch space cannot be added directly, forcing the user to work around the UI. Undercounter refrigerators and custom-label undercounter appliances need clear opening presets. The top-down plan pane adds little value, and elevation clicks select individual fronts before the whole cabinet can be selected.
+
+### Solution
+
+When a cabinet/upper preset will not fit, open a width dialog with an exact suggested fitting width and editable dimensions before committing. Offer labeled undercounter refrigerator and generic appliance openings. Use elevation as the sole layout pane: the first hit within an inactive cabinet selects the whole cabinet; subsequent hits inside it select the specific component, staying in elevation and Details.
+
+### User Stories
+
+1. As a homeowner, I want to place a 30-inch cabinet into a 30-inch remaining interval directly, so that I do not add elsewhere and move/resize it afterward.
+2. As a homeowner, I want a suggested width accounting for panels/scribes and an editable field, so that I can choose the correct cabinet size before adding.
+3. As a homeowner, I want the same prompt for uppers, preserving their mounting height, shelves and construction settings, so that a narrower upper remains the same cabinet preset.
+4. As a homeowner, I want Cancel/Escape and invalid or stale proposals to leave the design unchanged, so that trying a fit is safe.
+5. As a homeowner, I want an undercounter refrigerator opening and a generic undercounter appliance I can label, so that unusual appliances fit into the measured run.
+6. As a homeowner, I want appliance label, width, height and depth editable before adding, so that placeholder dimensions are obvious and adjustable.
+7. As a homeowner, I want elevation to be the layout view without a Plan pane, so that one useful view handles selection and arrangement.
+8. As a homeowner, I want a first click to select a cabinet or upper and another click to select its component, so that I can edit both without accidental navigation.
+9. As a homeowner, I want selection to keep my zoom/pan and drag/snap behavior, so that the layout remains stable while inspecting components.
+
+### Implementation Decisions
+
+- Reuse insertion drafts and shared transactional layout placement. Construct the complete sidebar preset before fitting; preserve its identity, hardware inheritance, upper envelope/shelves and sink configuration. A conditional sizing dialog is required when its footprint exceeds the chosen available interval; normal fitting presets retain direct addition.
+- A shared layout fitting helper returns a cabinet with exact maximum fitting body width and offset, subtracting left/right applied panels and scribes. Revalidate row, band, actual height, reservations and target freshness through place_in_gap. Never relocate an explicitly selected target to another interval. Without a selected interval, choose a fitting available interval or suggest the widest feasible one for confirmation.
+- Width-dialog creation and edits do not change project revision or neighbors. Commit through existing preview/history operations. Cancel/Escape/selection or project changes clear or invalidate temporary state. Failed placement stays editable. Add-here Details also exposes the fitting-width suggestion.
+- Reuse Other appliance geometry for two undercounter presets, including custom label and editable clear width/height/depth. They are real appliances (reserved_space false), retain evidence/readiness rules, and do not acquire full-height refrigerator upper-link actions. Planning defaults are editable and unverified. No schema change.
+- Remove Workspace::Plan, its user-facing selector and plan-coordinate drag paths. Retain shared headless/PDF room-plan drawing APIs; legacy snapshot --view plan resolves to elevation. Existing saves have no persisted workspace migration.
+- Centralize elevation hit ownership across cabinets, fronts, sections, sinks and generated parts. Use the prior active cabinet ID to choose whole-cabinet versus deepest-component selection. Preserve elevation, zoom and pan for both stages; keep explicit cabinet inspection workspace available.
+
+### Testing Decisions
+
+Use shared operations and real GUI event seams. Cover exact 30-inch base and upper placement via sizing dialog, editing/cancel/Escape, overlarge/stale proposals, full panel/scribe footprint/offset, preserved upper shelves and neighbor identities, no accidental fallback, and undo/save round trips. Cover undercounter labels/dimensions and appliance readiness without above-fridge links. Verify no Plan pane, whole-to-component lower/upper selection with preserved viewport/source and horizontal drag/snap behavior. Native-test the important flows at normal/minimum sizes; run tests, lint/build checks and independent review.
+
+### Out of Scope
+
+New cabinet construction, new appliance purchasing integrations, automatic neighbor rearrangement, new 3D/plan tooling, new countertops, or physical schema changes.
+
+### Further Notes
+
+Architecture consultation accepted reusing complete insertion drafts and Other appliance semantics. The requested removal applies to the interactive top-down pane; existing headless/export room-plan APIs remain compatible.
+
+---

@@ -11,6 +11,8 @@ pub(super) enum InsertChoice {
     Dishwasher,
     IceMachine,
     Refrigerator,
+    UndercounterFridge,
+    UndercounterAppliance,
     Reserved,
 }
 impl InsertChoice {
@@ -25,6 +27,8 @@ impl InsertChoice {
             Self::Dishwasher => "Dishwasher",
             Self::IceMachine => "Ice machine",
             Self::Refrigerator => "Refrigerator",
+            Self::UndercounterFridge => "Undercounter refrigerator",
+            Self::UndercounterAppliance => "Undercounter appliance (custom label)",
             Self::Reserved => "Reserved empty space",
         }
     }
@@ -35,11 +39,34 @@ pub(super) struct InsertDraft {
     revision: u64,
     choice: Option<InsertChoice>,
     item: Option<GapItem>,
+    requested_width: Option<Length>,
+    just_opened: bool,
+}
+impl InsertDraft {
+    pub(super) fn sized_cabinet(
+        target: Gap,
+        revision: u64,
+        requested_width: Length,
+        cabinet: Cabinet,
+    ) -> Self {
+        Self {
+            target,
+            revision,
+            choice: None,
+            item: Some(GapItem::cabinet(cabinet)),
+            requested_width: Some(requested_width),
+            just_opened: true,
+        }
+    }
 }
 impl DesignerApp {
     pub(super) fn gap_properties(&mut self, ui: &mut egui::Ui, project: &mut Project) -> bool {
         if !self.selected.starts_with("gap:") {
             return false;
+        }
+        if self.width_dialog.is_some() {
+            ui.label("Choose the cabinet width in the dialog.");
+            return true;
         }
         let Some(gap) = self.selected_gap.clone() else {
             ui.label("This empty area changed. Select an empty area in the drawing again.");
@@ -51,24 +78,17 @@ impl DesignerApp {
                 revision: self.session.project.revision,
                 choice: None,
                 item: None,
+                requested_width: None,
+                just_opened: false,
             });
         }
         let mut draft = self.insert_draft.take().unwrap();
         ui.heading("Add here");
-        ui.label(format!(
-            "Selected empty space: {} wide",
-            self.dimension(gap.end - gap.start)
-        ));
-        ui.label(format!(
-            "From {} to {} along this run · face {}",
-            self.dimension(gap.start),
-            self.dimension(gap.end),
-            gap.row + 1
-        ));
-        ui.small("Choose an item, set its width and position, then Add here. Nothing is added until you commit.");
+        self.insertion_target(ui, &gap);
+        ui.small("Choose an item and its dimensions. Nothing is added until you commit.");
         let prior = draft.choice;
         let response = egui::ComboBox::from_id_salt("insert_choice")
-            .height(340.)
+            .height(420.)
             .selected_text(
                 draft
                     .choice
@@ -86,6 +106,8 @@ impl DesignerApp {
                         InsertChoice::Dishwasher,
                         InsertChoice::IceMachine,
                         InsertChoice::Refrigerator,
+                        InsertChoice::UndercounterFridge,
+                        InsertChoice::UndercounterAppliance,
                         InsertChoice::Reserved,
                     ]
                 } else {
@@ -99,96 +121,175 @@ impl DesignerApp {
         self.remember("insert.choice", &response.response);
         if draft.choice != prior {
             draft.item = draft.choice.map(|choice| make_item(project, &gap, choice));
-            self.buffers.remove("insert.width");
-            self.buffers.remove("insert.offset");
-            self.field_errors.remove("insert.width");
-            self.field_errors.remove("insert.offset");
+            self.clear_insertion_fields();
         }
-        let mut added = false;
-        let mut cancel = false;
-        if let Some(item) = &mut draft.item {
-            match item {
-                GapItem::Cabinet(c) => {
-                    self.length(ui, "insert.width", "Cabinet width", &mut c.width);
-                    self.length(
-                        ui,
-                        "insert.offset",
-                        "Position from run start",
-                        &mut c.offset,
-                    );
-                    if let Some(sink) = c.sinks.first_mut() {
-                        sink.center_x = c.width / 2;
-                    }
-                }
-                GapItem::Opening(o) => {
-                    self.length(
-                        ui,
-                        "insert.width",
-                        if o.reserved_space {
-                            "Reserved width"
-                        } else {
-                            "Clear opening width"
-                        },
-                        &mut o.width,
-                    );
-                    self.length(
-                        ui,
-                        "insert.offset",
-                        "Position from run start",
-                        &mut o.offset,
-                    );
-                }
-            }
-            let proposed = if draft.revision != self.session.project.revision {
-                Err("The design changed. Reselect empty space before adding.".into())
-            } else {
-                crate::layout::place_in_gap(project, &draft.target, item)
-            };
-            match &proposed {
-                Ok(_) => {
-                    ui.label("Fits this selected space. Neighboring items will stay in place.");
-                }
-                Err(reason) => {
-                    ui.colored_label(Color32::from_rgb(170, 45, 25), reason);
-                }
-            }
-            let has_input_error = self.field_errors.contains_key("insert.width")
-                || self.field_errors.contains_key("insert.offset");
-            let r = ui.add_enabled(
-                proposed.is_ok() && !has_input_error,
-                egui::Button::new("Add here"),
-            );
-            self.remember("insert.add", &r);
-            if r.clicked()
-                && let Ok(next) = proposed
-            {
-                let id = item.id().to_owned();
-                self.cabinet_id = match item {
-                    GapItem::Cabinet(_) => Some(id.clone()),
-                    GapItem::Opening(_) => None,
-                };
-                self.selected = id;
-                self.selected_gap = None;
-                self.buffers.clear();
-                self.field_errors.clear();
-                *project = next;
-                added = true;
-                self.status =
-                    "Added in the selected empty space. Select the item to edit its dimensions."
-                        .into();
-            }
-        }
-        if self.button(ui, "insert.cancel", "Cancel") {
-            cancel = true;
+        let added = self.insertion_form(ui, project, &mut draft);
+        let cancel = self.button(ui, "insert.cancel", "Cancel");
+        if cancel {
             self.selected = self.run_id.clone();
             self.selected_gap = None;
             self.cabinet_id = None;
-            self.clear_input_drafts();
+            self.clear_insertion_fields();
         }
         if !added && !cancel {
             self.insert_draft = Some(draft);
         }
         true
+    }
+    pub(super) fn cabinet_width_dialog(&mut self, ctx: &egui::Context, project: &mut Project) {
+        let Some(mut draft) = self.width_dialog.take() else {
+            return;
+        };
+        let opening = draft.just_opened;
+        draft.just_opened = false;
+        let mut added = false;
+        let mut cancel = false;
+        let response=egui::Modal::new(egui::Id::new("cabinet_width_dialog")).show(ctx,|ui| {
+            ui.set_width(430.);
+            ui.heading("Choose cabinet width");
+            if let Some(requested)=draft.requested_width {ui.label(format!("The {} preset is too wide for this empty area.",self.dimension(requested)));}
+            self.insertion_target(ui,&draft.target);
+            ui.small("A fitting width is suggested below. Adjust it before adding; neighboring cabinets will stay in place.");
+            added=self.insertion_form(ui,project,&mut draft);
+            cancel=self.button(ui,"insert.cancel","Cancel");
+        });
+        if !opening {
+            cancel |= response.should_close();
+        }
+        if cancel {
+            self.clear_insertion_fields();
+        }
+        if !added && !cancel {
+            self.width_dialog = Some(draft);
+        }
+    }
+    fn insertion_target(&self, ui: &mut egui::Ui, gap: &Gap) {
+        ui.label(format!(
+            "Available width: {} · from {} to {} · face {}",
+            self.dimension(gap.end - gap.start),
+            self.dimension(gap.start),
+            self.dimension(gap.end),
+            gap.row + 1
+        ));
+    }
+    fn clear_insertion_fields(&mut self) {
+        self.buffers.retain(|key, _| !key.starts_with("insert."));
+        self.dirty_fields.retain(|key| !key.starts_with("insert."));
+        self.field_errors
+            .retain(|key, _| !key.starts_with("insert."));
+        self.field_attempts
+            .retain(|key, _| !key.starts_with("insert."));
+    }
+    fn insertion_form(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &mut Project,
+        draft: &mut InsertDraft,
+    ) -> bool {
+        let Some(item) = draft.item.as_mut() else {
+            return false;
+        };
+        match item {
+            GapItem::Cabinet(c) => {
+                self.length(ui, "insert.width", "Cabinet width", &mut c.width);
+                self.length(
+                    ui,
+                    "insert.offset",
+                    "Position from run start",
+                    &mut c.offset,
+                );
+                if let Some(sink) = c.sinks.first_mut() {
+                    sink.center_x = c.width / 2;
+                }
+                if let Ok(fit) = crate::layout::fit_cabinet_to_gap(project, &draft.target, c) {
+                    ui.label(format!("Suggested maximum cabinet width: {} (includes space for panels and scribes)",self.dimension(fit.width)));
+                    if (c.width != fit.width || c.offset != fit.offset)
+                        && self.button(
+                            ui,
+                            "insert.use_suggested",
+                            &format!("Use {}", self.dimension(fit.width)),
+                        )
+                    {
+                        **c = fit;
+                        self.clear_insertion_fields();
+                    }
+                }
+            }
+            GapItem::Opening(o) => {
+                ui.horizontal(|ui| {
+                    ui.label(if o.reserved_space {
+                        "Label"
+                    } else {
+                        "Appliance label"
+                    });
+                    let r = ui.add(egui::TextEdit::singleline(&mut o.name).desired_width(180.));
+                    self.remember("insert.name", &r);
+                });
+                self.length(
+                    ui,
+                    "insert.width",
+                    if o.reserved_space {
+                        "Reserved width"
+                    } else {
+                        "Clear opening width"
+                    },
+                    &mut o.width,
+                );
+                self.length(ui, "insert.height", "Clear opening height", &mut o.height);
+                self.length(ui, "insert.depth", "Clear opening depth", &mut o.depth);
+                self.length(
+                    ui,
+                    "insert.offset",
+                    "Position from run start",
+                    &mut o.offset,
+                );
+                if !o.reserved_space {
+                    ui.small("Planning dimensions only. Confirm the selected appliance and required clearances before building.");
+                }
+            }
+        }
+        let proposed = if draft.revision != self.session.project.revision {
+            Err("The design changed. Reselect empty space before adding.".into())
+        } else if matches!(item,GapItem::Opening(o) if o.name.trim().is_empty()) {
+            Err("Enter a label for this opening.".into())
+        } else {
+            crate::layout::place_in_gap(project, &draft.target, item)
+        };
+        match &proposed {
+            Ok(_) => {
+                ui.label("Fits this selected space. Neighboring items will stay in place.");
+            }
+            Err(error) => {
+                ui.colored_label(Color32::from_rgb(170, 45, 25), error);
+            }
+        }
+        let has_error = self
+            .field_errors
+            .keys()
+            .any(|key| key.starts_with("insert."));
+        let r = ui.add_enabled(
+            proposed.is_ok() && !has_error,
+            egui::Button::new("Add here"),
+        );
+        self.remember("insert.add", &r);
+        if r.clicked()
+            && let Ok(next) = proposed
+        {
+            self.cabinet_id = match item {
+                GapItem::Cabinet(c) => Some(c.id.clone()),
+                GapItem::Opening(_) => None,
+            };
+            self.selected = item.id().to_owned();
+            self.selected_gap = None;
+            self.insert_draft = None;
+            self.part_view = false;
+            self.clear_insertion_fields();
+            *project = next;
+            self.status =
+                "Added in the selected empty space. Select the item to edit its details.".into();
+            return true;
+        }
+        false
     }
 }
 fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
@@ -243,6 +344,12 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
             InsertChoice::Dishwasher => (ApplianceKind::Dishwasher, l("24"), l("34"), l("24")),
             InsertChoice::IceMachine => (ApplianceKind::IceMachine, l("15"), l("34"), l("24")),
             InsertChoice::Refrigerator => (ApplianceKind::Refrigerator, l("36"), l("72"), l("30")),
+            InsertChoice::UndercounterFridge | InsertChoice::UndercounterAppliance => (
+                ApplianceKind::Other,
+                l("24"),
+                run.counter_height - run.external_top_thickness,
+                l("24"),
+            ),
             _ => (
                 ApplianceKind::Other,
                 gap.end - gap.start,
