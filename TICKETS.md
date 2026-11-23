@@ -721,7 +721,9 @@ Implementation remains a separate workflow.
 
 ## TICKET-003: Make everyday cabinet design understandable and usable without coaching
 
-**Status:** in-progress
+**Status:** done
+
+**Completion evidence:** Implemented on `implement/TICKET-003-usable-workflows` in 6277206 and c71f465. All 88 integration, UI, measurement, purchasing, and workshop tests pass; strict all-target/all-feature Clippy and diff checks pass. Native setup, rejected-edit, drawer/metric, appliance/built-in, scoped shopping, and contextual kick-plate flows were exercised at supported window sizes; the changed printed front view was rendered and visually inspected. Independent Standards and Spec reviews completed. The Spec review found incomplete contextual unit formatting and lost affected-drawer warning membership; both were fixed, regression-tested, and cleared in focused re-review. Native testing also caught and resolved base-editor scrolling. Exact native dimensions, physical part identities, saved construction profiles, and fabrication CSV values remain authoritative; no native schema version change was introduced. These checks are not an independent novice-user study.
 **Created:** 2026-11-22
 **Depends On:** TICKET-002
 
