@@ -1,5 +1,6 @@
 //! Native desktop interface. Editable values always change the authoritative project.
 mod base_editor;
+mod cutting_view;
 mod drawer_inspection;
 mod input_fields;
 mod insert;
@@ -59,6 +60,7 @@ pub struct DesignerApp {
     output_target: String,
     purchase_basis: shopping::PurchaseBasis,
     detailed_output: bool,
+    cutting_tab: cutting_view::Tab,
     scope_reports_cache: Option<shopping::ReportCache>,
     project_reports_cache: Option<shopping::ReportCache>,
     snap_enabled: bool,
@@ -136,6 +138,7 @@ impl DesignerApp {
             output_target,
             purchase_basis: shopping::PurchaseBasis::Standalone,
             detailed_output: false,
+            cutting_tab: cutting_view::Tab::Blanks,
             scope_reports_cache: None,
             project_reports_cache: None,
             snap_enabled: true,
@@ -2672,158 +2675,6 @@ impl DesignerApp {
                 }
             }
         }
-    }
-    fn cutting(&mut self, ui: &mut egui::Ui) {
-        if self.purchase_basis == shopping::PurchaseBasis::Allocation {
-            ui.label("Allocation review has no standalone cutting plan. Use the scope shopping plan to calculate cuts.");
-            if self.button(ui, "cutting.standalone", "Show standalone scope plan") {
-                self.purchase_basis = shopping::PurchaseBasis::Standalone;
-            }
-            return;
-        }
-        let report = match self.cached_reports(false) {
-            Ok(r) => r,
-            Err(e) => {
-                ui.label(e);
-                return;
-            }
-        };
-        let cut = report.cuts;
-        ui.heading(format!(
-            "Cutting plan · {} · {}",
-            self.scope_kind(),
-            self.scope_name()
-        ));
-        ui.label(format!(
-            "Revision {} · {} sheet layouts · {} boards",
-            self.session.project.revision,
-            cut.sheets.len(),
-            cut.boards.len()
-        ));
-        ui.small("Only validated parts are allocated. Straight rip and crosscut instructions follow each stock diagram.");
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for issue in &cut.issues {
-                ui.colored_label(Color32::from_rgb(163, 69, 25), issue);
-            }
-            for stock in cut.sheets.iter().chain(&cut.boards) {
-                ui.group(|ui| {
-                    if self.selected == stock.id {
-                        ui.colored_label(Color32::from_rgb(30, 125, 100), "Selected cutting map");
-                        ui.scroll_to_cursor(Some(egui::Align::TOP));
-                        self.selected.clear();
-                    }
-                    ui.strong(format!(
-                        "{} · {} · {} × {} × {}{}",
-                        stock.id,
-                        stock.material_id,
-                        stock.width,
-                        stock.length,
-                        stock.thickness,
-                        if stock.existing {
-                            " · already owned"
-                        } else {
-                            " · purchase"
-                        }
-                    ));
-                    let width = ui.available_width().min(700.);
-                    let scale = (width / stock.length.inches() as f32).min(4.);
-                    let size = Vec2::new(
-                        stock.length.inches() as f32 * scale,
-                        stock.width.inches() as f32 * scale,
-                    );
-                    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-                    let painter = ui.painter_at(rect);
-                    painter.rect_filled(rect, 0., Color32::from_rgb(216, 201, 164));
-                    for p in &stock.placements {
-                        let r = Rect::from_min_size(
-                            rect.min + Vec2::new(p.y.inches() as f32, p.x.inches() as f32) * scale,
-                            Vec2::new(p.length.inches() as f32, p.width.inches() as f32) * scale,
-                        );
-                        let response = ui.interact(
-                            r,
-                            ui.id().with((&stock.id, &p.part_id, p.instance)),
-                            Sense::click(),
-                        );
-                        self.remember(format!("cutting.{}.{}", stock.id, p.part_id), &response);
-                        painter.rect_filled(
-                            r.shrink(1.),
-                            0.,
-                            if self.selected == p.part_id {
-                                Color32::from_rgb(108, 179, 166)
-                            } else {
-                                Color32::from_rgb(241, 229, 200)
-                            },
-                        );
-                        painter.rect_stroke(
-                            r,
-                            0.,
-                            Stroke::new(1., Color32::from_rgb(110, 95, 65)),
-                            egui::StrokeKind::Inside,
-                        );
-                        if r.width() > 40. && r.height() > 16. {
-                            painter.text(
-                                r.center(),
-                                egui::Align2::CENTER_CENTER,
-                                format!("{}{}", p.part_id, if p.rotated { " ↻" } else { "" }),
-                                egui::FontId::proportional(10.),
-                                Color32::BLACK,
-                            );
-                        }
-                        if response.clicked() {
-                            self.select(p.part_id.clone());
-                        }
-                    }
-                    ui.label(format!("Unused area: {:.1} sq in", stock.waste_area));
-                    egui::CollapsingHeader::new("Executable cutting sequence")
-                        .id_salt((&stock.id, "sequence"))
-                        .show(ui, |ui| {
-                            for cut in &stock.cuts {
-                                ui.label(format!(
-                                    "{}. {:?} at {} · segment {} to {} · kerf {}. {}",
-                                    cut.step,
-                                    cut.axis,
-                                    cut.position.display(),
-                                    cut.start.display(),
-                                    cut.end.display(),
-                                    cut.kerf.display(),
-                                    cut.note
-                                ));
-                                ui.small(format!(
-                                    "Parent panel: {} × {}, reference x {}, y {}",
-                                    cut.panel.width.display(),
-                                    cut.panel.length.display(),
-                                    cut.panel.x.display(),
-                                    cut.panel.y.display()
-                                ));
-                            }
-                        });
-                    egui::CollapsingHeader::new("Reusable leftovers")
-                        .id_salt((&stock.id, "leftovers"))
-                        .show(ui, |ui| {
-                            for remnant in &stock.leftovers {
-                                ui.label(format!(
-                                    "{} × {} · reference x {}, y {}",
-                                    remnant.width.display(),
-                                    remnant.length.display(),
-                                    remnant.x.display(),
-                                    remnant.y.display()
-                                ));
-                            }
-                        });
-                });
-            }
-            ui.collapsing("Excluded / unresolved parts", |ui| {
-                for exclusion in &cut.exclusions {
-                    let r = ui.button(format!(
-                        "{} ×{} — {}",
-                        exclusion.part_id, exclusion.quantity, exclusion.reason
-                    ));
-                    if r.clicked() {
-                        self.select(exclusion.part_id.clone());
-                    }
-                }
-            });
-        });
     }
     fn purchases(&mut self, ui: &mut egui::Ui) {
         self.shopping_purchases(ui);

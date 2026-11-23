@@ -14,3 +14,6 @@ pub mod purchasing;
 #[cfg(feature = "gui")]
 pub mod ui;
 pub mod upper_layout;
+
+pub(crate) mod stock_cost;
+pub mod workshop;

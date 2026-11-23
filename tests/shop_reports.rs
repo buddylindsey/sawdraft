@@ -1,0 +1,270 @@
+use cabinet_designer::{cutting, defaults, estimate, export, measure::Length, model::*, workshop};
+fn fixture() -> Project {
+    let mut p = defaults::empty_project();
+    p.id = "shop-house".into();
+    p.name = "Kitchen and bathroom".into();
+    p.revision = 9;
+    p.cutting.trim = Length::ZERO;
+    p.cutting.lumber_trim = Length::ZERO;
+    p.rooms[0].id = "room".into();
+    let mut run = Run::new("Kitchen", RunKind::Wall);
+    run.id = "run".into();
+    let mut cabinet = Cabinet::preset(CabinetKind::Base, "Kitchen drawers");
+    cabinet.id = "cab".into();
+    run.cabinets.push(cabinet);
+    p.rooms[0].runs = vec![run];
+    for stock in &mut p.stocks {
+        stock.price_cents = Some(1000);
+    }
+    p
+}
+fn part(id: &str, material: &str, width: &str, length: &str, qty: u32) -> Part {
+    Part {
+        id: id.into(),
+        cabinet_id: "cab".into(),
+        room_id: "room".into(),
+        run_id: "run".into(),
+        name: format!("Drawer {id}"),
+        role: "panel".into(),
+        material_id: material.into(),
+        width: l(width),
+        length: l(length),
+        thickness: l("3/4"),
+        finished_width: l(width),
+        finished_length: l(length),
+        quantity: qty,
+        grain: Grain::AlongLength,
+        allow_rotation: false,
+        origin: [Length::ZERO; 3],
+        axes: [Axis::X, Axis::Z],
+        machining: vec![],
+        ready: true,
+        notes: vec![],
+        assembly_step: 1,
+        shared_with: vec![],
+    }
+}
+#[test]
+fn shopping_counts_package_sheets_and_owned_stock_separately() {
+    let mut p = fixture();
+    p.stocks.retain(|s| s.material_id == "ply34");
+    let stock = &mut p.stocks[0];
+    stock.width = l("24");
+    stock.length = l("24");
+    stock.package_quantity = 2;
+    let mut owned = stock.clone();
+    owned.id = "owned".into();
+    owned.existing = true;
+    owned.available = Some(1);
+    owned.package_quantity = 1;
+    p.stocks.push(owned);
+    let d = Design {
+        parts: vec![part("side", "ply34", "20", "20", 2)],
+        ..Default::default()
+    };
+    let cuts = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &cuts);
+    let s = workshop::summarize(&p, &d, &cuts, &e);
+    assert_eq!(s.total_new_sheets, 2);
+    assert_eq!(s.total_existing_sheets, 1);
+    assert_eq!(s.sheet_goods[0].allocated_new_pieces, 1);
+    assert_eq!(s.sheet_goods[0].purchased_pieces, 2);
+    assert_eq!(s.allocated_blanks, 2);
+    assert_eq!(s.unallocated_blanks, 0);
+}
+#[test]
+fn hardwood_new_owned_and_additional_reserve_use_independent_volumes() {
+    let mut p = fixture();
+    p.stocks.retain(|s| s.material_id == "poplar");
+    let stock = &mut p.stocks[0];
+    stock.width = l("6");
+    stock.length = l("24");
+    stock.package_quantity = 3;
+    stock.price_unit = PriceUnit::Package;
+    let mut owned = stock.clone();
+    owned.id = "owned-poplar".into();
+    owned.existing = true;
+    owned.available = Some(1);
+    owned.package_quantity = 1;
+    p.stocks.push(owned);
+    p.materials
+        .iter_mut()
+        .find(|m| m.id == "poplar")
+        .unwrap()
+        .purchase_allowance_percent = 300.;
+    let mut rail = part("rail", "poplar", "5", "20", 2);
+    rail.finished_width = l("4 1/2");
+    rail.finished_length = l("19 1/2");
+    let d = Design {
+        parts: vec![rail],
+        ..Default::default()
+    };
+    let cuts = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &cuts);
+    let s = workshop::summarize(&p, &d, &cuts, &e);
+    // Each 6 x 24 x 1 rough board is exactly one BF. Three purchased plus one owned.
+    assert_eq!(s.total_new_boards, 3);
+    assert!((s.new_hardwood_board_feet - 3.).abs() < 1e-9);
+    assert!((s.existing_hardwood_board_feet - 1.).abs() < 1e-9);
+    // Raw demand 2*5*20*1/144 = 25/18 BF; +300% target = 50/9 BF.
+    // Four BF already supplied (including package spares), so extra reserve is 14/9 BF.
+    assert!(
+        (s.reserve_board_feet - 14. / 9.).abs() < 1e-9,
+        "{}",
+        s.reserve_board_feet
+    );
+    let usage = e
+        .materials
+        .iter()
+        .find(|m| m.material_id == "poplar")
+        .unwrap();
+    assert!((usage.finished_board_feet - 0.9140625).abs() < 1e-9);
+    assert!((usage.selected_stock_board_feet - 2.).abs() < 1e-9);
+    assert!((usage.estimated_purchase_board_feet - 50. / 9.).abs() < 1e-9);
+}
+#[test]
+fn blank_batches_combine_only_matching_material_dimensions_and_grain() {
+    let p = fixture();
+    let a = part("a", "ply34", "10", "20", 2);
+    let mut b = a.clone();
+    b.id = "b".into();
+    b.quantity = 1;
+    let mut rotated = a.clone();
+    rotated.id = "any-grain".into();
+    rotated.grain = Grain::Any;
+    rotated.allow_rotation = true;
+    rotated.quantity = 1;
+    let mut longer = a.clone();
+    longer.id = "longer".into();
+    longer.length = l("24");
+    longer.finished_length = longer.length;
+    longer.quantity = 1;
+    let mut thin = a.clone();
+    thin.id = "thin".into();
+    thin.material_id = "ply14".into();
+    thin.thickness = l("1/4");
+    thin.quantity = 1;
+    let d = Design {
+        parts: vec![thin, longer, rotated, b, a],
+        ..Default::default()
+    };
+    let cuts = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &cuts);
+    let s = workshop::summarize(&p, &d, &cuts, &e);
+    assert_eq!(s.blank_groups.len(), 2);
+    let thick = s
+        .blank_groups
+        .iter()
+        .find(|g| g.material.id == "ply34")
+        .unwrap();
+    assert_eq!(thick.batches.len(), 3);
+    assert_eq!(thick.batches[0].length, l("24"));
+    let combined = thick.batches.iter().find(|b| b.members.len() == 2).unwrap();
+    assert_eq!(combined.quantity, 3);
+    assert!(
+        thick
+            .batches
+            .iter()
+            .any(|b| b.grain == Grain::Any && b.quantity == 1)
+    );
+    assert_eq!(s.allocated_blanks, 6);
+}
+#[test]
+fn partial_allocations_and_provisional_parts_are_separate_from_cut_quantity() {
+    let mut p = fixture();
+    p.stocks.retain(|s| s.material_id == "ply34");
+    let stock = &mut p.stocks[0];
+    stock.width = l("20");
+    stock.length = l("20");
+    stock.available = Some(1);
+    let mut provisional = part("unfinished", "ply34", "5", "5", 2);
+    provisional.ready = false;
+    let d = Design {
+        parts: vec![part("side", "ply34", "20", "20", 2), provisional],
+        ..Default::default()
+    };
+    let cuts = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &cuts);
+    let s = workshop::summarize(&p, &d, &cuts, &e);
+    assert_eq!(s.allocated_blanks, 1);
+    assert_eq!(s.unallocated_blanks, 3);
+    assert_eq!(s.blank_groups[0].batches[0].quantity, 1);
+    assert_eq!(
+        s.uncut
+            .iter()
+            .find(|u| u.part.id == "side")
+            .unwrap()
+            .quantity,
+        1
+    );
+    assert!(e.purchase_total_cents.is_none());
+}
+#[test]
+fn human_packet_and_grouped_csv_reconcile_with_allocated_quantities_and_labels() {
+    let p = fixture();
+    let mut a = part("a", "ply34", "10", "20", 2);
+    a.name = "Side, \"left\"\nsecond line".into();
+    let d = Design {
+        parts: vec![a, part("rail", "poplar", "2", "24", 3)],
+        ..Default::default()
+    };
+    let cuts = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &cuts);
+    let dir = std::env::temp_dir().join(format!("shop-report-{}", new_id("test")));
+    export::export_all_with_options(&p, &d, &cuts, &e, &dir, false).unwrap();
+    let schedule = std::fs::read_to_string(dir.join("cut-list-grouped.csv")).unwrap();
+    assert!(schedule.contains("\"Side, \"\"left\"\"\nsecond line\""));
+    assert!(schedule.contains("10 in,20 in,10 in,20 in,2,"));
+    assert!(schedule.contains("Kitchen drawers"));
+    let pdf =
+        String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
+    let shop = pdf.find("Shopping summary - quantities to buy").unwrap();
+    let blanks = pdf.find("Shop cut list - grouped raw blanks").unwrap();
+    let maps = pdf.find("Cutting batch").unwrap();
+    let cabinet = pdf.find("Kitchen drawers | cab").unwrap();
+    assert!(shop < blanks && blanks < maps && maps < cabinet);
+    assert!(!pdf.contains("buy 1 priced units"));
+    assert!(pdf.contains("Blank yield"));
+    assert!(pdf.contains("LABEL a"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn long_names_and_large_batches_repeat_headers_without_losing_labels() {
+    let mut p = fixture();
+    p.materials
+        .iter_mut()
+        .find(|m| m.id == "ply34")
+        .unwrap()
+        .name = "Long named cabinet-grade veneer panel with verified actual thickness ".repeat(4);
+    let parts = (0..85)
+        .map(|i| {
+            let mut piece = part(&format!("label-{i:03}"), "ply34", "3", "6", 1);
+            piece.name = format!(
+                "Long part description {} / cabinet frame and finished veneer reference",
+                i
+            );
+            piece
+        })
+        .collect();
+    let d = Design {
+        parts,
+        ..Default::default()
+    };
+    let cuts = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &cuts);
+    let dir = std::env::temp_dir().join(format!("shop-pagination-{}", new_id("test")));
+    export::export_all_with_options(&p, &d, &cuts, &e, &dir, false).unwrap();
+    let source =
+        String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
+    assert!(
+        source.matches("(Qty)").count() > 2,
+        "Batch must continue with repeated column headings"
+    );
+    assert!(source.contains("label-084"));
+    assert!(source.contains("continued"));
+    let csv = std::fs::read_to_string(dir.join("cut-list-grouped.csv")).unwrap();
+    assert!(csv.contains("label-084"));
+    assert_eq!(csv.matches("allocated,ply34,").count(), 85);
+    std::fs::remove_dir_all(dir).unwrap();
+}

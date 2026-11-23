@@ -66,6 +66,9 @@ fn every_cut_replays_as_full_guillotine_cut_with_exact_parts_and_kerf() {
     let plan = cutting::optimize(&p, &d);
     assert!(plan.exclusions.is_empty(), "{:?}", plan.exclusions);
     assert_eq!(plan.sheets.iter().flat_map(|s| &s.placements).count(), 7);
+    replay(&p, &plan);
+}
+fn replay(p: &Project, plan: &cutting::CutPlan) {
     for sheet in &plan.sheets {
         let mut leaves = vec![Offcut {
             x: Length::ZERO,
@@ -149,6 +152,7 @@ fn every_cut_replays_as_full_guillotine_cut_with_exact_parts_and_kerf() {
         }
     }
 }
+
 #[test]
 fn grain_and_rotation_control_geometric_fit() {
     let mut p = fixture();
@@ -381,7 +385,7 @@ fn reports_preserve_revision_identifiers_status_and_csv_escaping() {
     let dir =
         std::env::temp_dir().join(format!("cabinet-workshop-report-{}", uuid::Uuid::new_v4()));
     let files = export::export_all(&p, &d, &c, &e, &dir).unwrap();
-    assert_eq!(files.len(), 13);
+    assert_eq!(files.len(), 15);
     let all = std::fs::read_to_string(dir.join("parts-all.csv")).unwrap();
     assert!(all.contains("\"Panel, \"\"A\"\"\nsecond line\""));
     assert!(all.contains("workshop-fixture,42,panel-b"));
@@ -463,4 +467,168 @@ fn finite_stock_must_supply_the_whole_priced_package() {
     let e = estimate::estimate(&p, &d, &c);
     assert_eq!(e.lines[0].purchase_quantity, 1);
     assert_eq!(e.purchase_total_cents, Some(10000));
+}
+
+fn split_fixture() -> (Project, Design) {
+    let mut p = fixture();
+    p.stocks.retain(|s| s.material_id == "ply34");
+    p.stocks[0].width = l("10");
+    p.stocks[0].length = l("10");
+    p.cutting.kerf = l("1/8");
+    p.cutting.max_panel_width = l("10");
+    p.cutting.max_panel_length = l("10");
+    let d = Design {
+        parts: vec![
+            part("A", "ply34", "4", "7 1/2", 1),
+            part("B", "ply34", "7", "2", 1),
+            part("C", "ply34", "3", "4", 1),
+        ],
+        ..Default::default()
+    };
+    (p, d)
+}
+#[test]
+fn portfolio_preserves_full_width_remainder_and_uses_one_sheet_deterministically() {
+    let (p, d) = split_fixture();
+    // Original longest-first/rip-first puts A on sheet 1, leaving only
+    // 5 7/8 x 10 and 4 x 2 3/8 rectangles. Neither can contain B (7 x 2),
+    // so that pass opens sheet 2. Crosscut-first preserves a 10 x 2 3/8 top.
+    let plan = cutting::optimize(&p, &d);
+    assert!(plan.exclusions.is_empty());
+    assert_eq!(plan.sheets.len(), 1);
+    let sheet = &plan.sheets[0];
+    assert_eq!(sheet.placements.len(), 3);
+    assert_eq!(sheet.cuts.len(), 6);
+    assert_eq!(sheet.cuts[0].axis, CutAxis::Crosscut);
+    assert_eq!(sheet.cuts[0].position, l("7 1/2"));
+    let a = sheet.placements.iter().find(|a| a.part_id == "A").unwrap();
+    let b = sheet.placements.iter().find(|a| a.part_id == "B").unwrap();
+    let c = sheet.placements.iter().find(|a| a.part_id == "C").unwrap();
+    assert_eq!((a.x, a.y), (l("0"), l("0")));
+    assert_eq!((b.x, b.y), (l("0"), l("7 5/8")));
+    assert_eq!((c.x, c.y), (l("4 1/8"), l("0")));
+    assert!(sheet.placements.iter().all(|a| !a.rotated));
+    replay(&p, &plan);
+    let again = cutting::optimize(&p, &d);
+    assert_eq!(
+        serde_json::to_value(&plan).unwrap(),
+        serde_json::to_value(&again).unwrap()
+    );
+}
+#[test]
+fn portfolio_respects_finite_packaged_stock_and_reconciles_package_cash() {
+    let (mut p, d) = split_fixture();
+    p.cutting.prefer_low_cost = true;
+    p.stocks[0].package_quantity = 4;
+    p.stocks[0].price_unit = PriceUnit::Package;
+    p.stocks[0].price_cents = Some(900);
+    p.stocks[0].available = Some(4);
+    let plan = cutting::optimize(&p, &d);
+    assert_eq!(plan.sheets.len(), 1);
+    assert!(plan.exclusions.is_empty());
+    replay(&p, &plan);
+    let estimate = estimate::estimate(&p, &d, &plan);
+    let line = estimate
+        .lines
+        .iter()
+        .find(|a| a.id == p.stocks[0].id)
+        .unwrap();
+    assert_eq!(line.required, 1.);
+    assert_eq!(line.purchase_quantity, 1);
+    assert_eq!(line.billed_quantity, 1.);
+    assert_eq!(estimate.purchase_total_cents, Some(900));
+    p.stocks[0].available = Some(1);
+    let unavailable = cutting::optimize(&p, &d);
+    assert!(unavailable.sheets.is_empty());
+    assert_eq!(
+        unavailable
+            .exclusions
+            .iter()
+            .map(|e| e.quantity)
+            .sum::<u32>(),
+        3
+    );
+}
+
+#[test]
+fn portfolio_improves_coverage_when_only_one_physical_sheet_is_available() {
+    let (mut p, d) = split_fixture();
+    p.stocks[0].available = Some(1);
+    let plan = cutting::optimize(&p, &d);
+    assert!(plan.exclusions.is_empty());
+    assert_eq!(plan.sheets.len(), 1);
+    assert_eq!(plan.sheets[0].placements.len(), 3);
+    replay(&p, &plan);
+}
+
+#[test]
+fn low_cost_portfolio_compares_whole_packages_and_never_treats_unknown_as_free() {
+    let (mut p, _) = split_fixture();
+    p.cutting.prefer_low_cost = true;
+    p.stocks[0].price_unit = PriceUnit::Package;
+    p.stocks[0].package_quantity = 4;
+    p.stocks[0].price_cents = Some(10000);
+    let mut single = p.stocks[0].clone();
+    single.id = "single-sheet".into();
+    single.package_quantity = 1;
+    single.price_unit = PriceUnit::Each;
+    single.price_cents = Some(4000);
+    p.stocks.push(single);
+    let d = Design {
+        parts: vec![part("small", "ply34", "2", "2", 1)],
+        ..Default::default()
+    };
+    // Historical per-piece prices favor the $100 four-pack ($25/piece).
+    // Buying one $40 sheet has lower actual cash outlay.
+    let plan = cutting::optimize(&p, &d);
+    assert_eq!(plan.sheets[0].stock_id, "single-sheet");
+    assert_eq!(
+        estimate::estimate(&p, &d, &plan).purchase_total_cents,
+        Some(4000)
+    );
+    p.stocks[1].price_cents = None;
+    let unknown = cutting::optimize(&p, &d);
+    assert_eq!(unknown.sheets[0].stock_id, p.stocks[0].id);
+    assert_eq!(
+        estimate::estimate(&p, &d, &unknown).purchase_total_cents,
+        Some(10000)
+    );
+    p.stocks[1].price_cents = Some(0);
+    let free = cutting::optimize(&p, &d);
+    assert_eq!(free.sheets[0].stock_id, "single-sheet");
+    assert_eq!(
+        estimate::estimate(&p, &d, &free).purchase_total_cents,
+        Some(0)
+    );
+    replay(&p, &free);
+}
+
+#[test]
+fn portfolio_can_open_a_larger_sheet_when_it_reduces_total_purchases() {
+    let (mut p, _) = split_fixture();
+    p.stocks[0].width = l("6");
+    p.stocks[0].price_cents = Some(1000);
+    let mut large = p.stocks[0].clone();
+    large.id = "large-sheet".into();
+    large.width = l("10");
+    large.price_cents = Some(1500);
+    p.stocks.push(large);
+    let d = Design {
+        parts: vec![part("panels", "ply34", "4", "8", 2)],
+        ..Default::default()
+    };
+    // Two 6x10 sheets consume 120 square inches and cost $20.
+    // One 10x10 sheet holds both panels, consumes 100 and costs $15.
+    for prefer_low_cost in [false, true] {
+        p.cutting.prefer_low_cost = prefer_low_cost;
+        let plan = cutting::optimize(&p, &d);
+        assert!(plan.exclusions.is_empty());
+        assert_eq!(plan.sheets.len(), 1);
+        assert_eq!(plan.sheets[0].stock_id, "large-sheet");
+        assert_eq!(
+            estimate::estimate(&p, &d, &plan).purchase_total_cents,
+            Some(1500)
+        );
+        replay(&p, &plan);
+    }
 }

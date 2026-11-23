@@ -146,6 +146,8 @@ fn buying_rows_show_physical_stock_and_hardware_package_contents_then_reveal_det
     assert!(text.contains("Buy for this scope"));
     assert!(text.contains("Share of house purchases"));
     assert!(text.contains("Our house"));
+    assert!(text.contains("2 sheets to buy"));
+    assert!(text.contains("Sheet goods"));
     assert!(!text.contains("whole stock pieces/packages"));
     assert!(!text.contains("Captured scope shopping-home"));
     assert!(!text.contains("Required installed:"));
@@ -240,5 +242,30 @@ fn board_foot_pricing_still_displays_a_whole_board_to_buy() {
     assert!(text.contains("Buy 1 board"), "{text}");
     assert!(!text.contains("Buy 100 boards"));
     assert!(text.contains("Poplar"));
-    assert!(!text.contains("board ft ·"));
+    assert!(text.contains("Hardwood: "));
+    assert!(text.contains("board ft · 1 boards"));
+}
+
+#[test]
+fn cutting_view_groups_raw_blanks_before_stock_layouts() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    app.workspace = Workspace::Cutting;
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(text.contains("Raw blank schedule"), "{text}");
+    assert!(text.contains("Cabinet side"), "{text}");
+    assert!(!text.contains("Stock layouts by stock size"), "{text}");
+    click(&ctx, &mut app, "cutting.tab.maps");
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(text.contains("Stock layouts by stock size"), "{text}");
+    assert!(text.contains("Raw blank yield"), "{text}");
+    click(&ctx, &mut app, "cutting.tab.unreleased");
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(
+        text.contains("All requested blanks have a stock allocation"),
+        "{text}"
+    );
 }

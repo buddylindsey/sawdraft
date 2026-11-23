@@ -101,3 +101,12 @@ Review lists use Fix, Verify and Note, ordered by urgency and named object. Repe
 In Layout, click an empty area in the drawing (or use Choose empty space). Details opens Add here. Choose a cabinet, appliance, or Reserved empty space; enter width and position from the start of the run. The fit message describes that selected area only. Add here adds the item without moving its neighbors. If it does not fit, adjust the fields or select another area; the app will not put it somewhere else. Cancel leaves the design unchanged.
 
 Reserved empty space is intentional clearance, not wood or an appliance purchase. After adding, select it to edit or remove the reservation. Real appliance starting sizes are planning defaults; supply the selected model's required opening and evidence afterward. Upper-area selection offers upper cabinets or reservations; floor appliances belong in floor-level empty areas. Advanced arrangement retains explicit cabinet-fill suggestions and closing space; it does not run automatically.
+
+
+## Taking a plan to the shop
+
+Open **Shopping & Building → Shopping list**. The top summary tells you the total physical sheets to buy and the board feet represented by the new boards. Sheet goods, hardwood and hardware have separate sections. Stock already owned and additional estimated milling reserve are separate from new purchases. The active scope and revision apply to all these quantities. An incomplete estimate covers only the allocated work; review missing prices and unreleased parts before ordering for the whole job. Package quantities already include spare pieces.
+
+In **Cutting plans**, start with **Blanks by size**. Work through one material and thickness, then one rip width at a time. Raw sizes are before machining; a separate finished size appears when needed. **Sheet & board maps** shows stock sizes in groups with numbered blanks, label legends and ordered executable cuts. **Not released** explains quantities that cannot yet be cut. Unused area includes usable remnants, trim and kerf; it is not all scrap.
+
+Export the scope to get a PDF that starts with the shopping summary and grouped blank schedule, then stock maps/cut sequences before cabinet reference drawings. **shop-summary.csv** and **cut-list-grouped.csv** accompany the detailed technical files; the latter retains exact dimensions and stable part labels. The packing engine compares twelve feasible strategies and keeps the better plan under its configured objective. It is a practical heuristic, not a guarantee of the best possible nesting.

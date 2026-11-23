@@ -261,34 +261,10 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
         };
         let existing = plans.iter().filter(|p| p.existing).count() as u32;
         let required = plans.len() as u32 - existing;
-        let perpackage = stock.package_quantity.max(1);
-        let physical = matches!(
-            stock.price_unit,
-            PriceUnit::Each | PriceUnit::Pair | PriceUnit::Set | PriceUnit::Package
-        );
-        let packages = if physical {
-            required.div_ceil(perpackage)
-        } else {
-            required
-        };
-        let billed = match stock.price_unit {
-            PriceUnit::BoardFoot => {
-                required as f64
-                    * stock.width.inches()
-                    * stock.length.inches()
-                    * m.rough_thickness.max(m.thickness).inches()
-                    / 144.
-            }
-            PriceUnit::LinearFoot => required as f64 * stock.length.inches() / 12.,
-            _ => packages as f64,
-        };
-        let purchase = if required == 0 {
-            Some(0)
-        } else {
-            stock
-                .price_cents
-                .and_then(|v| checked_money(v as f64 * billed))
-        };
+        let buying = crate::stock_cost::purchase(stock, m, required);
+        let packages = buying.purchase_quantity;
+        let billed = buying.billed_quantity;
+        let purchase = buying.purchase_cost_cents;
         let used_area: f64 = plans
             .iter()
             .flat_map(|p| &p.placements)
@@ -325,7 +301,7 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
             }
         }
         allocate(project, &mut scopes, purchase, &weights);
-        e.lines.push(PurchaseLine{id:stock.id.clone(),kind:"stock".into(),name:stock.name.clone(),unit:unit(stock.price_unit),required:required as f64,purchase_quantity:packages,existing_quantity:existing,leftover:leftover_area,billed_quantity:billed,unit_price_cents:stock.price_cents,purchase_cost_cents:purchase,consumed_cost_cents:consumed,note:format!("{} selected physical stock pieces; {} sq ft reusable remnants. Existing stock has zero cash purchase; consumption uses catalog replacement valuation. Whole-package surplus: {} pieces.",plans.len(),leftover_area,if physical{packages*perpackage-required}else{0})});
+        e.lines.push(PurchaseLine{id:stock.id.clone(),kind:"stock".into(),name:stock.name.clone(),unit:unit(stock.price_unit),required:required as f64,purchase_quantity:packages,existing_quantity:existing,leftover:leftover_area,billed_quantity:billed,unit_price_cents:stock.price_cents,purchase_cost_cents:purchase,consumed_cost_cents:consumed,note:format!("{} selected physical stock pieces; {} sq ft reusable remnants. Existing stock has zero cash purchase; consumption uses catalog replacement valuation. Whole-package surplus: {} pieces.",plans.len(),leftover_area,buying.physical_pieces-u64::from(required))});
     }
     for material in &project.materials {
         let parts: Vec<_> = design
@@ -376,9 +352,32 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
         } else {
             0.
         };
+        // Already purchased package surplus can cover milling reserve as well as selected boards.
+        let supplied = if hardwood {
+            e.lines
+                .iter()
+                .filter_map(|line| {
+                    let stock = project
+                        .stocks
+                        .iter()
+                        .find(|s| s.id == line.id && s.material_id == material.id)?;
+                    let buying = crate::stock_cost::purchase(stock, material, line.required as u32);
+                    let pieces = buying.physical_pieces + u64::from(line.existing_quantity);
+                    Some(
+                        pieces as f64
+                            * stock.width.inches()
+                            * stock.length.inches()
+                            * material.rough_thickness.max(material.thickness).inches()
+                            / 144.,
+                    )
+                })
+                .sum::<f64>()
+        } else {
+            0.
+        };
         let target = rough * (1. + material.purchase_allowance_percent.max(0.) / 100.);
         let extra = if hardwood {
-            (target - selected).max(0.)
+            (target - supplied).max(0.)
         } else {
             0.
         };
@@ -390,7 +389,7 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
             finished_board_feet: finished,
             rough_required_board_feet: rough,
             selected_stock_board_feet: selected,
-            estimated_purchase_board_feet: selected + extra,
+            estimated_purchase_board_feet: supplied + extra,
             allowance_percent: material.purchase_allowance_percent,
         });
         if extra > 0.000001 {

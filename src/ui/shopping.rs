@@ -16,120 +16,7 @@ pub(super) struct ReportCache {
     pub cuts: CutPlan,
     pub estimate: Estimate,
 }
-fn noun(count: u32, singular: &str, plural: &str) -> String {
-    format!("{count} {}", if count == 1 { singular } else { plural })
-}
-fn stock_noun(kind: StockKind, count: u32) -> String {
-    match kind {
-        StockKind::Sheet => noun(count, "sheet", "sheets"),
-        StockKind::Board => noun(count, "board", "boards"),
-        StockKind::Offcut => noun(count, "offcut", "offcuts"),
-    }
-}
-fn hardware_unit(h: &Hardware, count: u32) -> String {
-    match h.price_unit {
-        PriceUnit::Pair => noun(count, "pair", "pairs"),
-        PriceUnit::Set => noun(count, "set", "sets"),
-        _ => match h.kind {
-            HardwareKind::Hinge => noun(count, "hinge", "hinges"),
-            HardwareKind::Pull => noun(count, "pull", "pulls"),
-            HardwareKind::Knob => noun(count, "knob", "knobs"),
-            HardwareKind::ShelfPin => noun(count, "pin", "pins"),
-            HardwareKind::Mounting => noun(count, "fastener", "fasteners"),
-            _ => noun(count, "unit", "units"),
-        },
-    }
-}
-fn buy_label(p: &Project, line: &estimate::PurchaseLine) -> String {
-    if let Some(s) = p.stocks.iter().find(|s| s.id == line.id) {
-        let packaged = matches!(
-            s.price_unit,
-            PriceUnit::Each | PriceUnit::Pair | PriceUnit::Set | PriceUnit::Package
-        );
-        let physical = if packaged {
-            u64::from(line.purchase_quantity) * u64::from(s.package_quantity.max(1))
-        } else {
-            u64::from(line.purchase_quantity)
-        };
-        let quantity = match s.kind {
-            StockKind::Sheet => {
-                if physical == 1 {
-                    "sheet"
-                } else {
-                    "sheets"
-                }
-            }
-            StockKind::Board => {
-                if physical == 1 {
-                    "board"
-                } else {
-                    "boards"
-                }
-            }
-            StockKind::Offcut => {
-                if physical == 1 {
-                    "offcut"
-                } else {
-                    "offcuts"
-                }
-            }
-        };
-        let package = if packaged && s.package_quantity > 1 {
-            format!(
-                " · {} of {} each",
-                noun(line.purchase_quantity, "package", "packages"),
-                stock_noun(s.kind, s.package_quantity)
-            )
-        } else {
-            String::new()
-        };
-        return format!("Buy {physical} {quantity} — {}{package}", line.name);
-    }
-    if let Some(h) = p.hardware_item(&line.id) {
-        let quantity = if h.package_quantity > 1 || h.price_unit == PriceUnit::Package {
-            format!(
-                "{} · {} per package",
-                noun(line.purchase_quantity, "package", "packages"),
-                hardware_unit(h, h.package_quantity.max(1))
-            )
-        } else {
-            hardware_unit(h, line.purchase_quantity)
-        };
-        return format!("Buy {quantity} — {}", line.name);
-    }
-    if line.kind == "estimated_allowance" {
-        return format!(
-            "Allow {:.2} board ft — {} (estimate)",
-            line.billed_quantity, line.name
-        );
-    }
-    format!(
-        "Buy {} — {}",
-        noun(line.purchase_quantity, "unit", "units"),
-        line.name
-    )
-}
-fn line_detail(p: &Project, line: &estimate::PurchaseLine) -> String {
-    if let Some(h) = p.hardware_item(&line.id) {
-        return format!(
-            "Required installed: {} · package surplus: {}",
-            hardware_unit(h, line.required as u32),
-            hardware_unit(h, line.leftover as u32)
-        );
-    }
-    if let Some(s) = p.stocks.iter().find(|s| s.id == line.id) {
-        return format!(
-            "New stock needed: {} · existing stock allocated: {} · reusable remnants: {:.2} sq ft",
-            stock_noun(s.kind, line.required as u32),
-            stock_noun(s.kind, line.existing_quantity),
-            line.leftover
-        );
-    }
-    format!(
-        "Additional milling reserve: {:.2} board ft (estimated, not an exact board count)",
-        line.required
-    )
-}
+use crate::workshop::{buy_label, line_detail};
 fn purchase_total_label(e: &Estimate, cuts: &CutPlan, name: &str) -> String {
     if e.known_purchase_cents == 0
         && (e.purchase_total_cents.is_none() || !cuts.exclusions.is_empty())
@@ -339,16 +226,48 @@ impl DesignerApp {
         }
         ui.strong(purchase_total_label(e, &report.cuts, &self.scope_name()));
         self.shopping_readiness(ui, &report);
-        ui.small("Whole quantities to buy for this scope. Buying scopes separately can cost more than buying the house together. Shared components keep their full size.");
+        let summary = crate::workshop::summarize(&report.project, &report.design, &report.cuts, e);
+        ui.group(|ui| {
+            ui.strong(format!("{} sheets to buy", summary.total_new_sheets));
+            ui.label(format!(
+                "Hardwood: {:.2} board ft · {} boards",
+                summary.new_hardwood_board_feet, summary.total_new_boards
+            ));
+            if summary.total_existing_sheets > 0 || summary.existing_hardwood_board_feet > 0. {
+                ui.label(format!(
+                    "Already owned: {} sheets · {:.2} board ft",
+                    summary.total_existing_sheets, summary.existing_hardwood_board_feet
+                ));
+            }
+            if summary.reserve_board_feet > 0. {
+                ui.label(format!(
+                    "Estimated milling reserve: {:.2} board ft",
+                    summary.reserve_board_feet
+                ));
+            }
+            ui.label(format!(
+                "Cutting coverage: {} allocated · {} unallocated blanks",
+                summary.allocated_blanks, summary.unallocated_blanks
+            ));
+        });
+        ui.small("Whole quantities for this scope. Buying scopes separately can cost more than buying the house together.");
         egui::ScrollArea::vertical().id_salt("shopping_scroll").show(ui,|ui|{
-            for line in &e.lines {
-                ui.group(|ui|{
-                    ui.strong(buy_label(&report.project,line));
-                    if let Some(stock)=report.project.stocks.iter().find(|s|s.id==line.id)
-                        && let Some(material)=report.project.material(&stock.material_id) {
-                        ui.label(format!("{} · {} thick · {} × {}",material.name,self.dimension(material.thickness),self.dimension(stock.width),self.dimension(stock.length)));
-                    }
-                    ui.label(line.purchase_cost_cents.map(|c|format!("{} {:.2} total",e.currency,c as f64/100.)).unwrap_or_else(||"Price missing — enter a price in materials & prices".into()));
+            for (title, groups) in [("Sheet goods", &summary.sheet_goods), ("Hardwood", &summary.hardwood)] {
+                if groups.is_empty() { continue; }
+                ui.heading(title);
+                for group in groups {
+                    ui.group(|ui| {
+                        ui.strong(format!("{} · {} thick · {} × {}", group.material.name, group.thickness, group.width, group.length));
+                        if group.existing_pieces > 0 { ui.label(format!("{} already owned and allocated", group.existing_pieces)); }
+                        if group.material.kind == crate::model::MaterialKind::Hardwood {
+                            ui.label(format!("{:.2} purchased board ft · {:.2} board ft already owned", group.purchased_board_feet, group.existing_board_feet));
+                        }
+                        for purchase in &group.purchases {
+                            let line = purchase.line;
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(buy_label(&report.project, line));
+                                ui.label(line.purchase_cost_cents.map(|c|format!("{} {:.2}",e.currency,c as f64/100.)).unwrap_or_else(||"Price missing".into()));
+                            });
                     let contributors=crate::purchasing::contributors(&report.project,&report.design,&report.cuts,line);
                     let header=egui::CollapsingHeader::new("Details: usage, leftovers & contributing parts").id_salt((&line.id,"contributors")).show(ui,|ui|{
                         ui.label(line_detail(&report.project,line));
@@ -364,11 +283,43 @@ impl DesignerApp {
                             if let Some(id)=c.part_id
                                 && self.button(ui,&format!("purchase.part.{}.{}",line.id,id),&format!("Part {id}")){self.select(id);}
                             if let Some(id)=c.stock_plan_id
-                                && self.button(ui,&format!("purchase.map.{}.{}",line.id,id),&format!("Cutting map {id}")){self.selected=id;self.workspace=Workspace::Cutting;}
+                                && self.button(ui,&format!("purchase.map.{}.{}",line.id,id),&format!("Cutting map {id}")){self.selected=id;self.workspace=Workspace::Cutting;self.cutting_tab=super::cutting_view::Tab::Maps;}
                             });
                         }
                     });self.remember(format!("purchase.details.{}",line.id),&header.header_response);
-                });
+                        }
+                    });
+                }
+            }
+            if !summary.hardware.is_empty() {
+                ui.heading("Hardware");
+                for line in &summary.hardware {
+                    ui.group(|ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(buy_label(&report.project,line));
+                            ui.label(line.purchase_cost_cents.map(|c|format!("{} {:.2}",e.currency,c as f64/100.)).unwrap_or_else(||"Price missing".into()));
+                        });
+                        let contributors = crate::purchasing::contributors(&report.project, &report.design, &report.cuts, line);
+                        let details=egui::CollapsingHeader::new("Details: installed quantity and package surplus").id_salt((&line.id,"hardware_contributors")).show(ui, |ui| {
+                            ui.label(line_detail(&report.project,line));
+                            for c in contributors {
+                                ui.label(&c.description);
+                                if !c.cabinet_id.is_empty() {
+                                    let name = report.project.cabinet(&c.cabinet_id).map(|(_,_,cab)| cab.name.clone()).unwrap_or_else(|| c.cabinet_id.clone());
+                                    if self.button(ui, &format!("purchase.cabinet.{}.{}", line.id, c.cabinet_id), &format!("Inspect {name}")) { self.select(c.cabinet_id); }
+                                }
+                                if let Some(id) = c.part_id && self.button(ui, &format!("purchase.part.{}.{}", line.id, id), &format!("Part {id}")) { self.select(id); }
+                            }
+                        });
+                        self.remember(format!("purchase.details.{}",line.id), &details.header_response);
+                    });
+                }
+            }
+            if !summary.reserves.is_empty() {
+                ui.heading("Estimated milling reserve");
+                for line in &summary.reserves {
+                    ui.label(buy_label(&report.project,line));
+                }
             }
             ui.collapsing("Material use and estimate details", |ui| {
                 ui.label(format!("Known consumed material/hardware value: {} {:.2}",e.currency,e.known_consumed_cents as f64/100.));

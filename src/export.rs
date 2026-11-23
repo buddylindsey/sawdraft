@@ -62,11 +62,13 @@ fn plain(s: &str) -> String {
                 '~'
             } else if c == '×' {
                 'x'
-            } else if c == '−' {
+            } else if matches!(c, '—' | '–' | '−') {
                 '-'
+            } else if c == '·' {
+                '|'
             } else if c == '→' {
                 '>'
-            } else if c.is_ascii() && (!c.is_control() || c == '\t') {
+            } else if c.is_ascii() && (!c.is_control() || matches!(c, '\t' | '\n' | '\r')) {
                 c
             } else {
                 '?'
@@ -119,8 +121,14 @@ fn wrap(s: &str, n: usize) -> Vec<String> {
 }
 fn page(p: &Project, title: &str) -> String {
     let mut c = String::new();
-    let title_size = (720. / (plain(title).len().max(1) as f64 * 0.54)).min(17.);
-    text_at(&mut c, 36., 575., title_size, title);
+    let title = plain(title);
+    let shown_title = if title.len() > 110 {
+        format!("{}...", &title[..107])
+    } else {
+        title
+    };
+    let title_size = (720. / (shown_title.len().max(1) as f64 * 0.54)).min(17.);
+    text_at(&mut c, 36., 575., title_size, &shown_title);
     let metadata = format!(
         "{} | project {} | revision {} | inches | verify scale: drawings are not templates",
         p.name, p.id, p.revision
@@ -266,6 +274,7 @@ fn pdf(pages: &[String]) -> Vec<u8> {
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
         String::new(),
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>".into(),
     ];
     let mut kids = vec![];
     for (i, source) in pages.iter().enumerate() {
@@ -284,7 +293,7 @@ fn pdf(pages: &[String]) -> Vec<u8> {
             source
         ));
         let page_id = objects.len() + 1;
-        objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_id} 0 R >>"));
+        objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {content_id} 0 R >>"));
         kids.push(format!("{page_id} 0 R"));
     }
     objects[1] = format!(
@@ -313,6 +322,7 @@ fn pdf(pages: &[String]) -> Vec<u8> {
     data
 }
 mod scoped;
+mod shop;
 pub use scoped::{ReportScope, export_allocation, export_scoped_plan};
 /// Full shop output remains available to CLI and existing callers.
 pub fn export_all(
@@ -342,6 +352,8 @@ pub fn export_all_with_options(
     }
     fs::create_dir_all(dir).map_err(|e| format!("Create export directory: {e}"))?;
     let mut out = vec![];
+    let workshop = crate::workshop::summarize(p, d, cuts, e);
+    shop::csv_summaries(p, &workshop, dir, &mut out)?;
     let part_rows = |ready_only: bool| {
         d.parts
             .iter()
@@ -568,7 +580,11 @@ pub fn export_all_with_options(
         p,
         &mut out,
     )?;
-    let plans: Vec<_> = cuts.sheets.iter().chain(&cuts.boards).collect();
+    let plans: Vec<_> = workshop
+        .stock_batches
+        .iter()
+        .flat_map(|batch| batch.plans.iter().copied())
+        .collect();
     write_csv(
         dir,
         "cut-layouts.csv",
@@ -716,7 +732,9 @@ pub fn export_all_with_options(
         &mut out,
     )?;
     let mut pages = vec![];
-    let mut summary=vec![format!("Project {} - revision {}",p.name,p.revision),format!("Status: {}. Known ready purchase subtotal: {} {} cents. Complete job total: {}.",if e.purchase_total_cents.is_some(){"complete calculated purchase scope"}else{"INCOMPLETE - resolve exclusions, missing prices and provisional details"},p.currency,e.known_purchase_cents,optional(e.purchase_total_cents)),"All dimensions in inches unless explicitly marked mm. Raw blanks differ from finished part dimensions. Printed diagrams are explanatory and are not full-size machining templates. Selected stock already includes cutting waste; additional hardwood allowance is separately identified.".into(),format!("Ready sheet pieces: {}; lumber pieces: {}; excluded part groups: {}",cuts.sheets.len(),cuts.boards.len(),cuts.exclusions.len())];
+    shop::shopping_pages(p, e, &workshop, &mut pages);
+    shop::blank_pages(p, &workshop, &mut pages);
+    let mut summary = vec![format!("{} - revision {}. {} allocated blanks; {} unreleased blanks.", p.name, p.revision, workshop.allocated_blanks, workshop.unallocated_blanks), "Review these checks before buying or cutting. The preceding summary covers allocated work only when the plan is incomplete. Printed diagrams are explanatory, not full-size machining templates.".into()];
     summary.extend(
         e.missing_prices
             .iter()
@@ -733,7 +751,136 @@ pub fn export_all_with_options(
             .iter()
             .map(|x| format!("EXCLUDED {} x{}: {}", x.part_id, x.quantity, x.reason)),
     );
-    table_pages(p, "Project readiness and purchasing", summary, &mut pages);
+    table_pages(p, "Pricing and construction checks", summary, &mut pages);
+    let mut batch_index = 0;
+    for stock in plans {
+        if let Some(batch) = workshop.stock_batches.get(batch_index)
+            && batch
+                .plans
+                .first()
+                .is_some_and(|first| first.id == stock.id)
+        {
+            shop::stock_section(p, batch, &mut pages);
+            batch_index += 1;
+        }
+        let mut scene = Scene::new(stock.width.inches() + 10., stock.length.inches() + 10.);
+        scene.rect(
+            5.,
+            5.,
+            stock.width.inches(),
+            stock.length.inches(),
+            String::new(),
+            None,
+            "#f3efe7",
+        );
+        for (index, part) in stock.placements.iter().enumerate() {
+            scene.rect(
+                5. + part.x.inches(),
+                5. + stock.length.inches() - part.y.inches() - part.length.inches(),
+                part.width.inches(),
+                part.length.inches(),
+                format!("{}", index + 1),
+                Some(part.part_id.clone()),
+                "#e2d2b4",
+            );
+            scene.text(
+                5. + part.x.inches() + part.width.inches() / 2.,
+                5. + stock.length.inches() - part.y.inches() - part.length.inches() / 2.,
+                format!("{}", index + 1),
+                1.2,
+            );
+        }
+        scene.text(
+            5.,
+            stock.length.inches() + 8.,
+            "(0,0) reference at lower left; numbered blanks map to sequence labels",
+            1.0,
+        );
+        for cut in &stock.cuts {
+            match cut.axis {
+                CutAxis::Rip => scene.line(
+                    5. + cut.position.inches(),
+                    5. + stock.length.inches() - cut.start.inches(),
+                    5. + cut.position.inches(),
+                    5. + stock.length.inches() - cut.end.inches(),
+                ),
+                CutAxis::Crosscut => scene.line(
+                    5. + cut.start.inches(),
+                    5. + stock.length.inches() - cut.position.inches(),
+                    5. + cut.end.inches(),
+                    5. + stock.length.inches() - cut.position.inches(),
+                ),
+            }
+        }
+        scene_page(
+            p,
+            &format!(
+                "Cut layout {} | {} | {} x {} x {} | {}",
+                stock.id,
+                stock.material_id,
+                stock.width,
+                stock.length,
+                stock.thickness,
+                if stock.existing {
+                    "existing stock"
+                } else {
+                    "new purchase"
+                }
+            ),
+            &scene,
+            &mut pages,
+        );
+        let mut lines = vec![format!(
+            "Stock {} / {}. Every cut is a straight full cut across the named current panel. Position is the start of the kerf, measured from the original lower-left stock reference. Preserve reference labels after each cut. Blank limits: {} x {}. Large raw stock may be broken down before final handling.",
+            stock.id, stock.stock_id, p.cutting.max_panel_width, p.cutting.max_panel_length
+        )];
+        lines.extend(stock.cuts.iter().map(|c| {
+            format!(
+                "{}. {:?} at {}; line {} to {}; kerf {}; current panel ({}, {}) {} x {}. {}",
+                c.step,
+                c.axis,
+                c.position,
+                c.start,
+                c.end,
+                c.kerf,
+                c.panel.x,
+                c.panel.y,
+                c.panel.width,
+                c.panel.length,
+                c.note
+            )
+        }));
+        lines.extend(stock.placements.iter().enumerate().map(|(i, part)| {
+            format!(
+                "Layout {} = {} / {} / LABEL {} #{}: {} x {} at ({}, {}); rotation {}",
+                i + 1,
+                d.parts
+                    .iter()
+                    .find(|p| p.id == part.part_id)
+                    .map(|p| p.name.as_str())
+                    .unwrap_or("Blank"),
+                d.parts
+                    .iter()
+                    .find(|part_def| part_def.id == part.part_id)
+                    .map(|part_def| crate::workshop::cabinet_name(p, part_def))
+                    .unwrap_or("Run component"),
+                part.part_id,
+                part.instance,
+                part.width,
+                part.length,
+                part.x,
+                part.y,
+                part.rotated
+            )
+        }));
+        lines.extend(stock.leftovers.iter().map(|r|format!("Planned reusable remainder {} x {} at ({}, {}); do not add to physical stock until cut.",r.width,r.length,r.x,r.y)));
+        table_pages(
+            p,
+            &format!("Executable cutting sequence: {}", stock.id),
+            lines,
+            &mut pages,
+        );
+    }
     for room in &p.rooms {
         scene_page(
             p,
@@ -833,117 +980,7 @@ pub fn export_all_with_options(
             }
         }
     }
-    for stock in plans {
-        let mut scene = Scene::new(stock.width.inches() + 10., stock.length.inches() + 10.);
-        scene.rect(
-            5.,
-            5.,
-            stock.width.inches(),
-            stock.length.inches(),
-            String::new(),
-            None,
-            "#f3efe7",
-        );
-        for (index, part) in stock.placements.iter().enumerate() {
-            scene.rect(
-                5. + part.x.inches(),
-                5. + stock.length.inches() - part.y.inches() - part.length.inches(),
-                part.width.inches(),
-                part.length.inches(),
-                format!("{}", index + 1),
-                Some(part.part_id.clone()),
-                "#e2d2b4",
-            );
-            scene.text(
-                5. + part.x.inches() + part.width.inches() / 2.,
-                5. + stock.length.inches() - part.y.inches() - part.length.inches() / 2.,
-                format!("{}", index + 1),
-                1.2,
-            );
-        }
-        scene.text(
-            5.,
-            stock.length.inches() + 8.,
-            "(0,0) reference at lower left; numbered blanks map to sequence labels",
-            1.0,
-        );
-        for cut in &stock.cuts {
-            match cut.axis {
-                CutAxis::Rip => scene.line(
-                    5. + cut.position.inches(),
-                    5. + stock.length.inches() - cut.start.inches(),
-                    5. + cut.position.inches(),
-                    5. + stock.length.inches() - cut.end.inches(),
-                ),
-                CutAxis::Crosscut => scene.line(
-                    5. + cut.start.inches(),
-                    5. + stock.length.inches() - cut.position.inches(),
-                    5. + cut.end.inches(),
-                    5. + stock.length.inches() - cut.position.inches(),
-                ),
-            }
-        }
-        scene_page(
-            p,
-            &format!(
-                "Cut layout {} | {} | {} x {} x {} | {}",
-                stock.id,
-                stock.material_id,
-                stock.width,
-                stock.length,
-                stock.thickness,
-                if stock.existing {
-                    "existing stock"
-                } else {
-                    "new purchase"
-                }
-            ),
-            &scene,
-            &mut pages,
-        );
-        let mut lines = vec![format!(
-            "Stock {} / {}. Every cut is a straight full cut across the named current panel. Position is the start of the kerf, measured from the original lower-left stock reference. Preserve reference labels after each cut. Blank limits: {} x {}. Large raw stock may be broken down before final handling.",
-            stock.id, stock.stock_id, p.cutting.max_panel_width, p.cutting.max_panel_length
-        )];
-        lines.extend(stock.cuts.iter().map(|c| {
-            format!(
-                "{}. {:?} at {}; line {} to {}; kerf {}; current panel ({}, {}) {} x {}. {}",
-                c.step,
-                c.axis,
-                c.position,
-                c.start,
-                c.end,
-                c.kerf,
-                c.panel.x,
-                c.panel.y,
-                c.panel.width,
-                c.panel.length,
-                c.note
-            )
-        }));
-        lines.extend(stock.placements.iter().enumerate().map(|(i, part)| {
-            format!(
-                "Layout {} = LABEL {} #{}: {} x {} at ({}, {}); rotation {}",
-                i + 1,
-                part.part_id,
-                part.instance,
-                part.width,
-                part.length,
-                part.x,
-                part.y,
-                part.rotated
-            )
-        }));
-        lines.extend(stock.leftovers.iter().map(|r|format!("Planned reusable remainder {} x {} at ({}, {}); do not add to physical stock until cut.",r.width,r.length,r.x,r.y)));
-        table_pages(
-            p,
-            &format!("Executable cutting sequence: {}", stock.id),
-            lines,
-            &mut pages,
-        );
-    }
-    table_pages(p,"Purchases and costs",e.lines.iter().map(|l|format!("{} | {} | required {:.3}; buy {} priced units ({:.3} {}), existing {}; purchase {} cents, consumption {} cents. {}",l.id,l.name,l.required,l.purchase_quantity,l.billed_quantity,l.unit,l.existing_quantity,optional(l.purchase_cost_cents),optional(l.consumed_cost_cents),l.note)).collect(),&mut pages);
-    table_pages(p,"Scope cost allocations",e.scopes.iter().map(|s|format!("{} {} / {}: known {} cents; complete {}. Allocation of shared project stock/packages; not a separate shopping list.",s.scope,s.id,s.name,s.known_purchase_cents,optional(s.purchase_total_cents))).collect(),&mut pages);
+    table_pages(p, "Cost allocation reference - not separate orders", e.scopes.iter().map(|scope| format!("{} / {}: {}. Shared project stock and package allocation only; do not buy again.", scope.scope, scope.name, scope.purchase_total_cents.map(|value| format!("{} {:.2}", p.currency, value as f64 / 100.)).unwrap_or_else(|| format!("{} {:.2} known share; incomplete", p.currency, scope.known_purchase_cents as f64 / 100.)))).collect(), &mut pages);
     let path = dir.join(format!("workshop-revision-{}.pdf", p.revision));
     fs::write(&path, pdf(&pages)).map_err(|e| format!("{}: {e}", path.display()))?;
     out.push(path);

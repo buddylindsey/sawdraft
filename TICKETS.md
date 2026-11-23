@@ -926,3 +926,60 @@ Verification: `cargo test --all-features` passed all 97 tests; `cargo clippy --a
 The selected-gap/first-fit mismatch was confirmed in code. The user explicitly approved the click-empty-area flow. Preserve existing completed tickets and physical identity/readiness contracts.
 
 ---
+
+
+## TICKET-005: Shop-floor material summaries and grouped cutting packets
+
+**Status:** in-progress
+**Created:** 2026-11-23
+**Depends On:** TICKET-004
+
+### Problem Statement
+
+The shopping reports feel like raw database records. The user cannot quickly determine the total sheets or hardwood board feet needed, and cut parts of different wood sizes are interspersed. A builder must reorganize the output before working. The user also questions whether the stock layouts use material efficiently.
+
+### Solution
+
+Make Shopping & Building and the printable packet useful at the shop bench: a prominent scoped material shopping summary, separate sheet goods/hardwood/hardware sections, grouped raw blank schedules, and stock layouts organized by material, thickness and stock size. Compare several deterministic feasible cutting plans and choose the better one against explicit objectives; retain accurate ordered guillotine instructions and explain optimization limits.
+
+### User Stories
+
+1. As a buyer, I want the total physical sheets to buy visible immediately, so that I do not count scattered rows.
+2. As a buyer, I want sheets separated by wood, actual thickness and stock size, so that I order the correct products.
+3. As a builder, I want hardwood board feet and physical boards shown together, so that volume is not confused with a feasible board selection.
+4. As a buyer, I want existing stock, new stock and additional milling reserve distinguished, so that I do not buy material twice.
+5. As a buyer, I want package contents and surplus counted correctly, so that displayed totals match what I purchase.
+6. As a homeowner, I want the scope, revision and incomplete-plan status obvious, so that a partial cabinet plan is not mistaken for a whole-house order.
+7. As a builder, I want raw blanks grouped by material, thickness and rip width, so that I can batch work without sorting every cabinet first.
+8. As a builder, I want quantities, raw sizes, finished sizes where different, grain restrictions, cabinet names and stable part labels, so that each blank can be identified and machined correctly.
+9. As a builder, I want each sheet/board layout and its cutting sequence together in stock-size sections, so that executable steps remain ordered.
+10. As a builder, I want unallocated and provisional work separated with reasons, so that unfinished design does not become a cut instruction.
+11. As a homeowner, I want the GUI and exported summary to agree, so that I can trust the handoff.
+12. As a buyer, I want packing alternatives compared against the existing plan, so that an improvement does not silently worsen coverage or purchasing.
+13. As a builder, I want kerf, grain, trim, stock limits and handling limits honored by every candidate, so that efficient layouts remain physically executable.
+
+### Implementation Decisions
+
+- Add one nonpersisted workshop presentation summary derived from the existing project/design/cutting/estimate operations. Use it in GUI and human PDF/summary exports; preserve existing exact fabrication CSV contracts and stable identities. No saved schema change.
+- Lead with physical sheets to purchase and hardwood new-purchase board feet, broken down by material/thickness/stock size. Discrete purchase quantities include package contents; selected stock, existing stock and package surplus remain separately labeled.
+- Hardwood selected board volume includes actual rough thickness; distinguish new selected boards, purchased package volume, existing selected boards, finished/rough demand and separately estimated additional reserve. Never label existing volume as a new purchase. Do not infer physical board counts from board-foot area alone.
+- Keep hardware separate and technical provenance, price bases and allocation formulas behind details. Allocation-only views remain cost shares with no buy totals or standalone cutting maps.
+- Group raw blank schedules by material and actual blank thickness, then raw width and length. Show allocated quantities from placements, with requested/unallocated quantities and reasons separately. Preserve grain/rotation constraints, finished dimensions, names and stable labels; combine only equivalent blanks with traceable constituent IDs.
+- Group stock layouts by material, actual stock thickness and stock dimensions. Group only the order of stock plans; never reorder cut steps within a physical stock plan. Label unused stock area accurately because it includes reusable remnants.
+- Put the human shopping summary and grouped shop schedule before long cabinet inspection pages. Use readable headings, quantities and columns in the PDF, with repeatable section headers on continuation pages. Export a simple grouped schedule and shopping summary alongside existing technical CSVs.
+- Retain the current guillotine planner as a candidate. Evaluate a small bounded deterministic portfolio of order/placement choices; prioritize fewer unallocated blanks, then the configured purchase preference using package-rounded costs when comparable, then material usage with stable tie-breaking. Missing prices are never free. Do not claim a global optimum.
+- Preserve construction readiness, independent kick plates, exact measurements, finite inventory/offcut uniqueness, shared purchase rounding and scope provenance.
+
+### Testing Decisions
+
+Use existing calculation/export and real egui event seams, already approved by the user. Independently check package sheets versus selected sheets, new/existing hardwood volumes and additional reserve, grouped raw width/thickness/grain distinctions, partial exclusions, scope suppression, GUI/export consistency and long names/pagination. Demonstrate at least one worked guillotine fixture that needs less stock than the old single pass; verify determinism and replay every emitted cut using the existing workshop tests. Run relevant regression suite and strict lint/build checks. Render and inspect representative shopping, grouped schedule and cutting PDF pages and native GUI screens, including a small window.
+
+### Out of Scope
+
+New cabinet construction, new stock inventory persistence, supplier integrations, globally optimal nesting guarantees, CNC toolpaths, arbitrary non-guillotine nesting, and 3D.
+
+### Further Notes
+
+The user explicitly requested iterative practical refinement and a shop-floor handoff. Architecture consultation accepted one shared derived summary and emphasized that selected volume, purchased package volume, existing inventory, reserve and excluded demand are different quantities. The existing approved test approach remains applicable. Purchased spare boards from rounded packages also cover the existing milling allowance target; do not add the reserve a second time on top of that supply.
+
+---

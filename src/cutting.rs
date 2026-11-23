@@ -71,10 +71,36 @@ fn orientations(p: &Part) -> Vec<(Length, Length, bool)> {
     }
     v
 }
-fn fits(p: &Part, r: &Offcut, s: &CuttingSettings) -> Option<(Length, Length, bool)> {
-    orientations(p).into_iter().find(|(w, l, _)| {
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Strategy {
+    order: u8,
+    best_fit: bool,
+    crosscut_first: bool,
+}
+const BASELINE: Strategy = Strategy {
+    order: 0,
+    best_fit: false,
+    crosscut_first: false,
+};
+fn fit_score(r: &Offcut, dims: (Length, Length, bool), s: &CuttingSettings) -> (Length, Length) {
+    let dw = r.width.min(s.max_panel_width) - dims.0;
+    let dl = r.length.min(s.max_panel_length) - dims.1;
+    (dw.min(dl), dw.max(dl))
+}
+fn fits(
+    p: &Part,
+    r: &Offcut,
+    s: &CuttingSettings,
+    best_fit: bool,
+) -> Option<(Length, Length, bool)> {
+    let mut options = orientations(p).into_iter().filter(|(w, l, _)| {
         *w <= r.width && *l <= r.length && *w <= s.max_panel_width && *l <= s.max_panel_length
-    })
+    });
+    if best_fit {
+        options.min_by_key(|d| (fit_score(r, *d, s), d.2))
+    } else {
+        options.next()
+    }
 }
 fn compatible(m: &Material, s: &Stock, p: &Part, use_offcuts: bool) -> bool {
     s.material_id == p.material_id
@@ -183,6 +209,7 @@ fn place(
     instance: u32,
     dims: (Length, Length, bool),
     settings: &CuttingSettings,
+    crosscut_first: bool,
 ) {
     let kerf = settings.kerf;
     let mut r = plan.leftovers.remove(index);
@@ -227,48 +254,95 @@ fn place(
         }
         r.width = settings.max_panel_width;
     }
-    if r.width > w {
-        cut(
-            plan,
-            CutAxis::Rip,
-            r.x + w,
-            &r,
-            kerf,
-            "Rip strip; preserve right remainder",
-        );
-        let rw = r.width - w - kerf;
-        if rw > Length::ZERO {
-            plan.leftovers.push(Offcut {
-                x: r.x + w + kerf,
-                y: r.y,
-                width: rw,
-                length: r.length,
-            });
+    if crosscut_first {
+        if r.length > l {
+            cut(
+                plan,
+                CutAxis::Crosscut,
+                r.y + l,
+                &r,
+                kerf,
+                "Crosscut panel; preserve upper remainder",
+            );
+            let rl = r.length - l - kerf;
+            if rl > Length::ZERO {
+                plan.leftovers.push(Offcut {
+                    x: r.x,
+                    y: r.y + l + kerf,
+                    width: r.width,
+                    length: rl,
+                });
+            }
         }
-    }
-    let strip = Offcut {
-        x: r.x,
-        y: r.y,
-        width: w,
-        length: r.length,
-    };
-    if r.length > l {
-        cut(
-            plan,
-            CutAxis::Crosscut,
-            r.y + l,
-            &strip,
-            kerf,
-            "Crosscut blank to raw length",
-        );
-        let rl = r.length - l - kerf;
-        if rl > Length::ZERO {
-            plan.leftovers.push(Offcut {
-                x: r.x,
-                y: r.y + l + kerf,
-                width: w,
-                length: rl,
-            });
+        let row = Offcut {
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            length: l,
+        };
+        if r.width > w {
+            cut(
+                plan,
+                CutAxis::Rip,
+                r.x + w,
+                &row,
+                kerf,
+                "Rip blank to raw width",
+            );
+            let rw = r.width - w - kerf;
+            if rw > Length::ZERO {
+                plan.leftovers.push(Offcut {
+                    x: r.x + w + kerf,
+                    y: r.y,
+                    width: rw,
+                    length: l,
+                });
+            }
+        }
+    } else {
+        if r.width > w {
+            cut(
+                plan,
+                CutAxis::Rip,
+                r.x + w,
+                &r,
+                kerf,
+                "Rip strip; preserve right remainder",
+            );
+            let rw = r.width - w - kerf;
+            if rw > Length::ZERO {
+                plan.leftovers.push(Offcut {
+                    x: r.x + w + kerf,
+                    y: r.y,
+                    width: rw,
+                    length: r.length,
+                });
+            }
+        }
+        let strip = Offcut {
+            x: r.x,
+            y: r.y,
+            width: w,
+            length: r.length,
+        };
+        if r.length > l {
+            cut(
+                plan,
+                CutAxis::Crosscut,
+                r.y + l,
+                &strip,
+                kerf,
+                "Crosscut blank to raw length",
+            );
+            let rl = r.length - l - kerf;
+            if rl > Length::ZERO {
+                plan.leftovers.push(Offcut {
+                    x: r.x,
+                    y: r.y + l + kerf,
+                    width: w,
+                    length: rl,
+                });
+            }
         }
     }
     plan.placements.push(Placement {
@@ -281,8 +355,7 @@ fn place(
         rotated,
     });
 }
-/// Deterministic guillotine heuristic; a chosen feasible plan, never a global-optimality claim.
-pub fn optimize(project: &Project, design: &Design) -> CutPlan {
+fn optimize_pass(project: &Project, design: &Design, strategy: Strategy) -> CutPlan {
     let mut result = CutPlan {
         project_id: project.id.clone(),
         revision: project.revision,
@@ -312,9 +385,14 @@ pub fn optimize(project: &Project, design: &Design) -> CutPlan {
     }
     let mut parts: Vec<_> = design.parts.iter().collect();
     parts.sort_by(|a, b| {
-        b.length
-            .max(b.width)
-            .cmp(&a.length.max(a.width))
+        let primary = match strategy.order {
+            1 => (b.width.inches() * b.length.inches())
+                .total_cmp(&(a.width.inches() * a.length.inches())),
+            2 => b.width.cmp(&a.width),
+            _ => std::cmp::Ordering::Equal,
+        };
+        primary
+            .then_with(|| b.length.max(b.width).cmp(&a.length.max(a.width)))
             .then(b.width.cmp(&a.width))
             .then(a.id.cmp(&b.id))
     });
@@ -342,25 +420,51 @@ pub fn optimize(project: &Project, design: &Design) -> CutPlan {
         let m = project.material(&p.material_id).unwrap();
         let mut failed = 0;
         for instance in 1..=p.quantity {
-            let old = plans
-                .iter()
-                .enumerate()
-                .filter(|(_, plan)| {
-                    plan.material_id == p.material_id
-                        && project
-                            .stocks
-                            .iter()
-                            .find(|s| s.id == plan.stock_id)
-                            .is_some_and(|s| compatible(m, s, p, settings.use_offcuts))
-                })
-                .find_map(|(pi, plan)| {
-                    plan.leftovers
+            let mut old_options = Vec::new();
+            for (pi, plan) in plans.iter().enumerate() {
+                if plan.material_id != p.material_id
+                    || !project
+                        .stocks
                         .iter()
-                        .enumerate()
-                        .find_map(|(ri, r)| fits(p, r, settings).map(|d| (pi, ri, d)))
+                        .find(|s| s.id == plan.stock_id)
+                        .is_some_and(|s| compatible(m, s, p, settings.use_offcuts))
+                {
+                    continue;
+                }
+                for (ri, r) in plan.leftovers.iter().enumerate() {
+                    if let Some(d) = fits(p, r, settings, strategy.best_fit) {
+                        old_options.push((pi, ri, d));
+                    }
+                }
+            }
+            if strategy.best_fit {
+                old_options.sort_by(|(api, ari, ad), (bpi, bri, bd)| {
+                    let ar = &plans[*api].leftovers[*ari];
+                    let br = &plans[*bpi].leftovers[*bri];
+                    let slack = |r: &Offcut, d: (Length, Length, bool)| {
+                        r.width.min(settings.max_panel_width).inches()
+                            * r.length.min(settings.max_panel_length).inches()
+                            - d.0.inches() * d.1.inches()
+                    };
+                    slack(ar, *ad)
+                        .total_cmp(&slack(br, *bd))
+                        .then(fit_score(ar, *ad, settings).cmp(&fit_score(br, *bd, settings)))
+                        .then(api.cmp(bpi))
+                        .then(ari.cmp(bri))
+                        .then(ad.2.cmp(&bd.2))
                 });
+            }
+            let old = old_options.into_iter().next();
             if let Some((pi, ri, d)) = old {
-                place(&mut plans[pi], ri, p, instance, d, settings);
+                place(
+                    &mut plans[pi],
+                    ri,
+                    p,
+                    instance,
+                    d,
+                    settings,
+                    strategy.crosscut_first,
+                );
                 continue;
             }
             let mut candidates: Vec<_> = project
@@ -394,7 +498,7 @@ pub fn optimize(project: &Project, design: &Design) -> CutPlan {
                 .filter_map(|s| {
                     let n = allocated.get(&s.id).copied().unwrap_or(0) + 1;
                     let plan = initial(s, m, n, settings)?;
-                    let dims = fits(p, &plan.leftovers[0], settings)?;
+                    let dims = fits(p, &plan.leftovers[0], settings, strategy.best_fit)?;
                     Some((s, plan, dims))
                 })
                 .collect();
@@ -402,7 +506,18 @@ pub fn optimize(project: &Project, design: &Design) -> CutPlan {
                 let price = |s: &Stock| {
                     if s.existing || s.kind == StockKind::Offcut {
                         0.
+                    } else if strategy != BASELINE {
+                        // Alternative passes compare the incremental cash purchase,
+                        // including any package already opened by this pass.
+                        let used = allocated.get(&s.id).copied().unwrap_or(0);
+                        let before = crate::stock_cost::purchase(s, m, used).purchase_cost_cents;
+                        let after = crate::stock_cost::purchase(s, m, used + 1).purchase_cost_cents;
+                        after
+                            .zip(before)
+                            .map(|(a, b)| (a - b) as f64)
+                            .unwrap_or(f64::INFINITY)
                     } else {
+                        // Preserve the historical per-piece ranking in candidate zero.
                         match (s.price_cents, s.price_unit) {
                             (Some(v), PriceUnit::BoardFoot) => {
                                 v as f64
@@ -420,6 +535,16 @@ pub fn optimize(project: &Project, design: &Design) -> CutPlan {
                 (!(a.existing || a.kind == StockKind::Offcut))
                     .cmp(&(!(b.existing || b.kind == StockKind::Offcut)))
                     .then_with(|| {
+                        // Width-first passes also explore opening larger stock;
+                        // otherwise smallest-first can hide every larger-sheet layout.
+                        if strategy.order == 2 {
+                            (b.width.inches() * b.length.inches())
+                                .total_cmp(&(a.width.inches() * a.length.inches()))
+                        } else {
+                            std::cmp::Ordering::Equal
+                        }
+                    })
+                    .then_with(|| {
                         if settings.prefer_low_cost {
                             price(a).total_cmp(&price(b))
                         } else {
@@ -434,7 +559,15 @@ pub fn optimize(project: &Project, design: &Design) -> CutPlan {
             });
             if let Some((s, mut plan, dims)) = candidates.into_iter().next() {
                 *allocated.entry(s.id.clone()).or_default() += 1;
-                place(&mut plan, 0, p, instance, dims, settings);
+                place(
+                    &mut plan,
+                    0,
+                    p,
+                    instance,
+                    dims,
+                    settings,
+                    strategy.crosscut_first,
+                );
                 plans.push(plan);
             } else {
                 failed += 1;
@@ -467,4 +600,132 @@ pub fn optimize(project: &Project, design: &Design) -> CutPlan {
         );
     }
     result
+}
+
+// Cash scoring covers selected stock and package surplus, not estimated milling reserve.
+struct PlanScore {
+    excluded_count: u64,
+    excluded_area: f64,
+    cash: Option<i64>,
+    purchased_area: f64,
+    selected_area: f64,
+    pieces: usize,
+    cuts: usize,
+}
+fn exclusions(plan: &CutPlan) -> BTreeMap<&str, u64> {
+    let mut counts = BTreeMap::new();
+    for e in &plan.exclusions {
+        *counts.entry(e.part_id.as_str()).or_default() += u64::from(e.quantity);
+    }
+    counts
+}
+fn score(project: &Project, design: &Design, plan: &CutPlan) -> PlanScore {
+    let mut score = PlanScore {
+        excluded_count: 0,
+        excluded_area: 0.,
+        cash: Some(0),
+        purchased_area: 0.,
+        selected_area: 0.,
+        pieces: 0,
+        cuts: 0,
+    };
+    for e in &plan.exclusions {
+        score.excluded_count += u64::from(e.quantity);
+        if let Some(p) = design.parts.iter().find(|p| p.id == e.part_id) {
+            score.excluded_area += f64::from(e.quantity) * p.width.inches() * p.length.inches();
+        }
+    }
+    let mut required: BTreeMap<&str, u32> = BTreeMap::new();
+    for p in plan.sheets.iter().chain(&plan.boards) {
+        score.selected_area += p.width.inches() * p.length.inches();
+        score.pieces += 1;
+        score.cuts += p.cuts.len();
+        if !p.existing {
+            *required.entry(&p.stock_id).or_default() += 1;
+        }
+    }
+    for (id, count) in required {
+        let Some(stock) = project.stocks.iter().find(|s| s.id == id) else {
+            score.cash = None;
+            continue;
+        };
+        let Some(material) = project.material(&stock.material_id) else {
+            score.cash = None;
+            continue;
+        };
+        let purchase = crate::stock_cost::purchase(stock, material, count);
+        score.cash = score
+            .cash
+            .zip(purchase.purchase_cost_cents)
+            .and_then(|(a, b)| a.checked_add(b));
+        score.purchased_area +=
+            purchase.physical_pieces as f64 * stock.width.inches() * stock.length.inches();
+    }
+    score
+}
+impl PlanScore {
+    fn compare(&self, other: &Self, low_cost: bool) -> std::cmp::Ordering {
+        self.excluded_count
+            .cmp(&other.excluded_count)
+            .then_with(|| self.excluded_area.total_cmp(&other.excluded_area))
+            .then_with(|| {
+                if low_cost {
+                    match (self.cash, other.cash) {
+                        (Some(a), Some(b)) => a.cmp(&b),
+                        (Some(_), None) => std::cmp::Ordering::Less,
+                        (None, Some(_)) => std::cmp::Ordering::Greater,
+                        (None, None) => std::cmp::Ordering::Equal,
+                    }
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            })
+            .then_with(|| self.purchased_area.total_cmp(&other.purchased_area))
+            .then_with(|| self.selected_area.total_cmp(&other.selected_area))
+            .then(self.pieces.cmp(&other.pieces))
+            .then(self.cuts.cmp(&other.cuts))
+    }
+}
+/// Compare twelve deterministic guillotine passes, retaining the original on ties.
+/// This is a chosen feasible plan, never a global-optimality claim.
+pub fn optimize(project: &Project, design: &Design) -> CutPlan {
+    let mut best = optimize_pass(project, design, BASELINE);
+    let baseline_exclusions = exclusions(&best)
+        .into_iter()
+        .map(|(id, n)| (id.to_owned(), n))
+        .collect::<BTreeMap<_, _>>();
+    let mut best_score = score(project, design, &best);
+    for order in 0..3 {
+        for best_fit in [false, true] {
+            for crosscut_first in [false, true] {
+                if order == 0 && !best_fit && !crosscut_first {
+                    continue;
+                }
+                let candidate = optimize_pass(
+                    project,
+                    design,
+                    Strategy {
+                        order,
+                        best_fit,
+                        crosscut_first,
+                    },
+                );
+                if exclusions(&candidate)
+                    .iter()
+                    .any(|(id, n)| *n > baseline_exclusions.get(*id).copied().unwrap_or(0))
+                {
+                    continue;
+                }
+                let candidate_score = score(project, design, &candidate);
+                if candidate_score
+                    .compare(&best_score, project.cutting.prefer_low_cost)
+                    .is_lt()
+                {
+                    best = candidate;
+                    best_score = candidate_score;
+                }
+            }
+        }
+    }
+    best
 }

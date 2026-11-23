@@ -1,0 +1,231 @@
+use super::*;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Tab {
+    Blanks,
+    Maps,
+    Unreleased,
+}
+impl DesignerApp {
+    pub(super) fn cutting(&mut self, ui: &mut egui::Ui) {
+        if self.purchase_basis == shopping::PurchaseBasis::Allocation {
+            ui.label("Allocation review has no standalone cutting plan. Use the scope shopping plan to calculate cuts.");
+            if self.button(ui, "cutting.standalone", "Show standalone scope plan") {
+                self.purchase_basis = shopping::PurchaseBasis::Standalone;
+            }
+            return;
+        }
+        let report = match self.cached_reports(false) {
+            Ok(r) => r,
+            Err(e) => {
+                ui.label(e);
+                return;
+            }
+        };
+        let summary = crate::workshop::summarize(
+            &report.project,
+            &report.design,
+            &report.cuts,
+            &report.estimate,
+        );
+        ui.heading(format!(
+            "Cutting plan · {} · {}",
+            self.scope_kind(),
+            self.scope_name()
+        ));
+        ui.label(format!(
+            "Revision {} · {} allocated blanks · {} unallocated parts",
+            self.session.project.revision, summary.allocated_blanks, summary.unallocated_blanks
+        ));
+        ui.small("Work one material and thickness at a time. Each physical map keeps its own cut order. ~ marks display rounding; exact fabrication values are in the grouped CSV.");
+        ui.horizontal_wrapped(|ui| {
+            for (tab, label, key) in [
+                (Tab::Blanks, "Blanks by size", "cutting.tab.blanks"),
+                (Tab::Maps, "Sheet & board maps", "cutting.tab.maps"),
+                (Tab::Unreleased, "Not released", "cutting.tab.unreleased"),
+            ] {
+                let r = ui.selectable_value(&mut self.cutting_tab, tab, label);
+                self.remember(key, &r);
+            }
+        });
+        egui::ScrollArea::vertical().id_salt(("cutting", self.cutting_tab as u8)).show(ui, |ui| {
+            for issue in &report.cuts.issues { ui.colored_label(Color32::from_rgb(163,69,25), issue); }
+            match self.cutting_tab {
+                Tab::Blanks => {
+                    ui.heading("Raw blank schedule");
+                    if summary.blank_groups.is_empty() { ui.label("No blanks have a feasible stock allocation. Review Not released before cutting."); }
+                    for group in &summary.blank_groups {
+                        ui.group(|ui| {
+                            ui.heading(format!("{} · {} thick", group.material.name, self.dimension(group.thickness)));
+                            let mut width = None;
+                            for batch in &group.batches {
+                                if width != Some(batch.width) { ui.separator(); ui.strong(format!("Rip width {}", self.dimension(batch.width))); width = Some(batch.width); }
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.strong(format!("{} blanks · {} × {}", batch.quantity, self.dimension(batch.width), self.dimension(batch.length)));
+                                    if batch.finished_width != batch.width || batch.finished_length != batch.length { ui.label(format!("Finish to {} × {}", self.dimension(batch.finished_width), self.dimension(batch.finished_length))); }
+                                });
+                                ui.small(crate::workshop::grain_label(batch.grain, batch.allow_rotation));
+                                for member in &batch.members {
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.label(format!("{} × {} · {}", member.quantity, member.part.name, crate::workshop::cabinet_name(&report.project, member.part)));
+                                        if self.button(ui, &format!("blank.part.{}", member.part.id), "Inspect part") { self.select(member.part.id.clone()); }
+                                    });
+                                }
+                            }
+                        });
+                    }
+                }
+                Tab::Unreleased => {
+                    ui.heading("Not released for cutting");
+                    if summary.uncut.is_empty() { ui.label("All requested blanks have a stock allocation."); }
+                    for uncut in &summary.uncut {
+                        ui.group(|ui| {
+                            ui.strong(format!("{} × {} · {}", uncut.quantity, uncut.part.name, crate::workshop::cabinet_name(&report.project, uncut.part)));
+                            ui.label(&uncut.reason);
+                            if self.button(ui, &format!("cutting.excluded.{}", uncut.part.id), "Inspect part") { self.select(uncut.part.id.clone()); }
+                        });
+                    }
+                }
+                Tab::Maps => {
+                    ui.heading("Stock layouts by stock size");
+                    ui.small("Compared packing passes choose a feasible guillotine plan; a global optimum is not guaranteed.");
+                    for batch in &summary.stock_batches {
+                        ui.heading(format!("{} · {} thick · {} × {}", batch.material.name, self.dimension(batch.thickness), self.dimension(batch.width), self.dimension(batch.length)));
+                        for (index, stock) in batch.plans.iter().enumerate() {
+                            ui.group(|ui| {
+                                if self.selected == stock.id { ui.colored_label(Color32::from_rgb(30,125,100), "Selected cutting map"); ui.scroll_to_cursor(Some(egui::Align::TOP)); self.selected.clear(); }
+                                ui.strong(format!("Map {} of {} · {}", index + 1, batch.plans.len(), if stock.existing {"Already owned"} else {"New purchase"}));
+                                ui.small(format!("Map label: {}", stock.id));
+                                self.stock_map(ui, stock, &report);
+                            });
+                        }
+                    }
+                }
+            }
+        });
+    }
+    fn stock_map(
+        &mut self,
+        ui: &mut egui::Ui,
+        stock: &crate::cutting::StockPlan,
+        report: &shopping::ReportCache,
+    ) {
+        let width = ui.available_width().min(700.);
+        let scale = (width / stock.length.inches() as f32).min(4.);
+        let size = Vec2::new(
+            stock.length.inches() as f32 * scale,
+            stock.width.inches() as f32 * scale,
+        );
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 0., Color32::from_rgb(216, 201, 164));
+        for (index, placement) in stock.placements.iter().enumerate() {
+            let r = Rect::from_min_size(
+                rect.min
+                    + Vec2::new(placement.y.inches() as f32, placement.x.inches() as f32) * scale,
+                Vec2::new(
+                    placement.length.inches() as f32,
+                    placement.width.inches() as f32,
+                ) * scale,
+            );
+            let response = ui.interact(
+                r,
+                ui.id()
+                    .with((&stock.id, &placement.part_id, placement.instance)),
+                Sense::click(),
+            );
+            self.remember(
+                format!("cutting.{}.{}", stock.id, placement.part_id),
+                &response,
+            );
+            painter.rect_filled(
+                r.shrink(1.),
+                0.,
+                if self.selected == placement.part_id {
+                    Color32::from_rgb(108, 179, 166)
+                } else {
+                    Color32::from_rgb(241, 229, 200)
+                },
+            );
+            painter.rect_stroke(
+                r,
+                0.,
+                Stroke::new(1., Color32::from_rgb(110, 95, 65)),
+                egui::StrokeKind::Inside,
+            );
+            if r.width() > 25. && r.height() > 16. {
+                painter.text(
+                    r.center(),
+                    egui::Align2::CENTER_CENTER,
+                    format!("{}{}", index + 1, if placement.rotated { " ↻" } else { "" }),
+                    egui::FontId::proportional(12.),
+                    Color32::BLACK,
+                );
+            }
+            if response.clicked() {
+                self.select(placement.part_id.clone());
+            }
+            if let Some(part) = report
+                .design
+                .parts
+                .iter()
+                .find(|p| p.id == placement.part_id)
+            {
+                response.on_hover_text(format!(
+                    "{} · {} · label {} #{}",
+                    part.name,
+                    crate::workshop::cabinet_name(&report.project, part),
+                    part.id,
+                    placement.instance
+                ));
+            }
+        }
+        let used = stock
+            .placements
+            .iter()
+            .map(|p| p.width.inches() * p.length.inches())
+            .sum::<f64>();
+        let area = stock.width.inches() * stock.length.inches();
+        ui.label(format!("Raw blank yield {:.1}% · unused {:.2} sq ft (includes reusable remnants, trim and kerf)", used/area*100., stock.waste_area/144.));
+        egui::CollapsingHeader::new("Blank labels on this map")
+            .id_salt((&stock.id, "labels"))
+            .show(ui, |ui| {
+                for (index, placement) in stock.placements.iter().enumerate() {
+                    if let Some(part) = report
+                        .design
+                        .parts
+                        .iter()
+                        .find(|p| p.id == placement.part_id)
+                    {
+                        ui.label(format!(
+                            "{}. {} · {} · label {} #{}",
+                            index + 1,
+                            part.name,
+                            crate::workshop::cabinet_name(&report.project, part),
+                            part.id,
+                            placement.instance
+                        ));
+                    }
+                }
+            });
+        egui::CollapsingHeader::new("Executable cutting sequence").id_salt((&stock.id,"sequence")).show(ui, |ui| {
+            ui.small("Positions are kerf starts measured from the original lower-left stock reference. Keep the cut order and reference labels.");
+            for cut in &stock.cuts {
+                ui.label(format!("{}. {:?} at {} · segment {} to {} · kerf {}. {}",cut.step, cut.axis, self.dimension(cut.position),self.dimension(cut.start),self.dimension(cut.end),self.dimension(cut.kerf),cut.note));
+                ui.small(format!("Source panel: {} × {}, reference x {}, y {}",self.dimension(cut.panel.width),self.dimension(cut.panel.length),self.dimension(cut.panel.x),self.dimension(cut.panel.y)));
+            }
+        });
+        egui::CollapsingHeader::new("Reusable leftovers")
+            .id_salt((&stock.id, "leftovers"))
+            .show(ui, |ui| {
+                for remnant in &stock.leftovers {
+                    ui.label(format!(
+                        "{} × {} · reference x {}, y {}",
+                        self.dimension(remnant.width),
+                        self.dimension(remnant.length),
+                        self.dimension(remnant.x),
+                        self.dimension(remnant.y)
+                    ));
+                }
+            });
+    }
+}
