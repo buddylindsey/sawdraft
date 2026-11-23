@@ -159,3 +159,45 @@ fn imported_reservation_cannot_smuggle_purchased_parts_or_appliance_data() {
             .any(|i| i.severity == Severity::Error && i.message.contains("Plain reserved"))
     );
 }
+
+#[test]
+fn tall_item_checks_existing_clearance_and_its_own_full_reservation() {
+    let mut p = fixture();
+    let mut existing = opening(false);
+    existing.offset = Length::ZERO;
+    existing.service_zones.push(Zone {
+        name: "Overhead service access".into(),
+        x: l("84"),
+        y: Length::ZERO,
+        z: l("54"),
+        width: l("36"),
+        depth: l("24"),
+        height: l("18"),
+    });
+    p.rooms[0].runs[0].appliance_openings.push(existing);
+    let before = p.clone();
+    let gap = later_gap(&p);
+    let mut fridge = opening(false);
+    fridge.kind = ApplianceKind::Refrigerator;
+    fridge.width = l("36");
+    fridge.height = l("72");
+    assert!(layout::place_in_gap(&p, &gap, &GapItem::opening(fridge)).is_err());
+    assert_eq!(p, before);
+    // A short appliance stops below the reserved service access and may fit here.
+    assert!(layout::place_in_gap(&p, &gap, &GapItem::opening(opening(false))).is_ok());
+
+    let p = fixture();
+    let gap = later_gap(&p);
+    let mut proposed = opening(false);
+    proposed.service_zones.push(Zone {
+        name: "Above-body access".into(),
+        x: l("-40"),
+        y: Length::ZERO,
+        z: l("54"),
+        width: l("24"),
+        depth: l("24"),
+        height: l("18"),
+    });
+    // Even a zone wholly above the body must stay in the selected horizontal interval.
+    assert!(layout::place_in_gap(&p, &gap, &GapItem::opening(proposed)).is_err());
+}

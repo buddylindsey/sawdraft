@@ -1194,3 +1194,65 @@ fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
     assert_eq!(cab.width, Length::whole(24));
     assert_eq!(cab.offset, Length::whole(108));
 }
+
+#[test]
+fn changing_island_face_requires_reselecting_empty_space_before_sidebar_add() {
+    use cabinet_designer::model::{Cabinet, Run, RunKind};
+    let mut p = defaults::empty_project();
+    let mut run = Run::new("Island", RunKind::Island);
+    run.length = Length::whole(144);
+    run.fitting_allowance = Length::ZERO;
+    let mut c = Cabinet::preset(CabinetKind::Base, "Middle");
+    c.offset = Length::whole(48);
+    run.cabinets.push(c);
+    let runid = run.id.clone();
+    p.rooms[0].runs.push(run);
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(p);
+    app.set_view_for_capture("elevation");
+    frame(&ctx, &mut app, vec![]);
+    let gap = cabinet_designer::layout::gaps(
+        &app.session.project,
+        &runid,
+        0,
+        Length::ZERO,
+        Length::whole(36),
+    )[1]
+    .clone();
+    click(
+        &ctx,
+        &mut app,
+        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+    );
+    let before = app.session.project.clone();
+    click(&ctx, &mut app, "layout.row.1");
+    click(&ctx, &mut app, "preset.three");
+    assert_eq!(before, app.session.project);
+    let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
+    assert!(text.contains("Select an empty area again"), "{text}");
+    // Choosing a new target on Face 2 restores the normal Add here workflow.
+    let gap = cabinet_designer::layout::gaps(
+        &app.session.project,
+        &runid,
+        1,
+        Length::ZERO,
+        Length::whole(36),
+    )[0]
+    .clone();
+    click(
+        &ctx,
+        &mut app,
+        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+    );
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.ThreeDrawers");
+    click(&ctx, &mut app, "insert.add");
+    let c = app
+        .session
+        .project
+        .cabinet(app.cabinet_id.as_ref().unwrap())
+        .unwrap()
+        .2;
+    assert_eq!(c.row, 1);
+    assert_eq!(c.offset, Length::ZERO);
+}

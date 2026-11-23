@@ -511,8 +511,14 @@ impl DesignerApp {
                                                 let response = ui.selectable_label(
                                                     self.selected == opening.id,
                                                     format!(
-                                                        "Opening · {} · {}",
-                                                        opening.name, opening.width
+                                                        "{} · {} · {}",
+                                                        if opening.reserved_space {
+                                                            "Reserved space"
+                                                        } else {
+                                                            "Opening"
+                                                        },
+                                                        opening.name,
+                                                        self.dimension(opening.width)
                                                     ),
                                                 );
                                                 self.remember(
@@ -838,6 +844,19 @@ impl DesignerApp {
         self.buffers.clear();
     }
     fn add_cabinet(&mut self, project: &mut Project, kind: CabinetKind, preset: u8, name: &str) {
+        if self.selected.starts_with("gap:")
+            && !self.selected_gap.as_ref().is_some_and(|gap| {
+                gap.run_id == self.run_id
+                    && gap.row == self.face
+                    && crate::layout::gaps(project, &gap.run_id, gap.row, gap.z, gap.height)
+                        .contains(gap)
+            })
+        {
+            self.status =
+                "The selected empty area changed. Select an empty area again; nothing was added."
+                    .into();
+            return;
+        }
         if !project
             .rooms
             .iter()

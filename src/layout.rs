@@ -38,6 +38,41 @@ fn horizontal(p: &Project, c: &Cabinet) -> (Length, Length) {
         c.offset + c.width + panel_thickness(p, c, c.surfaces.right) + c.scribe_right,
     )
 }
+/// Full run-elevation footprint, including reserves above or below the opening body.
+fn opening_footprints(p: &Project, o: &ApplianceOpening) -> Vec<(Length, Length, Length, Length)> {
+    let mut footprints = vec![(
+        o.offset,
+        o.offset + o.width,
+        o.mount_height,
+        o.mount_height + o.height,
+    )];
+    for zone in o.service_zones.iter().chain(&o.door_swing_zones) {
+        footprints.push((
+            o.offset + zone.x,
+            o.offset + zone.x + zone.width,
+            o.mount_height + zone.z,
+            o.mount_height + zone.z + zone.height,
+        ));
+    }
+    for panel in &o.enclosure_panels {
+        let t = p
+            .material(&panel.material_id)
+            .map(|m| m.thickness)
+            .unwrap_or(Z);
+        let x = match panel.side {
+            Alignment::Left => o.offset - t,
+            Alignment::Right => o.offset + o.width,
+            Alignment::Center => o.offset,
+        };
+        footprints.push((
+            x,
+            x + t,
+            panel.mount_height,
+            panel.mount_height + panel.height,
+        ));
+    }
+    footprints
+}
 fn opening_intervals(
     p: &Project,
     r: &Run,
@@ -45,42 +80,14 @@ fn opening_intervals(
     z: Length,
     height: Length,
 ) -> Vec<(Length, Length)> {
-    let mut spans = vec![];
-    for o in r.appliance_openings.iter().filter(|o| o.row == row) {
-        if intersects(z, z + height, o.mount_height, o.mount_height + o.height) {
-            spans.push((o.offset, o.offset + o.width));
-        }
-        for zone in o.service_zones.iter().chain(&o.door_swing_zones) {
-            if intersects(
-                z,
-                z + height,
-                o.mount_height + zone.z,
-                o.mount_height + zone.z + zone.height,
-            ) {
-                spans.push((o.offset + zone.x, o.offset + zone.x + zone.width));
-            }
-        }
-        for panel in &o.enclosure_panels {
-            if intersects(
-                z,
-                z + height,
-                panel.mount_height,
-                panel.mount_height + panel.height,
-            ) {
-                let t = p
-                    .material(&panel.material_id)
-                    .map(|m| m.thickness)
-                    .unwrap_or(Z);
-                let x = match panel.side {
-                    Alignment::Left => o.offset - t,
-                    Alignment::Right => o.offset + o.width,
-                    Alignment::Center => o.offset,
-                };
-                spans.push((x, x + t));
-            }
-        }
-    }
-    spans
+    r.appliance_openings
+        .iter()
+        .filter(|o| o.row == row)
+        .flat_map(|o| opening_footprints(p, o))
+        .filter_map(|(left, right, bottom, top)| {
+            intersects(z, z + height, bottom, top).then_some((left, right))
+        })
+        .collect()
 }
 /// Union occupied intervals at the requested vertical band. Touching edges are legal.
 pub fn gaps(p: &Project, run_id: &str, row: u8, z: Length, height: Length) -> Vec<Gap> {
@@ -220,17 +227,16 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
             .skip(i + 1)
             .filter(|v| v.row == o.row)
         {
-            if intersects(
-                o.offset,
-                o.offset + o.width,
-                other.offset,
-                other.offset + other.width,
-            ) && intersects(
-                o.mount_height,
-                o.mount_height + o.height,
-                other.mount_height,
-                other.mount_height + other.height,
-            ) {
+            let footprints = opening_footprints(p, o);
+            let other_footprints = opening_footprints(p, other);
+            if footprints.iter().any(|&(left, right, bottom, top)| {
+                other_footprints.iter().any(
+                    |&(other_left, other_right, other_bottom, other_top)| {
+                        intersects(left, right, other_left, other_right)
+                            && intersects(bottom, top, other_bottom, other_top)
+                    },
+                )
+            }) {
                 errors.push(issue(&o.id, format!("{} overlaps {}", o.name, other.name)));
             }
         }
@@ -698,14 +704,15 @@ pub fn place_in_gap(p: &Project, g: &Gap, item: &GapItem) -> Result<Project, Str
             if o.row != g.row || o.mount_height != g.z || (!o.reserved_space && g.z != Z) {
                 return Err("Choose floor-level empty space for this appliance, or a plain reservation for this height band".into());
             }
-            let mut footprint = r.clone();
-            footprint.cabinets.clear();
-            footprint.appliance_openings = vec![(**o).clone()];
-            let spans = opening_intervals(p, &footprint, o.row, o.mount_height, o.height);
-            let left = spans.iter().map(|(a, _)| *a).min().unwrap_or(o.offset);
+            let spans = opening_footprints(p, o);
+            let left = spans
+                .iter()
+                .map(|(a, _, _, _)| *a)
+                .min()
+                .unwrap_or(o.offset);
             let right = spans
                 .iter()
-                .map(|(_, b)| *b)
+                .map(|(_, b, _, _)| *b)
                 .max()
                 .unwrap_or(o.offset + o.width);
             if left < g.start || right > g.end {
