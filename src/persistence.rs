@@ -165,6 +165,12 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
             let mut grouped = BTreeSet::new();
             for opening in &run.appliance_openings {
                 add(&opening.id)?;
+                if !opening.valid_plain_reservation() {
+                    return Err(format!(
+                        "{}: plain reserved space cannot contain appliance metadata, clearance zones or purchased enclosure panels",
+                        opening.id
+                    ));
+                }
                 let mut sides = BTreeSet::new();
                 for panel in &opening.enclosure_panels {
                     add(&panel.id)?;

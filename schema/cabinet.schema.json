@@ -380,6 +380,10 @@
             "$ref": "#/$defs/Zone"
           },
           "maxItems": 10000
+        },
+        "reserved_space": {
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [
@@ -396,7 +400,67 @@
         "source",
         "clearances_verified"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "reserved_space": {
+                "const": true
+              }
+            },
+            "required": [
+              "reserved_space"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "other"
+              },
+              "enclosure_panels": {
+                "maxItems": 0
+              },
+              "service_zones": {
+                "maxItems": 0
+              },
+              "door_swing_zones": {
+                "maxItems": 0
+              },
+              "model": {
+                "const": ""
+              },
+              "source": {
+                "const": ""
+              },
+              "clearances_verified": {
+                "const": false
+              },
+              "body_width": {
+                "type": "null"
+              },
+              "body_depth": {
+                "type": "null"
+              },
+              "body_height": {
+                "type": "null"
+              },
+              "clearance_left": {
+                "type": "null"
+              },
+              "clearance_right": {
+                "type": "null"
+              },
+              "clearance_top": {
+                "type": "null"
+              },
+              "clearance_back": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
     },
     "EnclosurePanel": {
       "type": "object",

@@ -40,6 +40,7 @@ fn opening(p: &mut Project, x: i64, width: i64, height: i64, kind: ApplianceKind
         model: String::new(),
         source: String::new(),
         clearances_verified: false,
+        reserved_space: false,
         service_zones: vec![],
         door_swing_zones: vec![],
         enclosure_panels: vec![],

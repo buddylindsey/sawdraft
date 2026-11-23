@@ -870,3 +870,53 @@ Use the same project-operation seam and separate GUI checks already approved by 
 - The user has authorized updating the specification here. Implementation is a separate workflow; no application changes are made by this ticket update.
 
 ---
+
+
+## TICKET-004: Add cabinets and reserved spaces where the user selects
+
+**Status:** in-progress
+**Created:** 2026-11-23
+**Depends On:** TICKET-003
+
+### Problem Statement
+
+The user finds gaps confusing and adding placeholders awkward. Selecting a gap currently does not control where a cabinet or appliance is inserted: the application searches the run for its first fitting space. Empty space, an appliance reservation, and physical cabinet parts are hard to distinguish in the workflow.
+
+### Solution
+
+The user approved: click an empty area, choose what belongs there (cabinet, dishwasher, refrigerator, other supported appliance, or an empty reserved space), then set width and position in Details. Make the selected interval the explicit insertion target. Add here commits the proposed item; an item that does not fit stays in the form with a clear reason.
+
+### User Stories
+
+1. As a homeowner, I want to click empty space and add an item there, so that the application uses the place I selected.
+2. As a beginner, I want one Add here chooser for cabinet presets, appliances, and reserved empty space, so that I do not have to learn separate gap and placeholder commands.
+3. As a homeowner, I want width and run-relative position editable before adding, so that the proposal fits my measured layout.
+4. As a homeowner, I want a fit explanation without moving my proposal to another gap, so that placement remains predictable.
+5. As a homeowner, I want reserved empty space to remain empty and produce no wood, hardware, cost, or manufacturer-data warning, so that intentional clearance is understandable.
+6. As a homeowner, I want selection, cancellation, undo, save/reopen, and scoped output to preserve the placement and neighboring cabinets, so that experimentation is safe.
+
+### Implementation Decisions
+
+- Treat a selected available interval and its row/vertical band as the insertion target. Revalidate that target when committing; stale selection requires refresh rather than fallback to another space.
+- Put the common chooser, proposed dimensions, position from run start, fit status, Add here, and Cancel in Details. Show that nothing has been added until commit. Keep the drawing visible.
+- Offer supported base/upper cabinet presets appropriate to the selected band; floor appliances include range, dishwasher, ice machine, and refrigerator. Preserve manufacturer verification requirements for real appliances and existing refrigerator links.
+- Proposed footprint must stay inside the selected interval, including supported panels/scribes. Validate the actual item height and all existing reservations; a floor-level refrigerator may extend above the base band only when its full geometry fits.
+- Reuse shared layout/project operations for validation and commit. Failed placement is atomic, leaves the proposal editable, and never scans a different gap. Existing physical-progress previews still apply.
+- Selecting an empty area must synchronize the selected run, row, Details, and insertion target. Selecting another item or canceling must not leave a stale insertion active. Sidebar presets must honor an active selected empty area.
+- Label ordinary gaps as empty space. Move automatic fill/close operations behind explicit advanced arrangement actions, preserving their existing semantics and deletion-leaves-gap behavior.
+- Represent a plain reservation using existing opening geometry plus an optional reserved_space flag, default false and omitted when false. A true flag requires Other kind and no appliance body/clearance/evidence, enclosure, service/swing geometry, or refrigerator link. Retain layout bounds/overlap checks; generate no parts or cost and skip manufacturer evidence warnings only for true plain reservations. Existing Other openings remain appliances.
+- Extend v2 schemas additively, validate imports, and document that older builds with strict unknown-field handling cannot read the new true flag. No format-version bump or separate GUI design model is needed. Architecture consultation accepted this bounded extension.
+
+### Testing Decisions
+
+Use the previously approved project operations and real pointer/key GUI checks. Verify selecting a later gap inserts there even if an earlier gap fits; undersized/stale targets reject without fallback; row/band, actual appliance height, and applied-panel footprint constraints hold; draft cancellation changes no project state; undo restores placement; reserved space round-trips and contributes no parts, hardware, cost, or manufacturer warning; legacy Other appliances still require evidence; contradictory reservation JSON is rejected. Visually check the new Details chooser and empty-space selection in a native layout.
+
+### Out of Scope
+
+New cabinet construction systems, appliance purchasing, automatic neighbor rearrangement, new countertops, corners, and 3D. Do not revive exploded views or merge independent kick plates.
+
+### Further Notes
+
+The selected-gap/first-fit mismatch was confirmed in code. The user explicitly approved the click-empty-area flow. Preserve existing completed tickets and physical identity/readiness contracts.
+
+---

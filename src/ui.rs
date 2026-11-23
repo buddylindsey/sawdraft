@@ -2,6 +2,7 @@
 mod base_editor;
 mod drawer_inspection;
 mod input_fields;
+mod insert;
 mod layout_editor;
 mod layout_extras;
 mod navigation;
@@ -63,6 +64,7 @@ pub struct DesignerApp {
     snap_enabled: bool,
     layout_band_upper: bool,
     selected_gap: Option<crate::layout::Gap>,
+    insert_draft: Option<insert::InsertDraft>,
     layout_gaps: Vec<crate::layout::Gap>,
     alignment_target: String,
     buffers: BTreeMap<String, String>,
@@ -139,6 +141,7 @@ impl DesignerApp {
             snap_enabled: true,
             layout_band_upper: false,
             selected_gap: None,
+            insert_draft: None,
             layout_gaps: vec![],
             alignment_target: String::new(),
             buffers: BTreeMap::new(),
@@ -224,8 +227,17 @@ impl DesignerApp {
     fn select(&mut self, id: String) {
         if self.selected != id {
             self.clear_input_drafts();
+            self.insert_draft = None;
+            if !id.starts_with("gap:") {
+                self.selected_gap = None;
+            }
         }
         if id.starts_with("gap:") {
+            self.insert_draft = None;
+            self.buffers.remove("insert.width");
+            self.buffers.remove("insert.offset");
+            self.field_errors.remove("insert.width");
+            self.field_errors.remove("insert.offset");
             let found = self.session.project.rooms.iter().find_map(|room| {
                 room.runs.iter().find_map(|run| {
                     let z = if self.layout_band_upper {
@@ -256,6 +268,7 @@ impl DesignerApp {
             }
             self.selected = id;
             self.cabinet_id = None;
+            self.show_details = Some(true);
             return;
         }
         self.selected = id.clone();
@@ -863,11 +876,23 @@ impl DesignerApp {
         } else {
             cab.height
         };
-        if let Some(gap) = crate::layout::gaps(&placement_source, &run.id, 0, z, band_height)
-            .into_iter()
-            .find(|g| g.end - g.start >= cab.width)
-        {
+        let target = if let Some(gap) = self.selected_gap.as_ref().filter(|g| g.run_id == run.id) {
+            if (kind == CabinetKind::Upper && gap.z != z)
+                || (kind != CabinetKind::Upper && gap.z != Length::ZERO)
+                || gap.end - gap.start < cab.width
+            {
+                self.status="The preset does not fit the selected empty area. Use Add here in Details to adjust its width; no other space was used.".into();
+                return;
+            }
+            Some(gap.clone())
+        } else {
+            crate::layout::gaps(&placement_source, &run.id, self.face, z, band_height)
+                .into_iter()
+                .find(|g| g.end - g.start >= cab.width)
+        };
+        if let Some(gap) = target {
             cab.offset = gap.start;
+            cab.row = gap.row;
         } else {
             self.status="No valid gap fits this cabinet. Select a wider gap, edit the run, or use a narrower/custom cabinet.".into();
             return;
@@ -914,6 +939,8 @@ impl DesignerApp {
         self.selected = cab.id.clone();
         self.cabinet_id = Some(cab.id.clone());
         run.cabinets.push(cab);
+        self.selected_gap = None;
+        self.insert_draft = None;
         self.workspace = Workspace::Cabinet;
         self.view = View::Front;
         self.part_view = false;
@@ -925,7 +952,10 @@ impl DesignerApp {
         self.add_cabinet(project, CabinetKind::Sink, 0, "Right basin");
     }
     fn properties(&mut self, ui: &mut egui::Ui, project: &mut Project) {
-        if self.drawer_properties(ui, project) || self.layout_properties(ui, project) {
+        if self.gap_properties(ui, project)
+            || self.drawer_properties(ui, project)
+            || self.layout_properties(ui, project)
+        {
             return;
         }
         self.alignment_controls(ui, project);

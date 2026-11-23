@@ -595,14 +595,15 @@ fn appliance_reservation_drawer_inspection_and_deletion_leave_a_real_gap() {
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
     click(&ctx, &mut app, "workspace.Plan");
-    click(&ctx, &mut app, "layout.add_menu");
-    click(&ctx, &mut app, "layout.add.Dishwasher");
+    select_first_empty(&ctx, &mut app);
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Dishwasher");
     assert!(
         app.session.project.rooms[0].runs[0]
             .appliance_openings
             .is_empty()
     );
-    click(&ctx, &mut app, "preview.apply");
+    click(&ctx, &mut app, "insert.add");
     let opening = app.session.project.rooms[0].runs[0].appliance_openings[0].clone();
     assert_eq!(opening.width, Length::whole(24));
     click(&ctx, &mut app, "preset.three");
@@ -656,9 +657,10 @@ fn canceling_new_appliance_clears_the_temporary_selection() {
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
     click(&ctx, &mut app, "workspace.Plan");
-    click(&ctx, &mut app, "layout.add_menu");
-    click(&ctx, &mut app, "layout.add.Refrigerator");
-    click(&ctx, &mut app, "preview.cancel");
+    select_first_empty(&ctx, &mut app);
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Refrigerator");
+    click(&ctx, &mut app, "insert.cancel");
     assert!(
         app.session.project.rooms[0].runs[0]
             .appliance_openings
@@ -1054,4 +1056,141 @@ fn contextual_base_and_drawer_part_follow_selected_display_units() {
     assert!(text.contains("Calculated raw blank") && text.contains("mm"));
     assert!(!text.contains("303/508"));
     assert_eq!(before, app.session.project);
+}
+
+fn select_first_empty(ctx: &egui::Context, app: &mut DesignerApp) {
+    let gap = cabinet_designer::layout::gaps(
+        &app.session.project,
+        &app.run_id,
+        0,
+        Length::ZERO,
+        Length::whole(36),
+    )[0]
+    .clone();
+    click(
+        ctx,
+        app,
+        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+    );
+}
+
+#[test]
+fn add_here_honors_the_clicked_later_space_and_allows_tweaking_before_commit() {
+    use cabinet_designer::model::{Cabinet, Run, RunKind};
+    let mut p = defaults::empty_project();
+    let mut run = Run::new("Chosen run", RunKind::Wall);
+    run.fitting_allowance = Length::ZERO;
+    let mut c = Cabinet::preset(CabinetKind::Base, "Middle");
+    c.offset = Length::whole(48);
+    c.width = Length::whole(36);
+    run.cabinets.push(c);
+    let runid = run.id.clone();
+    p.rooms[0].runs.push(run);
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(p);
+    app.set_view_for_capture("elevation");
+    frame(&ctx, &mut app, vec![]);
+    let gap = cabinet_designer::layout::gaps(
+        &app.session.project,
+        &runid,
+        0,
+        Length::ZERO,
+        Length::whole(36),
+    )[1]
+    .clone();
+    click(
+        &ctx,
+        &mut app,
+        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+    );
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Dishwasher");
+    let before = app.session.project.clone();
+    edit(&ctx, &mut app, "insert.width", "80");
+    click(&ctx, &mut app, "insert.add");
+    assert_eq!(app.session.project, before);
+    edit(&ctx, &mut app, "insert.width", "24");
+    edit(&ctx, &mut app, "insert.offset", "90");
+    click(&ctx, &mut app, "insert.add");
+    let o = &app.session.project.rooms[0].runs[0].appliance_openings[0];
+    assert_eq!(o.offset, Length::whole(90));
+    assert_eq!(o.width, Length::whole(24));
+    assert_eq!(
+        app.session.project.rooms[0].runs[0].cabinets,
+        before.rooms[0].runs[0].cabinets
+    );
+    click(&ctx, &mut app, "undo");
+    assert_eq!(
+        app.session.project.rooms[0].runs[0]
+            .appliance_openings
+            .len(),
+        0
+    );
+}
+#[test]
+fn reserved_space_add_here_has_no_appliance_form_or_parts() {
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(defaults::empty_project());
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "add_run");
+    select_first_empty(&ctx, &mut app);
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Reserved");
+    edit(&ctx, &mut app, "insert.width", "24");
+    click(&ctx, &mut app, "insert.add");
+    let o = &app.session.project.rooms[0].runs[0].appliance_openings[0];
+    assert!(o.reserved_space);
+    assert!(app.session.design.parts.is_empty() && app.session.design.hardware.is_empty());
+    assert!(!app.widget_rects.contains_key("layout.opening.body_width"));
+    let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
+    assert!(text.contains("no cabinet parts, hardware, or purchase cost"));
+}
+
+#[test]
+fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
+    use cabinet_designer::model::{Cabinet, Run, RunKind};
+    let mut p = defaults::empty_project();
+    let mut run = Run::new("Measured run", RunKind::Wall);
+    run.length = Length::whole(132);
+    run.fitting_allowance = Length::ZERO;
+    let mut c = Cabinet::preset(CabinetKind::Base, "Middle");
+    c.offset = Length::whole(48);
+    c.width = Length::whole(60);
+    run.cabinets.push(c);
+    let runid = run.id.clone();
+    p.rooms[0].runs.push(run);
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(p);
+    app.set_view_for_capture("elevation");
+    frame(&ctx, &mut app, vec![]);
+    let gap = cabinet_designer::layout::gaps(
+        &app.session.project,
+        &runid,
+        0,
+        Length::ZERO,
+        Length::whole(36),
+    )[1]
+    .clone();
+    click(
+        &ctx,
+        &mut app,
+        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+    );
+    let before = app.session.project.clone();
+    click(&ctx, &mut app, "preset.three");
+    assert_eq!(before, app.session.project);
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.ThreeDrawers");
+    click(&ctx, &mut app, "insert.add");
+    assert_eq!(before, app.session.project);
+    edit(&ctx, &mut app, "insert.width", "24");
+    click(&ctx, &mut app, "insert.add");
+    let cab = app
+        .session
+        .project
+        .cabinet(app.cabinet_id.as_ref().unwrap())
+        .unwrap()
+        .2;
+    assert_eq!(cab.width, Length::whole(24));
+    assert_eq!(cab.offset, Length::whole(108));
 }

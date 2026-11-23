@@ -94,3 +94,10 @@ Inches/Millimeters changes presentation only, without changing project revision 
 Shopping leads with physical sheets, boards, or hardware packages to buy. Expand usage/details for existing stock, consumption, leftovers and purchase contributors. Buy for this scope recalculates whole purchases for the named scope; Share of house purchases is an allocation of the combined project plan. An unavailable or incomplete estimate identifies missing prices or excluded parts. A zero known subtotal does not mean a zero-cost build.
 
 Review lists use Fix, Verify and Note, ordered by urgency and named object. Repeated messages are consolidated; technical details retain the affected identities. Missing manufacturer or mounting evidence remains provisional.
+
+
+### Add something in a selected empty area
+
+In Layout, click an empty area in the drawing (or use Choose empty space). Details opens Add here. Choose a cabinet, appliance, or Reserved empty space; enter width and position from the start of the run. The fit message describes that selected area only. Add here adds the item without moving its neighbors. If it does not fit, adjust the fields or select another area; the app will not put it somewhere else. Cancel leaves the design unchanged.
+
+Reserved empty space is intentional clearance, not wood or an appliance purchase. After adding, select it to edit or remove the reservation. Real appliance starting sizes are planning defaults; supply the selected model's required opening and evidence afterward. Upper-area selection offers upper cabinets or reservations; floor appliances belong in floor-level empty areas. Advanced arrangement retains explicit cabinet-fill suggestions and closing space; it does not run automatically.

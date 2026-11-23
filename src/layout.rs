@@ -236,6 +236,9 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
         }
     }
     for o in &r.appliance_openings {
+        if !o.valid_plain_reservation() {
+            errors.push(issue(&o.id,"Plain reserved space cannot contain appliance metadata, clearance zones or enclosure panels"));
+        }
         let dimensions = [o.body_width, o.body_height, o.body_depth];
         let clearances = [
             o.clearance_left,
@@ -296,11 +299,12 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
                 errors.push(issue(&o.id,"Enclosure panels require left/right sides and positive dimensions within the run and ceiling"));
             }
         }
-        if !o.clearances_verified
-            || o.model.trim().is_empty()
-            || o.source.trim().is_empty()
-            || dimensions.iter().any(Option::is_none)
-            || clearances.iter().any(Option::is_none)
+        if !o.reserved_space
+            && (!o.clearances_verified
+                || o.model.trim().is_empty()
+                || o.source.trim().is_empty()
+                || dimensions.iter().any(Option::is_none)
+                || clearances.iter().any(Option::is_none))
         {
             errors.push(Issue{severity:Severity::Provisional,entity_id:o.id.clone(),field:"appliance".into(),message:format!("{} needs the selected model, manufacturer source, body dimensions and verified installation clearances",o.name)});
         }
@@ -644,6 +648,82 @@ pub fn suggest_gap(p: &Project, g: &Gap, custom: bool) -> Result<Project, String
         return Err("Gap is narrower than the supported 9-inch minimum".into());
     }
     checked(p, next, &g.run_id)
+}
+/// An existing source-model item proposed for one explicitly selected empty interval.
+#[derive(Clone, Debug)]
+pub enum GapItem {
+    Cabinet(Box<Cabinet>),
+    Opening(Box<ApplianceOpening>),
+}
+impl GapItem {
+    pub fn cabinet(value: Cabinet) -> Self {
+        Self::Cabinet(Box::new(value))
+    }
+    pub fn opening(value: ApplianceOpening) -> Self {
+        Self::Opening(Box::new(value))
+    }
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Cabinet(c) => &c.id,
+            Self::Opening(o) => &o.id,
+        }
+    }
+}
+pub fn place_in_gap(p: &Project, g: &Gap, item: &GapItem) -> Result<Project, String> {
+    current_gap(p, g)?;
+    let (_, r) = run(p, &g.run_id).ok_or("Select an existing run")?;
+    let mut next = p.clone();
+    match item {
+        GapItem::Cabinet(c) => {
+            let (left, right) = horizontal(p, c);
+            if c.row != g.row
+                || (c.kind == CabinetKind::Upper && c.mount_height != g.z)
+                || (c.kind != CabinetKind::Upper && (g.z != Z || c.mount_height != Z))
+            {
+                return Err("Choose a cabinet for this row and height band".into());
+            }
+            if left < g.start || right > g.end {
+                return Err(format!(
+                    "Proposed cabinet footprint {} to {} must stay inside selected {} to {} (including panels/scribes). Adjust width or position.",
+                    left.display(),
+                    right.display(),
+                    g.start.display(),
+                    g.end.display()
+                ));
+            }
+            run_mut(&mut next, &r.id)?.cabinets.push((**c).clone());
+            add_platform_for_cabinet(&mut next, &c.id)?;
+        }
+        GapItem::Opening(o) => {
+            if o.row != g.row || o.mount_height != g.z || (!o.reserved_space && g.z != Z) {
+                return Err("Choose floor-level empty space for this appliance, or a plain reservation for this height band".into());
+            }
+            let mut footprint = r.clone();
+            footprint.cabinets.clear();
+            footprint.appliance_openings = vec![(**o).clone()];
+            let spans = opening_intervals(p, &footprint, o.row, o.mount_height, o.height);
+            let left = spans.iter().map(|(a, _)| *a).min().unwrap_or(o.offset);
+            let right = spans
+                .iter()
+                .map(|(_, b)| *b)
+                .max()
+                .unwrap_or(o.offset + o.width);
+            if left < g.start || right > g.end {
+                return Err(format!(
+                    "Proposed item spans {} to {}; selected empty space runs from {} to {}. Adjust width or position.",
+                    left.display(),
+                    right.display(),
+                    g.start.display(),
+                    g.end.display()
+                ));
+            }
+            run_mut(&mut next, &r.id)?
+                .appliance_openings
+                .push((**o).clone());
+        }
+    }
+    crate::persistence::validate_references(&next)?;
+    checked(p, next, &r.id)
 }
 pub fn close_gap(p: &Project, g: &Gap) -> Result<Project, String> {
     current_gap(p, g)?;

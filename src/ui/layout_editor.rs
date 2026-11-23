@@ -24,7 +24,7 @@ impl DesignerApp {
             ui.strong(run_name);
             let response = ui.checkbox(&mut self.snap_enabled, "Snap");
             self.remember("layout.snap", &response);
-            ui.checkbox(&mut self.layout_band_upper, "Upper band");
+            ui.checkbox(&mut self.layout_band_upper, "Upper area");
             if run.kind == RunKind::Island {
                 for (row, label) in [(0u8, "Face 1"), (1u8, "Face 2")] {
                     let response = ui.selectable_value(&mut self.face, row, label);
@@ -43,13 +43,13 @@ impl DesignerApp {
         ui.label(format!(
             "{} · reserved / occupied {} of {} · free {}",
             if self.layout_band_upper {
-                "Upper band"
+                "Upper area"
             } else {
-                "Base band"
+                "Lower area"
             },
-            run_length - free,
-            run_length,
-            free
+            self.dimension(run_length - free),
+            self.dimension(run_length),
+            self.dimension(free)
         ));
         self.layout_gaps = gaps.clone();
         if let Some(selected) = self.selected_gap.clone() {
@@ -65,18 +65,34 @@ impl DesignerApp {
                 .cloned();
         }
         ui.horizontal_wrapped(|ui| {
-            for (index, gap) in gaps.iter().enumerate() {
-                let response = ui.selectable_label(
-                    self.selected_gap
-                        .as_ref()
-                        .is_some_and(|g| g.start == gap.start && g.end == gap.end),
-                    format!("Gap {}: {}", index + 1, gap.end - gap.start),
-                );
-                self.remember(format!("layout.gap.{index}"), &response);
-                if response.clicked() {
-                    self.selected_gap = Some(gap.clone());
+            let menu = ui.menu_button("Choose empty space", |ui| {
+                for (index, gap) in gaps.iter().enumerate() {
+                    let r = ui.button(format!(
+                        "{} wide at {}",
+                        self.dimension(gap.end - gap.start),
+                        self.dimension(gap.start)
+                    ));
+                    self.remember(format!("layout.gap.{index}"), &r);
+                    if r.clicked() {
+                        self.select(crate::drawing::gap_id(gap));
+                        ui.close();
+                    }
                 }
+            });
+            self.remember("layout.empty_menu", &menu.response);
+            if let Some(gap) = self.selected_gap.clone() {
+                if self.button(ui, "layout.add_here", "Add here") {
+                    let id = crate::drawing::gap_id(&gap);
+                    if self.selected != id {
+                        self.select(id);
+                    }
+                    self.show_details = Some(true);
+                }
+            } else {
+                ui.label("Click an empty area in the drawing to add something there.");
             }
+        });
+        ui.collapsing("Advanced arrangement", |ui| {
             if let Some(gap) = self.selected_gap.clone() {
                 for (key, label, custom) in [
                     ("standard", "Suggest standard cabinets", false),
@@ -84,53 +100,34 @@ impl DesignerApp {
                 ] {
                     if self.button(ui, &format!("layout.gap.{key}"), label) {
                         match crate::layout::suggest_gap(project, &gap, custom) {
-                            Ok(p) => self.proposal(p, true),
+                            Ok(next) => self.proposal(next, true),
                             Err(e) => self.status = e,
                         }
                     }
                 }
-                if self.button(ui, "layout.gap.close", "Close gap") {
+                if self.button(ui, "layout.gap.close", "Close this empty space") {
                     match crate::layout::close_gap(project, &gap) {
-                        Ok(p) => self.proposal(p, true),
+                        Ok(next) => self.proposal(next, true),
                         Err(e) => self.status = e,
                     }
                 }
             }
-        });
-        ui.horizontal_wrapped(|ui|{
-            let menu=ui.menu_button("Add appliance opening",|ui|{
-                for (kind,label,width,height,depth) in [
-                    (ApplianceKind::Range,"Range",l("30"),l("36"),l("25")),
-                    (ApplianceKind::Dishwasher,"Dishwasher",l("24"),l("34"),l("24")),
-                    (ApplianceKind::IceMachine,"Ice machine",l("15"),l("34"),l("24")),
-                    (ApplianceKind::Refrigerator,"Refrigerator",l("36"),l("72"),l("30")),
-                    (ApplianceKind::Other,"Other",l("24"),l("34"),l("24"))]{
-                    if self.button(ui,&format!("layout.add.{kind:?}"),label){
-                        let free=crate::layout::gaps(project,&run_id,row,Length::ZERO,height);
-                        if let Some(gap)=free.into_iter().find(|g|g.end-g.start>=width){
-                            let mut next=project.clone();let id=new_id("opening");
-                            if let Some(r)=next.rooms.iter_mut().flat_map(|r|&mut r.runs).find(|r|r.id==run_id){
-                                r.appliance_openings.push(ApplianceOpening{id:id.clone(),name:format!("{label} opening"),kind,row,offset:gap.start,width,depth,mount_height:Length::ZERO,height,
-                                    body_width:None,body_depth:None,body_height:None,clearance_left:None,clearance_right:None,clearance_top:None,clearance_back:None,
-                                    model:String::new(),source:String::new(),clearances_verified:false,service_zones:vec![],door_swing_zones:vec![],enclosure_panels:vec![]});
-                            }
-                            self.selected=id;self.cabinet_id=None;self.workspace=Workspace::Elevation;self.proposal(next,true);
-                        }else{self.status=format!("No available floor-level gap fits this {width}-wide opening. Adjust the run or cabinets.");}
-                        ui.close();
+            if self.button(ui, "layout.builtin.add", "Add floor-to-ceiling built-in") {
+                match crate::layout::add_built_in(project, &run_id) {
+                    Ok(next) => {
+                        if let Some((_, r)) = crate::layout::run(&next, &run_id)
+                            && let Some(g) = r.built_ins.last()
+                        {
+                            self.selected = g.id.clone();
+                            self.cabinet_id = None;
+                            self.workspace = Workspace::Elevation;
+                        }
+                        self.proposal(next, true);
                     }
-                }
-            });self.remember("layout.add_menu",&menu.response);
-            if self.button(ui,"layout.builtin.add","Add floor-to-ceiling built-in"){
-                match crate::layout::add_built_in(project,&run_id){
-                    Ok(next)=>{
-                        if let Some((_,r))=crate::layout::run(&next,&run_id)&&let Some(g)=r.built_ins.last(){self.selected=g.id.clone();self.cabinet_id=None;self.workspace=Workspace::Elevation;}
-                        self.proposal(next,true);
-                    }
-                    Err(e)=>self.status=e,
+                    Err(e) => self.status = e,
                 }
             }
         });
-        ui.small("Appliance presets are editable planning placeholders. Enter the selected model's required opening and clearances.");
     }
 
     /// Properties for selectable appliance openings and built-in planning groups.
@@ -146,6 +143,63 @@ impl DesignerApp {
         }) {
             let run_id = run.id.clone();
             let opening_id = opening.id.clone();
+            if opening.reserved_space {
+                ui.heading("Reserved empty space");
+                ui.small(
+                    "This space stays empty. It has no cabinet parts, hardware, or purchase cost.",
+                );
+                let mut remove = false;
+                if let Some(item) = project
+                    .rooms
+                    .iter_mut()
+                    .flat_map(|r| &mut r.runs)
+                    .find(|r| r.id == run_id)
+                    .and_then(|r| r.appliance_openings.iter_mut().find(|o| o.id == opening_id))
+                {
+                    ui.label("Name");
+                    ui.text_edit_singleline(&mut item.name);
+                    self.length(
+                        ui,
+                        "layout.opening.offset",
+                        "Position from run start",
+                        &mut item.offset,
+                    );
+                    self.length(
+                        ui,
+                        "layout.opening.width",
+                        "Reserved width",
+                        &mut item.width,
+                    );
+                    ui.collapsing("Height and depth", |ui| {
+                        self.length(
+                            ui,
+                            "layout.opening.height",
+                            "Reserved height",
+                            &mut item.height,
+                        );
+                        self.length(
+                            ui,
+                            "layout.opening.depth",
+                            "Reserved depth",
+                            &mut item.depth,
+                        );
+                        self.length(
+                            ui,
+                            "layout.opening.mount",
+                            "Bottom height",
+                            &mut item.mount_height,
+                        );
+                    });
+                    remove = self.button(ui, "layout.opening.delete", "Remove reservation");
+                }
+                if remove {
+                    for run in project.rooms.iter_mut().flat_map(|r| &mut r.runs) {
+                        run.appliance_openings.retain(|o| o.id != opening_id);
+                    }
+                    self.selected = run_id;
+                }
+                return true;
+            }
             let linked_upper = project
                 .rooms
                 .iter()

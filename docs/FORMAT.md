@@ -106,3 +106,11 @@ Built-in groups contain columns of stable cabinet module IDs, overall dimensions
 PlatformSpan is the compatibility name for an independent kick-plate assembly. Spans have exactly one live floor-cabinet member, part_prefix must equal that cabinet ID, and they have their own platform settings. Canonical part prefixes are unique across the project. Adjacent cabinets never merge kick plates. Null platform_spans uses independent per-cabinet bases from run defaults; an explicit empty array disables all bases. Deleting one cabinet removes only its own planned kick plate. Physical progress continues to refer to stable part IDs.
 
 Shopping scope is a GUI selection, not a second cabinet model. A standalone scoped plan recalculates purchases while retaining source parts/geometry/revision; allocation reports show a share of combined project purchases and are not standalone shopping lists.
+
+## Selected-space insertion and plain reservations
+
+The GUI's Add here draft is session-only. Placement is revalidated against the chosen available interval, row, and actual item height; failure never searches a different gap. Width and position use the same exact measurement contract as ordinary cabinet edits.
+
+Version 2 appliance_openings may include reserved_space: true for a plain empty reservation. The optional flag defaults to false and is omitted on save when false, preserving the semantics and shape of older appliance openings, including Other. True requires kind other, no appliance body/clearance metadata or evidence, no enclosure panels, and no service/swing zones. Reference/schema validation rejects contradictions. Plain reservations keep their identity and dimensional layout constraints but generate no cabinet parts, hardware, appliance manufacturer warning, or purchase cost. Normal appliances retain verification requirements.
+
+This additive v2 field does not change exact dimensions or physical cabinet identities. Older application builds with strict unknown-field validation cannot open files containing the new true flag; use an updated application for those files.

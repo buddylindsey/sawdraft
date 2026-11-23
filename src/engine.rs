@@ -2023,6 +2023,9 @@ impl Builder<'_> {
         }
     }
     fn enclosure_panels(&mut self, room: &Room, run: &Run, opening: &ApplianceOpening) {
+        if opening.reserved_space {
+            return;
+        }
         let Some(profile) = self.p.profiles.first().cloned() else {
             if !opening.enclosure_panels.is_empty() {
                 self.issue(

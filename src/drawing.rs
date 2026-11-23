@@ -543,7 +543,7 @@ pub fn plan_scene_band(
                 let id = gap_id(&gap);
                 s.shapes.push(Shape::Polygon {
                     points,
-                    label: format!("Gap {}", width),
+                    label: format!("Empty space {}", width),
                     id: Some(id.clone()),
                     fill: if selected == Some(id.as_str()) {
                         SELECTED
@@ -562,7 +562,7 @@ pub fn plan_scene_band(
                     q[0] + margin,
                     q[1] + margin,
                     vec![width],
-                    vec!["Gap ", ""],
+                    vec!["Empty space ", ""],
                     1.1,
                 );
             }
@@ -597,6 +597,8 @@ pub fn plan_scene_band(
                 id: Some(opening.id.clone()),
                 fill: if selected == Some(opening.id.as_str()) {
                     SELECTED
+                } else if opening.reserved_space {
+                    "#eeede4"
                 } else {
                     "#d6e2e7"
                 }
@@ -886,7 +888,7 @@ pub fn elevation_scene_band(
             margin + h - z.inches() - band_height.inches(),
             (gap.end - gap.start).inches(),
             band_height.inches(),
-            format!("Gap {}", gap.end - gap.start),
+            format!("Empty space {}", gap.end - gap.start),
             Some(id.clone()),
             if selected == Some(id.as_str()) {
                 SELECTED
@@ -898,7 +900,7 @@ pub fn elevation_scene_band(
             margin + gap.start.inches() + 0.5,
             margin + h - z.inches() - band_height.inches() / 2.,
             vec![gap.end - gap.start],
-            vec!["Gap ", ""],
+            vec!["Empty space ", ""],
             1.1,
         );
     }
@@ -914,6 +916,8 @@ pub fn elevation_scene_band(
             Some(opening.id.clone()),
             if selected == Some(opening.id.as_str()) {
                 SELECTED
+            } else if opening.reserved_space {
+                "#eeede4"
             } else {
                 "#d6e2e7"
             },
@@ -924,7 +928,15 @@ pub fn elevation_scene_band(
                 x + 0.5,
                 y + 7.,
                 vec![opening.width, opening.height],
-                vec!["Opening ", " × ", ""],
+                vec![
+                    if opening.reserved_space {
+                        "Reserved "
+                    } else {
+                        "Clear opening "
+                    },
+                    " × ",
+                    "",
+                ],
                 1.0,
             );
         }

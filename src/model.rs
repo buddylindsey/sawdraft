@@ -65,6 +65,8 @@ pub struct ApplianceOpening {
     pub model: String,
     pub source: String,
     pub clearances_verified: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reserved_space: bool,
     #[serde(default)]
     pub service_zones: Vec<Zone>,
     #[serde(default)]
@@ -134,6 +136,32 @@ pub struct EnclosurePanel {
     pub source: String,
 }
 
+impl ApplianceOpening {
+    pub fn valid_plain_reservation(&self) -> bool {
+        !self.reserved_space
+            || (self.kind == ApplianceKind::Other
+                && self.enclosure_panels.is_empty()
+                && self.service_zones.is_empty()
+                && self.door_swing_zones.is_empty()
+                && [
+                    self.body_width,
+                    self.body_depth,
+                    self.body_height,
+                    self.clearance_left,
+                    self.clearance_right,
+                    self.clearance_top,
+                    self.clearance_back,
+                ]
+                .iter()
+                .all(Option::is_none)
+                && self.model.is_empty()
+                && self.source.is_empty()
+                && !self.clearances_verified)
+    }
+}
+fn is_false(value: &bool) -> bool {
+    !*value
+}
 pub fn new_id(prefix: &str) -> String {
     format!("{prefix}-{}", &uuid::Uuid::new_v4().to_string()[..8])
 }
