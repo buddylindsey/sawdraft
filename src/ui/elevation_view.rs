@@ -267,16 +267,20 @@ impl DesignerApp {
                 let prior_workspace = self.workspace;
                 let prior_zoom = self.zoom;
                 let prior_pan = self.pan;
-                let selection = hit_owner
-                    .as_ref()
-                    .map(|(owner, _)| {
-                        if self.cabinet_id.as_deref() == Some(owner.as_str()) {
-                            hit_id.clone()
-                        } else {
-                            owner.clone()
-                        }
-                    })
-                    .unwrap_or(hit_id);
+                let selection = if prior_workspace == Workspace::Elevation {
+                    hit_owner
+                        .as_ref()
+                        .map(|(owner, _)| {
+                            if self.cabinet_id.as_deref() == Some(owner.as_str()) {
+                                hit_id.clone()
+                            } else {
+                                owner.clone()
+                            }
+                        })
+                        .unwrap_or(hit_id)
+                } else {
+                    hit_id
+                };
                 self.select(selection);
                 if prior_workspace == Workspace::Elevation {
                     self.show_details = Some(true);

@@ -254,3 +254,24 @@ fn undercounter_presets_allow_custom_labels_and_dimensions_without_full_height_f
         assert_eq!(a.workspace, Workspace::Elevation);
     }
 }
+
+#[test]
+fn failed_vanity_preserves_selected_space_for_the_next_individual_cabinet() {
+    let ctx = egui::Context::default();
+    let mut a = app(project("60"));
+    select_empty(&ctx, &mut a);
+    let before = a.session.project.clone();
+    let selected = a.selected.clone();
+    click(&ctx, &mut a, "preset.vanity");
+    assert_eq!(a.session.project, before);
+    assert_eq!(a.selected, selected);
+    click(&ctx, &mut a, "preset.three");
+    let c = a
+        .session
+        .project
+        .cabinet(a.cabinet_id.as_ref().unwrap())
+        .unwrap()
+        .2;
+    assert_eq!(c.width, l("36"));
+    assert_eq!(c.offset, Length::ZERO);
+}

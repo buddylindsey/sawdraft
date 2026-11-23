@@ -970,6 +970,10 @@ impl DesignerApp {
         let selected = self.selected.clone();
         let cabinet = self.cabinet_id.clone();
         let workspace = self.workspace;
+        let gap = self.selected_gap.clone();
+        let insertion = self.insert_draft.clone();
+        let view = self.view;
+        let part_view = self.part_view;
         for (kind, name) in [
             (CabinetKind::Sink, "Left basin"),
             (CabinetKind::Base, "Center drawers"),
@@ -980,6 +984,10 @@ impl DesignerApp {
                 self.selected = selected;
                 self.cabinet_id = cabinet;
                 self.workspace = workspace;
+                self.selected_gap = gap;
+                self.insert_draft = insertion;
+                self.view = view;
+                self.part_view = part_view;
                 self.width_dialog = None;
                 self.status="Not enough space for the complete three-cabinet vanity. Add and size the individual cabinets instead; nothing was added.".into();
                 return;

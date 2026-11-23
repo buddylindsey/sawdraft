@@ -127,7 +127,64 @@ fn active_component_selection_keeps_viewport_and_source_placement() {
     let before = app.session.project.cabinet(&lower_id).unwrap().2.clone();
     frame(&ctx, &mut app, vec![]);
     let front_id = before.sections[0].fronts[0].id.clone();
+    let canvas = app.widget_rects["drawing.canvas"].center();
+    let initial = app.widget_rects[&format!("drawing.{lower_id}")];
+    frame(
+        &ctx,
+        &mut app,
+        vec![
+            Event::PointerMoved(canvas),
+            Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: Vec2::new(0., 120.),
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    for _ in 0..4 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert!(app.widget_rects[&format!("drawing.{lower_id}")].width() > initial.width());
+    frame(
+        &ctx,
+        &mut app,
+        vec![
+            Event::PointerMoved(canvas),
+            Event::PointerButton {
+                pos: canvas,
+                button: PointerButton::Middle,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    frame(
+        &ctx,
+        &mut app,
+        vec![Event::PointerMoved(canvas + Vec2::new(18., 8.))],
+    );
+    frame(
+        &ctx,
+        &mut app,
+        vec![Event::PointerButton {
+            pos: canvas + Vec2::new(18., 8.),
+            button: PointerButton::Middle,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    frame(&ctx, &mut app, vec![]);
+    // Let the wheel's normal smooth-scroll tail finish before checking selection.
+    for _ in 0..60 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    let moved = app.widget_rects[&format!("drawing.{lower_id}")];
     click_drawing(&ctx, &mut app, &lower_id);
+    assert_eq!(
+        app.widget_rects[&format!("drawing.{lower_id}")],
+        moved,
+        "Whole-cabinet selection also preserves an adjusted viewport"
+    );
     let viewport_before = app.widget_rects[&format!("drawing.{lower_id}")];
     click_drawing(&ctx, &mut app, &front_id);
     let viewport_after = app.widget_rects[&format!("drawing.{lower_id}")];
