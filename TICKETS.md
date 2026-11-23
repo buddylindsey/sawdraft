@@ -930,7 +930,7 @@ The selected-gap/first-fit mismatch was confirmed in code. The user explicitly a
 
 ## TICKET-005: Shop-floor material summaries and grouped cutting packets
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-23
 **Depends On:** TICKET-004
 
@@ -977,6 +977,14 @@ Use existing calculation/export and real egui event seams, already approved by t
 ### Out of Scope
 
 New cabinet construction, new stock inventory persistence, supplier integrations, globally optimal nesting guarantees, CNC toolpaths, arbitrary non-guillotine nesting, and 3D.
+
+### Completion Notes
+
+Implemented on `implement/TICKET-005-shop-reports` in `7c704a6`, review fixes `8c72bad`, and final visual refinements. Shared derived summaries now lead GUI/PDF shopping with physical sheets, new hardwood board feet/boards, separate owned stock and estimated reserve. Raw blanks and stock maps are grouped by material/thickness/size, with stable labels, map links and unreleased quantities. The PDF puts buying and cutting before cabinet references and includes a hardwood volume reconciliation appendix. Exact grouped CSV schedules accompany existing fabrication files. Purchased package spare boards cover milling reserve before extra allowance is added.
+
+The optimizer compares twelve bounded feasible passes while retaining the old pass and guarding each part's baseline exclusions. Independent worked cases reduced two sheets to one and reduced purchased area from 120 to 100 square inches ($20 to $15 in the priced fixture); these demonstrate improvements, not global optimality. Existing kerf/trim/grain/handling/finite-stock and guillotine replay checks remain passing.
+
+Verification: all 109 tests passed with `cargo test --all-features`; report tests passed again after final visual adjustments. Strict all-target/all-feature Clippy, formatting, diff checks and GUI build passed. Native shopping, blank schedule, maps and unreleased tabs were exercised at 1600×1000 and 1000×700. The representative PDF shopping summary, grouped schedule/continuation, stock batch/map and hardwood reference pages were rendered and inspected. Final table rules/column widths and larger map labels were adjusted from visual evidence. Independent Standards and Spec reviews completed; the missing PDF hardwood breakdown and long-material-name overflow were fixed, regression-tested and cleared by focused re-review. No blocking findings remain. This is deterministic fixture testing and visual inspection, not an independent shop-floor user study.
 
 ### Further Notes
 

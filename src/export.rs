@@ -787,7 +787,7 @@ pub fn export_all_with_options(
                 5. + part.x.inches() + part.width.inches() / 2.,
                 5. + stock.length.inches() - part.y.inches() - part.length.inches() / 2.,
                 format!("{}", index + 1),
-                1.2,
+                (part.width.inches().min(part.length.inches()) * 0.7).clamp(0.7, 2.5),
             );
         }
         scene.text(

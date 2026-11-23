@@ -129,8 +129,8 @@ impl<'a> Writer<'a> {
                 self.y -= take as f64 * 12. + 10.;
                 self.content.push_str(&format!(
                     "0.78 0.82 0.81 RG 0.3 w 36 {:.2} m 756 {:.2} l S\n",
-                    self.y + 5.,
-                    self.y + 5.
+                    self.y + 13.,
+                    self.y + 13.
                 ));
                 offset += take;
             }
@@ -231,7 +231,7 @@ pub(super) fn shopping_pages(
                 "Supplier / stock",
                 "Line cost",
             ],
-            &[88., 190., 68., 105., 45., 122., 102.],
+            &[100., 178., 68., 105., 45., 122., 102.],
             rows,
         );
     }
