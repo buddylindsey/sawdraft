@@ -272,6 +272,8 @@ fn cutting_view_groups_raw_blanks_before_stock_layouts() {
     let text = frame(&ctx, &mut app, vec![]);
     assert!(text.contains("Stock layouts by stock size"), "{text}");
     assert!(text.contains("Raw blank yield"), "{text}");
+    assert!(!text.contains("Executable cutting sequence"), "{text}");
+    assert!(text.contains("Blank labels on this map"), "{text}");
     click(&ctx, &mut app, "cutting.tab.unreleased");
     let text = frame(&ctx, &mut app, vec![]);
     assert!(

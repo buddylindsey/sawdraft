@@ -151,6 +151,7 @@ pub fn export_allocation(
     validate(p, cuts, e, scope)?;
     let amount = allocated_cost(p, e, scope.kind, scope.id)?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    retire_cut_sequence(dir)?;
     let mut out = vec![];
     let note = "Share of combined project purchases; allocation only, not a standalone shopping list. Whole-stock/package rounding occurs once in the combined project plan.";
     write_csv(

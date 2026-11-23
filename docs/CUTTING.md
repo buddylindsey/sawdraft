@@ -38,7 +38,7 @@ The GUI and PDF consume the shared, nonpersisted workshop summary. Start with to
 
 Cutting plans have separate Blanks by size, Sheet & board maps, and Not released tabs. The blank schedule groups actual blank material/thickness, then raw rip width and length. Only actual allocated instances enter cut quantities; partial or provisional demand remains in Not released. Differing grain/rotation or finished-size requirements stay separate even when raw sizes match. Stock maps are grouped by material, stock thickness and stock dimensions; each physical plan's steps remain in order. Unused area includes reusable remnants as well as trim/kerf and is not all scrap.
 
-The PDF opens with the buying summary and grouped raw blank schedule, followed by stock batch dividers, maps and executable sequences. Cabinet inspection/assembly references follow. Readable dimensions marked ~ are approximations; exact fabrication values remain in the grouped and existing technical CSVs.
+The PDF opens with the buying summary, named cabinet front-view overview and named run elevations. The grouped raw blank schedule follows, then stock batch dividers, maps and their part-label/remnant legends. Cabinet inspection/assembly references follow. Executable sequence pages and the sequence CSV are no longer part of the handoff. Readable dimensions marked ~ are approximations; exact fabrication values remain in the grouped and existing technical CSVs.
 
 ## Export tables
 
@@ -54,11 +54,12 @@ All CSVs use UTF-8 with RFC-style quoting (commas, quotes, newlines), CRLF row e
 - hardware.csv: resolved product uses and readiness, with purpose/cabinet.
 - costs.csv: project total and allocated room/run/cabinet purchase costs.
 - cut-layouts.csv: each stock allocation, part instance, rectangle and rotation.
-- cut-sequence.csv: executable full-line cuts and their complete source panels.
 - leftovers.csv: planned reusable stock rectangles, not current physical inventory.
 - exclusions.csv: unallocated part quantities and reasons.
 - issues.csv: design, cutting and cost report issues.
 
-The landscape PDF includes readiness and exclusion summaries, room plans, each run face elevation, six cabinet sides, internal sections, per-cabinet part/assembly notes, individual part drawings and machining notes, sheet/lumber layouts, ordered cuts, purchasing and scope cost allocations. Its vector scenes come directly from the same drawing module as the GUI. Printed views are dimensioned explanations, not full-size drill/cut templates. All parts keep their native stable IDs; unfinished construction is shown as provisional instead of being mixed into executable cuts.
+The landscape PDF includes readiness and exclusion summaries, room plans, each run face elevation, six cabinet sides, internal sections, per-cabinet part/assembly notes, individual part drawings and machining notes, sheet/lumber layouts with numbered part-label legends, purchasing and scope cost allocations. Its vector scenes come directly from the same drawing module as the GUI. Printed views are dimensioned explanations, not full-size drill/cut templates. All parts keep their native stable IDs; unfinished construction is shown as provisional instead of being mixed into executable cuts.
 
 Run cargo test --no-default-features --test workshop for physical guillotine replay, kerf/trim/grain/rotation checks, stock/offcut limits, thickness and lumber width, package/stock reconciliation, missing versus zero prices, hardwood volume distinctions, CSV quoting, revision identity and provisional export regression coverage.
+
+Exports retire the previously generated cut-sequence.csv when the same report folder is reused; unrelated files are preserved. The internal cutting plan retains full cuts for feasibility/replay validation.

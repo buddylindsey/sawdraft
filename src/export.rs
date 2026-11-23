@@ -178,8 +178,6 @@ fn colors(c: &mut String, fill: &str, stroke: &str) {
 }
 fn scene_page(p: &Project, title: &str, scene: &Scene, pages: &mut Vec<String>) {
     let mut c = page(p, title);
-    let scale = (710. / scene.width.max(1.)).min(485. / scene.height.max(1.));
-    let ox = 36. + (710. - scene.width * scale) / 2.;
     text_at(
         &mut c,
         36.,
@@ -187,15 +185,26 @@ fn scene_page(p: &Project, title: &str, scene: &Scene, pages: &mut Vec<String>) 
         7.,
         "Drawing labels marked ~ are display approximations. Use exact CSV cut dimensions and verified hardware rules for fabrication.",
     );
-    let top = 522.;
+    scene_in(&mut c, scene, [36., 522., 710., 485.]);
+    pages.push(c);
+}
+/// Draw the same vector scene into a full page or a clipped overview card.
+fn scene_in(c: &mut String, scene: &Scene, bounds: [f64; 4]) {
+    let [left, top, width, height] = bounds;
+    let scale = (width / scene.width.max(1.)).min(height / scene.height.max(1.));
+    let ox = left + (width - scene.width * scale) / 2.;
     let xy = |x: f64, y: f64| (ox + x * scale, top - y * scale);
+    c.push_str(&format!(
+        "q {left:.2} {:.2} {width:.2} {height:.2} re W n\n",
+        top - height
+    ));
     c.push_str("0.45 w\n");
     for shape in &scene.shapes {
         match shape {
             Shape::Rect { x, y, w, h, .. } => {
                 let mut operation = "B";
                 if let Shape::Rect { fill, stroke, .. } = shape {
-                    colors(&mut c, fill, stroke);
+                    colors(c, fill, stroke);
                     operation = if fill == "none" {
                         if stroke == "none" { "n" } else { "S" }
                     } else if stroke == "none" {
@@ -217,7 +226,7 @@ fn scene_page(p: &Project, title: &str, scene: &Scene, pages: &mut Vec<String>) 
                 stroke,
                 ..
             } => {
-                colors(&mut c, fill, stroke);
+                colors(c, fill, stroke);
                 if let Some(first) = points.first() {
                     let (x, y) = xy(first[0], first[1]);
                     c.push_str(&format!("{x:.2} {y:.2} m "));
@@ -249,7 +258,7 @@ fn scene_page(p: &Project, title: &str, scene: &Scene, pages: &mut Vec<String>) 
                 fill,
                 stroke,
             } => {
-                colors(&mut c, fill, stroke);
+                colors(c, fill, stroke);
                 let (x, y) = xy(*x, *y);
                 let r = r * scale;
                 let k = r * 0.5522847498;
@@ -263,11 +272,11 @@ fn scene_page(p: &Project, title: &str, scene: &Scene, pages: &mut Vec<String>) 
                 let font = (size * scale)
                     .clamp(5., 11.)
                     .min(available / (plain(text).len().max(1) as f64 * 0.50));
-                text_at(&mut c, px, py, font.max(3.5), text);
+                text_at(c, px, py, font.max(3.5), text);
             }
         }
     }
-    pages.push(c);
+    c.push_str("Q\n");
 }
 fn pdf(pages: &[String]) -> Vec<u8> {
     let mut objects = vec![
@@ -321,6 +330,14 @@ fn pdf(pages: &[String]) -> Vec<u8> {
     );
     data
 }
+fn retire_cut_sequence(dir: &Path) -> Result<(), String> {
+    let path = dir.join("cut-sequence.csv");
+    match fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("Remove retired report {}: {error}", path.display())),
+    }
+}
 mod scoped;
 mod shop;
 pub use scoped::{ReportScope, export_allocation, export_scoped_plan};
@@ -351,6 +368,7 @@ pub fn export_all_with_options(
         return Err("Refusing export: design reports do not match project/revision".into());
     }
     fs::create_dir_all(dir).map_err(|e| format!("Create export directory: {e}"))?;
+    retire_cut_sequence(dir)?;
     let mut out = vec![];
     let workshop = crate::workshop::summarize(p, d, cuts, e);
     shop::csv_summaries(p, &workshop, dir, &mut out)?;
@@ -626,47 +644,6 @@ pub fn export_all_with_options(
     )?;
     write_csv(
         dir,
-        "cut-sequence.csv",
-        vec![
-            "stock_plan_id",
-            "step",
-            "axis",
-            "kerf_start_position",
-            "line_start",
-            "line_end",
-            "kerf",
-            "source_panel_x",
-            "source_panel_y",
-            "source_panel_width",
-            "source_panel_length",
-            "instruction",
-        ],
-        plans
-            .iter()
-            .flat_map(|s| {
-                s.cuts.iter().map(move |cut| {
-                    vec![
-                        s.id.clone(),
-                        cut.step.to_string(),
-                        format!("{:?}", cut.axis),
-                        cut.position.to_string(),
-                        cut.start.to_string(),
-                        cut.end.to_string(),
-                        cut.kerf.to_string(),
-                        cut.panel.x.to_string(),
-                        cut.panel.y.to_string(),
-                        cut.panel.width.to_string(),
-                        cut.panel.length.to_string(),
-                        cut.note.clone(),
-                    ]
-                })
-            })
-            .collect(),
-        p,
-        &mut out,
-    )?;
-    write_csv(
-        dir,
         "leftovers.csv",
         vec![
             "stock_plan_id",
@@ -733,6 +710,19 @@ pub fn export_all_with_options(
     )?;
     let mut pages = vec![];
     shop::shopping_pages(p, e, &workshop, &mut pages);
+    shop::cabinet_overview(p, d, &mut pages);
+    for room in &p.rooms {
+        for run in &room.runs {
+            for row in 0..=if run.kind == RunKind::Island { 1 } else { 0 } {
+                scene_page(
+                    p,
+                    &format!("Elevation: {} / {} / face {}", room.name, run.name, row + 1),
+                    &drawing::elevation_scene(p, d, &run.id, row, None, true),
+                    &mut pages,
+                );
+            }
+        }
+    }
     shop::blank_pages(p, &workshop, &mut pages);
     let mut summary = vec![format!("{} - revision {}. {} allocated blanks; {} unreleased blanks.", p.name, p.revision, workshop.allocated_blanks, workshop.unallocated_blanks), "Review these checks before buying or cutting. The preceding summary covers allocated work only when the plan is incomplete. Printed diagrams are explanatory, not full-size machining templates.".into()];
     summary.extend(
@@ -793,7 +783,7 @@ pub fn export_all_with_options(
         scene.text(
             5.,
             stock.length.inches() + 8.,
-            "(0,0) reference at lower left; numbered blanks map to sequence labels",
+            "(0,0) reference at lower left; numbered blanks match the part-label legend",
             1.0,
         );
         for cut in &stock.cuts {
@@ -831,25 +821,9 @@ pub fn export_all_with_options(
             &mut pages,
         );
         let mut lines = vec![format!(
-            "Stock {} / {}. Every cut is a straight full cut across the named current panel. Position is the start of the kerf, measured from the original lower-left stock reference. Preserve reference labels after each cut. Blank limits: {} x {}. Large raw stock may be broken down before final handling.",
-            stock.id, stock.stock_id, p.cutting.max_panel_width, p.cutting.max_panel_length
+            "Stock map {} / {}. Match each drawing number to its part name and label below. Raw blank dimensions are width x length; reference coordinates start at the stock's lower-left corner.",
+            stock.id, stock.stock_id
         )];
-        lines.extend(stock.cuts.iter().map(|c| {
-            format!(
-                "{}. {:?} at {}; line {} to {}; kerf {}; current panel ({}, {}) {} x {}. {}",
-                c.step,
-                c.axis,
-                c.position,
-                c.start,
-                c.end,
-                c.kerf,
-                c.panel.x,
-                c.panel.y,
-                c.panel.width,
-                c.panel.length,
-                c.note
-            )
-        }));
         lines.extend(stock.placements.iter().enumerate().map(|(i, part)| {
             format!(
                 "Layout {} = {} / {} / LABEL {} #{}: {} x {} at ({}, {}); rotation {}",
@@ -876,7 +850,7 @@ pub fn export_all_with_options(
         lines.extend(stock.leftovers.iter().map(|r|format!("Planned reusable remainder {} x {} at ({}, {}); do not add to physical stock until cut.",r.width,r.length,r.x,r.y)));
         table_pages(
             p,
-            &format!("Executable cutting sequence: {}", stock.id),
+            &format!("Map labels and remnants: {}", stock.id),
             lines,
             &mut pages,
         );
@@ -889,14 +863,6 @@ pub fn export_all_with_options(
             &mut pages,
         );
         for run in &room.runs {
-            for row in 0..=if run.kind == RunKind::Island { 1 } else { 0 } {
-                scene_page(
-                    p,
-                    &format!("Elevation: {} / {} / face {}", room.name, run.name, row + 1),
-                    &drawing::elevation_scene(p, d, &run.id, row, None, true),
-                    &mut pages,
-                );
-            }
             for cabinet in &run.cabinets {
                 let views = if detailed_parts {
                     View::ALL.to_vec()

@@ -991,3 +991,46 @@ Verification: all 109 tests passed with `cargo test --all-features`; report test
 The user explicitly requested iterative practical refinement and a shop-floor handoff. Architecture consultation accepted one shared derived summary and emphasized that selected volume, purchased package volume, existing inventory, reserve and excluded demand are different quantities. The existing approved test approach remains applicable. Purchased spare boards from rounded packages also cover the existing milling allowance target; do not add the reserve a second time on top of that supply.
 
 ---
+
+
+## TICKET-006: Named cabinet elevations and a simpler shop packet
+
+**Status:** in-progress
+**Created:** 2026-11-23
+
+### Problem Statement
+
+The user wants cabinet names and their elevation appearance included clearly in the report, a practical walk-through of the in-app lists, and removal of executable cutting sequences. Existing elevations are buried after stock-cutting pages and the sequence output makes the packet unnecessarily long.
+
+### Solution
+
+Place a compact named cabinet overview and run elevations near the front of the shop packet, with drawings derived from the same project as the cut and shopping lists. Remove executable sequence presentation and its CSV export. Exercise shopping, grouped blanks, map labels/navigation, scope and unreleased work in the native application and correct concrete usability issues encountered.
+
+### User Stories
+
+1. As a builder, I want to recognize each named cabinet from its front elevation, so that I can connect the cut labels with what I am building.
+2. As a builder, I want room/run names and dimensions beside cabinet thumbnails, so that similarly named cabinets remain distinguishable.
+3. As a homeowner, I want named run elevations before the cutting packet, so that the design is understandable without searching through technical pages.
+4. As a builder, I want a short packet with stock maps and their part-label legends, so that machine-like executable cut sequences do not distract from the work.
+5. As a homeowner, I want the actual app lists exercised through selection and scrolling, so that totals, part inspection, maps and scope controls are usable.
+
+### Implementation Decisions
+
+- Reuse the current front/elevation drawing scenes for compact cabinet overview pages. Preserve names, room/run/face context, dimensions, stable cabinet identity and scope/revision. Keep full material and cutting calculations unchanged.
+- Order the report: shopping summary, named cabinet overview and run elevations, grouped blanks and stock maps/legends, then cabinet/assembly reference detail. Existing detailed side-view export remains available.
+- Remove the executable sequence section from the GUI and numbered sequence pages from the PDF. Stop generating cut-sequence.csv; remove only that known retired report artifact when exporting into an existing report folder. Preserve maps, part-to-map labels, leftovers and grouped fabrication CSVs. Internal cutting feasibility and replay validation remain.
+- Use a compact shared vector renderer for PDF tiles and full-page scenes rather than copying rendering rules. No persistent schema or model changes.
+
+### Testing Decisions
+
+Use existing export and real GUI input seams. Verify named overview/elevations precede grouped cuts, compact overview pagination does not drop cabinets, scope filtering remains authoritative, labels/maps remain present, and sequence UI/pages/CSV are absent. Test retired-file cleanup preserves unrelated files. Walk through shopping details, blanks-to-map links, part inspection, scope selection, scrolling and unreleased work at normal and minimum supported sizes. Render and inspect overview/elevation/map pages and run relevant tests, lint/build checks and independent review.
+
+### Out of Scope
+
+Changing cabinet construction or packing arithmetic, new stock inventory, 3D, CNC instructions, or new save-format fields.
+
+### Further Notes
+
+This explicitly supersedes earlier requirements to expose executable cutting sequences in reports. The project still validates internally that selected layouts are feasible.
+
+---

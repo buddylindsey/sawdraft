@@ -36,7 +36,7 @@ impl DesignerApp {
             "Revision {} · {} allocated blanks · {} unallocated parts",
             self.session.project.revision, summary.allocated_blanks, summary.unallocated_blanks
         ));
-        ui.small("Work one material and thickness at a time. Each physical map keeps its own cut order. ~ marks display rounding; exact fabrication values are in the grouped CSV.");
+        ui.small("Work one material and thickness at a time. Numbered maps link blanks to their part labels. ~ marks display rounding; exact fabrication values are in the grouped CSV.");
         ui.horizontal_wrapped(|ui| {
             for (tab, label, key) in [
                 (Tab::Blanks, "Blanks by size", "cutting.tab.blanks"),
@@ -217,13 +217,6 @@ impl DesignerApp {
                     }
                 }
             });
-        egui::CollapsingHeader::new("Executable cutting sequence").id_salt((&stock.id,"sequence")).show(ui, |ui| {
-            ui.small("Positions are kerf starts measured from the original lower-left stock reference. Keep the cut order and reference labels.");
-            for cut in &stock.cuts {
-                ui.label(format!("{}. {:?} at {} · segment {} to {} · kerf {}. {}",cut.step, cut.axis, self.dimension(cut.position),self.dimension(cut.start),self.dimension(cut.end),self.dimension(cut.kerf),cut.note));
-                ui.small(format!("Source panel: {} × {}, reference x {}, y {}",self.dimension(cut.panel.width),self.dimension(cut.panel.length),self.dimension(cut.panel.x),self.dimension(cut.panel.y)));
-            }
-        });
         egui::CollapsingHeader::new("Reusable leftovers")
             .id_salt((&stock.id, "leftovers"))
             .show(ui, |ui| {

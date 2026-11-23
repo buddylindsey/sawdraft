@@ -357,7 +357,7 @@ pub(super) fn blank_pages(p: &Project, s: &WorkshopSummary<'_>, pages: &mut Vec<
             "Not released for cutting - resolve before building",
             pages,
         );
-        w.paragraph("These quantities are excluded from the executable cutting maps. Do not add them to the cut batch above until their design and stock allocation are resolved.");
+        w.paragraph("These quantities have no stock allocation. Resolve their design and stock requirements before adding them to the cut batch above.");
         w.table(
             &[
                 "Qty",
@@ -411,7 +411,7 @@ pub(super) fn stock_section(
         batch.length.display(),
         batch.plans.len()
     ));
-    w.paragraph("The following maps and numbered instructions belong to this stock size. Keep every map's cut sequence in order. Do not combine cuts from different sheets. The chosen layout is a bounded guillotine heuristic, not a guaranteed global optimum.");
+    w.paragraph("The following maps belong to this material and stock size. Match each numbered blank to its part-label legend. The chosen layout is a bounded guillotine heuristic, not a guaranteed global optimum.");
     w.table(
         &[
             "Map / physical stock",
@@ -679,4 +679,99 @@ pub(super) fn hardwood_reference(p: &Project, s: &WorkshopSummary<'_>, pages: &m
             .collect(),
     );
     w.finish();
+}
+
+/// A compact, named front view index before the manufacturing lists.
+pub(super) fn cabinet_overview(p: &Project, d: &Design, pages: &mut Vec<String>) {
+    let cabinets: Vec<_> = p
+        .rooms
+        .iter()
+        .flat_map(|room| {
+            room.runs
+                .iter()
+                .flat_map(move |run| run.cabinets.iter().map(move |cabinet| (room, run, cabinet)))
+        })
+        .collect();
+    for (sheet, chunk) in cabinets.chunks(4).enumerate() {
+        let mut c = page(
+            p,
+            &format!("Cabinet names and front elevations - {}", sheet + 1),
+        );
+        text_at(
+            &mut c,
+            36.,
+            532.,
+            9.,
+            "Match these names and cabinet labels to the grouped cut list. Front views show the planned drawers and doors.",
+        );
+        for (index, (room, run, cabinet)) in chunk.iter().enumerate() {
+            let x = 36. + (index % 2) as f64 * 366.;
+            let top = 513. - (index / 2) as f64 * 232.;
+            c.push_str(&format!(
+                "0.95 0.96 0.95 rg 0.77 0.82 0.80 RG {x:.2} {:.2} 354 222 re B\n",
+                top - 222.
+            ));
+            overview_text(&mut c, x + 8., top - 17., 12., &cabinet.name, 52, 2);
+            overview_text(
+                &mut c,
+                x + 8.,
+                top - 47.,
+                8.,
+                &format!("{} / {} / face {}", room.name, run.name, cabinet.row + 1),
+                78,
+                1,
+            );
+            overview_text(
+                &mut c,
+                x + 8.,
+                top - 61.,
+                9.,
+                &format!(
+                    "W {} x H {} x D {}",
+                    cabinet.width.display(),
+                    cabinet.height.display(),
+                    cabinet.depth.display()
+                ),
+                68,
+                1,
+            );
+            let mut scene = drawing::cabinet_scene(p, d, &cabinet.id, View::Front, None, false);
+            scene
+                .shapes
+                .retain(|shape| !matches!(shape, Shape::Text { .. }));
+            scene_in(&mut c, &scene, [x + 8., top - 69., 338., 130.]);
+            overview_text(
+                &mut c,
+                x + 8.,
+                top - 213.,
+                7.,
+                &format!("Cabinet label: {}", cabinet.id),
+                90,
+                1,
+            );
+        }
+        pages.push(c);
+    }
+}
+fn overview_text(
+    c: &mut String,
+    x: f64,
+    y: f64,
+    size: f64,
+    text: &str,
+    width: usize,
+    limit: usize,
+) {
+    // An ASCII Helvetica glyph can be slightly wider than one em (@).
+    // Use a conservative width bound so wide names cannot enter the next card.
+    let width = width.min((338. / (size * 1.02)).floor().max(4.) as usize);
+    let lines = wrap(&plain(text), width);
+    for (i, line) in lines.iter().take(limit).enumerate() {
+        let shown = if i + 1 == limit && lines.len() > limit {
+            format!("{}...", &line[..line.len().min(width.saturating_sub(3))])
+        } else {
+            line.clone()
+        };
+        text_at(c, x, y - i as f64 * (size + 2.), size, &shown);
+    }
 }

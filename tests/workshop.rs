@@ -385,7 +385,7 @@ fn reports_preserve_revision_identifiers_status_and_csv_escaping() {
     let dir =
         std::env::temp_dir().join(format!("cabinet-workshop-report-{}", uuid::Uuid::new_v4()));
     let files = export::export_all(&p, &d, &c, &e, &dir).unwrap();
-    assert_eq!(files.len(), 15);
+    assert_eq!(files.len(), 14);
     let all = std::fs::read_to_string(dir.join("parts-all.csv")).unwrap();
     assert!(all.contains("\"Panel, \"\"A\"\"\nsecond line\""));
     assert!(all.contains("workshop-fixture,42,panel-b"));

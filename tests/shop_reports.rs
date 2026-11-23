@@ -230,10 +230,21 @@ fn human_packet_and_grouped_csv_reconcile_with_allocated_quantities_and_labels()
     let pdf =
         String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
     let shop = pdf.find("Shopping summary - quantities to buy").unwrap();
+    let overview = pdf.find("Cabinet names and front elevations").unwrap();
+    let elevation = pdf.find("Elevation: Kitchen / Kitchen / face 1").unwrap();
     let blanks = pdf.find("Shop cut list - grouped raw blanks").unwrap();
     let maps = pdf.find("Cutting batch").unwrap();
     let cabinet = pdf.find("Kitchen drawers | cab").unwrap();
-    assert!(shop < blanks && blanks < maps && maps < cabinet);
+    assert!(
+        shop < overview
+            && overview < elevation
+            && elevation < blanks
+            && blanks < maps
+            && maps < cabinet
+    );
+    assert!(pdf.contains("Cabinet label: cab"));
+    assert!(!pdf.contains("Executable cutting sequence"));
+    assert!(!dir.join("cut-sequence.csv").exists());
     assert!(!pdf.contains("buy 1 priced units"));
     assert!(pdf.contains("Blank yield"));
     assert!(pdf.contains("LABEL a"));
@@ -290,5 +301,89 @@ fn long_names_and_large_batches_repeat_headers_without_losing_labels() {
     let csv = std::fs::read_to_string(dir.join("cut-list-grouped.csv")).unwrap();
     assert!(csv.contains("label-084"));
     assert_eq!(csv.matches("allocated,ply34,").count(), 85);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
+    let mut p = fixture();
+    p.rooms[0].runs[0].cabinets[0].name = "W".repeat(50);
+    p.rooms[0].runs[0].length = l("240");
+    for index in 1..6 {
+        let mut c = Cabinet::preset(CabinetKind::Base, &format!("Bathroom cabinet {index}"));
+        c.id = format!("bath-{index}");
+        c.offset = l("36") * index;
+        p.rooms[0].runs[0].cabinets.push(c);
+    }
+    let d = cabinet_designer::engine::calculate(&p);
+    let cuts = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &cuts);
+    let dir = std::env::temp_dir().join(format!("cabinet-overview-{}", new_id("test")));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("cut-sequence.csv"), "retired instructions").unwrap();
+    std::fs::write(dir.join("my-shop-notes.txt"), "keep me").unwrap();
+    export::export_all_with_options(&p, &d, &cuts, &e, &dir, false).unwrap();
+    assert!(!dir.join("cut-sequence.csv").exists());
+    assert_eq!(
+        std::fs::read_to_string(dir.join("my-shop-notes.txt")).unwrap(),
+        "keep me"
+    );
+    let pdf =
+        String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
+    for line in pdf
+        .split("endstream")
+        .filter(|stream| stream.contains("Cabinet names and front elevations"))
+        .flat_map(str::lines)
+        .filter(|line| line.contains(" Td (WWWW"))
+    {
+        let font = line
+            .split(" Tf ")
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .last()
+            .unwrap()
+            .parse::<f64>()
+            .unwrap();
+        let count = line
+            .split(" Td (")
+            .nth(1)
+            .unwrap()
+            .chars()
+            .take_while(|c| *c == 'W')
+            .count();
+        // Standard Helvetica W is 0.944 em: an independent wide-glyph check.
+        assert!(
+            count as f64 * font * 0.944 <= 338.,
+            "Overview name crossed its card: {line}"
+        );
+    }
+    assert!(pdf.contains("Cabinet names and front elevations - 2"));
+    for index in 1..6 {
+        assert!(pdf.contains(&format!("Cabinet label: bath-{index}")));
+    }
+    let (scoped, design) =
+        cabinet_designer::application::scoped_export(&p, &d, "cabinet", "bath-5").unwrap();
+    let cuts = cutting::optimize(&scoped, &design);
+    let estimate = estimate::estimate(&scoped, &design, &cuts);
+    let target = dir.join("cabinet-scope");
+    export::export_scoped_plan(
+        &scoped,
+        &design,
+        &cuts,
+        &estimate,
+        &export::ReportScope {
+            kind: "cabinet",
+            id: "bath-5",
+            name: "Bathroom cabinet 5",
+        },
+        &target,
+        false,
+    )
+    .unwrap();
+    let pdf =
+        String::from_utf8(std::fs::read(target.join("workshop-revision-9.pdf")).unwrap()).unwrap();
+    assert!(pdf.contains("Cabinet label: bath-5"));
+    assert!(!pdf.contains("Cabinet label: bath-1"));
     std::fs::remove_dir_all(dir).unwrap();
 }
