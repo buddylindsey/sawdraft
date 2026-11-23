@@ -56,3 +56,36 @@ fn new_invalid_dimension_is_rejected_but_provisional_new_cabinet_can_be_planned(
     assert!(s.apply(s.preview_project(bad)).is_err());
     assert_eq!(s.project, before);
 }
+
+#[test]
+fn provisional_drawer_warnings_keep_each_front_identity_in_scoped_reports() {
+    let mut p = defaults::empty_project();
+    p.hardware_defaults.slide_id = None;
+    let mut run = Run::new("Measured run", RunKind::Wall);
+    let mut c = Cabinet::preset(CabinetKind::Base, "Three drawers");
+    c.slide_id.clear();
+    let id = c.id.clone();
+    let fronts: Vec<_> = c.sections[0].fronts.iter().map(|f| f.id.clone()).collect();
+    run.cabinets.push(c);
+    p.rooms[0].runs.push(run);
+    let d = engine::calculate(&p);
+    for front in &fronts {
+        assert!(d.issues.iter().any(|i| i.entity_id == *front
+            && i.field == "slide_id"
+            && i.severity == Severity::Provisional));
+    }
+    let (_, scoped) = cabinet_designer::application::scoped_export(&p, &d, "cabinet", &id).unwrap();
+    for front in fronts {
+        assert!(
+            scoped
+                .issues
+                .iter()
+                .any(|i| i.entity_id == front && i.field == "slide_id")
+        );
+    }
+    assert!(
+        !d.parts
+            .iter()
+            .any(|part| part.role.starts_with("drawer-box") && part.ready)
+    );
+}

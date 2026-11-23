@@ -159,10 +159,10 @@ impl DesignerApp {
     pub(super) fn issues_panel(&mut self, ctx: &egui::Context, enabled: bool) {
         egui::TopBottomPanel::bottom("issues").resizable(true).default_height(88.).min_height(35.).max_height(180.).show(ctx,|ui|{
             if !enabled{ui.disable();}
-            let mut groups:BTreeMap<(u8,String,String,String),Vec<Issue>>=BTreeMap::new();
+            let mut groups:BTreeMap<(u8,String,String,String,String),Vec<Issue>>=BTreeMap::new();
             for issue in &self.session.design.issues{
                 let severity=match issue.severity{Severity::Error=>0,Severity::Provisional=>1,Severity::Warning=>2};
-                groups.entry((severity,self.object_name(&issue.entity_id),issue.field.clone(),issue.message.clone())).or_default().push(issue.clone());
+                groups.entry((severity,self.object_name(&issue.entity_id),issue_owner_for(&self.session.project,&issue.entity_id),issue.field.clone(),issue.message.clone())).or_default().push(issue.clone());
             }
             ui.horizontal_wrapped(|ui|{
                 ui.strong(format!("Review · {} task(s)",groups.len()));
@@ -171,15 +171,50 @@ impl DesignerApp {
             });
             egui::ScrollArea::vertical().id_salt("issues_scroll").show(ui,|ui|{
                 if groups.is_empty()&&self.field_errors.is_empty(){ui.colored_label(Color32::from_rgb(30,111,106),"Accepted design has no issues. Review the cutting plan before making cuts.");}
-                for (i,((severity,name,field,message),members)) in groups.into_iter().enumerate(){
+                for (i,((severity,name,_owner,field,message),members)) in groups.into_iter().enumerate(){
                     let label=match severity{0=>"Fix",1=>"Verify",_=>"Note"};
                     let text=format!("{label} · {name}: {message}{}",if members.len()>1{format!(" ({} occurrences)",members.len())}else{String::new()});
                     let r=ui.add(egui::Button::new(text).wrap());self.remember(format!("issue.{i}"),&r);
                     if r.clicked(){self.show_details=Some(true);self.select(self.object_target(&members[0].entity_id));self.status=format!("{name}: {message}");}
-                    egui::CollapsingHeader::new("Affected items / technical details").id_salt(("issue_details",i)).show(ui,|ui|{for item in &members{ui.small(format!("{} · {}",self.object_name(&item.entity_id),item.entity_id));}ui.small(format!("Controlling input: {field}"));});
+                    let details=egui::CollapsingHeader::new("Affected items / technical details").id_salt(("issue_details",i)).show(ui,|ui|{let mut shown=std::collections::BTreeSet::new();for item in &members{
+                        if !shown.insert(&item.entity_id){continue;}
+                        let label=self.issue_item_name(&item.entity_id);
+                        if self.button(ui,&format!("issue.inspect.{}",item.entity_id),&format!("Inspect {label}")){self.show_details=Some(true);self.select(self.object_target(&item.entity_id));}
+                        ui.small(&item.entity_id);
+                    }ui.small(format!("Controlling input: {field}"));});self.remember(format!("issue.details.{i}"),&details.header_response);
                 }
             });
         });
+    }
+    fn issue_item_name(&self, id: &str) -> String {
+        for c in self
+            .session
+            .project
+            .rooms
+            .iter()
+            .flat_map(|r| &r.runs)
+            .flat_map(|r| &r.cabinets)
+        {
+            if let Some((index, f)) = c
+                .sections
+                .iter()
+                .flat_map(|s| &s.fronts)
+                .enumerate()
+                .find(|(_, f)| f.id == id)
+            {
+                return format!(
+                    "{} · {} {}",
+                    c.name,
+                    if f.kind == FrontKind::Drawer {
+                        "drawer"
+                    } else {
+                        "front"
+                    },
+                    index + 1
+                );
+            }
+        }
+        self.object_name(id)
     }
     fn object_name(&self, id: &str) -> String {
         let p = &self.session.project;
@@ -239,4 +274,21 @@ fn short_name(s: &str, limit: usize) -> String {
     } else {
         s.into()
     }
+}
+
+pub(super) fn issue_owner_for(project: &Project, id: &str) -> String {
+    project
+        .rooms
+        .iter()
+        .flat_map(|r| &r.runs)
+        .flat_map(|r| &r.cabinets)
+        .find(|c| {
+            c.id == id
+                || c.sections
+                    .iter()
+                    .any(|s| s.id == id || s.fronts.iter().any(|f| f.id == id))
+                || c.sinks.iter().any(|s| s.id == id)
+        })
+        .map(|c| c.id.clone())
+        .unwrap_or_else(|| id.into())
 }

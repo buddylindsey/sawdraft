@@ -39,6 +39,9 @@ impl DesignerApp {
                         self.select(group_id.clone());
                     }
                 });
+            if panel.header_response.clicked() {
+                panel.header_response.scroll_to_me(Some(egui::Align::TOP));
+            }
             self.remember("base.panel", &panel.header_response);
             return true;
         }
@@ -58,7 +61,7 @@ impl DesignerApp {
                 "existing · custom"
             };
             let panel = egui::CollapsingHeader::new(
-                format!("Kick plate · {} high · {state}", span.platform.height),
+                format!("Kick plate · {} high · {state}", self.dimension(span.platform.height)),
             ).id_salt(("base_panel",&cabinet_id)).show(ui, |ui| {
                     ui.heading(format!("{cabinet_name} kick plate"));
                     if matches_defaults {
@@ -73,7 +76,7 @@ impl DesignerApp {
                     });
                     ui.label(format!(
                         "Dimensions: {} wide × {} deep at offset {}",
-                        span.width, span.depth, span.offset
+                        self.dimension(span.width), self.dimension(span.depth), self.dimension(span.offset)
                     ));
                     if self.button(ui, "base.reset", "Reset to current run defaults") {
                         if let Some(item) = project
@@ -107,6 +110,9 @@ impl DesignerApp {
                     ui.small("These dimensions belong to this cabinet only. Other saved bases keep their own settings.");
                 },
             );
+            if panel.header_response.clicked() {
+                panel.header_response.scroll_to_me(Some(egui::Align::TOP));
+            }
             self.remember("base.panel", &panel.header_response);
             return true;
         }
@@ -116,16 +122,16 @@ impl DesignerApp {
             (
                 format!(
                     "Kick plate · {} high · existing · inherited",
-                    run_defaults.height
+                    self.dimension(run_defaults.height)
                 ),
                 "Existing kick plate · inherited from run defaults",
                 format!(
                     "Effective dimensions: {} high · {} setback · {} wide × {} deep at offset {}",
-                    run_defaults.height,
-                    run_defaults.setback,
-                    cabinet.width,
-                    cabinet.depth,
-                    cabinet.offset
+                    self.dimension(run_defaults.height),
+                    self.dimension(run_defaults.setback),
+                    self.dimension(cabinet.width),
+                    self.dimension(cabinet.depth),
+                    self.dimension(cabinet.offset)
                 ),
             )
         } else if inherited {
@@ -159,6 +165,9 @@ impl DesignerApp {
                 self.customize_base(project, &cabinet_id, &run_id);
             }
         });
+        if panel.header_response.clicked() {
+            panel.header_response.scroll_to_me(Some(egui::Align::TOP));
+        }
         self.remember("base.panel", &panel.header_response);
         true
     }

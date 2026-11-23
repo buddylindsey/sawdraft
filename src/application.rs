@@ -719,8 +719,25 @@ pub fn scoped_export(
                 .chain(r.built_ins.iter().map(|g| g.id.clone()))
         })
         .collect();
+    let child_ids: BTreeSet<_> = p
+        .rooms
+        .iter()
+        .flat_map(|r| &r.runs)
+        .flat_map(|r| &r.cabinets)
+        .flat_map(|c| {
+            c.sections
+                .iter()
+                .flat_map(|s| {
+                    std::iter::once(s.id.clone())
+                        .chain(s.fronts.iter().map(|f| f.id.clone()))
+                        .chain(s.shelves.iter().map(|s| s.id.clone()))
+                })
+                .chain(c.sinks.iter().map(|s| s.id.clone()))
+        })
+        .collect();
     d.issues.retain(|i| {
-        selected.contains(&i.entity_id)
+        child_ids.contains(&i.entity_id)
+            || selected.contains(&i.entity_id)
             || rooms.contains(&i.entity_id)
             || runs.contains(&i.entity_id)
             || part_ids.contains(&i.entity_id)

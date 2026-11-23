@@ -1021,3 +1021,37 @@ fn accepted_save_does_not_capture_a_rejected_dimension() {
     assert_eq!(saved.cabinet(&id).unwrap().2.width, Length::whole(36));
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn contextual_base_and_drawer_part_follow_selected_display_units() {
+    let mut p = cabinet_designer::persistence::parse_project(include_str!(
+        "../examples/layout-refinements.cabinet.json"
+    ))
+    .unwrap();
+    cabinet_designer::layout::materialize_platforms(&mut p);
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(p);
+    app.set_view_for_capture("front");
+    frame(&ctx, &mut app, vec![]);
+    let before = app.session.project.clone();
+    click(&ctx, &mut app, "units.selector");
+    click(&ctx, &mut app, "units.Millimeters");
+    click(&ctx, &mut app, "base.panel");
+    let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
+    assert!(text.contains("101.60 mm high"), "{text}");
+    assert_eq!(before, app.session.project);
+    let part = app
+        .session
+        .design
+        .parts
+        .iter()
+        .find(|p| p.role == "drawer-side")
+        .unwrap()
+        .id
+        .clone();
+    click(&ctx, &mut app, &format!("part.{part}"));
+    let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
+    assert!(text.contains("Calculated raw blank") && text.contains("mm"));
+    assert!(!text.contains("303/508"));
+    assert_eq!(before, app.session.project);
+}

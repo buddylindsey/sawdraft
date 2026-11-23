@@ -2127,12 +2127,25 @@ impl DesignerApp {
             },
         );
         ui.separator();
+        ui.collapsing("Exact fabrication dimensions (inches)", |ui| {
+            ui.label(format!(
+                "Raw {} × {} × {}; finished {} × {} × {}",
+                p.width, p.length, p.thickness, p.finished_width, p.finished_length, p.thickness
+            ));
+        });
         ui.strong("Calculated raw blank");
-        ui.label(format!("{} × {} × {}", p.width, p.length, p.thickness));
+        ui.label(format!(
+            "{} × {} × {}",
+            self.dimension(p.width),
+            self.dimension(p.length),
+            self.dimension(p.thickness)
+        ));
         ui.strong("Finished piece");
         ui.label(format!(
             "{} × {} × {}",
-            p.finished_width, p.finished_length, p.thickness
+            self.dimension(p.finished_width),
+            self.dimension(p.finished_length),
+            self.dimension(p.thickness)
         ));
         ui.label(format!("Material: {} · grain {:?}", p.material_id, p.grain));
         ui.label(format!("Reference axes: {:?}", p.axes));
@@ -2168,7 +2181,7 @@ impl DesignerApp {
                 let slide_id = front
                     .and_then(|f| f.slide_id.as_deref())
                     .unwrap_or(&c.slide_id);
-                ui.label(format!("Opening: {} wide × {} high. Slide profile {} sets clearances and drawer length.",o.width.display(),o.height.display(),slide_id));
+                ui.label(format!("Opening: {} wide × {} high. Slide profile {} sets clearances and drawer length.",self.dimension(o.width),self.dimension(o.height),slide_id));
                 if let Some(slide) = self
                     .session
                     .project
@@ -2177,9 +2190,9 @@ impl DesignerApp {
                 {
                     ui.label(format!(
                         "Inside width = opening {} − hardware deduction {} = {}.",
-                        o.width.display(),
-                        slide.inside_width_deduction.display(),
-                        o.drawer_inside_width.unwrap().display()
+                        self.dimension(o.width),
+                        self.dimension(slide.inside_width_deduction),
+                        self.dimension(o.drawer_inside_width.unwrap())
                     ));
                     if let Some(t) = self
                         .session
@@ -2190,17 +2203,21 @@ impl DesignerApp {
                     {
                         ui.label(format!(
                             "Outside box width = inside width + 2 × actual side thickness {} = {}.",
-                            t.display(),
-                            o.drawer_outside_width.unwrap().display()
+                            self.dimension(t),
+                            self.dimension(o.drawer_outside_width.unwrap())
                         ));
                     }
                 }
                 if let Some(w) = o.drawer_outside_width {
-                    ui.label(format!("Calculated assembled drawer outside width: {w}."));
+                    ui.label(format!(
+                        "Calculated assembled drawer outside width: {}.",
+                        self.dimension(w)
+                    ));
                 }
                 if let Some(w) = o.drawer_inside_width {
                     ui.label(format!(
-                        "Usable inside width: {w}, after actual wooden side thickness."
+                        "Usable inside width: {}, after actual wooden side thickness.",
+                        self.dimension(w)
                     ));
                 }
             }
@@ -2214,7 +2231,9 @@ impl DesignerApp {
             if let Some(old) = &record.original {
                 ui.label(format!(
                     "Previously cut: {} × {} × {}",
-                    old.width, old.length, old.thickness
+                    self.dimension(old.width),
+                    self.dimension(old.length),
+                    self.dimension(old.thickness)
                 ));
             }
         }
@@ -2793,11 +2812,17 @@ impl DesignerApp {
                     let mut grouped=std::collections::BTreeMap::new();
                     for issue in &preview.design.issues{
                         let rank=match issue.severity{Severity::Error=>0,Severity::Provisional=>1,Severity::Warning=>2};
-                        *grouped.entry((rank,issue.entity_id.clone(),issue.message.clone())).or_insert(0usize)+=1;
+                        grouped.entry((rank,navigation::issue_owner_for(&preview.project,&issue.entity_id),issue.message.clone())).or_insert_with(Vec::new).push(issue.entity_id.clone());
                     }
-                    for ((rank,id,message),count) in grouped{
+                    for ((rank,id,message),members) in grouped{
+                        let count=members.len();
                         let name=preview.project.cabinet(&id).map(|(_,_,c)|c.name.clone()).or_else(||preview.project.rooms.iter().flat_map(|r|&r.runs).flat_map(|r|r.built_ins.iter().map(|g|(&g.id,&g.name)).chain(r.appliance_openings.iter().map(|o|(&o.id,&o.name)))).find(|(key,_)|**key==id).map(|(_,name)|name.clone())).unwrap_or_else(||"Project / run".into());
                         ui.label(format!("{} · {name}: {message}{}",match rank{0=>"Fix",1=>"Verify",_=>"Note"},if count>1{format!(" ({count} occurrences)")}else{String::new()}));
+                        if count>1 {egui::CollapsingHeader::new("Affected drawers / parts").id_salt((&id,&message)).show(ui,|ui|{
+                            for item in &members {
+                                let label=preview.project.rooms.iter().flat_map(|r|&r.runs).flat_map(|r|&r.cabinets).find_map(|c|c.sections.iter().flat_map(|s|&s.fronts).enumerate().find(|(_,f)|&f.id==item).map(|(index,_)|format!("{} · drawer/front {}",c.name,index+1))).unwrap_or_else(||item.clone());ui.label(label);
+                            }
+                        });}
                     }
                 });
                 for error in &preview.blocking_errors { ui.colored_label(Color32::RED,error); }

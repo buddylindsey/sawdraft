@@ -1492,7 +1492,7 @@ impl Builder<'_> {
             .unwrap_or("");
         let hardware = self.p.hardware_item(id);
         let Some(slide) = hardware.and_then(|h| h.slide.as_ref()) else {
-            self.issue(Severity::Provisional,&c.id,"slide_id","Select a supported slide profile with complete dimensional rules; drawer box is excluded.");
+            self.issue(Severity::Provisional,&f.id,"slide_id","Select a supported slide profile with complete dimensional rules; drawer box is excluded.");
             self.hw(c, id, 1, "drawer runner set", false);
             return;
         };
@@ -1523,10 +1523,10 @@ impl Builder<'_> {
             && p.drawer_groove_depth > Z
             && p.drawer_groove_depth < dt;
         if !machining_supported {
-            self.issue(Severity::Provisional,&c.id,"drawer_machining","Custom slide dimensions are used for the provisional box, but hook coordinates and lock drilling are supported only for the embedded Blum 563H5330B profile. Supply a supported machining contract before fabrication.");
+            self.issue(Severity::Provisional,&f.id,"drawer_machining","Custom slide dimensions are used for the provisional box, but hook coordinates and lock drilling are supported only for the embedded Blum 563H5330B profile. Supply a supported machining contract before fabrication.");
         }
         if !ready {
-            self.issue(Severity::Provisional,&c.id,"drawer",format!("Drawer {} does not satisfy verified slide width/thickness/depth/height/recess rules. Inside cabinet depth {}, drawer side {}, box height {}. Do not cut its box.",f.id,inside_depth,dt,dh));
+            self.issue(Severity::Provisional,&f.id,"drawer",format!("Drawer {} does not satisfy verified slide width/thickness/depth/height/recess rules. Inside cabinet depth {}, drawer side {}, box height {}. Do not cut its box.",f.id,inside_depth,dt,dh));
         }
         let box_x = o.x + (o.width - ow) / 2;
         let front_y = c.depth - mm(3) / 2;
@@ -1618,7 +1618,7 @@ impl Builder<'_> {
             self.block_since(start);
         }
         if machining_supported && ow > dl * 2 {
-            self.issue(Severity::Warning,&c.id,"drawer_width","Blum recommends optional lateral stabilization when drawer width exceeds twice drawer length; this does not increase load capacity.");
+            self.issue(Severity::Warning,&f.id,"drawer_width","Blum recommends optional lateral stabilization when drawer width exceeds twice drawer length; this does not increase load capacity.");
         }
         if bt <= Z || p.drawer_bottom_recess + bt >= dh {
             self.issue(
