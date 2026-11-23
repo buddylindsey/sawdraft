@@ -995,7 +995,7 @@ The user explicitly requested iterative practical refinement and a shop-floor ha
 
 ## TICKET-006: Named cabinet elevations and a simpler shop packet
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-23
 
 ### Problem Statement
@@ -1028,6 +1028,14 @@ Use existing export and real GUI input seams. Verify named overview/elevations p
 ### Out of Scope
 
 Changing cabinet construction or packing arithmetic, new stock inventory, 3D, CNC instructions, or new save-format fields.
+
+### Completion Notes
+
+Implemented on `implement/TICKET-006-cabinet-overview` in `9c19737` and the final navigation/completion commit. The packet now leads with named cabinet front-elevation thumbnails, location/face/dimensions/labels, then named run elevations before grouped cuts. Sequence GUI/PDF/CSV output is removed; reused export folders retire only the exact obsolete CSV. Stock maps, labels, remnants, internal feasible cutting and fabrication dimensions remain intact. A private shared scene renderer supplies overview cards and full-page drawings.
+
+Practical native walkthroughs at 1600×1000 and 1000×700 used the existing layout-refinement project: shopping/stock/hardware details, run and cabinet scopes, blank label/map links, actual part inspection, standalone/allocation review, and empty/nonempty unreleased lists. This uncovered premature map-focus clearing; navigation now waits until the complete linked map is in the viewport (or its heading for oversized content). A real-input regression covers middle and last maps on first opening, full-map visibility, and unchanged project data.
+
+All 111 tests, strict all-target/all-feature Clippy, formatting/diff checks and GUI build passed. PDF named-overview/run-elevation pages were rendered and inspected. Export tests cover overview pagination and scope filtering, named views preceding cut lists, retired-file cleanup preserving unrelated files, sequence absence and map legends. Independent review found wide-name overflow in overview cards; conservative glyph-width wrapping and a 50-W-name regression fixed it. Focused reviews cleared that fix and map navigation. No blocking findings remain. The updated example packet is `output/pdf/sample-shop-packet.pdf` (sample dimensions, not the user's measured house).
 
 ### Further Notes
 

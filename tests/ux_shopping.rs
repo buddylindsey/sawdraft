@@ -281,3 +281,38 @@ fn cutting_view_groups_raw_blanks_before_stock_layouts() {
         "{text}"
     );
 }
+
+#[test]
+fn later_map_link_brings_its_heading_into_view_after_first_layout() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    app.session.project.stocks[0].width = Length::whole(24);
+    app.session.project.stocks[0].length = Length::whole(24);
+    app.session.design.parts[0].width = Length::whole(20);
+    app.session.design.parts[0].quantity = 8;
+    app.session.design.hardware.clear();
+    let before = app.session.project.clone();
+    let cuts = cabinet_designer::cutting::optimize(&app.session.project, &app.session.design);
+    assert_eq!(cuts.sheets.len(), 8);
+    app.workspace = Workspace::Cutting;
+    for _ in 0..4 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    click(&ctx, &mut app, "blank.labels.panel");
+    for target in [
+        cuts.sheets.last().unwrap().id.clone(),
+        cuts.sheets[3].id.clone(),
+    ] {
+        click(&ctx, &mut app, "cutting.tab.blanks");
+        click(&ctx, &mut app, &format!("blank.map.panel.{target}"));
+        for _ in 0..30 {
+            frame(&ctx, &mut app, vec![]);
+        }
+        let map = app.widget_rects[&format!("cutting.map.{target}")];
+        assert!(
+            map.min.y >= 250. && map.max.y < 950.,
+            "Linked map is not fully visible: {map:?}"
+        );
+    }
+    assert_eq!(app.session.project, before);
+}

@@ -101,12 +101,26 @@ impl DesignerApp {
                     for batch in &summary.stock_batches {
                         ui.heading(format!("{} · {} thick · {} × {}", batch.material.name, self.dimension(batch.thickness), self.dimension(batch.width), self.dimension(batch.length)));
                         for (index, stock) in batch.plans.iter().enumerate() {
-                            ui.group(|ui| {
-                                if self.selected == stock.id { ui.colored_label(Color32::from_rgb(30,125,100), "Selected cutting map"); ui.scroll_to_cursor(Some(egui::Align::TOP)); self.selected.clear(); }
-                                ui.strong(format!("Map {} of {} · {}", index + 1, batch.plans.len(), if stock.existing {"Already owned"} else {"New purchase"}));
-                                ui.small(format!("Map label: {}", stock.id));
-                                self.stock_map(ui, stock, &report);
+                            let map=ui.group(|ui| {
+                                let heading=ui.strong(format!("Map {} of {} · {}", index+1,batch.plans.len(),if stock.existing {"Already owned"}else{"New purchase"}));
+                                self.remember(format!("cutting.map_header.{}",stock.id),&heading);
+                                ui.small(format!("Map label: {}",stock.id));
+                                self.stock_map(ui,stock,&report);
+                                heading.rect
                             });
+                            self.remember(format!("cutting.map.{}",stock.id),&map.response);
+                            if self.selected==stock.id {
+                                // Defer focus until the new scroll area's content height is known.
+                                // Focus the whole map; for oversized maps, make its heading reachable.
+                                ui.scroll_to_rect(map.response.rect,Some(egui::Align::TOP));
+                                let viewport=ui.clip_rect();
+                                let visible=if map.response.rect.height()<=viewport.height() {
+                                    map.response.rect.min.y>=viewport.min.y-1. && map.response.rect.max.y<=viewport.max.y+1.
+                                }else{
+                                    map.inner.min.y>=viewport.min.y-1. && map.inner.min.y<=viewport.min.y+24.
+                                };
+                                if visible { self.selected.clear(); }
+                            }
                         }
                     }
                 }
