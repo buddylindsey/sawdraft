@@ -980,6 +980,7 @@ pub fn export_all_with_options(
             }
         }
     }
+    shop::hardwood_reference(p, &workshop, &mut pages);
     table_pages(p, "Cost allocation reference - not separate orders", e.scopes.iter().map(|scope| format!("{} / {}: {}. Shared project stock and package allocation only; do not buy again.", scope.scope, scope.name, scope.purchase_total_cents.map(|value| format!("{} {:.2}", p.currency, value as f64 / 100.)).unwrap_or_else(|| format!("{} {:.2} known share; incomplete", p.currency, scope.known_purchase_cents as f64 / 100.)))).collect(), &mut pages);
     let path = dir.join(format!("workshop-revision-{}.pdf", p.revision));
     fs::write(&path, pdf(&pages)).map_err(|e| format!("{}: {e}", path.display()))?;

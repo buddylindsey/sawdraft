@@ -43,8 +43,14 @@ impl<'a> Writer<'a> {
         );
         self.y = 522.;
         if !self.context.is_empty() {
-            for line in wrap(&plain(&self.context), 112) {
-                bold_at(&mut self.content, 36., self.y, 10., &line);
+            let lines = wrap(&plain(&self.context), 112);
+            for (index, line) in lines.iter().take(2).enumerate() {
+                let text = if index == 1 && lines.len() > 2 {
+                    format!("{}... (full name in CSV)", &line[..line.len().min(83)])
+                } else {
+                    line.clone()
+                };
+                bold_at(&mut self.content, 36., self.y, 10., &text);
                 self.y -= 14.;
             }
             self.y -= 7.;
@@ -68,9 +74,10 @@ impl<'a> Writer<'a> {
     }
     fn section(&mut self, title: &str) {
         let lines = wrap(&plain(title), 88);
-        self.ensure(lines.len() as f64 * 16. + 55.);
+        self.ensure(65.);
         self.y -= 5.;
         for line in lines {
+            self.ensure(20.);
             bold_at(&mut self.content, 36., self.y, 13., &line);
             self.y -= 16.;
         }
@@ -265,12 +272,12 @@ pub(super) fn blank_pages(p: &Project, s: &WorkshopSummary<'_>, pages: &mut Vec<
     w.paragraph("Raw W x L are cut-blank sizes before machining. Finished sizes are listed only when different. Grain runs along the stated raw length unless marked any grain. Stable labels link every blank to its cabinet and map. ~ marks rounded display; use the exact grouped CSV when precision matters.");
     for group in &s.blank_groups {
         w.context = format!(
-            "| {} | {} thick",
-            group.material.name,
-            group.thickness.display()
+            "| {} thick | {}",
+            group.thickness.display(),
+            group.material.name
         );
         w.section(&format!(
-            "{} | {} actual blank thickness",
+            "{} | {} required blank thickness",
             group.material.name,
             group.thickness.display()
         ));
@@ -632,4 +639,44 @@ pub(super) fn csv_summaries(
         p,
         out,
     )
+}
+
+pub(super) fn hardwood_reference(p: &Project, s: &WorkshopSummary<'_>, pages: &mut Vec<String>) {
+    if s.hardwood_usage.is_empty() {
+        return;
+    }
+    let mut w = Writer::new(
+        p,
+        "Hardwood volume reference - purchasing and milling",
+        pages,
+    );
+    w.paragraph("Board feet use cubic inches divided by 144. Finished demand uses finished part sizes; rough blank demand uses raw W x L and rough stock thickness. New selected boards enter the cutting maps; purchased boards can include package spares. Owned boards and extra estimated reserve are separate. This reference does not release excluded work.");
+    w.paragraph("Lumber maps use rough stock thickness. Mill to the schedule's required part thickness and follow each part's machining notes before assembly.");
+    w.table(
+        &[
+            "Material",
+            "Finished BF",
+            "Rough BF",
+            "New selected BF",
+            "Owned BF",
+            "New bought BF",
+            "Extra reserve BF",
+        ],
+        &[190., 75., 75., 100., 80., 100., 100.],
+        s.hardwood_usage
+            .iter()
+            .map(|u| {
+                vec![
+                    u.material.name.clone(),
+                    format!("{:.3}", u.demand.finished_board_feet),
+                    format!("{:.3}", u.demand.rough_required_board_feet),
+                    format!("{:.3}", u.new_selected_board_feet),
+                    format!("{:.3}", u.existing_board_feet),
+                    format!("{:.3}", u.new_purchased_board_feet),
+                    format!("{:.3}", u.reserve_board_feet),
+                ]
+            })
+            .collect(),
+    );
+    w.finish();
 }

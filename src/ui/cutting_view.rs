@@ -69,6 +69,16 @@ impl DesignerApp {
                                         ui.label(format!("{} × {} · {}", member.quantity, member.part.name, crate::workshop::cabinet_name(&report.project, member.part)));
                                         if self.button(ui, &format!("blank.part.{}", member.part.id), "Inspect part") { self.select(member.part.id.clone()); }
                                     });
+                                let labels = egui::CollapsingHeader::new("Labels & maps").id_salt((&member.part.id, "blank_labels")).show(ui, |ui| {
+                                    ui.small(format!("Label {} · {} allocated copies", member.part.id, member.quantity));
+                                    for plan_id in &member.plan_ids {
+                                        if self.button(ui, &format!("blank.map.{}.{}", member.part.id, plan_id), &format!("Open map {plan_id}")) {
+                                            self.selected=plan_id.clone(); self.cutting_tab=Tab::Maps;
+                                        }
+                                    }
+                                });
+                                self.remember(format!("blank.labels.{}", member.part.id), &labels.header_response);
+
                                 }
                             }
                         });

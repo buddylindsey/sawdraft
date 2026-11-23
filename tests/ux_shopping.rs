@@ -258,7 +258,17 @@ fn cutting_view_groups_raw_blanks_before_stock_layouts() {
     assert!(text.contains("Raw blank schedule"), "{text}");
     assert!(text.contains("Cabinet side"), "{text}");
     assert!(!text.contains("Stock layouts by stock size"), "{text}");
-    click(&ctx, &mut app, "cutting.tab.maps");
+    click(&ctx, &mut app, "blank.labels.panel");
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(text.contains("Label panel"), "{text}");
+    let map = app
+        .widget_rects
+        .keys()
+        .find(|key| key.starts_with("blank.map.panel."))
+        .unwrap()
+        .clone();
+    click(&ctx, &mut app, &map);
+
     let text = frame(&ctx, &mut app, vec![]);
     assert!(text.contains("Stock layouts by stock size"), "{text}");
     assert!(text.contains("Raw blank yield"), "{text}");

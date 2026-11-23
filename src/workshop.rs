@@ -59,8 +59,17 @@ pub struct Uncut<'a> {
     pub quantity: u32,
     pub reason: String,
 }
+pub struct HardwoodUsage<'a> {
+    pub material: &'a Material,
+    pub demand: &'a crate::estimate::MaterialConsumption,
+    pub new_selected_board_feet: f64,
+    pub new_purchased_board_feet: f64,
+    pub existing_board_feet: f64,
+    pub reserve_board_feet: f64,
+}
 pub struct WorkshopSummary<'a> {
     pub sheet_goods: Vec<StockGroup<'a>>,
+    pub hardwood_usage: Vec<HardwoodUsage<'a>>,
     pub hardwood: Vec<StockGroup<'a>>,
     pub hardware: Vec<&'a PurchaseLine>,
     pub reserves: Vec<&'a PurchaseLine>,
@@ -167,6 +176,7 @@ pub fn summarize<'a>(
     }
     let mut result = WorkshopSummary {
         sheet_goods: vec![],
+        hardwood_usage: vec![],
         hardwood: vec![],
         hardware: e.lines.iter().filter(|l| l.kind == "hardware").collect(),
         reserves: e
@@ -348,6 +358,53 @@ pub fn summarize<'a>(
             .then(a.length.cmp(&b.length))
             .then(a.material.id.cmp(&b.material.id))
     });
+    for demand in &e.materials {
+        let Some(material) = p
+            .material(&demand.material_id)
+            .filter(|m| m.kind == MaterialKind::Hardwood)
+        else {
+            continue;
+        };
+        let groups: Vec<_> = result
+            .hardwood
+            .iter()
+            .filter(|g| g.material.id == material.id)
+            .collect();
+        let new_selected_board_feet = groups
+            .iter()
+            .map(|g| {
+                g.allocated_new_pieces as f64
+                    * g.width.inches()
+                    * g.length.inches()
+                    * g.thickness.inches()
+                    / 144.
+            })
+            .sum::<f64>()
+            .max(0.)
+            .abs();
+        let new_purchased_board_feet = groups
+            .iter()
+            .map(|g| g.purchased_board_feet)
+            .sum::<f64>()
+            .max(0.)
+            .abs();
+        let existing_board_feet = groups
+            .iter()
+            .map(|g| g.existing_board_feet)
+            .sum::<f64>()
+            .max(0.)
+            .abs();
+        let extra =
+            demand.estimated_purchase_board_feet - new_purchased_board_feet - existing_board_feet;
+        result.hardwood_usage.push(HardwoodUsage {
+            material,
+            demand,
+            new_selected_board_feet,
+            new_purchased_board_feet,
+            existing_board_feet,
+            reserve_board_feet: if extra > 0.000001 { extra } else { 0. },
+        });
+    }
     result
 }
 

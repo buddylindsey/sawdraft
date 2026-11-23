@@ -121,6 +121,17 @@ fn hardwood_new_owned_and_additional_reserve_use_independent_volumes() {
     assert!((usage.finished_board_feet - 0.9140625).abs() < 1e-9);
     assert!((usage.selected_stock_board_feet - 2.).abs() < 1e-9);
     assert!((usage.estimated_purchase_board_feet - 50. / 9.).abs() < 1e-9);
+    let reference = &s.hardwood_usage[0];
+    assert!((reference.new_selected_board_feet - 1.).abs() < 1e-9);
+    assert!((reference.new_purchased_board_feet - 3.).abs() < 1e-9);
+    assert!((reference.existing_board_feet - 1.).abs() < 1e-9);
+    let dir = std::env::temp_dir().join(format!("hardwood-reference-{}", new_id("test")));
+    export::export_all_with_options(&p, &d, &cuts, &e, &dir, false).unwrap();
+    let pdf =
+        String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
+    assert!(pdf.contains("Hardwood volume reference"));
+    assert!(pdf.contains("(0.914)") && pdf.contains("(1.389)") && pdf.contains("(1.556)"));
+    std::fs::remove_dir_all(dir).unwrap();
 }
 #[test]
 fn blank_batches_combine_only_matching_material_dimensions_and_grain() {
@@ -236,7 +247,7 @@ fn long_names_and_large_batches_repeat_headers_without_losing_labels() {
         .iter_mut()
         .find(|m| m.id == "ply34")
         .unwrap()
-        .name = "Long named cabinet-grade veneer panel with verified actual thickness ".repeat(4);
+        .name = "Long named cabinet-grade veneer panel with verified actual thickness ".repeat(80);
     let parts = (0..85)
         .map(|i| {
             let mut piece = part(&format!("label-{i:03}"), "ply34", "3", "6", 1);
@@ -261,6 +272,19 @@ fn long_names_and_large_batches_repeat_headers_without_losing_labels() {
         source.matches("(Qty)").count() > 2,
         "Batch must continue with repeated column headings"
     );
+    for line in source
+        .lines()
+        .filter(|line| line.contains(" Td (") && line.contains(" Tf "))
+    {
+        let position = line.split(" Tf ").nth(1).unwrap();
+        let y = position
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse::<f64>()
+            .unwrap();
+        assert!(y >= 0., "Text must remain on page: {line}");
+    }
     assert!(source.contains("label-084"));
     assert!(source.contains("continued"));
     let csv = std::fs::read_to_string(dir.join("cut-list-grouped.csv")).unwrap();
