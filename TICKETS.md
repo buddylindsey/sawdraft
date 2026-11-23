@@ -874,7 +874,7 @@ Use the same project-operation seam and separate GUI checks already approved by 
 
 ## TICKET-004: Add cabinets and reserved spaces where the user selects
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-23
 **Depends On:** TICKET-003
 
@@ -914,6 +914,12 @@ Use the previously approved project operations and real pointer/key GUI checks. 
 ### Out of Scope
 
 New cabinet construction systems, appliance purchasing, automatic neighbor rearrangement, new countertops, corners, and 3D. Do not revive exploded views or merge independent kick plates.
+
+### Completion Notes
+
+Implemented in `1585330` and review fixes `07b36dd` on `implement/TICKET-004-add-here`. Empty-area selection opens one Details chooser for cabinet presets, supported appliances, and plain reserved space. Proposed width/position are editable before Add here; invalid or stale targets reject without relocation. Full-height clearance/enclosure footprints remain constrained. Plain reservations save/reopen with no parts, cost, or manufacturer tasks; legacy appliances retain their requirements.
+
+Verification: `cargo test --all-features` passed all 97 tests; `cargo clippy --all-targets --all-features -- -D warnings` and `cargo build` passed. Native eframe pointer/key flow at 1600×1000 exercised selecting a later empty area, oversized rejection, dimension adjustment, cancel/reselect, and committing a reservation; captured chooser, fit error, fitting draft, and final reservation were inspected. Independent Standards and Spec reviews completed; two Spec findings were fixed with regression tests and both focused re-reviews returned clear. No blocking findings remain.
 
 ### Further Notes
 
