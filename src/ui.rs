@@ -8,7 +8,9 @@ mod insert;
 mod layout_editor;
 mod layout_extras;
 mod navigation;
+mod progress_view;
 mod shopping;
+mod workshop_view;
 use crate::{
     application::{ChangePreview, Session, fit_run},
     defaults,
@@ -31,6 +33,27 @@ pub enum Workspace {
     Purchases,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Destination {
+    Design,
+    Materials,
+    Workshop,
+    Progress,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WorkshopTab {
+    Cutting,
+    Assembly,
+}
+struct DetailReturn {
+    destination: Destination,
+    workspace: Workspace,
+    part_view: bool,
+    zoom: f32,
+    pan: Vec2,
+    show_details: Option<bool>,
+    show_house: Option<bool>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum OutputScope {
     Project,
     Room,
@@ -51,6 +74,10 @@ pub struct DesignerApp {
     pub run_id: String,
     pub cabinet_id: Option<String>,
     pub workspace: Workspace,
+    pub destination: Destination,
+    pub workshop_tab: WorkshopTab,
+    show_checks: bool,
+    detail_return: Option<DetailReturn>,
     pub widget_rects: BTreeMap<String, Rect>,
     view: View,
     part_view: bool,
@@ -66,7 +93,6 @@ pub struct DesignerApp {
     snap_enabled: bool,
     layout_band_upper: bool,
     selected_gap: Option<crate::layout::Gap>,
-    insert_draft: Option<insert::InsertDraft>,
     width_dialog: Option<insert::InsertDraft>,
     layout_gaps: Vec<crate::layout::Gap>,
     alignment_target: String,
@@ -130,6 +156,10 @@ impl DesignerApp {
             run_id,
             cabinet_id: None,
             workspace: Workspace::Elevation,
+            destination: Destination::Design,
+            workshop_tab: WorkshopTab::Cutting,
+            show_checks: false,
+            detail_return: None,
             widget_rects: BTreeMap::new(),
             view: View::Front,
             part_view: false,
@@ -145,7 +175,6 @@ impl DesignerApp {
             snap_enabled: true,
             layout_band_upper: false,
             selected_gap: None,
-            insert_draft: None,
             width_dialog: None,
             layout_gaps: vec![],
             alignment_target: String::new(),
@@ -167,7 +196,7 @@ impl DesignerApp {
             import_text: String::new(),
             advanced_open: false,
             advanced_text: String::new(),
-            status: "Start with a room, then add a straight run or island.".into(),
+            status: String::new(),
             zoom: 1.,
             pan: Vec2::ZERO,
             drag_start: None,
@@ -192,8 +221,14 @@ impl DesignerApp {
         match name {
             "plan" => self.workspace = Workspace::Elevation,
             "elevation" => self.workspace = Workspace::Elevation,
-            "cutting" => self.workspace = Workspace::Cutting,
-            "costs" => self.workspace = Workspace::Purchases,
+            "cutting" => {
+                self.workspace = Workspace::Cutting;
+                self.destination = Destination::Workshop;
+            }
+            "costs" => {
+                self.workspace = Workspace::Purchases;
+                self.destination = Destination::Materials;
+            }
             "part" => {
                 if let Some(id) = self
                     .session
@@ -203,10 +238,13 @@ impl DesignerApp {
                     .find(|p| Some(&p.cabinet_id) == self.cabinet_id.as_ref())
                     .map(|p| p.id.clone())
                 {
-                    self.select(id);
+                    self.open_detail(id);
                 }
             }
             _ => {
+                if let Some(id) = self.cabinet_id.clone() {
+                    self.open_detail(id);
+                }
                 self.workspace = Workspace::Cabinet;
                 self.view = match name {
                     "front" => View::Front,
@@ -225,21 +263,31 @@ impl DesignerApp {
         self.widget_rects.insert(key.into(), response.rect);
     }
     fn button(&mut self, ui: &mut egui::Ui, key: &str, label: &str) -> bool {
-        let r = ui.button(label);
+        let primary = matches!(key, "save" | "design.add" | "insert.add");
+        let destructive = key.contains("delete") || key.ends_with("remove");
+        let mut button = egui::Button::new(egui::RichText::new(label).color(if primary {
+            Color32::WHITE
+        } else if destructive {
+            Color32::from_rgb(150, 45, 35)
+        } else {
+            Color32::from_rgb(35, 52, 48)
+        }));
+        if primary {
+            button = button.fill(Color32::from_rgb(30, 111, 106));
+        }
+        let r = ui.add(button);
         self.remember(key, &r);
         r.clicked()
     }
     fn select(&mut self, id: String) {
         if self.selected != id {
             self.clear_input_drafts();
-            self.insert_draft = None;
             self.width_dialog = None;
             if !id.starts_with("gap:") {
                 self.selected_gap = None;
             }
         }
         if id.starts_with("gap:") {
-            self.insert_draft = None;
             self.buffers.remove("insert.width");
             self.buffers.remove("insert.offset");
             self.field_errors.remove("insert.width");
@@ -274,15 +322,21 @@ impl DesignerApp {
             }
             self.selected = id;
             self.cabinet_id = None;
-            self.show_details = Some(true);
+            self.show_details = Some(false);
+            let project = self.session.project.clone();
+            self.begin_add(&project);
             return;
         }
         self.selected = id.clone();
+        self.show_details = Some(true);
+        if id == self.session.project.id {
+            self.cabinet_id = None;
+            return;
+        }
         if let Some(p) = self.session.design.parts.iter().find(|p| p.id == id) {
             self.room_id = p.room_id.clone();
             self.run_id = p.run_id.clone();
             self.cabinet_id = Some(p.cabinet_id.clone());
-            self.workspace = Workspace::Cabinet;
             self.part_view = true;
             return;
         }
@@ -325,11 +379,7 @@ impl DesignerApp {
                         self.room_id = room.id.clone();
                         self.run_id = run.id.clone();
                         self.cabinet_id = Some(cabinet.id.clone());
-                        self.workspace = Workspace::Cabinet;
-                        self.view = View::Front;
                         self.part_view = false;
-                        self.pan = Vec2::ZERO;
-                        self.zoom = 1.;
                         return;
                     }
                 }
@@ -408,6 +458,28 @@ impl DesignerApp {
     }
     /// Render one egui frame. Tests call this through Context::run with real pointer/key events.
     pub fn show(&mut self, ctx: &egui::Context) {
+        if self.width_dialog.is_none()
+            && self
+                .cabinet_id
+                .as_ref()
+                .is_some_and(|id| self.session.project.cabinet(id).is_none())
+        {
+            let target = if crate::layout::run(&self.session.project, &self.run_id).is_some() {
+                self.run_id.clone()
+            } else {
+                self.session
+                    .project
+                    .rooms
+                    .first()
+                    .map(|r| r.id.clone())
+                    .unwrap_or_else(|| self.session.project.id.clone())
+            };
+            self.cabinet_id = None;
+            self.select(target);
+            if self.detail_return.is_some() {
+                self.close_detail();
+            }
+        }
         self.widget_rects.clear();
         self.field_attempts.clear();
         if self.input_entity != self.selected {
@@ -439,7 +511,13 @@ impl DesignerApp {
         visuals.selection.stroke = Stroke::new(1., Color32::WHITE);
         ctx.set_visuals(visuals);
         ctx.style_mut(|s| {
-            s.spacing.item_spacing = Vec2::new(7., 7.);
+            s.spacing.item_spacing = Vec2::new(8., 8.);
+            s.text_styles
+                .insert(egui::TextStyle::Body, egui::FontId::proportional(14.));
+            s.text_styles
+                .insert(egui::TextStyle::Button, egui::FontId::proportional(14.));
+            s.text_styles
+                .insert(egui::TextStyle::Small, egui::FontId::proportional(12.));
             s.spacing.button_padding = Vec2::new(10., 6.);
         });
         if editing_enabled && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S)) {
@@ -459,18 +537,18 @@ impl DesignerApp {
         self.issues_panel(ctx, editing_enabled);
         let compact = ctx.content_rect().width() < 1200.;
         let house_visible = self.show_house.unwrap_or(!compact);
-        let shopping = matches!(self.workspace, Workspace::Purchases | Workspace::Cutting);
-        if house_visible {
+        let shopping = self.destination != Destination::Design;
+        if !shopping && house_visible {
             egui::SidePanel::left("hierarchy")
                 .resizable(true)
-                .default_width(235.)
+                .default_width(195.)
                 .width_range(185.0..=370.0)
                 .show(ctx, |ui| {
                     if !editing_enabled {
                         ui.disable();
                     }
-                    ui.heading("Your house");
-                    ui.small("Select a cabinet to inspect its assembly.");
+                    ui.heading("Rooms & runs");
+                    ui.small("Choose where you are designing.");
                     if self.button(ui, "project.settings", "Project · materials & prices") {
                         self.selected = draft.id.clone();
                         self.cabinet_id = None;
@@ -518,12 +596,7 @@ impl DesignerApp {
                                                 let response = ui.selectable_label(
                                                     self.selected == opening.id,
                                                     format!(
-                                                        "{} · {} · {}",
-                                                        if opening.reserved_space {
-                                                            "Reserved space"
-                                                        } else {
-                                                            "Opening"
-                                                        },
+                                                        "{} · {}",
                                                         opening.name,
                                                         self.dimension(opening.width)
                                                     ),
@@ -574,41 +647,9 @@ impl DesignerApp {
                                 }
                             });
                             ui.separator();
-                            ui.strong("Cabinet presets");
-                            ui.small("Rectangular self-built wooden boxes");
-                            for (key, label, kind, preset) in [
-                                (
-                                    "preset.three",
-                                    "▤  Three equal drawers",
-                                    CabinetKind::Base,
-                                    0,
-                                ),
-                                (
-                                    "preset.drawer_doors",
-                                    "▥  Drawer above doors",
-                                    CabinetKind::Base,
-                                    1,
-                                ),
-                                ("preset.doors", "▥  Doors only", CabinetKind::Base, 2),
-                                ("preset.sink", "▱  Sink base", CabinetKind::Sink, 0),
-                                ("preset.upper", "▣  Upper cabinet", CabinetKind::Upper, 0),
-                                ("preset.tall", "▯  Tall cabinet", CabinetKind::Tall, 0),
-                            ] {
-                                if self.preset_button(ui, key, label, kind, preset) {
-                                    self.add_cabinet(
-                                        &mut draft,
-                                        kind,
-                                        preset,
-                                        label
-                                            .trim_start_matches(['▤', '▥', '▱', '▣', '▯', ' '])
-                                            .trim(),
-                                    );
-                                }
-                            }
-                            if self.button(ui, "preset.vanity", "▥ ▤ ▥  Double vanity") {
-                                self.add_vanity(&mut draft);
-                            }
-                            if let Some(id) = self.cabinet_id.clone() {
+                            if self.workspace == Workspace::Cabinet
+                                && let Some(id) = self.cabinet_id.clone()
+                            {
                                 ui.separator();
                                 ui.strong("Cabinet parts");
                                 let parts: Vec<_> = self
@@ -629,84 +670,101 @@ impl DesignerApp {
                                     );
                                     self.remember(format!("part.{}", part.id), &r);
                                     if r.clicked() {
-                                        self.select(part.id.clone());
+                                        self.open_detail(part.id.clone());
                                     }
                                 }
                             }
                         });
                 });
         }
-        if self.show_details.unwrap_or(!shopping) {
-            egui::SidePanel::right("properties")
-                .resizable(true)
-                .default_width(305.)
-                .width_range(245.0..=420.0)
-                .show(ctx, |ui| {
-                    if !editing_enabled {
-                        ui.disable();
-                    }
-                    ui.heading("Details");
-                    ui.small("Inputs are editable. Calculated cuts stay linked to these inputs.");
-                    egui::ScrollArea::vertical()
-                        .id_salt("properties_scroll")
-                        .show(ui, |ui| {
-                            self.properties(ui, &mut draft);
-                            ui.separator();
-                            if self.button(ui, "advanced", "Advanced · source JSON") {
-                                self.advanced_text =
-                                    serde_json::to_string_pretty(&draft).unwrap_or_default();
-                                self.advanced_open = true;
+        if self.show_details.unwrap_or(!shopping && !compact) {
+            if compact {
+                let mut open = true;
+                egui::Window::new("Details")
+                    .id(egui::Id::new("responsive_inspector"))
+                    .anchor(egui::Align2::RIGHT_TOP, [-10., 115.])
+                    .default_width(315.)
+                    .max_width(340.)
+                    .max_height((ctx.content_rect().height() - 175.).max(200.))
+                    .open(&mut open)
+                    .vscroll(true)
+                    .show(ctx, |ui| {
+                        if !editing_enabled {
+                            ui.disable();
+                        }
+                        self.inspector_contents(ui, &mut draft);
+                    });
+                if !open {
+                    self.show_details = Some(false);
+                }
+            } else {
+                egui::SidePanel::right("properties")
+                    .resizable(true)
+                    .default_width(325.)
+                    .width_range(285.0..=420.0)
+                    .show(ctx, |ui| {
+                        if !editing_enabled {
+                            ui.disable();
+                        }
+                        ui.horizontal_wrapped(|ui| {
+                            ui.heading("Details");
+                            if self.button(ui, "details.close", "Close") {
+                                self.show_details = Some(false);
                             }
                         });
-                });
+                        egui::ScrollArea::vertical()
+                            .id_salt("properties_scroll")
+                            .show(ui, |ui| self.inspector_contents(ui, &mut draft));
+                    });
+            }
         }
         egui::CentralPanel::default().show(ctx, |ui| {
             if !editing_enabled {
                 ui.disable();
             }
-            ui.horizontal_wrapped(|ui| {
-                for (w, label) in [
-                    (Workspace::Elevation, "Layout"),
-                    (Workspace::Cabinet, "Cabinet"),
-                    (Workspace::Purchases, "Shopping & Building"),
-                ] {
-                    let active = match w {
-                        Workspace::Elevation => self.workspace == Workspace::Elevation,
-                        Workspace::Purchases => {
-                            matches!(self.workspace, Workspace::Purchases | Workspace::Cutting)
-                        }
-                        _ => self.workspace == w,
-                    };
-                    let r = ui.selectable_label(active, label);
-                    self.remember(format!("workspace.{w:?}"), &r);
-                    if r.clicked() && !active {
-                        self.workspace = w;
-                        self.pan = Vec2::ZERO;
-                        self.zoom = 1.;
+            if self.destination != Destination::Design {
+                self.contextual_target(ui);
+            }
+            if self.detail_return.is_some() && self.workspace == Workspace::Cabinet {
+                ui.horizontal_wrapped(|ui| {
+                    if self.button(ui, "detail.back", "← Back to task") {
+                        self.close_detail();
                     }
-                }
-            });
-            ui.separator();
-            if matches!(self.workspace, Workspace::Purchases | Workspace::Cutting) {
-                ui.horizontal(|ui| {
-                    for (w, label) in [
-                        (Workspace::Purchases, "Shopping list"),
-                        (Workspace::Cutting, "Cutting plans"),
-                    ] {
-                        let r = ui.selectable_label(self.workspace == w, label);
-                        self.remember(format!("workspace.{w:?}"), &r);
-                        if r.clicked() {
-                            self.workspace = w;
-                        }
+                    if let Some(id) = &self.cabinet_id
+                        && let Some((_, _, c)) = self.session.project.cabinet(id)
+                    {
+                        ui.strong(&c.name);
                     }
                 });
-            }
-            match self.workspace {
-                Workspace::Cutting => self.cutting(ui),
-                Workspace::Purchases => self.purchases(ui),
-                _ => self.drawing(ui, &mut draft),
+                self.drawing(ui, &mut draft);
+            } else {
+                match self.destination {
+                    Destination::Design => self.drawing(ui, &mut draft),
+                    Destination::Materials => self.purchases(ui),
+                    Destination::Workshop => self.workshop(ui, &mut draft),
+                    Destination::Progress => self.progress(ui),
+                }
             }
         });
+        if self.status == "add-room-request" {
+            let room = Room::new("New room");
+            self.room_id = room.id.clone();
+            self.selected = room.id.clone();
+            self.cabinet_id = None;
+            self.run_id.clear();
+            draft.rooms.push(room);
+            self.show_details = Some(true);
+            self.status.clear();
+        } else if self.status == "add-run-request" || self.status == "add-island-request" {
+            let kind = if self.status == "add-island-request" {
+                RunKind::Island
+            } else {
+                RunKind::Wall
+            };
+            self.add_run(&mut draft, kind);
+            self.show_details = Some(true);
+            self.status.clear();
+        }
         self.cabinet_width_dialog(ctx, &mut draft);
         if source_revision != self.session.project.revision {
             draft.progress = self.session.project.progress.clone();
@@ -734,79 +792,25 @@ impl DesignerApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
-    fn preset_button(
-        &mut self,
-        ui: &mut egui::Ui,
-        key: &str,
-        label: &str,
-        kind: CabinetKind,
-        preset: u8,
-    ) -> bool {
-        let name = label
-            .trim_start_matches(['▤', '▥', '▱', '▣', '▯', ' '])
-            .trim();
-        let response = ui.add_sized(
-            [ui.available_width(), 43.],
-            egui::Button::new(format!("       {name}")),
-        );
-        self.remember(key, &response);
-        let panel = Rect::from_center_size(
-            Pos2::new(response.rect.left() + 23., response.rect.center().y),
-            Vec2::new(if kind == CabinetKind::Tall { 15. } else { 27. }, 31.),
-        );
-        let painter = ui.painter();
-        let ink = Stroke::new(1., Color32::from_rgb(54, 92, 81));
-        painter.rect_filled(panel, 1., Color32::from_rgb(227, 211, 177));
-        painter.rect_stroke(panel, 1., ink, egui::StrokeKind::Inside);
-        if kind == CabinetKind::Base && preset == 0 {
-            for fraction in [1. / 3., 2. / 3.] {
-                let y = panel.top() + panel.height() * fraction;
-                painter.line_segment(
-                    [Pos2::new(panel.left(), y), Pos2::new(panel.right(), y)],
-                    ink,
-                );
-            }
-            for fraction in [1. / 6., 0.5, 5. / 6.] {
-                let y = panel.top() + panel.height() * fraction;
-                painter.line_segment(
-                    [
-                        Pos2::new(panel.center().x - 3., y),
-                        Pos2::new(panel.center().x + 3., y),
-                    ],
-                    ink,
-                );
-            }
-        } else {
-            let top = if (kind == CabinetKind::Base && preset == 1) || kind == CabinetKind::Sink {
-                panel.top() + 8.
-            } else {
-                panel.top()
-            };
-            if top > panel.top() {
-                painter.line_segment(
-                    [Pos2::new(panel.left(), top), Pos2::new(panel.right(), top)],
-                    ink,
-                );
-            }
-            painter.line_segment(
-                [
-                    Pos2::new(panel.center().x, top),
-                    Pos2::new(panel.center().x, panel.bottom()),
-                ],
-                ink,
-            );
-            if kind == CabinetKind::Sink {
-                painter.rect_filled(
-                    Rect::from_min_size(
-                        panel.min + Vec2::new(4., 1.),
-                        Vec2::new(panel.width() - 8., 5.),
-                    ),
-                    2.,
-                    Color32::from_rgb(115, 168, 186),
-                );
+    fn inspector_contents(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        if let Some(parent) = self.cabinet_id.clone()
+            && self.selected != parent
+        {
+            let name = project
+                .cabinet(&parent)
+                .map(|(_, _, c)| c.name.clone())
+                .unwrap_or_else(|| "Cabinet".into());
+            if self.button(ui, "details.parent", &format!("← {name}")) {
+                self.select(parent);
+                self.part_view = false;
             }
         }
-        response.clicked()
+        self.properties(ui, project);
+        ui.separator();
+        if self.button(ui, "advanced", "Source specification…") {
+            self.advanced_text = serde_json::to_string_pretty(project).unwrap_or_default();
+            self.advanced_open = true;
+        }
     }
     fn add_run(&mut self, project: &mut Project, kind: RunKind) {
         if project.rooms.is_empty() {
@@ -958,7 +962,6 @@ impl DesignerApp {
         self.selected = id.clone();
         self.cabinet_id = Some(id);
         self.selected_gap = None;
-        self.insert_draft = None;
         self.workspace = Workspace::Cabinet;
         self.view = View::Front;
         self.part_view = false;
@@ -971,21 +974,33 @@ impl DesignerApp {
         let cabinet = self.cabinet_id.clone();
         let workspace = self.workspace;
         let gap = self.selected_gap.clone();
-        let insertion = self.insert_draft.clone();
         let view = self.view;
         let part_view = self.part_view;
+        let target = self.selected_gap.clone();
         for (kind, name) in [
             (CabinetKind::Sink, "Left basin"),
             (CabinetKind::Base, "Center drawers"),
             (CabinetKind::Sink, "Right basin"),
         ] {
-            if !self.add_cabinet(project, kind, 0, name) {
+            if let Some(target) = &target {
+                self.selected_gap = crate::layout::gaps(
+                    project,
+                    &target.run_id,
+                    target.row,
+                    target.z,
+                    target.height,
+                )
+                .into_iter()
+                .find(|g| g.start >= target.start && g.end <= target.end);
+            }
+            if target.is_some() && self.selected_gap.is_none()
+                || !self.add_cabinet(project, kind, 0, name)
+            {
                 *project = before;
                 self.selected = selected;
                 self.cabinet_id = cabinet;
                 self.workspace = workspace;
                 self.selected_gap = gap;
-                self.insert_draft = insertion;
                 self.view = view;
                 self.part_view = part_view;
                 self.width_dialog = None;
@@ -1001,7 +1016,6 @@ impl DesignerApp {
         {
             return;
         }
-        self.alignment_controls(ui, project);
         if let Some(part) = self
             .session
             .design
@@ -1031,12 +1045,17 @@ impl DesignerApp {
                 .cabinet(&id)
                 .and_then(|(_, _, c)| project.profile(c))
                 .cloned();
-            self.base_properties(ui, project, &id);
+            let island = project
+                .cabinet(&id)
+                .is_some_and(|(_, run, _)| run.kind == RunKind::Island);
             if let Some(cab) = project.cabinet_mut(&id) {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.strong(&cab.name);
+                    if self.button(ui, "cabinet.duplicate", "Duplicate") {
+                        self.status = "duplicate-request".into();
+                    }
                     if self.button(ui, "cabinet.inspect", "Inspect cabinet") {
-                        self.workspace = Workspace::Cabinet;
+                        self.open_detail(id.clone());
                         self.part_view = false;
                     }
                     if self.button(ui, "cabinet.delete", "Delete cabinet") {
@@ -1066,36 +1085,33 @@ impl DesignerApp {
                     self.length(ui, "cabinet.height", "Installed height", &mut cab.height);
                 }
                 self.length(ui, "cabinet.depth", "Depth to frame", &mut cab.depth);
+                ui.strong("Position");
                 if cab.above_appliance.is_none() {
-                    self.length(ui, "cabinet.offset", "Run position", &mut cab.offset);
-                    self.length(
-                        ui,
-                        "cabinet.mount",
-                        "Mount elevation",
-                        &mut cab.mount_height,
-                    );
+                    self.length(ui, "cabinet.offset", "From run start", &mut cab.offset);
                 } else {
-                    ui.label(format!(
-                        "Linked position {} · mounting elevation {}. Use link alignment below.",
-                        cab.offset, cab.mount_height
-                    ));
+                    ui.label(format!("Linked to refrigerator at {}", cab.offset));
                 }
-                self.length(
-                    ui,
-                    "cabinet.scribe_left",
-                    "Left scribe allowance",
-                    &mut cab.scribe_left,
-                );
-                self.length(
-                    ui,
-                    "cabinet.scribe_right",
-                    "Right scribe allowance",
-                    &mut cab.scribe_right,
-                );
-                ui.checkbox(&mut cab.width_locked, "Keep width fixed when fitting");
-                ui.checkbox(&mut cab.height_locked, "Lock cabinet height");
-                ui.checkbox(&mut cab.depth_locked, "Lock cabinet depth");
-                ui.checkbox(&mut cab.position_locked, "Lock cabinet position");
+                let fitting = ui.collapsing("Fitting & installation", |ui| {
+                    if cab.kind == CabinetKind::Upper && cab.above_appliance.is_none() {self.length(ui,"cabinet.mount","Height above floor",&mut cab.mount_height);}
+                    self.length(ui,"cabinet.scribe_left","Left scribe allowance",&mut cab.scribe_left);
+                    self.length(ui,"cabinet.scribe_right","Right scribe allowance",&mut cab.scribe_right);
+                    ui.checkbox(&mut cab.width_locked,"Keep width fixed when fitting");
+                    ui.checkbox(&mut cab.height_locked,"Lock cabinet height");
+                    ui.checkbox(&mut cab.depth_locked,"Lock cabinet depth");
+                    ui.checkbox(&mut cab.position_locked,"Lock cabinet position");
+                    if !cab.width_locked {
+                        self.length(ui,"cabinet.min_width","Minimum width",&mut cab.min_width);
+                        self.length(ui,"cabinet.max_width","Maximum width",&mut cab.max_width);
+                    }
+                    if island {
+                        egui::ComboBox::from_id_salt("cabinet_row").selected_text(format!("Island face {}",cab.row+1)).show_ui(ui,|ui| {
+                            ui.selectable_value(&mut cab.row,0,"Face 1");ui.selectable_value(&mut cab.row,1,"Opposing face 2");
+                        });
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        if self.button(ui,"cabinet.earlier","← Earlier") {self.status="earlier-request".into();}
+                        if self.button(ui,"cabinet.later","Later →") {self.status="later-request".into();}
+                    });
                 if let Some(link) = &mut cab.above_appliance {
                     ui.strong("Refrigerator upper link");
                     ui.horizontal_wrapped(|ui| {
@@ -1131,100 +1147,9 @@ impl DesignerApp {
                         cab.above_appliance = None;
                     }
                 }
-                if !cab.width_locked {
-                    self.length(ui, "cabinet.min_width", "Minimum width", &mut cab.min_width);
-                    self.length(ui, "cabinet.max_width", "Maximum width", &mut cab.max_width);
-                }
-                egui::ComboBox::from_id_salt("cabinet_row")
-                    .selected_text(format!("Island face {}", cab.row + 1))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut cab.row, 0, "Face 1");
-                        ui.selectable_value(&mut cab.row, 1, "Opposing face 2");
-                    });
-                ui.horizontal(|ui| {
-                    if self.button(ui, "cabinet.duplicate", "Duplicate") {
-                        /* handled below without borrowing the run */
-                        self.status = "duplicate-request".into();
-                    }
-                    if self.button(ui, "cabinet.earlier", "← Earlier") {
-                        self.status = "earlier-request".into();
-                    }
-                    if self.button(ui, "cabinet.later", "Later →") {
-                        self.status = "later-request".into();
-                    }
                 });
-                let construction=ui.collapsing("Construction & hardware", |ui| {
-                    egui::ComboBox::from_id_salt("profile")
-                        .selected_text(&cab.profile_id)
-                        .show_ui(ui, |ui| {
-                            for p in &profiles {
-                                ui.selectable_value(&mut cab.profile_id, p.id.clone(), &p.name);
-                            }
-                        });
-                    choose_hardware(
-                        ui,
-                        "slide",
-                        "Drawer slide",
-                        &mut cab.slide_id,
-                        &hardware,
-                        HardwareKind::Slide,
-                    );
-                    choose_hardware(
-                        ui,
-                        "hinge",
-                        "Door hinge",
-                        &mut cab.hinge_id,
-                        &hardware,
-                        HardwareKind::Hinge,
-                    );
-                    self.optional_hardware(ui,"cabinet.pull","Front handle",&mut cab.pull_id,&hardware,HardwareKind::Pull,true);
-                    self.optional_hardware(ui,"cabinet.shelf_pin","Shelf support product",&mut cab.shelf_pin_id,&hardware,HardwareKind::ShelfPin,true);
-                    let mut supplied=cab.mounting_fasteners.is_some();
-                    let r=ui.checkbox(&mut supplied,"Mounting fastener quantity supplied");self.remember("cabinet.mounting_supplied",&r);
-                    if r.changed(){cab.mounting_fasteners=if supplied{Some(4)}else{None};}
-                    if let Some(n)=&mut cab.mounting_fasteners{ui.horizontal(|ui|{ui.label("Mounting fasteners");let r=ui.add(egui::DragValue::new(n).range(0..=200));self.remember("cabinet.mounting_quantity",&r);});}
-                    ui.small("Mounting quantity is site-specific; verify fastener product, substrate and support instructions.");
-                    if let Some(p) = &profile {
-                        ui.small(format!(
-                            "{} · rev {} · {}",
-                            p.name,
-                            p.revision,
-                            if p.verified {
-                                "verified parameters"
-                            } else {
-                                "provisional construction"
-                            }
-                        ));
-                    }
-
-                    if self.button(ui, "profile.override", "Create cabinet profile override")
-                        && cab.profile_override.is_none()
-                    {
-                        cab.profile_override = profile.clone();
-                    }
-                    if let Some(p) = &mut cab.profile_override {
-                        self.length(
-                            ui,
-                            "override.frame",
-                            "Frame member width",
-                            &mut p.frame_width,
-                        );
-                        self.length(ui, "override.overlay", "Front overlay", &mut p.overlay);
-                        self.length(ui, "override.gap", "Paired door gap", &mut p.door_gap);
-                        self.length(ui,"override.case_inset_left","Left carcass inset",&mut p.case_inset_left);
-                        self.length(ui,"override.case_inset_right","Right carcass inset",&mut p.case_inset_right);
-                        ui.small("Carcass insets are measured inside the frame envelope; scribe extensions remain separate.");
-                        ui.small("All override parameters are available in source JSON.");
-                    }
-                });
-                self.remember("cabinet.construction", &construction.header_response);
-                ui.collapsing("Finished surfaces", |ui| {
-                    surface(ui, "surface_left", "Left", &mut cab.surfaces.left);
-                    surface(ui, "surface_right", "Right", &mut cab.surfaces.right);
-                    surface(ui, "surface_back", "Back", &mut cab.surfaces.back);
-                });
-                ui.separator();
-                ui.strong("Fronts & interior");
+                self.remember("cabinet.fitting", &fitting.header_response);
+                ui.strong("Drawers & doors");
                 let drawers: Vec<_> = cab
                     .sections
                     .iter()
@@ -1241,6 +1166,7 @@ impl DesignerApp {
                         self.selected = front_id.clone();
                     }
                 }
+                let arrangement=ui.collapsing("Edit drawer and door arrangement",|ui| {
                 ui.small("Blank height = share the remaining height equally. Box dimensions are separate from the visible front.");
                 if self.button(ui, "section.add", "+ Side-by-side section") {
                     cab.sections.push(Section {
@@ -1265,7 +1191,7 @@ impl DesignerApp {
                             if self.button(ui, &format!("section.{si}.select"), "Select section") {
                                 self.selected = section.id.clone();
                             }
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 if self.button(ui, &format!("section.{si}.drawer"), "+ Drawer") {
                                     section.fronts.push(Front::new(FrontKind::Drawer));
                                 }
@@ -1277,7 +1203,7 @@ impl DesignerApp {
                             for (fi, front) in section.fronts.iter_mut().enumerate() {
                                 let prefix = format!("front.{si}.{fi}");
                                 ui.group(|ui| {
-                                    ui.horizontal(|ui| {
+                                    ui.horizontal_wrapped(|ui| {
                                         ui.strong(format!("Front {}", fi + 1));
                                         egui::ComboBox::from_id_salt(&prefix)
                                             .selected_text(format!("{:?}", front.kind))
@@ -1340,7 +1266,7 @@ impl DesignerApp {
                                         );
                                     }
                                     if matches!(front.kind, FrontKind::Door | FrontKind::DoorPair) {
-                                        ui.horizontal(|ui| {
+                                        ui.horizontal_wrapped(|ui| {
                                             ui.label("Hinges per door");
                                             ui.add(
                                                 egui::DragValue::new(&mut front.hinges_per_door)
@@ -1401,7 +1327,7 @@ impl DesignerApp {
                             let mut remove_shelf = None;
                             for (hi, shelf) in section.shelves.iter_mut().enumerate() {
                                 ui.group(|ui| {
-                                    ui.horizontal(|ui| {
+                                    ui.horizontal_wrapped(|ui| {
                                         ui.label(format!("Shelf {}", hi + 1));
                                         egui::ComboBox::from_id_salt(format!("shelf.{si}.{hi}"))
                                             .selected_text(format!("{:?}", shelf.kind))
@@ -1446,6 +1372,8 @@ impl DesignerApp {
                 if let Some(i) = remove_section {
                     cab.sections.remove(i);
                 }
+                });
+                self.remember("cabinet.arrangement", &arrangement.header_response);
                 if cab.kind == CabinetKind::Sink || !cab.sinks.is_empty() {
                     ui.separator();
                     ui.strong("Sink & plumbing");
@@ -1603,7 +1531,80 @@ impl DesignerApp {
                     }
                 }
                 ui.separator();
-                self.progress_buttons(ui, &id);
+                let construction=ui.collapsing("Construction & hardware", |ui| {
+                    egui::ComboBox::from_id_salt("profile")
+                        .selected_text(&cab.profile_id)
+                        .show_ui(ui, |ui| {
+                            for p in &profiles {
+                                ui.selectable_value(&mut cab.profile_id, p.id.clone(), &p.name);
+                            }
+                        });
+                    choose_hardware(
+                        ui,
+                        "slide",
+                        "Drawer slide",
+                        &mut cab.slide_id,
+                        &hardware,
+                        HardwareKind::Slide,
+                    );
+                    choose_hardware(
+                        ui,
+                        "hinge",
+                        "Door hinge",
+                        &mut cab.hinge_id,
+                        &hardware,
+                        HardwareKind::Hinge,
+                    );
+                    self.optional_hardware(ui,"cabinet.pull","Front handle",&mut cab.pull_id,&hardware,HardwareKind::Pull,true);
+                    self.optional_hardware(ui,"cabinet.shelf_pin","Shelf support product",&mut cab.shelf_pin_id,&hardware,HardwareKind::ShelfPin,true);
+                    let mut supplied=cab.mounting_fasteners.is_some();
+                    let r=ui.checkbox(&mut supplied,"Mounting fastener quantity supplied");self.remember("cabinet.mounting_supplied",&r);
+                    if r.changed(){cab.mounting_fasteners=if supplied{Some(4)}else{None};}
+                    if let Some(n)=&mut cab.mounting_fasteners{ui.horizontal_wrapped(|ui|{ui.label("Mounting fasteners");let r=ui.add(egui::DragValue::new(n).range(0..=200));self.remember("cabinet.mounting_quantity",&r);});}
+                    ui.small("Mounting quantity is site-specific; verify fastener product, substrate and support instructions.");
+                    if let Some(p) = &profile {
+                        ui.small(format!(
+                            "{} · rev {} · {}",
+                            p.name,
+                            p.revision,
+                            if p.verified {
+                                "verified parameters"
+                            } else {
+                                "provisional construction"
+                            }
+                        ));
+                    }
+
+                    if self.button(ui, "profile.override", "Create cabinet profile override")
+                        && cab.profile_override.is_none()
+                    {
+                        cab.profile_override = profile.clone();
+                    }
+                    if let Some(p) = &mut cab.profile_override {
+                        self.length(
+                            ui,
+                            "override.frame",
+                            "Frame member width",
+                            &mut p.frame_width,
+                        );
+                        self.length(ui, "override.overlay", "Front overlay", &mut p.overlay);
+                        self.length(ui, "override.gap", "Paired door gap", &mut p.door_gap);
+                        self.length(ui,"override.case_inset_left","Left carcass inset",&mut p.case_inset_left);
+                        self.length(ui,"override.case_inset_right","Right carcass inset",&mut p.case_inset_right);
+                        ui.small("Carcass insets are measured inside the frame envelope; scribe extensions remain separate.");
+                        ui.small("All override parameters are available in source JSON.");
+                    }
+                });
+                self.remember("cabinet.construction", &construction.header_response);
+                ui.collapsing("Finished surfaces", |ui| {
+                    surface(ui, "surface_left", "Left", &mut cab.surfaces.left);
+                    surface(ui, "surface_right", "Right", &mut cab.surfaces.right);
+                    surface(ui, "surface_back", "Back", &mut cab.surfaces.back);
+                });
+                ui.separator();
+                if self.destination == Destination::Workshop {
+                    self.progress_buttons(ui, &id);
+                }
                 if let Some(a) = self
                     .session
                     .design
@@ -1627,6 +1628,8 @@ impl DesignerApp {
                     ui.text_edit_multiline(&mut cab.notes);
                 });
             }
+            self.alignment_controls(ui, project);
+            self.base_properties(ui, project, &id);
             if self.status == "manual-upper-request" {
                 if let Some(run) = project
                     .rooms
@@ -1814,7 +1817,7 @@ impl DesignerApp {
             self.length(ui, "run.length", "Usable length", &mut run.length);
             self.length(ui, "run.x", "Room X", &mut run.x);
             self.length(ui, "run.y", "Room Y", &mut run.y);
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label("Rotation");
                 ui.add(
                     egui::DragValue::new(&mut run.rotation)
@@ -1935,7 +1938,7 @@ impl DesignerApp {
         }
         ui.strong("Project inputs");
         ui.text_edit_singleline(&mut project.name);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("Currency");
             ui.text_edit_singleline(&mut project.currency);
         });
@@ -1958,7 +1961,7 @@ impl DesignerApp {
         let text = match value.as_deref() {
             None => {
                 if inherit {
-                    "Use inherited default"
+                    "Use project default"
                 } else {
                     "No project default"
                 }
@@ -1978,7 +1981,7 @@ impl DesignerApp {
                     value,
                     None,
                     if inherit {
-                        "Use inherited default"
+                        "Use project default"
                     } else {
                         "No project default"
                     },
@@ -2296,9 +2299,13 @@ impl DesignerApp {
             }
             if self.button(ui, "part.edit_cabinet", "Edit controlling cabinet inputs") {
                 self.select(c.id);
+                self.part_view = false;
+                self.view = View::Front;
             }
         }
-        self.progress_buttons(ui, &p.id);
+        if self.destination == Destination::Workshop {
+            self.progress_buttons(ui, &p.id);
+        }
         if let Some(record) = self.session.project.progress.get(&p.id) {
             ui.label(format!("Recorded physical state: {:?}", record.state));
             if let Some(old) = &record.original {
@@ -2559,13 +2566,13 @@ fn choose_hardware(
                 .find(|h| h.id == *id)
                 .map(|h| h.name.as_str())
                 .unwrap_or(if id.is_empty() {
-                    "Use inherited default"
+                    "Use project default"
                 } else {
                     id
                 }),
         )
         .show_ui(ui, |ui| {
-            ui.selectable_value(id, String::new(), "Use inherited default");
+            ui.selectable_value(id, String::new(), "Use project default");
             for h in hardware.iter().filter(|h| {
                 h.kind == kind || (kind == HardwareKind::Pull && h.kind == HardwareKind::Knob)
             }) {

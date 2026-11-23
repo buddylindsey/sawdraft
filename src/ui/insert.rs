@@ -7,6 +7,7 @@ pub(super) enum InsertChoice {
     Doors,
     Sink,
     Upper,
+    Tall,
     Range,
     Dishwasher,
     IceMachine,
@@ -23,6 +24,7 @@ impl InsertChoice {
             Self::Doors => "Doors-only cabinet",
             Self::Sink => "Sink cabinet",
             Self::Upper => "Upper cabinet",
+            Self::Tall => "Tall cabinet",
             Self::Range => "Range / stove",
             Self::Dishwasher => "Dishwasher",
             Self::IceMachine => "Ice machine",
@@ -60,79 +62,56 @@ impl InsertDraft {
     }
 }
 impl DesignerApp {
+    pub(super) fn begin_add(&mut self, project: &Project) {
+        let Some((room, run)) = crate::layout::run(project, &self.run_id) else {
+            self.status = "Add a measured run before adding cabinets.".into();
+            return;
+        };
+        let z = if self.layout_band_upper {
+            run.counter_height + run.upper_gap
+        } else {
+            Length::ZERO
+        };
+        let height = if self.layout_band_upper {
+            room.ceiling - z - run.ceiling_allowance
+        } else {
+            run.counter_height
+        };
+        let gaps = crate::layout::gaps(project, &run.id, self.face, z, height);
+        let gap = if let Some(selected) = self.selected_gap.clone() {
+            if !gaps.contains(&selected) {
+                self.status = "The selected space changed. Select an empty area again.".into();
+                return;
+            }
+            selected
+        } else if gaps.len() == 1 {
+            gaps[0].clone()
+        } else {
+            self.status = "Click the empty area where you want to add an item.".into();
+            return;
+        };
+        self.clear_insertion_fields();
+        self.width_dialog = Some(InsertDraft {
+            target: gap,
+            revision: self.session.project.revision,
+            choice: None,
+            item: None,
+            requested_width: None,
+            just_opened: true,
+        });
+    }
     pub(super) fn gap_properties(&mut self, ui: &mut egui::Ui, project: &mut Project) -> bool {
         if !self.selected.starts_with("gap:") {
             return false;
         }
-        if self.width_dialog.is_some() {
-            ui.label("Choose the cabinet width in the dialog.");
-            return true;
-        }
-        let Some(gap) = self.selected_gap.clone() else {
-            ui.label("This empty area changed. Select an empty area in the drawing again.");
-            return true;
-        };
-        if self.insert_draft.as_ref().is_none_or(|d| d.target != gap) {
-            self.insert_draft = Some(InsertDraft {
-                target: gap.clone(),
-                revision: self.session.project.revision,
-                choice: None,
-                item: None,
-                requested_width: None,
-                just_opened: false,
-            });
-        }
-        let mut draft = self.insert_draft.take().unwrap();
-        ui.heading("Add here");
-        self.insertion_target(ui, &gap);
-        ui.small("Choose an item and its dimensions. Nothing is added until you commit.");
-        let prior = draft.choice;
-        let response = egui::ComboBox::from_id_salt("insert_choice")
-            .height(420.)
-            .selected_text(
-                draft
-                    .choice
-                    .map(|c| c.label())
-                    .unwrap_or("Choose what goes here"),
-            )
-            .show_ui(ui, |ui| {
-                let choices = if gap.z == Length::ZERO {
-                    vec![
-                        InsertChoice::ThreeDrawers,
-                        InsertChoice::DrawerDoors,
-                        InsertChoice::Doors,
-                        InsertChoice::Sink,
-                        InsertChoice::Range,
-                        InsertChoice::Dishwasher,
-                        InsertChoice::IceMachine,
-                        InsertChoice::Refrigerator,
-                        InsertChoice::UndercounterFridge,
-                        InsertChoice::UndercounterAppliance,
-                        InsertChoice::Reserved,
-                    ]
-                } else {
-                    vec![InsertChoice::Upper, InsertChoice::Reserved]
-                };
-                for choice in choices {
-                    let r = ui.selectable_value(&mut draft.choice, Some(choice), choice.label());
-                    self.remember(format!("insert.choice.{choice:?}"), &r);
-                }
-            });
-        self.remember("insert.choice", &response.response);
-        if draft.choice != prior {
-            draft.item = draft.choice.map(|choice| make_item(project, &gap, choice));
-            self.clear_insertion_fields();
-        }
-        let added = self.insertion_form(ui, project, &mut draft);
-        let cancel = self.button(ui, "insert.cancel", "Cancel");
-        if cancel {
-            self.selected = self.run_id.clone();
-            self.selected_gap = None;
-            self.cabinet_id = None;
-            self.clear_insertion_fields();
-        }
-        if !added && !cancel {
-            self.insert_draft = Some(draft);
+        ui.heading("Empty space");
+        if let Some(gap) = self.selected_gap.clone() {
+            self.insertion_target(ui, &gap);
+            if self.width_dialog.is_none() && self.button(ui, "layout.add_here", "Add here") {
+                self.begin_add(project);
+            }
+        } else {
+            ui.label("This area changed. Select an empty area again.");
         }
         true
     }
@@ -144,23 +123,326 @@ impl DesignerApp {
         draft.just_opened = false;
         let mut added = false;
         let mut cancel = false;
-        let response=egui::Modal::new(egui::Id::new("cabinet_width_dialog")).show(ctx,|ui| {
-            ui.set_width(430.);
-            ui.heading("Choose cabinet width");
-            if let Some(requested)=draft.requested_width {ui.label(format!("The {} preset is too wide for this empty area.",self.dimension(requested)));}
-            self.insertion_target(ui,&draft.target);
-            ui.small("A fitting width is suggested below. Adjust it before adding; neighboring cabinets will stay in place.");
-            added=self.insertion_form(ui,project,&mut draft);
-            cancel=self.button(ui,"insert.cancel","Cancel");
+        let response = egui::Modal::new(egui::Id::new("cabinet_width_dialog")).show(ctx, |ui| {
+            ui.set_width(470.);
+            let height = (ctx.content_rect().height() - 120.)
+                .min(if matches!(draft.item, Some(GapItem::Cabinet(_))) {
+                    600.
+                } else if draft.item.is_some() {
+                    660.
+                } else {
+                    280.
+                })
+                .max(260.);
+            ui.set_height(height);
+            ui.heading("Add to this space");
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .max_height(height - 45.)
+                .show(ui, |ui| {
+                    let prior_upper = self.layout_band_upper;
+                    ui.horizontal(|ui| {
+                        let r = ui.selectable_value(
+                            &mut self.layout_band_upper,
+                            false,
+                            "Bases & appliances",
+                        );
+                        self.remember("insert.band.lower", &r);
+                        let r = ui.selectable_value(&mut self.layout_band_upper, true, "Uppers");
+                        self.remember("insert.band.upper", &r);
+                    });
+                    if prior_upper != self.layout_band_upper
+                        && let Some((room, run)) = crate::layout::run(project, &self.run_id)
+                    {
+                        let z = if self.layout_band_upper {
+                            run.counter_height + run.upper_gap
+                        } else {
+                            Length::ZERO
+                        };
+                        let height = if self.layout_band_upper {
+                            room.ceiling - z - run.ceiling_allowance
+                        } else {
+                            run.counter_height
+                        };
+                        let gaps = crate::layout::gaps(project, &run.id, self.face, z, height);
+                        if let Some(gap) = gaps
+                            .iter()
+                            .find(|g| g.start <= draft.target.start && g.end > draft.target.start)
+                            .or(gaps.first())
+                        {
+                            draft.target = gap.clone();
+                            draft.choice = None;
+                            draft.item = None;
+                            draft.requested_width = None;
+                            self.selected_gap = Some(gap.clone());
+                            self.selected = crate::drawing::gap_id(gap);
+                            self.clear_insertion_fields();
+                        } else {
+                            self.layout_band_upper = prior_upper;
+                        }
+                    }
+                    self.insertion_target(ui, &draft.target);
+                    let gaps = crate::layout::gaps(
+                        project,
+                        &draft.target.run_id,
+                        draft.target.row,
+                        draft.target.z,
+                        draft.target.height,
+                    );
+                    if gaps.len() > 1 {
+                        egui::ComboBox::from_id_salt("insert_target")
+                            .selected_text("Change empty area")
+                            .show_ui(ui, |ui| {
+                                for gap in gaps {
+                                    if ui
+                                        .button(format!(
+                                            "{} wide at {}",
+                                            self.dimension(gap.end - gap.start),
+                                            self.dimension(gap.start)
+                                        ))
+                                        .clicked()
+                                    {
+                                        draft.target = gap.clone();
+                                        draft.choice = None;
+                                        draft.item = None;
+                                        draft.requested_width = None;
+                                        self.selected_gap = Some(gap);
+                                        self.clear_insertion_fields();
+                                    }
+                                }
+                            });
+                    }
+                    let prior = draft.choice;
+                    let response = egui::ComboBox::from_id_salt("insert_choice")
+                        .height(460.)
+                        .selected_text(
+                            draft
+                                .choice
+                                .map(|c| c.label())
+                                .unwrap_or("Choose a cabinet or appliance"),
+                        )
+                        .show_ui(ui, |ui| {
+                            self.widget_rects
+                                .insert("insert.choices_viewport".into(), ui.clip_rect());
+                            let choices = if draft.target.z == Length::ZERO {
+                                vec![
+                                    InsertChoice::ThreeDrawers,
+                                    InsertChoice::DrawerDoors,
+                                    InsertChoice::Doors,
+                                    InsertChoice::Sink,
+                                    InsertChoice::Tall,
+                                    InsertChoice::Range,
+                                    InsertChoice::Dishwasher,
+                                    InsertChoice::IceMachine,
+                                    InsertChoice::Refrigerator,
+                                    InsertChoice::UndercounterFridge,
+                                    InsertChoice::UndercounterAppliance,
+                                    InsertChoice::Reserved,
+                                ]
+                            } else {
+                                vec![InsertChoice::Upper, InsertChoice::Reserved]
+                            };
+                            for choice in choices {
+                                let r = ui.selectable_value(
+                                    &mut draft.choice,
+                                    Some(choice),
+                                    choice.label(),
+                                );
+                                self.remember(format!("insert.choice.{choice:?}"), &r);
+                            }
+                        });
+                    self.remember("insert.choice", &response.response);
+                    if prior != draft.choice {
+                        draft.item = draft
+                            .choice
+                            .map(|choice| make_item(project, &draft.target, choice));
+                        draft.requested_width = None;
+                        if let Some(GapItem::Cabinet(c)) = &mut draft.item
+                            && let Ok(fit) =
+                                crate::layout::fit_cabinet_to_gap(project, &draft.target, c)
+                        {
+                            if c.width > fit.width {
+                                draft.requested_width = Some(c.width);
+                                c.width = fit.width;
+                            }
+                            c.offset = fit.offset;
+                        }
+                        self.clear_insertion_fields();
+                    }
+                    if let Some(requested) = draft.requested_width {
+                        ui.label(format!(
+                            "The {} preset was sized to fit. Adjust the width below.",
+                            self.dimension(requested)
+                        ));
+                    }
+                    if draft.item.is_some() {
+                        self.insertion_preview(ui, project, &draft);
+                    }
+                    added = self.insertion_form(ui, project, &mut draft);
+                    if draft.item.is_none() && draft.target.z == Length::ZERO {
+                        let more = ui.collapsing("More layouts", |ui| {
+                            if self.button(
+                                ui,
+                                "preset.vanity",
+                                "Double vanity: two sinks and center drawers",
+                            ) {
+                                self.selected_gap = Some(draft.target.clone());
+                                self.add_vanity(project);
+                                added = *project != self.session.project;
+                                if added {
+                                    self.proposal(project.clone(), true);
+                                }
+                            }
+                        });
+                        self.remember("insert.more_layouts", &more.header_response);
+                    }
+                    cancel = self.button(ui, "insert.cancel", "Cancel");
+                });
         });
-        if !opening {
-            cancel |= response.should_close();
+        // A ComboBox closes its popup with a UI close command; that must not close this dialog.
+        if !opening && !response.any_popup_open && !egui::Popup::is_any_open(ctx) {
+            cancel |= response.backdrop_response.clicked()
+                || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         }
         if cancel {
             self.clear_insertion_fields();
+            if self.selected.starts_with("gap:") {
+                self.selected = self.run_id.clone();
+                self.selected_gap = None;
+                self.cabinet_id = None;
+            }
         }
         if !added && !cancel {
             self.width_dialog = Some(draft);
+        }
+    }
+    fn insertion_preview(&self, ui: &mut egui::Ui, project: &Project, draft: &InsertDraft) {
+        let Some((room, run)) = crate::layout::run(project, &draft.target.run_id) else {
+            return;
+        };
+        let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 130.), Sense::hover());
+        let painter = ui.painter_at(r);
+        painter.rect_filled(r, 5., Color32::from_rgb(233, 238, 233));
+        let proposed_top = draft
+            .item
+            .as_ref()
+            .map(|item| match item {
+                GapItem::Cabinet(c) => {
+                    if c.kind == CabinetKind::Upper {
+                        c.mount_height + c.height
+                    } else {
+                        c.height
+                    }
+                }
+                GapItem::Opening(o) => o.mount_height + o.height,
+            })
+            .unwrap_or(room.ceiling);
+        let top = run
+            .cabinets
+            .iter()
+            .filter(|c| c.row == draft.target.row)
+            .map(|c| {
+                if c.kind == CabinetKind::Upper {
+                    c.mount_height + c.height
+                } else {
+                    c.height
+                }
+            })
+            .max()
+            .unwrap_or(Length::ZERO)
+            .max(
+                run.appliance_openings
+                    .iter()
+                    .filter(|o| o.row == draft.target.row)
+                    .map(|o| o.mount_height + o.height)
+                    .max()
+                    .unwrap_or(Length::ZERO),
+            )
+            .max(proposed_top)
+            .max(l("1"));
+        let scale = ((r.width() - 30.) / run.length.inches() as f32)
+            .min((r.height() - 24.) / top.inches() as f32)
+            .max(0.01);
+        let origin = Pos2::new(
+            r.center().x - run.length.inches() as f32 * scale / 2.,
+            r.bottom() - 12.,
+        );
+        let rect = |x: Length, z: Length, w: Length, h: Length| {
+            Rect::from_min_size(
+                Pos2::new(
+                    origin.x + x.inches() as f32 * scale,
+                    origin.y - (z + h).inches() as f32 * scale,
+                ),
+                Vec2::new(w.inches() as f32 * scale, h.inches() as f32 * scale),
+            )
+        };
+        for c in run.cabinets.iter().filter(|c| c.row == draft.target.row) {
+            let bounds = rect(
+                c.offset,
+                if c.kind == CabinetKind::Upper {
+                    c.mount_height
+                } else {
+                    Length::ZERO
+                },
+                c.width,
+                c.height,
+            );
+            painter.rect_filled(bounds, 0., Color32::from_rgb(207, 202, 184));
+            painter.rect_stroke(
+                bounds,
+                0.,
+                Stroke::new(1., Color32::GRAY),
+                egui::StrokeKind::Inside,
+            );
+        }
+        for o in run
+            .appliance_openings
+            .iter()
+            .filter(|o| o.row == draft.target.row)
+        {
+            let bounds = rect(o.offset, o.mount_height, o.width, o.height);
+            painter.rect_filled(bounds, 0., Color32::from_rgb(207, 222, 228));
+            painter.rect_stroke(
+                bounds,
+                0.,
+                Stroke::new(1., Color32::GRAY),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if let Some(item) = &draft.item {
+            let (x, z, w, h) = match item {
+                GapItem::Cabinet(c) => (
+                    c.offset,
+                    if c.kind == CabinetKind::Upper {
+                        c.mount_height
+                    } else {
+                        Length::ZERO
+                    },
+                    c.width,
+                    c.height,
+                ),
+                GapItem::Opening(o) => (o.offset, o.mount_height, o.width, o.height),
+            };
+            let valid = crate::layout::place_in_gap(project, &draft.target, item).is_ok();
+            let bounds = rect(x, z, w, h);
+            let color = if valid {
+                Color32::from_rgb(30, 111, 106)
+            } else {
+                Color32::from_rgb(170, 45, 25)
+            };
+            painter.rect_filled(bounds, 1., color.gamma_multiply(0.18));
+            painter.rect_stroke(bounds, 1., Stroke::new(2., color), egui::StrokeKind::Inside);
+            painter.text(
+                r.left_top() + Vec2::new(7., 5.),
+                egui::Align2::LEFT_TOP,
+                if valid {
+                    "Preview · not added"
+                } else {
+                    "Preview · does not fit"
+                },
+                egui::FontId::proportional(12.),
+                color,
+            );
         }
     }
     fn insertion_target(&self, ui: &mut egui::Ui, gap: &Gap) {
@@ -191,6 +473,16 @@ impl DesignerApp {
         };
         match item {
             GapItem::Cabinet(c) => {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Cabinet name");
+                    let r = ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(230.));
+                    self.remember("insert.name", &r);
+                });
+                ui.label(format!(
+                    "Height {} · depth {}",
+                    self.dimension(c.height),
+                    self.dimension(c.depth)
+                ));
                 self.length(ui, "insert.width", "Cabinet width", &mut c.width);
                 self.length(
                     ui,
@@ -269,7 +561,8 @@ impl DesignerApp {
             .any(|key| key.starts_with("insert."));
         let r = ui.add_enabled(
             proposed.is_ok() && !has_error,
-            egui::Button::new("Add here"),
+            egui::Button::new(egui::RichText::new("Add here").color(Color32::WHITE))
+                .fill(Color32::from_rgb(30, 111, 106)),
         );
         self.remember("insert.add", &r);
         if r.clicked()
@@ -281,8 +574,8 @@ impl DesignerApp {
             };
             self.selected = item.id().to_owned();
             self.selected_gap = None;
-            self.insert_draft = None;
             self.part_view = false;
+            self.show_details = Some(true);
             self.clear_insertion_fields();
             *project = next;
             self.status =
@@ -301,10 +594,12 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
             | InsertChoice::Doors
             | InsertChoice::Sink
             | InsertChoice::Upper
+            | InsertChoice::Tall
     ) {
         let kind = match choice {
             InsertChoice::Sink => CabinetKind::Sink,
             InsertChoice::Upper => CabinetKind::Upper,
+            InsertChoice::Tall => CabinetKind::Tall,
             _ => CabinetKind::Base,
         };
         let mut c = Cabinet::preset(kind, choice.label());
@@ -321,7 +616,13 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
             c.mount_height = gap.z;
             c.height = gap.height;
             c.depth = l("12");
-        } else {
+            c.sections[0].shelves.push(Shelf {
+                id: new_id("shelf"),
+                kind: ShelfKind::Adjustable,
+                elevation: c.height / 2,
+                depth: (c.depth - l("2")).max(l("1")),
+            });
+        } else if kind != CabinetKind::Tall {
             c.height = run.counter_height - run.external_top_thickness;
         }
         if choice == InsertChoice::DrawerDoors {

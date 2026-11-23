@@ -972,14 +972,42 @@ impl Builder<'_> {
         }
         self.interior_conflicts(c, start);
         self.sinks(room, run, c, p, h, inner_back, start);
-        self.d.assemblies.push(Assembly{cabinet_id:c.id.clone(),width:w,carcass_height:h,depth:c.depth,elevation,steps:vec![
-            "1. Measure actual stock; cut labeled blanks and machine coordinated back grooves and bottom rabbets.".into(),
-            "2. Dry-fit, glue and assemble carcass square; install partitions, fixed shelves, braces and back.".into(),
-            "3. Pocket screw face-frame rails between stiles; attach square frame to case.".into(),
-            "4. Level this cabinet's independent kick plate; verify site mounting and fasten cabinets through structural rails into suitable framing.".into(),
-            "5. Machine drawer bottoms/hooks with the selected slide template; install runners, locks and boxes.".into(),
-            "6. Assemble frame-and-panel fronts; bore hinge cups; fit overlays, reveals and hardware. Check movement before finishing.".into(),
-        ]});
+        let mut steps=vec![
+            "Measure actual stock; cut labeled blanks and machine the specified joints.".into(),
+            "Dry-fit, glue and assemble the carcass square; install its partitions, shelves, braces and back.".into(),
+            "Assemble face-frame rails between stiles and attach the square frame to the case.".into(),
+        ];
+        if c.kind != CabinetKind::Upper && elevation > Z {
+            steps.push("Level this cabinet's independent kick plate; verify site mounting before fastening through structural rails into suitable framing.".into());
+        } else {
+            steps.push("Verify the specified mounting supports, site substrate and fasteners before installation.".into());
+        }
+        if c.sections
+            .iter()
+            .flat_map(|s| &s.fronts)
+            .any(|f| f.kind == FrontKind::Drawer)
+        {
+            steps.push("Machine drawer bottoms/hooks with the selected slide template; install runners, locks and boxes.".into());
+        }
+        if c.sections
+            .iter()
+            .flat_map(|s| &s.fronts)
+            .any(|f| matches!(f.kind, FrontKind::Door | FrontKind::DoorPair))
+        {
+            steps.push(
+                "Bore and install hinges using the selected product's verified dimensions.".into(),
+            );
+        }
+        steps.push("Assemble and fit the specified fronts, overlays, reveals and hardware. Check movement before finishing.".into());
+        self.d.assemblies.push(Assembly {
+            cabinet_id: c.id.clone(),
+            width: w,
+            carcass_height: h,
+            depth: c.depth,
+            elevation,
+            steps,
+        });
+
         if self
             .d
             .issues

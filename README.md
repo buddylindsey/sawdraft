@@ -25,7 +25,7 @@ The sample dimensions and prices are demonstrations, not supplier quotes or the 
 
 Run `cargo test` for domain, persistence, workshop and GUI event tests. Run `cargo test --no-default-features` for headless tests.
 
-Native rendering can be captured with `cargo run -- --demo --snapshot /tmp/cabinet.png --view front`. Views include plan, elevation, front, back, left, right, top, bottom, section, part, cutting and costs. On a headless Linux machine use a virtual X display.
+Native rendering can be captured with `cargo run -- --demo --snapshot /tmp/cabinet.png --view front`. Views include elevation, front, back, left, right, top, bottom, section, part, cutting and costs. The legacy plan capture name maps to elevation. The application groups work into Design, Materials, Workshop and Progress. On a headless Linux machine use a virtual X display.
 
 ## Design and data
 

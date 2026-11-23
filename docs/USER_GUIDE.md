@@ -4,23 +4,32 @@ Cabinet Designer is an offline Linux application for planning straight cabinet r
 
 ## First design
 
-1. Start with `cargo run --release`. To explore the supplied house example, use `cargo run --release -- --demo`. Example prices are demonstration values, not supplier quotations.
-2. Click **+ Room**, enter room dimensions and ceiling height in **Details**, and press Enter or leave a measurement field to commit it.
-3. Add a **Straight run** or **Island**. Enter usable length, fillers and fitting allowance. Run position is measured from the room origin; rotation places the independent run in the floor plan.
-4. Click a cabinet preset. The usual base has three equal visible drawer fronts and three self-built rectangular wooden boxes. Other presets include drawer above paired doors, doors only, sink bases, uppers, tall cabinets and a three-cabinet double vanity.
-5. Enter cabinet width, installed height, depth and position. Depth stops at the face-frame front plane; projecting fronts are separate. Base installed height includes its separate platform; carcass height subtracts the platform once.
-6. Review issues at the bottom. Clicking one selects its object and explains the input or conflict. Planning can remain provisional; provisional parts are excluded from ready-to-cut allocations.
-7. Inspect parts, enter actual material measurements and prices, then review **Cutting Plan** and **Purchases** before exporting.
+1. Start with `cargo run --release`, or add `--demo` to explore example dimensions and prices.
+2. In **Design**, choose **Space > Add room** when needed. Open **Space > Room measurements** to enter the ceiling and room measurements. The Navigator provides the same room/run controls on larger screens.
+3. Choose **Space > Add straight run** or **Add island**, then **Run measurements** to set its usable length and fitting allowances.
+4. Click the empty area in the elevation, or **Add** when the run has one available area. With multiple areas, select the one you want in the drawing or **Choose empty space**. The shared dialog shows its exact target, width and placement preview.
+5. Choose a cabinet or appliance, check the suggested fitting width, and adjust dimensions before **Add here**. Use **Uppers** for an upper-area target. Tall cabinets, labeled undercounter appliances and reserved empty spaces are available. **More layouts** retains the double-vanity proposal. Cancel/Escape leaves the accepted design unchanged.
+6. Select the whole cabinet to edit its size, position and drawers/doors. A second click can select a component. Fitting, construction, hardware and kick-plate details are expandable. **Delete cabinet** leaves its space and neighboring positions intact.
+7. Review **Materials** for the named scope's purchasing estimate; **Workshop** for cabinet sizes, cuts and assembly references; **Progress** for unresolved checks and recorded work. The compact bottom **Show checks** control opens actionable issues.
 
-Measurements accept whole inches (`24`), fractions (`3/4`), mixed fractions (`24 1/2`), decimal inches and explicit `in`, `ft`, or `mm`. The application preserves exact rational inches, including manufacturer millimeter conversions. Display rounding and reopening do not round saved inputs.
+Measurements accept whole inches (`24`), fractions (`3/4`), mixed fractions (`24 1/2`), decimal inches and explicit `in`, `ft`, or `mm`. The application preserves exact rational inches, including manufacturer millimeter conversions. Display rounding and reopening do not round saved inputs. Automatic drawer/front inputs are distinguished from missing source information.
 
 ## Finding your way around
 
-The left panel lists rooms, runs and cabinets. Selecting a cabinet immediately opens its front inspection. Numbered parts refer to the same physical identities as cut lists and exports. The main workspaces are **Layout**, **Cabinet**, and **Shopping & Building**. Layout uses Elevation; the interactive top-down Plan pane has been removed. Shopping & Building offers the shopping list and cutting plans. The right panel exposes selected source inputs; issues and save feedback appear at the bottom.
+The four destinations match four tasks; one person can use all of them without accounts or roles:
 
-The cabinet toolbar directly exposes **Front**, **Back**, **Left**, **Right**, **Top**, **Bottom** and **Section**. Click a drawn part or a part in the left list for raw blank/finished dimensions, thickness, material, grain, machining and assembly step. **Edit controlling cabinet inputs** returns to source dimensions. Derived cut sizes are not independently editable.
+- **Design:** arrange a measured run visually in elevation. The compact room/run chooser, optional Navigator and contextual Inspector keep space for the drawing. In a narrow window the Inspector is an explicitly closable floating pane. **Space** opens room/run measurements or adds an area.
+- **Materials:** review the selected target's purchases, materials/prices and incomplete requirements. Project/room/run/cabinet targets are chosen directly here. **Purchase scope and cost allocation** contains the secondary share-of-house comparison; it is not a second order. Hardwood currently retains measured stock estimates; board-foot-only purchasing is a separate pending refinement.
+- **Workshop:** start with cabinet count and the available named size/status schedule, then switch between **Cutting** and **Assembly**. Cutting retains grouped blanks, maps and unreleased parts. Assembly exposes current steps, parts and recorded part-group status with explicit cabinet/part inspection. Compact illustrated construction cards are a separate pending refinement.
+- **Progress:** view current design checks, estimate completeness and recorded Planned/Cut/Assembled part groups separately. Project-specific stock confirmations, orders/receipts and expanded partial-production/handoff tracking are not yet recorded; catalog offerings or exported documents do not imply purchased or completed work.
 
-Toggle **Dimensions** to reduce clutter. Scroll over drawings to zoom, middle-drag to pan, and use **Fit view** to restore automatic fitting. In Elevation, drag cabinets along their run; positions snap to 1/8 inch. Numeric offsets provide precision. **Duplicate** renews cabinet, section, front, shelf and sink identities. Earlier/later controls reorder adjacent cabinets.
+Selecting an object changes its editing context without choosing a new report target. A missing report target stays visibly missing until you choose a replacement. **Inspect cabinet/part** opens the front/side/section/detail drawing; **Back to task** restores the originating task and drawing camera. The Inspector identifies a selected component's parent cabinet. Closed cabinet fit does not by itself verify door/handle operating or installation clearance; follow unresolved construction/site checks.
+
+The inspection toolbar exposes **Front**, **Back**, **Left**, **Right**, **Top**, **Bottom** and **Section**. Parts retain the same physical identities as cutting and exports. Open **Edit drawer and door arrangement** for sections/fronts; construction, hardware, finished surfaces, kick plates and alignment remain in their relevant disclosures. Derived cut sizes are not independently editable.
+
+Toggle **Dimensions**, scroll to zoom, middle-drag to pan, and use **Fit view** to reset the camera. Drag cabinets along their run with snapping; Shift bypasses snapping. Numeric positions remain available. **Duplicate** creates new physical identities. Reorder/fitting controls are under fitting and advanced arrangement, with previews where required.
+
+**Save**, **Undo** and **Redo** stay prominent. **File** contains New/Open, Save As, Import JSON, source JSON and PDF/CSV export. **Settings > Project settings** opens materials, hardware and construction defaults; the Inspector can be closed after editing.
 
 ## Runs, uppers and islands
 
@@ -44,11 +53,11 @@ The double-vanity preset creates sink base, center drawers, sink base. A shared 
 
 ## Materials, hardware, cutting and cost
 
-Open **Project · materials & prices** for material actual thickness, purchase thickness/allowance, stock dimensions, available quantities, existing/offcut state, prices and hardware package sizes. An unchecked **Price entered** is unknown; entered zero is explicit zero. Prices are manually entered estimates. Hardware identity, revision, rules, source and accessories are embedded in the project. The hardware catalog exposes editable shelf-support products and their bore diameter/depth and front/rear offsets. Select a verified support product at project or cabinet scope. Cabinet construction details also expose site-specified mounting-fastener quantity. Shared and overridden construction settings expose carcass insets; cabinet scribe extensions are separate layout allowances.
+Open **Settings > Project settings** or **Materials > Edit materials & prices** for material actual thickness, purchase thickness/allowance, stock dimensions, available quantities, existing/offcut state, prices and hardware package sizes. An unchecked **Price entered** is unknown; entered zero is explicit zero. Prices are manually entered estimates. Hardware identity, revision, rules, source and accessories are embedded in the project. The hardware catalog exposes editable shelf-support products and their bore diameter/depth and front/rear offsets. Select a verified support product at project or cabinet scope. Cabinet construction details also expose site-specified mounting-fastener quantity. Shared and overridden construction settings expose carcass insets; cabinet scribe extensions are separate layout allowances.
 
 Project hardware defaults are explicit saved inputs for slides, hinges, handles/knobs and shelf supports. New cabinets inherit those defaults, so changing a project default updates their assignments and derived dimensions. Cabinet and front overrides retain their chosen product IDs. For handles and shelf supports, **Use inherited default** is distinct from **No hardware**: the latter explicitly suppresses that hardware even when a project default exists.
 
-**Advanced · source JSON** exposes complete source inputs, including construction overrides, hardware rules/accessories, sink supports and stock catalogs. It validates and previews changes. Custom profiles remain within the documented supported rule model.
+**File > Source JSON** exposes complete source inputs, including construction overrides, hardware rules/accessories, sink supports and stock catalogs. It validates and previews changes. Custom profiles remain within the documented supported rule model.
 
 **Cutting Plan** shows feasible sheet/board allocations, part labels, orientation, owned stock, raw-blank yield, leftovers and numbered map-label legends. It respects material/thickness identity, grain, rotation, kerf, trims, availability and manageable-panel limits. The chosen feasible plan is not a claim of global optimality. Review every exclusion and constraint.
 
@@ -62,9 +71,9 @@ Project hardware defaults are explicit saved inputs for slides, hinges, handles/
 
 Record **Planned**, **Cut** or **Assembled** in cabinet/part details. Ready dimensions are required before recording cut/assembled work. Edits to started parts preview old/new dimensions, material, changed machining or removal. The project retains prior physical details. Undo/redo changes the design while retaining physical history; it does not undo a real cut.
 
-The top **Output** selector chooses project, room, run or cabinet export scope. Scoped exports retain the original revision's physical part identities and geometry. Each cabinet export includes only that cabinet's independent kick plate, plus applicable shared panels; neighboring kick plates remain separate. A scoped export is an independently rounded job and can need different whole-sheet/package purchases; the Purchases scope rows instead allocate the complete project's shared purchases.
+The contextual target selector in Materials, Workshop or Progress chooses project, room, run, cabinet or built-in export scope; it names the complete target and is not recaptured by inspecting another object. Scoped exports retain the original revision's physical part identities and geometry. Each cabinet export includes only that cabinet's independent kick plate, plus applicable shared panels; neighboring kick plates remain separate. A scoped export is an independently rounded job and can need different whole-sheet/package purchases; the Purchases scope rows instead allocate the complete project's shared purchases.
 
-**Export PDF + CSV** writes printable plans and cut, hardware, purchase and cost tables to a chosen directory. Labels preserve revision and part identities. Native saving remains separate from reports. Review provisional/excluded items and incomplete estimates before cutting or buying.
+**File > Export PDF + CSV** writes printable plans and cut, hardware, purchase and cost tables to a chosen directory. Labels preserve revision and part identities. Native saving remains separate from reports. Review provisional/excluded items and incomplete estimates before cutting or buying.
 
 ## Supported boundaries
 
@@ -73,13 +82,13 @@ The first release models independent straight runs, single/opposing-row islands,
 
 ### Layout refinements
 
-Use Layout to select a measured run and an available gap. Add appliance opening reserves space for a range, dishwasher, ice machine, refrigerator or other appliance. Preset dimensions are placeholders: enter the selected model's actual clear opening and supplied clearance evidence. Select a refrigerator to preview an upper above it or add real enclosure panels. Advanced reservations describe service and door-swing space.
+Use Design to select a measured run and an available gap. Add appliance opening reserves space for a range, dishwasher, ice machine, refrigerator or other appliance. Preset dimensions are placeholders: enter the selected model's actual clear opening and supplied clearance evidence. Select a refrigerator to preview an upper above it or add real enclosure panels. Advanced reservations describe service and door-swing space.
 
-Delete cabinet is beside its name. Deleting leaves a gap and preserves every neighbor's position and independent kick plate. Close gap and Fit run are explicit previewed actions. Snap is visible in Layout; hold Shift while dragging to bypass it. Align left/center/right uses a selected reference cabinet or opening.
+Delete cabinet is beside its name. Deleting leaves a gap and preserves every neighbor's position and independent kick plate. Close gap and Fit run are explicit previewed actions. Snap is visible in Design; hold Shift while dragging to bypass it. Align left/center/right uses a selected reference cabinet or opening.
 
 Click a drawer front, or its drawer button in the cabinet panel, to inspect front, opening, box and usable dimensions, slide rules and associated parts. Lock visible front height or clear opening height; Equalize clears drawer-height locks in that section.
 
-Shopping & Building keeps a captured scope (including its name). Use selected explicitly to change its target. Standalone shopping plan calculates whole stock and packages for that scope. Share of combined project purchases displays allocation only; it is not a list of whole sheets to buy. Expand a purchase to inspect contributing parts and cutting maps. Exports default to concise front/section build sheets; detailed part/machining pages are optional.
+Materials, Workshop and Progress share an explicit named report target. Choose a different target directly; unrelated inspection preserves it. Standalone shopping plan calculates whole stock and packages for that scope. Share of combined project purchases displays allocation only; it is not a list of whole sheets to buy. Expand a purchase to inspect contributing parts and cutting maps. Exports default to concise front/section build sheets; detailed part/machining pages are optional.
 
 ### Everyday editing and smaller screens
 

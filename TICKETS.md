@@ -1102,7 +1102,7 @@ Architecture consultation accepted reusing complete insertion drafts and Other a
 
 ## TICKET-008: Organize the application around designer, procurement, builder and management tasks
 
-**Status:** ready-for-agent
+**Status:** in-progress
 **Created:** 2026-11-23
 
 ### Problem Statement

@@ -49,53 +49,31 @@ impl DesignerApp {
             OutputScope::BuiltIn => "built_in",
         }
     }
-    pub(super) fn capture_scope(&mut self) {
-        self.output_target = match self.output_scope {
-            OutputScope::Project => self.session.project.id.clone(),
-            OutputScope::Room => self.room_id.clone(),
-            OutputScope::Run => self.run_id.clone(),
-            OutputScope::Cabinet => self.cabinet_id.clone().unwrap_or_default(),
-            OutputScope::BuiltIn => self
-                .session
-                .project
-                .rooms
-                .iter()
-                .flat_map(|r| &r.runs)
-                .flat_map(|r| &r.built_ins)
-                .find(|g| {
-                    g.id == self.selected
-                        || g.columns.iter().any(|col| {
-                            col.modules
-                                .iter()
-                                .any(|id| Some(id) == self.cabinet_id.as_ref())
-                        })
-                })
-                .map(|g| g.id.clone())
-                .unwrap_or_default(),
-        };
-    }
     pub(super) fn scope_name(&self) -> String {
         let p = &self.session.project;
         let id = &self.output_target;
         match self.output_scope {
             OutputScope::Project => Some(p.name.clone()).filter(|_| p.id == *id),
             OutputScope::Room => p.rooms.iter().find(|r| r.id == *id).map(|r| r.name.clone()),
-            OutputScope::Run => p
-                .rooms
-                .iter()
-                .flat_map(|r| &r.runs)
-                .find(|r| r.id == *id)
-                .map(|r| r.name.clone()),
-            OutputScope::Cabinet => p.cabinet(id).map(|(_, _, c)| c.name.clone()),
-            OutputScope::BuiltIn => p
-                .rooms
-                .iter()
-                .flat_map(|r| &r.runs)
-                .flat_map(|r| &r.built_ins)
-                .find(|g| g.id == *id)
-                .map(|g| g.name.clone()),
+            OutputScope::Run => p.rooms.iter().find_map(|room| {
+                room.runs
+                    .iter()
+                    .find(|run| run.id == *id)
+                    .map(|run| format!("{} / {}", room.name, run.name))
+            }),
+            OutputScope::Cabinet => p
+                .cabinet(id)
+                .map(|(room, run, c)| format!("{} / {} / {}", room.name, run.name, c.name)),
+            OutputScope::BuiltIn => p.rooms.iter().find_map(|room| {
+                room.runs.iter().find_map(|run| {
+                    run.built_ins
+                        .iter()
+                        .find(|g| g.id == *id)
+                        .map(|g| format!("{} / {} / {}", room.name, run.name, g.name))
+                })
+            }),
         }
-        .unwrap_or_else(|| "Missing target — use selected item".into())
+        .unwrap_or_else(|| "Target no longer exists — choose a target".into())
     }
     pub(super) fn cached_reports(&mut self, full: bool) -> Result<ReportCache, String> {
         let scope = if full { "project" } else { self.scope_kind() };
@@ -142,7 +120,7 @@ impl DesignerApp {
     }
     pub(super) fn shopping_purchases(&mut self, ui: &mut egui::Ui) {
         ui.heading(format!(
-            "Shopping & Building · {} · {}",
+            "Materials · {} · {}",
             self.scope_kind(),
             self.scope_name()
         ));
@@ -150,20 +128,23 @@ impl DesignerApp {
             "Revision {} · Selecting a drawing keeps this shopping scope.",
             self.session.project.revision
         ));
-        ui.horizontal_wrapped(|ui| {
-            let r = ui.selectable_value(
-                &mut self.purchase_basis,
-                PurchaseBasis::Standalone,
-                "Buy for this scope",
-            );
-            self.remember("shopping.basis.standalone", &r);
-            let r = ui.selectable_value(
-                &mut self.purchase_basis,
-                PurchaseBasis::Allocation,
-                "Share of house purchases",
-            );
-            self.remember("shopping.basis.allocation", &r);
+        let basis = ui.collapsing("Purchase scope and cost allocation", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let r = ui.selectable_value(
+                    &mut self.purchase_basis,
+                    PurchaseBasis::Standalone,
+                    "Buy for this scope",
+                );
+                self.remember("shopping.basis.standalone", &r);
+                let r = ui.selectable_value(
+                    &mut self.purchase_basis,
+                    PurchaseBasis::Allocation,
+                    "Share of house purchases",
+                );
+                self.remember("shopping.basis.allocation", &r);
+            });
         });
+        self.remember("shopping.basis.options", &basis.header_response);
         if self.button(ui, "project.catalog", "Edit materials & prices") {
             self.show_details = Some(true);
             self.cabinet_id = None;
@@ -278,10 +259,10 @@ impl DesignerApp {
                             ui.label(&c.description);
                             if !c.cabinet_id.is_empty(){
                                 let name=report.project.cabinet(&c.cabinet_id).map(|(_,_,c)|c.name.clone()).unwrap_or_else(||c.cabinet_id.clone());
-                                if self.button(ui,&format!("purchase.cabinet.{}.{}",line.id,c.cabinet_id),&format!("Inspect {name}")){self.select(c.cabinet_id.clone());}
+                                if self.button(ui,&format!("purchase.cabinet.{}.{}",line.id,c.cabinet_id),&format!("Inspect {name}")){self.open_detail(c.cabinet_id.clone());}
                             }
                             if let Some(id)=c.part_id
-                                && self.button(ui,&format!("purchase.part.{}.{}",line.id,id),&format!("Part {id}")){self.select(id);}
+                                && self.button(ui,&format!("purchase.part.{}.{}",line.id,id),&format!("Part {id}")){self.open_detail(id);}
                             if let Some(id)=c.stock_plan_id
                                 && self.button(ui,&format!("purchase.map.{}.{}",line.id,id),&format!("Cutting map {id}")){self.selected=id;self.workspace=Workspace::Cutting;self.cutting_tab=super::cutting_view::Tab::Maps;}
                             });
@@ -306,9 +287,9 @@ impl DesignerApp {
                                 ui.label(&c.description);
                                 if !c.cabinet_id.is_empty() {
                                     let name = report.project.cabinet(&c.cabinet_id).map(|(_,_,cab)| cab.name.clone()).unwrap_or_else(|| c.cabinet_id.clone());
-                                    if self.button(ui, &format!("purchase.cabinet.{}.{}", line.id, c.cabinet_id), &format!("Inspect {name}")) { self.select(c.cabinet_id); }
+                                    if self.button(ui, &format!("purchase.cabinet.{}.{}", line.id, c.cabinet_id), &format!("Inspect {name}")) { self.open_detail(c.cabinet_id); }
                                 }
-                                if let Some(id) = c.part_id && self.button(ui, &format!("purchase.part.{}.{}", line.id, id), &format!("Part {id}")) { self.select(id); }
+                                if let Some(id) = c.part_id && self.button(ui, &format!("purchase.part.{}.{}", line.id, id), &format!("Part {id}")) { self.open_detail(id); }
                             }
                         });
                         self.remember(format!("purchase.details.{}",line.id), &details.header_response);

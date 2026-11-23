@@ -1,7 +1,9 @@
 use super::*;
 impl DesignerApp {
     pub(super) fn drawing(&mut self, ui: &mut egui::Ui, project: &mut Project) {
-        self.setup_guidance(ui, project);
+        if self.workspace == Workspace::Elevation {
+            self.setup_guidance(ui, project);
+        }
         if self.workspace == Workspace::Elevation {
             self.layout_tools(ui, project);
         }
@@ -265,8 +267,6 @@ impl DesignerApp {
                 && let Some(hit_id) = hit.clone()
             {
                 let prior_workspace = self.workspace;
-                let prior_zoom = self.zoom;
-                let prior_pan = self.pan;
                 let selection = if prior_workspace == Workspace::Elevation {
                     hit_owner
                         .as_ref()
@@ -283,10 +283,7 @@ impl DesignerApp {
                 };
                 self.select(selection);
                 if prior_workspace == Workspace::Elevation {
-                    self.show_details = Some(true);
-                    self.workspace = prior_workspace;
-                    self.zoom = prior_zoom;
-                    self.pan = prior_pan;
+                    self.show_details = Some(!self.selected.starts_with("gap:"));
                 }
             }
             let drag_cabinet = hit_owner

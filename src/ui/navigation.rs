@@ -1,28 +1,203 @@
 use super::*;
 use crate::measure::DisplayUnits;
 impl DesignerApp {
+    pub(super) fn contextual_target(&mut self, ui: &mut egui::Ui) {
+        let prefix = match self.destination {
+            Destination::Materials => "Materials for",
+            Destination::Workshop => {
+                if self.workshop_tab == WorkshopTab::Cutting {
+                    "Cutting for"
+                } else {
+                    "Assembly for"
+                }
+            }
+            Destination::Progress => "Progress for",
+            Destination::Design => return,
+        };
+        let project = self.session.project.clone();
+        let target_label = self.scope_name();
+        let mut selected = self.output_target.clone();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("{prefix}:"));
+            let combo = egui::ComboBox::from_id_salt("scope.selector")
+                .selected_text(&target_label)
+                .width(260.)
+                .show_ui(ui, |ui| {
+                    let id = project.id.clone();
+                    let response = ui.selectable_value(
+                        &mut selected,
+                        id.clone(),
+                        format!("Project · {}", project.name),
+                    );
+                    self.remember("target.project", &response);
+                    for room in &project.rooms {
+                        let room_id = room.id.clone();
+                        let label = format!("Room · {}", room.name);
+                        let response = ui.selectable_value(&mut selected, room_id, label);
+                        self.remember(format!("target.room.{}", room.id), &response);
+                        for run in &room.runs {
+                            let run_id = run.id.clone();
+                            let label = format!("Run · {} / {}", room.name, run.name);
+                            let response = ui.selectable_value(&mut selected, run_id, label);
+                            self.remember(format!("target.run.{}", run.id), &response);
+                            for cabinet in &run.cabinets {
+                                let cabinet_id = cabinet.id.clone();
+                                let label = format!(
+                                    "Cabinet · {} / {} / {}",
+                                    room.name, run.name, cabinet.name
+                                );
+                                let response =
+                                    ui.selectable_value(&mut selected, cabinet_id, label);
+                                self.remember(format!("target.cabinet.{}", cabinet.id), &response);
+                            }
+                            for builtin in &run.built_ins {
+                                let builtin_id = builtin.id.clone();
+                                let label = format!(
+                                    "Built-in · {} / {} / {}",
+                                    room.name, run.name, builtin.name
+                                );
+                                let response =
+                                    ui.selectable_value(&mut selected, builtin_id, label);
+                                self.remember(format!("target.builtin.{}", builtin.id), &response);
+                            }
+                        }
+                    }
+                });
+            self.remember("scope.selector", &combo.response);
+        });
+        if selected != self.output_target {
+            self.output_scope = if selected == project.id {
+                OutputScope::Project
+            } else if project.rooms.iter().any(|room| room.id == selected) {
+                OutputScope::Room
+            } else if project
+                .rooms
+                .iter()
+                .flat_map(|room| &room.runs)
+                .any(|run| run.id == selected)
+            {
+                OutputScope::Run
+            } else if project
+                .rooms
+                .iter()
+                .flat_map(|room| &room.runs)
+                .flat_map(|run| &run.cabinets)
+                .any(|cabinet| cabinet.id == selected)
+            {
+                OutputScope::Cabinet
+            } else {
+                OutputScope::BuiltIn
+            };
+            self.output_target = selected;
+        }
+        if target_label.starts_with("Target no longer exists") {
+            ui.colored_label(Color32::from_rgb(160, 70, 30), "This saved target no longer exists. Choose a valid project, room, run, cabinet or built-in above.");
+        }
+    }
+
+    pub(super) fn open_detail(&mut self, id: String) {
+        if self.detail_return.is_none() {
+            self.detail_return = Some(DetailReturn {
+                destination: self.destination,
+                workspace: self.workspace,
+                part_view: self.part_view,
+                zoom: self.zoom,
+                pan: self.pan,
+                show_details: self.show_details,
+                show_house: self.show_house,
+            });
+            self.zoom = 1.;
+            self.pan = Vec2::ZERO;
+        }
+        self.select(id.clone());
+        let part = self.session.design.parts.iter().find(|part| part.id == id);
+        let cabinet_id = part.map(|part| part.cabinet_id.clone()).or_else(|| {
+            self.session
+                .project
+                .cabinet(&id)
+                .map(|(_, _, cabinet)| cabinet.id.clone())
+        });
+        if self.cabinet_id != cabinet_id {
+            self.view = View::Front;
+        }
+        self.cabinet_id = cabinet_id;
+        self.part_view = part.is_some();
+        self.workspace = Workspace::Cabinet;
+    }
+
+    pub(super) fn close_detail(&mut self) {
+        if let Some(origin) = self.detail_return.take() {
+            self.destination = origin.destination;
+            self.workspace = origin.workspace;
+            self.part_view = origin.part_view;
+            self.zoom = origin.zoom;
+            self.pan = origin.pan;
+            self.show_details = origin.show_details;
+            self.show_house = origin.show_house;
+        }
+    }
+
     pub(super) fn toolbar(&mut self, ctx: &egui::Context, enabled: bool) {
         egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
             if !enabled {
                 ui.disable();
             }
             ui.horizontal_wrapped(|ui| {
-                ui.strong("CABINET DESIGNER");
-                if self.button(ui, "new", "New") {
-                    self.request_replace(ReplaceAction::New);
-                }
-                if self.button(ui, "open", "Open")
-                    && let Some(p) = rfd::FileDialog::new()
-                        .add_filter("Cabinet JSON", &["json"])
-                        .pick_file()
-                {
-                    self.request_replace(ReplaceAction::Open(p));
-                }
+                ui.add_sized(
+                    [
+                        if ctx.content_rect().width() < 1200. {
+                            180.
+                        } else {
+                            250.
+                        },
+                        24.,
+                    ],
+                    egui::Label::new(egui::RichText::new(&self.session.project.name).strong())
+                        .truncate(),
+                )
+                .on_hover_text(&self.session.project.name);
+                ui.label(if self.session.dirty {
+                    "Unsaved changes"
+                } else if self.session.path.is_none() {
+                    "Not saved yet"
+                } else {
+                    "Saved"
+                });
+                let file_menu = ui.menu_button("File", |ui| {
+                    if self.button(ui, "new", "New") {
+                        self.request_replace(ReplaceAction::New);
+                        ui.close();
+                    }
+                    if self.button(ui, "open", "Open…")
+                        && let Some(p) = rfd::FileDialog::new()
+                            .add_filter("Cabinet JSON", &["json"])
+                            .pick_file()
+                    {
+                        self.request_replace(ReplaceAction::Open(p));
+                        ui.close();
+                    }
+                    if self.button(ui, "save_as", "Save As…") {
+                        self.save_requested = Some(true);
+                        ui.close();
+                    }
+                    if self.button(ui, "import", "Import JSON…") {
+                        self.import_open = true;
+                        ui.close();
+                    }
+                    if self.button(ui, "source", "Source JSON") {
+                        self.advanced_text =
+                            serde_json::to_string_pretty(&self.session.project).unwrap_or_default();
+                        self.advanced_open = true;
+                        ui.close();
+                    }
+                    if self.button(ui, "export", "Export PDF + CSV") {
+                        self.export();
+                        ui.close();
+                    }
+                });
+                self.remember("file.menu", &file_menu.response);
                 if self.button(ui, "save", "Save") {
                     self.save_requested = Some(false);
-                }
-                if self.button(ui, "save_as", "Save As") {
-                    self.save_requested = Some(true);
                 }
                 if self.button(ui, "undo", "Undo") {
                     self.session.undo();
@@ -32,75 +207,13 @@ impl DesignerApp {
                     self.session.redo();
                     self.clear_input_drafts();
                 }
-                if self.button(ui, "import", "Import JSON") {
-                    self.import_open = true;
-                }
-                if self.button(ui, "export", "Export PDF + CSV") {
-                    self.export();
-                }
-                ui.label(format!(
-                    "Revision {}{}",
-                    self.session.project.revision,
-                    if self.session.dirty {
-                        " · unsaved"
-                    } else {
-                        ""
-                    }
-                ));
-            });
-            ui.horizontal_wrapped(|ui| {
-                let prior = self.output_scope;
-                let combo = egui::ComboBox::from_id_salt("output_scope")
-                    .selected_text(format!("Scope: {:?}", self.output_scope))
-                    .width(110.)
-                    .show_ui(ui, |ui| {
-                        for scope in [
-                            OutputScope::Project,
-                            OutputScope::Room,
-                            OutputScope::Run,
-                            OutputScope::Cabinet,
-                            OutputScope::BuiltIn,
-                        ] {
-                            let r = ui.selectable_value(
-                                &mut self.output_scope,
-                                scope,
-                                format!("{scope:?}"),
-                            );
-                            self.remember(format!("scope.{scope:?}"), &r);
-                        }
-                    });
-                self.remember("scope.selector", &combo.response);
-                if prior != self.output_scope {
-                    self.capture_scope();
-                }
-                if self.button(ui, "scope.use_selected", "Use selected item") {
-                    self.capture_scope();
-                }
-                ui.label(short_name(&self.scope_name(), 30))
-                    .on_hover_text(self.scope_name());
-                let compact = ctx.content_rect().width() < 1200.;
-                let mut house = self.show_house.unwrap_or(!compact);
-                let r = ui.checkbox(&mut house, "House");
-                self.remember("panels.house", &r);
-                if r.changed() {
-                    self.show_house = Some(house);
-                }
-                let mut details = self.show_details.unwrap_or(!matches!(
-                    self.workspace,
-                    Workspace::Purchases | Workspace::Cutting
-                ));
-                let r = ui.checkbox(&mut details, "Details");
-                self.remember("panels.details", &r);
-                if r.changed() {
-                    self.show_details = Some(details);
-                }
+                ui.label(format!("Revision {}", self.session.project.revision));
                 let old = self.units;
                 let combo = egui::ComboBox::from_id_salt("display_units")
                     .selected_text(match self.units {
                         DisplayUnits::Inches => "Inches",
                         DisplayUnits::Millimeters => "Millimeters",
                     })
-                    .width(95.)
                     .show_ui(ui, |ui| {
                         for (units, label) in [
                             (DisplayUnits::Inches, "Inches"),
@@ -117,15 +230,148 @@ impl DesignerApp {
                     self.status =
                         "Display units changed; exact design dimensions are unchanged.".into();
                 }
-                ui.menu_button("Advanced", |ui| {
-                    if self.button(ui, "source", "Source JSON") {
-                        self.advanced_text =
-                            serde_json::to_string_pretty(&self.session.project).unwrap_or_default();
-                        self.advanced_open = true;
+                ui.menu_button("Settings", |ui| {
+                    if self.button(ui, "settings.project", "Project settings") {
+                        self.show_details = Some(true);
+                        self.select(self.session.project.id.clone());
                         ui.close();
                     }
                 });
             });
+            ui.horizontal_wrapped(|ui| {
+                for (destination, label) in [
+                    (Destination::Design, "Design"),
+                    (Destination::Materials, "Materials"),
+                    (Destination::Workshop, "Workshop"),
+                    (Destination::Progress, "Progress"),
+                ] {
+                    let r = ui.selectable_label(self.destination == destination, label);
+                    self.remember(format!("destination.{destination:?}"), &r);
+                    if r.clicked() && self.destination != destination {
+                        if self.detail_return.is_some() {
+                            self.close_detail();
+                        }
+                        self.destination = destination;
+                        if destination == Destination::Design {
+                            self.show_details = None;
+                        }
+                        if destination != Destination::Design {
+                            self.show_details = Some(false);
+                        }
+                        match destination {
+                            Destination::Design => self.workspace = Workspace::Elevation,
+                            Destination::Materials => self.workspace = Workspace::Purchases,
+                            Destination::Workshop => self.workspace = Workspace::Cutting,
+                            Destination::Progress => {}
+                        }
+                    }
+                }
+            });
+            if self.destination == Destination::Design {
+                ui.horizontal_wrapped(|ui| {
+                    let compact = ctx.content_rect().width() < 1200.;
+                    if self.destination == Destination::Design {
+                        ui.separator();
+                        let add_menu = ui.menu_button("Space", |ui| {
+                            if self.button(ui, "space.add_room", "Add room") {
+                                self.status = "add-room-request".into();
+                                ui.close();
+                            }
+                            if self.button(ui, "space.add_run", "Add straight run") {
+                                self.status = "add-run-request".into();
+                                ui.close();
+                            }
+                            if self.button(ui, "space.add_island", "Add island") {
+                                self.status = "add-island-request".into();
+                                ui.close();
+                            }
+                            if self.button(ui, "space.room_details", "Room measurements") {
+                                self.select(self.room_id.clone());
+                                self.show_details = Some(true);
+                                ui.close();
+                            }
+                            if !self.run_id.is_empty()
+                                && self.button(ui, "space.run_details", "Run measurements")
+                            {
+                                self.select(self.run_id.clone());
+                                self.show_details = Some(true);
+                                ui.close();
+                            }
+                        });
+                        self.remember("space.menu", &add_menu.response);
+                        let project = self.session.project.clone();
+                        egui::ComboBox::from_id_salt("design_room")
+                            .selected_text(
+                                project
+                                    .rooms
+                                    .iter()
+                                    .find(|r| r.id == self.room_id)
+                                    .map(|r| r.name.clone())
+                                    .unwrap_or_else(|| "Choose room".into()),
+                            )
+                            .show_ui(ui, |ui| {
+                                for room in &project.rooms {
+                                    let id = room.id.clone();
+                                    let name = room.name.clone();
+                                    let first_run = room.runs.first().map(|run| run.id.clone());
+                                    let r = ui.selectable_label(self.room_id == id, &name);
+                                    self.remember(format!("room.{id}"), &r);
+                                    if r.clicked() {
+                                        if self.detail_return.is_some() {
+                                            self.close_detail();
+                                        }
+                                        self.workspace = Workspace::Elevation;
+                                        self.select(id);
+                                        self.run_id = first_run.unwrap_or_default();
+                                    }
+                                }
+                            });
+                        if let Some(room) =
+                            project.rooms.iter().find(|r| r.id == self.room_id).cloned()
+                        {
+                            egui::ComboBox::from_id_salt("design_run")
+                                .selected_text(
+                                    room.runs
+                                        .iter()
+                                        .find(|r| r.id == self.run_id)
+                                        .map(|r| r.name.clone())
+                                        .unwrap_or_else(|| "Choose run".into()),
+                                )
+                                .show_ui(ui, |ui| {
+                                    for run in &room.runs {
+                                        let id = run.id.clone();
+                                        let name = run.name.clone();
+                                        let r = ui.selectable_label(self.run_id == id, &name);
+                                        self.remember(format!("run.{id}"), &r);
+                                        if r.clicked() {
+                                            if self.detail_return.is_some() {
+                                                self.close_detail();
+                                            }
+                                            self.workspace = Workspace::Elevation;
+                                            self.select(id);
+                                        }
+                                    }
+                                });
+                        }
+                        let mut house = self.show_house.unwrap_or(!compact);
+                        let house_response = ui.checkbox(&mut house, "Navigator");
+                        self.remember("panels.house", &house_response);
+                        if house_response.changed() {
+                            self.show_house = Some(house);
+                        }
+                        let mut details = self.show_details.unwrap_or(!compact);
+                        let details_response = ui.checkbox(&mut details, "Inspector");
+                        self.remember("panels.details", &details_response);
+                        if details_response.changed() {
+                            self.show_details = Some(details);
+                        }
+                        if self.button(ui, "design.add", "Add") {
+                            let project = self.session.project.clone();
+                            self.begin_add(&project);
+                        }
+                    }
+                });
+            }
         });
     }
     pub(super) fn setup_guidance(&mut self, ui: &mut egui::Ui, p: &mut Project) {
@@ -149,15 +395,17 @@ impl DesignerApp {
         };
         let empty = run.cabinets.is_empty() && run.appliance_openings.is_empty();
         if empty {
-            ui.label("Next: check this run's measured length, reserve appliance spaces, then choose a cabinet preset in House.");
+            ui.label(
+                "Choose a cabinet for this run with Add, or click an empty area in the elevation.",
+            );
         } else if run.cabinets.is_empty() {
             ui.label(
-                "Next: choose a free gap and add cabinet presets or request a fit suggestion.",
+                "Choose a cabinet for an open area with Add, or click that area in the elevation.",
             );
         }
     }
     pub(super) fn issues_panel(&mut self, ctx: &egui::Context, enabled: bool) {
-        egui::TopBottomPanel::bottom("issues").resizable(true).default_height(88.).min_height(35.).max_height(180.).show(ctx,|ui|{
+        egui::TopBottomPanel::bottom("issues").resizable(true).default_height(if self.show_checks {155.} else {38.}).min_height(35.).max_height(210.).show(ctx,|ui|{
             if !enabled{ui.disable();}
             let mut groups:BTreeMap<(u8,String,String,String,String),Vec<Issue>>=BTreeMap::new();
             for issue in &self.session.design.issues{
@@ -166,9 +414,11 @@ impl DesignerApp {
             }
             ui.horizontal_wrapped(|ui|{
                 ui.strong(format!("Review · {} task(s)",groups.len()));
+                let r=ui.checkbox(&mut self.show_checks,"Show checks");self.remember("checks.toggle",&r);
                 if !self.field_errors.is_empty(){ui.colored_label(Color32::from_rgb(170,45,25),"Last edit rejected — accepted design unchanged. Correct the marked field.");}
                 else{ui.label(&self.status);}
             });
+            if !self.show_checks { return; }
             egui::ScrollArea::vertical().id_salt("issues_scroll").show(ui,|ui|{
                 if groups.is_empty()&&self.field_errors.is_empty(){ui.colored_label(Color32::from_rgb(30,111,106),"Accepted design has no issues. Review the cutting plan before making cuts.");}
                 for (i,((severity,name,_owner,field,message),members)) in groups.into_iter().enumerate(){
@@ -268,14 +518,6 @@ impl DesignerApp {
             .unwrap_or_else(|| id.into())
     }
 }
-fn short_name(s: &str, limit: usize) -> String {
-    if s.chars().count() > limit {
-        format!("{}…", s.chars().take(limit).collect::<String>())
-    } else {
-        s.into()
-    }
-}
-
 pub(super) fn issue_owner_for(project: &Project, id: &str) -> String {
     project
         .rooms

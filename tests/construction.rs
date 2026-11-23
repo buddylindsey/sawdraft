@@ -167,3 +167,30 @@ fn upper_height_and_closed_box_are_separate_from_platform() {
     assert_eq!(d.parts.iter().filter(|p| p.role == "case-top").count(), 1);
     assert!(!d.parts.iter().any(|p| p.role == "platform"));
 }
+
+#[test]
+fn assembly_reference_only_includes_the_cabinets_actual_work() {
+    let drawers = calculate(&fixture(CabinetKind::Base));
+    let steps = drawers.assemblies[0].steps.join(" ");
+    assert!(steps.contains("drawer bottoms/hooks"));
+    assert!(!steps.contains("hinges"));
+    assert!(steps.contains("independent kick plate"));
+    assert!(
+        !drawers.assemblies[0].steps[0].starts_with("1."),
+        "Presentation supplies numbering once"
+    );
+    let upper = calculate(&fixture(CabinetKind::Upper));
+    let steps = upper.assemblies[0].steps.join(" ");
+    assert!(steps.contains("hinges"));
+    assert!(!steps.contains("drawer bottoms/hooks"));
+    assert!(!steps.contains("kick plate"));
+    assert!(steps.contains("mounting supports"));
+    let mut no_base = fixture(CabinetKind::Base);
+    no_base.rooms[0].runs[0].platform.enabled = false;
+    assert!(
+        !calculate(&no_base).assemblies[0]
+            .steps
+            .join(" ")
+            .contains("kick plate")
+    );
+}

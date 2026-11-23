@@ -3,7 +3,7 @@ use cabinet_designer::{
     defaults,
     measure::Length,
     model::*,
-    ui::{DesignerApp, Workspace},
+    ui::{DesignerApp, Destination, Workspace},
 };
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 fn frame(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) -> String {
@@ -94,6 +94,7 @@ fn fixture() -> DesignerApp {
     );
     app.session.path = None;
     app.workspace = Workspace::Purchases;
+    app.destination = Destination::Materials;
     app.session.design = Design {
         parts: vec![Part {
             id: "panel".into(),
@@ -143,8 +144,8 @@ fn buying_rows_show_physical_stock_and_hardware_package_contents_then_reveal_det
         text.contains("Buy 2 packages · 3 pairs per package"),
         "{text}"
     );
-    assert!(text.contains("Buy for this scope"));
-    assert!(text.contains("Share of house purchases"));
+    assert!(text.contains("Purchase scope and cost allocation"));
+    assert!(!text.contains("Share of house purchases"));
     assert!(text.contains("Our house"));
     assert!(text.contains("2 sheets to buy"));
     assert!(text.contains("Sheet goods"));
@@ -193,6 +194,7 @@ fn allocations_hide_buy_rows_and_missing_prices_stay_explicit() {
     for _ in 0..3 {
         frame(&ctx, &mut app, vec![]);
     }
+    click(&ctx, &mut app, "shopping.basis.options");
     click(&ctx, &mut app, "shopping.basis.allocation");
     let text = frame(&ctx, &mut app, vec![]);
     assert!(text.contains("Share of house purchase cost"), "{text}");
@@ -251,6 +253,7 @@ fn cutting_view_groups_raw_blanks_before_stock_layouts() {
     let ctx = egui::Context::default();
     let mut app = fixture();
     app.workspace = Workspace::Cutting;
+    app.destination = Destination::Workshop;
     for _ in 0..3 {
         frame(&ctx, &mut app, vec![]);
     }
@@ -295,6 +298,7 @@ fn later_map_link_brings_its_heading_into_view_after_first_layout() {
     let cuts = cabinet_designer::cutting::optimize(&app.session.project, &app.session.design);
     assert_eq!(cuts.sheets.len(), 8);
     app.workspace = Workspace::Cutting;
+    app.destination = Destination::Workshop;
     for _ in 0..4 {
         frame(&ctx, &mut app, vec![]);
     }
@@ -310,7 +314,9 @@ fn later_map_link_brings_its_heading_into_view_after_first_layout() {
         }
         let map = app.widget_rects[&format!("cutting.map.{target}")];
         assert!(
-            map.min.y >= 250. && map.max.y < 950.,
+            app.widget_rects["cutting.viewport"]
+                .expand(1.)
+                .contains_rect(map),
             "Linked map is not fully visible: {map:?}"
         );
     }

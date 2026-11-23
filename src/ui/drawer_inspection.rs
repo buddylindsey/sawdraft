@@ -224,7 +224,7 @@ impl DesignerApp {
             ui.small(format!("Box sides and ends use {}; bottom uses {}. Groove depth {} and bottom recess {} are profile-driven. Supported machining is restricted to the embedded verified slide template; custom slide dimensions may remain provisional.",
                 profile.drawer_material, profile.drawer_bottom_material, profile.drawer_groove_depth, profile.drawer_bottom_recess));
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if self.button(ui, "drawer.equalize", "Equalize drawer fronts")
                 && let Some(cab) = project.cabinet_mut(&cabinet_id)
                 && let Some(section) = cab

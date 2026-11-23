@@ -49,6 +49,7 @@ impl DesignerApp {
         });
         egui::ScrollArea::vertical().id_salt(("cutting", self.cutting_tab as u8)).show(ui, |ui| {
             for issue in &report.cuts.issues { ui.colored_label(Color32::from_rgb(163,69,25), issue); }
+            self.widget_rects.insert("cutting.viewport".into(),ui.clip_rect());
             match self.cutting_tab {
                 Tab::Blanks => {
                     ui.heading("Raw blank schedule");
@@ -67,7 +68,7 @@ impl DesignerApp {
                                 for member in &batch.members {
                                     ui.horizontal_wrapped(|ui| {
                                         ui.label(format!("{} × {} · {}", member.quantity, member.part.name, crate::workshop::cabinet_name(&report.project, member.part)));
-                                        if self.button(ui, &format!("blank.part.{}", member.part.id), "Inspect part") { self.select(member.part.id.clone()); }
+                                        if self.button(ui, &format!("blank.part.{}", member.part.id), "Inspect part") { self.open_detail(member.part.id.clone()); }
                                     });
                                 let labels = egui::CollapsingHeader::new("Labels & maps").id_salt((&member.part.id, "blank_labels")).show(ui, |ui| {
                                     ui.small(format!("Label {} · {} allocated copies", member.part.id, member.quantity));
@@ -91,7 +92,7 @@ impl DesignerApp {
                         ui.group(|ui| {
                             ui.strong(format!("{} × {} · {}", uncut.quantity, uncut.part.name, crate::workshop::cabinet_name(&report.project, uncut.part)));
                             ui.label(&uncut.reason);
-                            if self.button(ui, &format!("cutting.excluded.{}", uncut.part.id), "Inspect part") { self.select(uncut.part.id.clone()); }
+                            if self.button(ui, &format!("cutting.excluded.{}", uncut.part.id), "Inspect part") { self.open_detail(uncut.part.id.clone()); }
                         });
                     }
                 }
@@ -186,7 +187,7 @@ impl DesignerApp {
                 );
             }
             if response.clicked() {
-                self.select(placement.part_id.clone());
+                self.open_detail(placement.part_id.clone());
             }
             if let Some(part) = report
                 .design

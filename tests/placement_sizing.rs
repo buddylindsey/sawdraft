@@ -59,6 +59,24 @@ fn click(ctx: &egui::Context, a: &mut DesignerApp, key: &str) {
     }
     frame(ctx, a, vec![]);
 }
+fn choose_preset(ctx: &egui::Context, a: &mut DesignerApp, upper: bool) {
+    if !a.widget_rects.contains_key("insert.choice") {
+        click(ctx, a, "design.add");
+    }
+    if upper {
+        click(ctx, a, "insert.band.upper");
+    }
+    click(ctx, a, "insert.choice");
+    click(
+        ctx,
+        a,
+        if upper {
+            "insert.choice.Upper"
+        } else {
+            "insert.choice.ThreeDrawers"
+        },
+    );
+}
 fn edit(ctx: &egui::Context, a: &mut DesignerApp, key: &str, value: &str) {
     click(ctx, a, key);
     let command = Modifiers {
@@ -104,12 +122,12 @@ fn thirty_inch_space_prompts_before_add_and_cancel_escape_and_undo_are_safe() {
     let mut a = app(project("30"));
     frame(&ctx, &mut a, vec![]);
     let before = a.session.project.clone();
-    click(&ctx, &mut a, "preset.three");
+    choose_preset(&ctx, &mut a, false);
     assert_eq!(a.session.project, before);
     assert!(a.widget_rects.contains_key("insert.width"));
     click(&ctx, &mut a, "insert.cancel");
     assert_eq!(a.session.project, before);
-    click(&ctx, &mut a, "preset.three");
+    choose_preset(&ctx, &mut a, false);
     frame(
         &ctx,
         &mut a,
@@ -124,7 +142,7 @@ fn thirty_inch_space_prompts_before_add_and_cancel_escape_and_undo_are_safe() {
     frame(&ctx, &mut a, vec![]);
     assert_eq!(a.session.project, before);
     assert!(!a.widget_rects.contains_key("insert.width"));
-    click(&ctx, &mut a, "preset.three");
+    choose_preset(&ctx, &mut a, false);
     click(&ctx, &mut a, "insert.add");
     let cabinet = a
         .session
@@ -155,7 +173,7 @@ fn narrow_upper_preserves_mount_envelope_and_adjustable_shelf() {
         )
     };
     let before = a.session.project.clone();
-    click(&ctx, &mut a, "preset.upper");
+    choose_preset(&ctx, &mut a, true);
     assert_eq!(a.session.project, before);
     edit(&ctx, &mut a, "insert.width", "28");
     click(&ctx, &mut a, "insert.add");
@@ -199,7 +217,7 @@ fn changed_revision_invalidates_width_dialog_without_adding_anything() {
     let ctx = egui::Context::default();
     let mut a = app(project("30"));
     frame(&ctx, &mut a, vec![]);
-    click(&ctx, &mut a, "preset.three");
+    choose_preset(&ctx, &mut a, false);
     a.session.project.revision += 1;
     let before = a.session.project.clone();
     frame(&ctx, &mut a, vec![]);
@@ -262,10 +280,12 @@ fn failed_vanity_preserves_selected_space_for_the_next_individual_cabinet() {
     select_empty(&ctx, &mut a);
     let before = a.session.project.clone();
     let selected = a.selected.clone();
+    click(&ctx, &mut a, "insert.more_layouts");
     click(&ctx, &mut a, "preset.vanity");
     assert_eq!(a.session.project, before);
     assert_eq!(a.selected, selected);
-    click(&ctx, &mut a, "preset.three");
+    choose_preset(&ctx, &mut a, false);
+    click(&ctx, &mut a, "insert.add");
     let c = a
         .session
         .project

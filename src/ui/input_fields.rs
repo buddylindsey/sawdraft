@@ -18,7 +18,7 @@ impl DesignerApp {
                 format!(
                     "Not applied: {attempt}. Accepted value: {}. {error}",
                     if accepted.is_empty() {
-                        "automatic / unknown"
+                        "not specified"
                     } else {
                         accepted
                     }
@@ -54,12 +54,23 @@ impl DesignerApp {
         let accepted = value.map(|v| self.units.input(v)).unwrap_or_default();
         let exact = value
             .map(|v| v.to_string())
-            .unwrap_or_else(|| "automatic / unknown".into());
+            .unwrap_or_else(|| "not specified".into());
+        let automatic = key.starts_with("front.")
+            || key.starts_with("drawer.")
+            || key.starts_with("section.")
+            || key == "fridge.top_height";
+        let hint = if !optional {
+            "Measurement"
+        } else if automatic {
+            "Automatic"
+        } else {
+            "Not specified"
+        };
         let mut commit = None;
         ui.horizontal_wrapped(|ui|{
             ui.label(label);
             let text=self.buffers.entry(key.into()).or_insert_with(||accepted.clone());
-            let r=ui.add(egui::TextEdit::singleline(text).id_salt(key).hint_text(if optional{"auto / unknown"}else{"measurement"}).desired_width(105.));
+            let r=ui.add(egui::TextEdit::singleline(text).id_salt(key).hint_text(hint).desired_width(105.));
             if r.changed(){self.dirty_fields.insert(key.into());}
             if (r.lost_focus()||r.has_focus()&&ui.input(|i|i.key_pressed(egui::Key::Enter))) && self.dirty_fields.remove(key){commit=Some(text.clone());}
             self.remember(key,&r);
@@ -90,7 +101,7 @@ impl DesignerApp {
                         format!(
                             "Not applied: {attempt}. Accepted value: {}. {error}",
                             if accepted.is_empty() {
-                                "automatic / unknown"
+                                "not specified"
                             } else {
                                 &accepted
                             }

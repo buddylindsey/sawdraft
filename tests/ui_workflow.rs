@@ -100,7 +100,7 @@ fn persisted_hardware_defaults_update_inherited_cabinets_and_keep_overrides() {
     let mut app = isolated_app(project);
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
-    click(&ctx, &mut app, "preset.three");
+    add_preset(&ctx, &mut app, "three");
     let inherited_id = app.cabinet_id.clone().unwrap();
     assert_eq!(
         app.session
@@ -242,12 +242,15 @@ fn elevation_drag_snaps_and_zoom_does_not_change_source_dimensions() {
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_room");
     click(&ctx, &mut app, "add_run");
-    click(&ctx, &mut app, "preset.three");
+    add_preset(&ctx, &mut app, "three");
     let id = app.cabinet_id.clone().unwrap();
     let original = app.session.project.cabinet(&id).unwrap().2.clone();
-    click(&ctx, &mut app, "workspace.Elevation");
+    click(&ctx, &mut app, "destination.Design");
     assert_eq!(app.workspace, Workspace::Elevation);
     assert!(!app.widget_rects.contains_key("workspace.Plan"));
+    for _ in 0..40 {
+        frame(&ctx, &mut app, vec![]);
+    }
     let rect = app.widget_rects[&format!("drawing.{id}")];
     let start = rect.center();
     let scale = rect.width() / original.width.inches() as f32;
@@ -313,12 +316,12 @@ fn elevation_drag_snaps_and_zoom_does_not_change_source_dimensions() {
         original.width,
         "Inspection zoom never changes source dimensions"
     );
-    click(&ctx, &mut app, "workspace.Purchases");
+    click(&ctx, &mut app, "destination.Materials");
     assert!(
         app.widget_rects.contains_key("project.catalog"),
         "Purchase review provides a route to enter prices"
     );
-    click(&ctx, &mut app, "workspace.Cutting");
+    click(&ctx, &mut app, "destination.Workshop");
     assert!(
         app.widget_rects.keys().any(|k| k.starts_with("cutting.")),
         "Ready ordinary drawer parts receive selectable stock placements"
@@ -333,13 +336,14 @@ fn generated_cabinet_import_is_validated_previewed_and_cancellable() {
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_room");
     click(&ctx, &mut app, "add_run");
-    click(&ctx, &mut app, "preset.three");
+    add_preset(&ctx, &mut app, "three");
     let id = app.cabinet_id.clone().unwrap();
     let json = serde_json::to_string_pretty(
         &cabinet_designer::persistence::cabinet_document(&app.session.project, &id).unwrap(),
     )
     .unwrap();
     let before = app.session.project.clone();
+    click(&ctx, &mut app, "file.menu");
     click(&ctx, &mut app, "import");
     click(&ctx, &mut app, "import.text");
     frame(&ctx, &mut app, vec![Event::Text(json.clone())]);
@@ -352,6 +356,7 @@ fn generated_cabinet_import_is_validated_previewed_and_cancellable() {
     );
     click(&ctx, &mut app, "preview.cancel");
     assert_eq!(app.session.project, before);
+    click(&ctx, &mut app, "file.menu");
     click(&ctx, &mut app, "import");
     click(&ctx, &mut app, "import.preview");
     click(&ctx, &mut app, "preview.apply");
@@ -391,9 +396,60 @@ fn frame(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) {
     );
 }
 fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
+    if (key.starts_with("front.") || key.starts_with("section."))
+        && !app.widget_rects.contains_key(key)
+    {
+        click(ctx, app, "cabinet.arrangement");
+    }
+    if (key.starts_with("fridge.")
+        || matches!(
+            key,
+            "cabinet.mount"
+                | "cabinet.scribe_left"
+                | "cabinet.scribe_right"
+                | "cabinet.min_width"
+                | "cabinet.max_width"
+        ))
+        && !app.widget_rects.contains_key(key)
+    {
+        click(ctx, app, "cabinet.fitting");
+    }
     // Let newly opened/closed windows finish positioning before locating a real pointer target.
     for _ in 0..4 {
         frame(ctx, app, vec![]);
+    }
+    if key.starts_with("insert.choice.") {
+        for _ in 0..12 {
+            let target = app.widget_rects.get(key).copied();
+            let viewport = app.widget_rects.get("insert.choices_viewport").copied();
+            if let (Some(target), Some(viewport)) = (target, viewport) {
+                if viewport.contains(target.center()) {
+                    break;
+                }
+                let delta = if target.center().y > viewport.bottom() {
+                    -180.
+                } else {
+                    180.
+                };
+                frame(
+                    ctx,
+                    app,
+                    vec![
+                        Event::PointerMoved(viewport.center()),
+                        Event::MouseWheel {
+                            unit: egui::MouseWheelUnit::Point,
+                            delta: Vec2::new(0., delta),
+                            modifiers: Modifiers::NONE,
+                        },
+                    ],
+                );
+                for _ in 0..6 {
+                    frame(ctx, app, vec![]);
+                }
+            } else {
+                break;
+            }
+        }
     }
     // Scroll a real properties/tree viewport when a required input is below its visible area.
     for _ in 0..16 {
@@ -457,6 +513,29 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
     );
     frame(ctx, app, vec![]);
 }
+fn choose_preset(ctx: &egui::Context, app: &mut DesignerApp, preset: &str) {
+    if !app.widget_rects.contains_key("insert.choice") {
+        click(ctx, app, "design.add");
+    }
+    if preset == "upper" {
+        click(ctx, app, "insert.band.upper");
+    }
+    click(ctx, app, "insert.choice");
+    let choice = match preset {
+        "three" => "ThreeDrawers",
+        "sink" => "Sink",
+        "upper" => "Upper",
+        "doors" => "Doors",
+        "drawer_doors" => "DrawerDoors",
+        "tall" => "Tall",
+        _ => panic!("Unknown preset"),
+    };
+    click(ctx, app, &format!("insert.choice.{choice}"));
+}
+fn add_preset(ctx: &egui::Context, app: &mut DesignerApp, preset: &str) {
+    choose_preset(ctx, app, preset);
+    click(ctx, app, "insert.add");
+}
 fn edit(ctx: &egui::Context, app: &mut DesignerApp, key: &str, text: &str) {
     click(ctx, app, key);
     let command = Modifiers {
@@ -499,9 +578,9 @@ fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
     edit(&ctx, &mut app, "room.ceiling", "108");
     click(&ctx, &mut app, "add_run");
     assert_eq!(app.session.project.rooms[0].runs.len(), 1);
-    click(&ctx, &mut app, "preset.three");
+    add_preset(&ctx, &mut app, "three");
     assert_eq!(app.session.project.rooms[0].runs[0].cabinets.len(), 1);
-    assert_eq!(app.workspace, Workspace::Cabinet);
+    assert_eq!(app.workspace, Workspace::Elevation);
     let id = app.cabinet_id.clone().unwrap();
     assert_eq!(
         app.session.project.cabinet(&id).unwrap().2.sections[0]
@@ -509,6 +588,7 @@ fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
             .len(),
         3
     );
+    click(&ctx, &mut app, "cabinet.inspect");
     assert!(app.widget_rects.contains_key("view.Front"));
     edit(&ctx, &mut app, "cabinet.width", "42 1/2");
     assert_eq!(
@@ -545,7 +625,7 @@ fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
     assert!(app.widget_rects.contains_key("part.edit_cabinet"));
     click(&ctx, &mut app, "part.edit_cabinet");
     assert_eq!(app.selected, id);
-    click(&ctx, &mut app, "preset.sink");
+    add_preset(&ctx, &mut app, "sink");
     assert_eq!(
         app.session
             .project
@@ -576,7 +656,7 @@ fn fitting_is_previewed_and_cancel_does_not_change_the_design() {
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_room");
     click(&ctx, &mut app, "add_run");
-    click(&ctx, &mut app, "preset.three");
+    add_preset(&ctx, &mut app, "three");
     let run_id = app.run_id.clone();
     click(&ctx, &mut app, &format!("tree.{run_id}"));
     let before = app.session.project.clone();
@@ -596,7 +676,7 @@ fn appliance_reservation_drawer_inspection_and_deletion_leave_a_real_gap() {
     let mut app = isolated_app(defaults::empty_project());
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
-    click(&ctx, &mut app, "workspace.Elevation");
+    click(&ctx, &mut app, "destination.Design");
     select_first_empty(&ctx, &mut app);
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.Dishwasher");
@@ -608,7 +688,7 @@ fn appliance_reservation_drawer_inspection_and_deletion_leave_a_real_gap() {
     click(&ctx, &mut app, "insert.add");
     let opening = app.session.project.rooms[0].runs[0].appliance_openings[0].clone();
     assert_eq!(opening.width, Length::whole(24));
-    click(&ctx, &mut app, "preset.three");
+    add_preset(&ctx, &mut app, "three");
     let id = app.cabinet_id.clone().unwrap();
     assert!(app.session.project.cabinet(&id).unwrap().2.offset >= opening.offset + opening.width);
     let front = app.session.project.cabinet(&id).unwrap().2.sections[0].fronts[1]
@@ -658,7 +738,7 @@ fn canceling_new_appliance_clears_the_temporary_selection() {
     let mut app = isolated_app(defaults::empty_project());
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
-    click(&ctx, &mut app, "workspace.Elevation");
+    click(&ctx, &mut app, "destination.Design");
     select_first_empty(&ctx, &mut app);
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.Refrigerator");
@@ -707,7 +787,7 @@ fn refrigerator_alignment_control_updates_the_saved_link() {
 }
 
 #[test]
-fn shopping_scope_stays_captured_until_use_selected_is_clicked() {
+fn shopping_scope_stays_stable_until_an_explicit_target_is_chosen() {
     let project = cabinet_designer::persistence::parse_project(include_str!(
         "../examples/layout-refinements.cabinet.json"
     ))
@@ -717,9 +797,9 @@ fn shopping_scope_stays_captured_until_use_selected_is_clicked() {
     let mut app = isolated_app(project);
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, &format!("tree.{first}"));
+    click(&ctx, &mut app, "destination.Materials");
     click(&ctx, &mut app, "scope.selector");
-    click(&ctx, &mut app, "scope.Cabinet");
-    click(&ctx, &mut app, "workspace.Purchases");
+    click(&ctx, &mut app, &format!("target.cabinet.{first}"));
     fn visible_text(ctx: &egui::Context, app: &mut DesignerApp) -> String {
         let output = ctx.run(
             RawInput {
@@ -753,17 +833,21 @@ fn shopping_scope_stays_captured_until_use_selected_is_clicked() {
         out
     }
     assert!(
-        visible_text(&ctx, &mut app).contains("Shopping & Building · cabinet · Kitchen drawers")
+        visible_text(&ctx, &mut app)
+            .contains("Materials · cabinet · Kitchen / Main sink run / Kitchen drawers")
     );
+    click(&ctx, &mut app, "destination.Design");
     click(&ctx, &mut app, "tree.example-second");
-    click(&ctx, &mut app, "workspace.Purchases");
-    assert!(
-        visible_text(&ctx, &mut app).contains("Shopping & Building · cabinet · Kitchen drawers")
-    );
-    click(&ctx, &mut app, "scope.use_selected");
+    click(&ctx, &mut app, "destination.Materials");
     assert!(
         visible_text(&ctx, &mut app)
-            .contains("Shopping & Building · cabinet · Second drawer cabinet")
+            .contains("Materials · cabinet · Kitchen / Main sink run / Kitchen drawers")
+    );
+    click(&ctx, &mut app, "scope.selector");
+    click(&ctx, &mut app, "target.cabinet.example-second");
+    assert!(
+        visible_text(&ctx, &mut app)
+            .contains("Materials · cabinet · Kitchen / Main sink run / Second drawer cabinet")
     );
 }
 
@@ -803,7 +887,7 @@ fn rejected_dimensions_restore_accepted_value_and_are_not_retried() {
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
     edit(&ctx, &mut app, "run.length", "60");
-    click(&ctx, &mut app, "preset.three");
+    add_preset(&ctx, &mut app, "three");
     let id = app.cabinet_id.clone().unwrap();
     let before = app.session.project.clone();
     edit(&ctx, &mut app, "cabinet.width", "80");
@@ -849,7 +933,7 @@ fn readable_units_and_untouched_fields_do_not_change_the_exact_design() {
     let mut app = isolated_app(defaults::empty_project());
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
-    click(&ctx, &mut app, "preset.three");
+    add_preset(&ctx, &mut app, "three");
     click(&ctx, &mut app, "cabinet.drawer.1");
     let before = app.session.project.clone();
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
@@ -900,9 +984,9 @@ fn minimum_window_keeps_canvas_and_essential_controls_reachable() {
         );
         for key in [
             "save",
-            "export",
-            "scope.selector",
-            "scope.use_selected",
+            "design.add",
+            "destination.Design",
+            "destination.Workshop",
             "panels.house",
             "panels.details",
             "units.selector",
@@ -1015,7 +1099,7 @@ fn accepted_save_does_not_capture_a_rejected_dimension() {
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
     edit(&ctx, &mut app, "run.length", "60");
-    click(&ctx, &mut app, "preset.three");
+    add_preset(&ctx, &mut app, "three");
     let id = app.cabinet_id.clone().unwrap();
     let path = std::env::temp_dir().join(format!("ux-save-{}.json", uuid::Uuid::new_v4()));
     app.session.path = Some(path.clone());
@@ -1179,7 +1263,7 @@ fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
         &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
     );
     let before = app.session.project.clone();
-    click(&ctx, &mut app, "preset.three");
+    choose_preset(&ctx, &mut app, "three");
     assert_eq!(before, app.session.project);
     assert!(
         app.widget_rects.contains_key("insert.width"),
@@ -1201,7 +1285,7 @@ fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
 }
 
 #[test]
-fn changing_island_face_requires_reselecting_empty_space_before_sidebar_add() {
+fn canceling_an_island_draft_allows_a_new_face_without_reusing_its_space() {
     use cabinet_designer::model::{Cabinet, Run, RunKind};
     let mut p = defaults::empty_project();
     let mut run = Run::new("Island", RunKind::Island);
@@ -1230,11 +1314,9 @@ fn changing_island_face_requires_reselecting_empty_space_before_sidebar_add() {
         &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
     );
     let before = app.session.project.clone();
+    click(&ctx, &mut app, "insert.cancel");
     click(&ctx, &mut app, "layout.row.1");
-    click(&ctx, &mut app, "preset.three");
     assert_eq!(before, app.session.project);
-    let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
-    assert!(text.contains("Select an empty area again"), "{text}");
     // Choosing a new target on Face 2 restores the normal Add here workflow.
     let gap = cabinet_designer::layout::gaps(
         &app.session.project,
@@ -1260,4 +1342,145 @@ fn changing_island_face_requires_reselecting_empty_space_before_sidebar_add() {
         .2;
     assert_eq!(c.row, 1);
     assert_eq!(c.offset, Length::ZERO);
+}
+
+#[test]
+fn persona_destinations_are_pure_and_keep_tools_in_their_task() {
+    use cabinet_designer::ui::Destination;
+    let p = cabinet_designer::persistence::parse_project(include_str!(
+        "../examples/layout-refinements.cabinet.json"
+    ))
+    .unwrap();
+    let mut app = isolated_app(p);
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut app, vec![]);
+    let before = app.session.project.clone();
+    for (key, destination) in [
+        ("Materials", Destination::Materials),
+        ("Workshop", Destination::Workshop),
+        ("Progress", Destination::Progress),
+        ("Design", Destination::Design),
+    ] {
+        click(&ctx, &mut app, &format!("destination.{key}"));
+        assert_eq!(app.destination, destination);
+        assert_eq!(
+            app.session.project, before,
+            "Navigation never changes project data"
+        );
+        assert!(
+            !app.widget_rects.keys().any(|k| k.starts_with("preset.")),
+            "No permanent preset catalog"
+        );
+        if destination != Destination::Design {
+            assert!(!app.widget_rects.contains_key("design.add"));
+            assert!(!app.widget_rects.contains_key("add_run"));
+        }
+        if destination == Destination::Workshop {
+            click(&ctx, &mut app, "workshop.tab.assembly");
+            assert_eq!(app.session.project, before);
+        }
+        if destination == Destination::Progress {
+            let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
+            assert!(
+                text.contains("Availability and orders are not recorded"),
+                "{text}"
+            );
+        }
+    }
+    let mut p = defaults::empty_project();
+    p.rooms.clear();
+    app = isolated_app(p);
+    frame(&ctx, &mut app, vec![]);
+    let empty = app.session.project.clone();
+    for key in ["Materials", "Workshop", "Progress", "Design"] {
+        click(&ctx, &mut app, &format!("destination.{key}"));
+        assert_eq!(app.session.project, empty);
+    }
+}
+
+#[test]
+fn explicit_inspection_returns_to_workshop_and_design_camera_without_editing() {
+    let p = cabinet_designer::persistence::parse_project(include_str!(
+        "../examples/layout-refinements.cabinet.json"
+    ))
+    .unwrap();
+    let first = p.rooms[0].runs[0].cabinets[0].id.clone();
+    let mut app = isolated_app(p);
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, &format!("tree.{first}"));
+    let center = app.widget_rects["drawing.canvas"].center();
+    frame(
+        &ctx,
+        &mut app,
+        vec![
+            Event::PointerMoved(center),
+            Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: Vec2::new(0., 120.),
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    for _ in 0..60 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    let bounds = app.widget_rects[&format!("drawing.{first}")];
+    let before = app.session.project.clone();
+    click(&ctx, &mut app, "cabinet.inspect");
+    assert_eq!(app.workspace, Workspace::Cabinet);
+    click(&ctx, &mut app, "detail.back");
+    for _ in 0..8 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert_eq!(app.workspace, Workspace::Elevation);
+    let restored = app.widget_rects[&format!("drawing.{first}")];
+    assert!(
+        (restored.width() - bounds.width()).abs() < 0.1,
+        "{bounds:?} -> {restored:?}"
+    );
+    assert_eq!(app.session.project, before);
+    click(&ctx, &mut app, "destination.Workshop");
+    click(&ctx, &mut app, "workshop.tab.assembly");
+    click(
+        &ctx,
+        &mut app,
+        &format!("workshop.assembly.cabinet.{first}"),
+    );
+    assert_eq!(app.workspace, Workspace::Cabinet);
+    click(&ctx, &mut app, "detail.back");
+    assert_eq!(app.destination, cabinet_designer::ui::Destination::Workshop);
+    assert_eq!(
+        app.workshop_tab,
+        cabinet_designer::ui::WorkshopTab::Assembly
+    );
+    assert_eq!(app.session.project, before);
+}
+
+#[test]
+fn deleting_a_report_target_requires_an_explicit_new_target() {
+    let p = cabinet_designer::persistence::parse_project(include_str!(
+        "../examples/layout-refinements.cabinet.json"
+    ))
+    .unwrap();
+    let first = p.rooms[0].runs[0].cabinets[0].id.clone();
+    let ctx = egui::Context::default();
+    let mut app = isolated_app(p);
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "destination.Materials");
+    click(&ctx, &mut app, "scope.selector");
+    click(&ctx, &mut app, &format!("target.cabinet.{first}"));
+    click(&ctx, &mut app, "destination.Design");
+    click(&ctx, &mut app, &format!("tree.{first}"));
+    click(&ctx, &mut app, "cabinet.delete");
+    assert!(app.session.project.cabinet(&first).is_none());
+    let after = app.session.project.clone();
+    click(&ctx, &mut app, "destination.Materials");
+    let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
+    assert!(text.contains("Target no longer exists"), "{text}");
+    click(&ctx, &mut app, "scope.selector");
+    click(&ctx, &mut app, "target.project");
+    let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
+    assert!(!text.contains("Target no longer exists"));
+    assert_eq!(app.session.project, after);
 }
