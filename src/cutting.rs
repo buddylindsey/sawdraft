@@ -7,8 +7,17 @@ pub struct CutPlan {
     pub revision: u64,
     pub sheets: Vec<StockPlan>,
     pub boards: Vec<StockPlan>,
+    #[serde(default)]
+    pub schedule_only: Vec<ScheduledBlank>,
     pub exclusions: Vec<Exclusion>,
     pub issues: Vec<String>,
+}
+/// Ready bulk-hardwood blanks without an exact measured-board placement.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ScheduledBlank {
+    pub part_id: String,
+    pub quantity: u32,
+    pub reason: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StockPlan {
@@ -361,6 +370,7 @@ fn optimize_pass(project: &Project, design: &Design, strategy: Strategy) -> CutP
         revision: project.revision,
         sheets: vec![],
         boards: vec![],
+        schedule_only: vec![],
         exclusions: vec![],
         issues: vec![],
     };
@@ -418,6 +428,22 @@ fn optimize_pass(project: &Project, design: &Design, strategy: Strategy) -> CutP
             continue;
         }
         let m = project.material(&p.material_id).unwrap();
+        let bulk = m.kind == MaterialKind::Hardwood && project.bulk_hardwood(&m.id).is_some();
+        if bulk
+            && (m.rough_thickness <= Length::ZERO
+                || m.rough_thickness < p.thickness
+                || !m.purchase_allowance_percent.is_finite()
+                || m.purchase_allowance_percent < 0.)
+        {
+            result.exclusions.push(Exclusion {
+                part_id: p.id.clone(),
+                quantity: p.quantity,
+                reason:
+                    "Invalid rough thickness, incompatible finished thickness or hardwood allowance"
+                        .into(),
+            });
+            continue;
+        }
         let mut failed = 0;
         for instance in 1..=p.quantity {
             let mut old_options = Vec::new();
@@ -471,6 +497,7 @@ fn optimize_pass(project: &Project, design: &Design, strategy: Strategy) -> CutP
                 .stocks
                 .iter()
                 .filter(|s| compatible(m, s, p, settings.use_offcuts))
+                .filter(|s| !bulk || s.existing || s.kind == StockKind::Offcut)
                 .filter(|s| {
                     let used = *allocated.get(&s.id).unwrap_or(&0);
                     let availability = if s.kind == StockKind::Offcut {
@@ -573,7 +600,10 @@ fn optimize_pass(project: &Project, design: &Design, strategy: Strategy) -> CutP
                 failed += 1;
             }
         }
-        if failed > 0 {
+        if failed > 0 && bulk {
+            result.schedule_only.push(ScheduledBlank { part_id: p.id.clone(), quantity: failed,
+                reason: "Ready hardwood schedule; exact board layout unavailable until measured stock is supplied".into() });
+        } else if failed > 0 {
             result.exclusions.push(Exclusion{part_id:p.id.clone(),quantity:failed,reason:"No available compatible stock fits raw dimensions, grain, trim, thickness and manageable panel limits".into()});
         }
     }
@@ -606,6 +636,7 @@ fn optimize_pass(project: &Project, design: &Design, strategy: Strategy) -> CutP
 struct PlanScore {
     excluded_count: u64,
     excluded_area: f64,
+    schedule_only_count: u64,
     cash: Option<i64>,
     purchased_area: f64,
     selected_area: f64,
@@ -623,6 +654,11 @@ fn score(project: &Project, design: &Design, plan: &CutPlan) -> PlanScore {
     let mut score = PlanScore {
         excluded_count: 0,
         excluded_area: 0.,
+        schedule_only_count: plan
+            .schedule_only
+            .iter()
+            .map(|p| u64::from(p.quantity))
+            .sum(),
         cash: Some(0),
         purchased_area: 0.,
         selected_area: 0.,
@@ -668,6 +704,7 @@ impl PlanScore {
         self.excluded_count
             .cmp(&other.excluded_count)
             .then_with(|| self.excluded_area.total_cmp(&other.excluded_area))
+            .then(self.schedule_only_count.cmp(&other.schedule_only_count))
             .then_with(|| {
                 if low_cost {
                     match (self.cash, other.cash) {

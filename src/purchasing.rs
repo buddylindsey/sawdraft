@@ -103,13 +103,18 @@ pub fn contributors(
                 }
             }
         }
-        "estimated_allowance" => {
-            if let Some(material) = line.id.strip_prefix("allowance-") {
-                for part in design
-                    .parts
-                    .iter()
-                    .filter(|p| p.ready && p.material_id == material)
-                {
+        "bulk_hardwood" | "estimated_allowance" => {
+            if let Some(material) = line
+                .id
+                .strip_prefix("allowance-")
+                .or_else(|| line.id.strip_prefix("bulk-"))
+            {
+                for part in design.parts.iter().filter(|p| {
+                    p.ready
+                        && p.material_id == material
+                        && (line.kind != "bulk_hardwood"
+                            || !cuts.exclusions.iter().any(|e| e.part_id == p.id))
+                }) {
                     part_contributions(project, part, None, &mut out);
                 }
             }

@@ -3,6 +3,9 @@ use cabinet_designer::{
 };
 fn fixture() -> Project {
     let mut p = defaults::empty_project();
+    for offer in p.hardwood_purchasing.values_mut() {
+        offer.mode = HardwoodMode::MeasuredBoards;
+    }
     p.rooms[0].id = "room".into();
     let mut r = Run::new("Shared run", RunKind::Wall);
     r.id = "run".into();

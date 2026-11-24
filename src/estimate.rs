@@ -42,6 +42,8 @@ pub struct MaterialConsumption {
     pub selected_stock_board_feet: f64,
     pub estimated_purchase_board_feet: f64,
     pub allowance_percent: f64,
+    pub minimum_blank_width: crate::measure::Length,
+    pub minimum_blank_length: crate::measure::Length,
     pub provisional_square_feet: f64,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -200,13 +202,14 @@ fn part_weights(
     p: &Project,
     d: &Design,
     material: &str,
+    cuts: Option<&CutPlan>,
 ) -> BTreeMap<(String, String, String), f64> {
     let mut w = BTreeMap::new();
-    for part in d
-        .parts
-        .iter()
-        .filter(|x| x.material_id == material && x.ready)
-    {
+    for part in d.parts.iter().filter(|x| {
+        x.material_id == material
+            && x.ready
+            && cuts.is_none_or(|c| !c.exclusions.iter().any(|e| e.part_id == x.id))
+    }) {
         let amount = part.width.inches() * part.length.inches() * part.quantity as f64;
         add_part_weight(p, part, amount, &mut w);
     }
@@ -304,6 +307,9 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
         e.lines.push(PurchaseLine{id:stock.id.clone(),kind:"stock".into(),name:stock.name.clone(),unit:unit(stock.price_unit),required:required as f64,purchase_quantity:packages,existing_quantity:existing,leftover:leftover_area,billed_quantity:billed,unit_price_cents:stock.price_cents,purchase_cost_cents:purchase,consumed_cost_cents:consumed,note:format!("{} selected physical stock pieces; {} sq ft reusable remnants. Existing stock has zero cash purchase; consumption uses catalog replacement valuation. Whole-package surplus: {} pieces.",plans.len(),leftover_area,buying.physical_pieces-u64::from(required))});
     }
     for material in &project.materials {
+        let bulk_offer = project
+            .bulk_hardwood(&material.id)
+            .filter(|_| material.kind == MaterialKind::Hardwood);
         let parts: Vec<_> = design
             .parts
             .iter()
@@ -312,9 +318,12 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
         if parts.is_empty() {
             continue;
         }
+        let valid_ready = |p: &&&Part| {
+            p.ready && (bulk_offer.is_none() || !cuts.exclusions.iter().any(|x| x.part_id == p.id))
+        };
         let raw: f64 = parts
             .iter()
-            .filter(|p| p.ready)
+            .filter(valid_ready)
             .map(|p| p.width.inches() * p.length.inches() * p.quantity as f64 / 144.)
             .sum();
         let provisional: f64 = parts
@@ -326,7 +335,7 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
         let finished: f64 = if hardwood {
             parts
                 .iter()
-                .filter(|p| p.ready)
+                .filter(valid_ready)
                 .map(|p| {
                     p.finished_width.inches()
                         * p.finished_length.inches()
@@ -339,7 +348,11 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
             0.
         };
         let rough = if hardwood {
-            raw * material.rough_thickness.max(material.thickness).inches()
+            raw * if bulk_offer.is_some() {
+                material.rough_thickness.inches()
+            } else {
+                material.rough_thickness.max(material.thickness).inches()
+            }
         } else {
             0.
         };
@@ -389,10 +402,67 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
             finished_board_feet: finished,
             rough_required_board_feet: rough,
             selected_stock_board_feet: selected,
-            estimated_purchase_board_feet: supplied + extra,
+            estimated_purchase_board_feet: if bulk_offer.is_some() {
+                target
+            } else {
+                supplied + extra
+            },
             allowance_percent: material.purchase_allowance_percent,
+            minimum_blank_width: parts
+                .iter()
+                .filter(valid_ready)
+                .map(|p| p.width)
+                .max()
+                .unwrap_or(crate::measure::Length::ZERO),
+            minimum_blank_length: parts
+                .iter()
+                .filter(valid_ready)
+                .map(|p| p.length)
+                .max()
+                .unwrap_or(crate::measure::Length::ZERO),
         });
-        if extra > 0.000001 {
+        if let Some(offer) = bulk_offer {
+            let price = offer.price_per_board_foot_cents;
+            let cost = if extra == 0. {
+                Some(0)
+            } else {
+                price.and_then(|v| checked_money(v as f64 * extra))
+            };
+            // Physical-placement consumption already has its own replacement valuation above.
+            let allocated_rough: f64 = cuts
+                .boards
+                .iter()
+                .filter(|b| b.material_id == material.id)
+                .flat_map(|b| &b.placements)
+                .map(|p| {
+                    p.width.inches() * p.length.inches() * material.rough_thickness.inches() / 144.
+                })
+                .sum();
+            let remaining_consumption = (rough - allocated_rough).max(0.);
+            let consumed = if remaining_consumption == 0. {
+                Some(0)
+            } else {
+                price.and_then(|v| checked_money(v as f64 * remaining_consumption))
+            };
+            allocate(
+                project,
+                &mut scopes,
+                cost,
+                &part_weights(project, design, &material.id, Some(cuts)),
+            );
+            if price.is_none() && extra > 0. {
+                e.missing_prices
+                    .push(format!("{} bulk hardwood", material.name));
+            }
+            e.lines.push(PurchaseLine {
+                id: format!("bulk-{}", material.id), kind: "bulk_hardwood".into(),
+                name: format!("{} {} rough", material.name, material.rough_thickness),
+                unit: "board foot estimate".into(), required: target, purchase_quantity: 0,
+                existing_quantity: 0, leftover: 0., billed_quantity: extra,
+                unit_price_cents: price, purchase_cost_cents: cost, consumed_cost_cents: consumed,
+                note: format!("Gross target includes {:.2}% allowance once; {:.3} board ft of selected measured supply credited once; {:.3} board ft new bulk purchase. Volume estimate requires suitable usable widths and lengths; no exact board layout implied.", material.purchase_allowance_percent, supplied, extra),
+            });
+        } else if extra > 0.000001 {
             let price = project
                 .stocks
                 .iter()
@@ -413,7 +483,7 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
                 project,
                 &mut scopes,
                 cost,
-                &part_weights(project, design, &material.id),
+                &part_weights(project, design, &material.id, None),
             );
             if price.is_none() {
                 e.missing_prices

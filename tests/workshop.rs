@@ -32,6 +32,9 @@ fn part(id: &str, material: &str, w: &str, lng: &str, quantity: u32) -> Part {
 }
 fn fixture() -> Project {
     let mut p = defaults::empty_project();
+    for offer in p.hardwood_purchasing.values_mut() {
+        offer.mode = HardwoodMode::MeasuredBoards;
+    }
     p.id = "workshop-fixture".into();
     p.revision = 42;
     p.rooms[0].id = "room-a".into();

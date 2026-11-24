@@ -1,4 +1,4 @@
-//! Human workshop summaries derived from the same allocated blanks and rounded purchases.
+//! Human workshop summaries derived from allocated and schedule-only blanks and rounded purchases.
 //! No persistent design state or purchase rounding is introduced here.
 use crate::{
     cutting::{CutPlan, StockPlan},
@@ -31,6 +31,8 @@ pub struct BlankMember<'a> {
     pub part: &'a Part,
     pub quantity: u32,
     pub plan_ids: Vec<String>,
+    pub allocated_quantity: u32,
+    pub schedule_only_quantity: u32,
 }
 pub struct BlankBatch<'a> {
     pub width: Length,
@@ -73,6 +75,7 @@ pub struct WorkshopSummary<'a> {
     pub hardwood: Vec<StockGroup<'a>>,
     pub hardware: Vec<&'a PurchaseLine>,
     pub reserves: Vec<&'a PurchaseLine>,
+    pub bulk_hardwood: Vec<&'a PurchaseLine>,
     pub blank_groups: Vec<BlankGroup<'a>>,
     pub stock_batches: Vec<StockBatch<'a>>,
     pub uncut: Vec<Uncut<'a>>,
@@ -84,6 +87,8 @@ pub struct WorkshopSummary<'a> {
     pub reserve_board_feet: f64,
     pub allocated_blanks: u64,
     pub unallocated_blanks: u64,
+    pub scheduled_blanks: u64,
+    pub schedule_only_blanks: u64,
 }
 fn grain_key(grain: Grain) -> u8 {
     match grain {
@@ -184,6 +189,11 @@ pub fn summarize<'a>(
             .iter()
             .filter(|l| l.kind == "estimated_allowance")
             .collect(),
+        bulk_hardwood: e
+            .lines
+            .iter()
+            .filter(|l| l.kind == "bulk_hardwood")
+            .collect(),
         blank_groups: vec![],
         stock_batches: vec![],
         uncut: vec![],
@@ -195,6 +205,8 @@ pub fn summarize<'a>(
         reserve_board_feet: 0.,
         allocated_blanks: 0,
         unallocated_blanks: 0,
+        scheduled_blanks: 0,
+        schedule_only_blanks: 0,
     };
     for group in groups.into_values() {
         if group.material.kind == MaterialKind::Sheet {
@@ -208,6 +220,11 @@ pub fn summarize<'a>(
             result.hardwood.push(group);
         }
     }
+    result.new_hardwood_board_feet += result
+        .bulk_hardwood
+        .iter()
+        .map(|l| l.billed_quantity)
+        .sum::<f64>();
     let reserve = result
         .reserves
         .iter()
@@ -239,7 +256,7 @@ pub fn summarize<'a>(
     result.stock_batches = stock_groups.into_values().collect();
     let mut blank_groups: BTreeMap<_, BlankGroup<'a>> = BTreeMap::new();
     for part in &d.parts {
-        let (quantity, ids) = allocations
+        let (allocated_quantity, ids) = allocations
             .get(part.id.as_str())
             .map(|(instances, ids)| {
                 (
@@ -248,7 +265,17 @@ pub fn summarize<'a>(
                 )
             })
             .unwrap_or_default();
-        result.allocated_blanks += u64::from(quantity);
+        result.allocated_blanks += u64::from(allocated_quantity);
+        let schedule_only = cuts
+            .schedule_only
+            .iter()
+            .filter(|s| s.part_id == part.id)
+            .map(|s| s.quantity)
+            .sum::<u32>()
+            .min(part.quantity - allocated_quantity);
+        result.schedule_only_blanks += u64::from(schedule_only);
+        let quantity = allocated_quantity + schedule_only;
+        result.scheduled_blanks += u64::from(quantity);
         let unallocated = part.quantity - quantity;
         if unallocated > 0 {
             let reasons: BTreeSet<_> = cuts
@@ -292,12 +319,17 @@ pub fn summarize<'a>(
                 && b.finished_length == part.finished_length
                 && b.grain == part.grain
                 && b.allow_rotation == part.allow_rotation
+                && b.members
+                    .first()
+                    .is_some_and(|m| m.part.machining == part.machining)
         }) {
             batch.quantity += u64::from(quantity);
             batch.members.push(BlankMember {
                 part,
                 quantity,
                 plan_ids: ids,
+                allocated_quantity,
+                schedule_only_quantity: schedule_only,
             });
         } else {
             group.batches.push(BlankBatch {
@@ -312,6 +344,8 @@ pub fn summarize<'a>(
                     part,
                     quantity,
                     plan_ids: ids,
+                    allocated_quantity,
+                    schedule_only_quantity: schedule_only,
                 }],
             });
         }
@@ -394,8 +428,17 @@ pub fn summarize<'a>(
             .sum::<f64>()
             .max(0.)
             .abs();
-        let extra =
-            demand.estimated_purchase_board_feet - new_purchased_board_feet - existing_board_feet;
+        let bulk = result
+            .bulk_hardwood
+            .iter()
+            .find(|l| l.id == format!("bulk-{}", material.id));
+        let new_purchased_board_feet =
+            new_purchased_board_feet + bulk.map_or(0., |l| l.billed_quantity);
+        let extra = if bulk.is_some() {
+            0.
+        } else {
+            demand.estimated_purchase_board_feet - new_purchased_board_feet - existing_board_feet
+        };
         result.hardwood_usage.push(HardwoodUsage {
             material,
             demand,
@@ -490,6 +533,12 @@ pub fn buy_label(p: &Project, line: &estimate::PurchaseLine) -> String {
         };
         return format!("Buy {quantity} — {}", line.name);
     }
+    if line.kind == "bulk_hardwood" {
+        return format!(
+            "Buy {:.2} board ft — {} (estimate)",
+            line.billed_quantity, line.name
+        );
+    }
     if line.kind == "estimated_allowance" {
         return format!(
             "Allow {:.2} board ft — {} (estimate)",
@@ -503,6 +552,9 @@ pub fn buy_label(p: &Project, line: &estimate::PurchaseLine) -> String {
     )
 }
 pub fn line_detail(p: &Project, line: &estimate::PurchaseLine) -> String {
+    if line.kind == "bulk_hardwood" {
+        return line.note.clone();
+    }
     if let Some(h) = p.hardware_item(&line.id) {
         return format!(
             "Required installed: {} · package surplus: {}",
