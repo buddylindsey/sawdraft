@@ -1487,7 +1487,12 @@ impl DesignerApp {
                     ui.separator();
                     ui.strong("Sink & plumbing");
                     if self.button(ui, "sink.add", "+ Basin") {
-                        cab.sinks.push(default_sink(cab.width));
+                        let sink = cab
+                            .sinks
+                            .last()
+                            .cloned()
+                            .unwrap_or_else(|| default_sink(cab.width));
+                        crate::planning::add_sink(cab, sink);
                     }
                     let mut propose = false;
                     let mut remove_sink = None;
@@ -1547,7 +1552,8 @@ impl DesignerApp {
                         });
                     }
                     if let Some(i) = remove_sink {
-                        cab.sinks.remove(i);
+                        let id = cab.sinks[i].id.clone();
+                        crate::planning::remove_sink(cab, &id);
                     }
                     if self.button(ui, "sink.propose", "Preview cabinet size for sinks") {
                         propose = true;
@@ -1561,14 +1567,8 @@ impl DesignerApp {
                         }) {
                             self.status="Enter manufacturer minimum and bowl width, front-to-back and drop before requesting a sink proposal.".into();
                         } else if let Some(p) = &profile {
-                            let old_width = cab.width;
+                            let before_sizing = cab.clone();
                             let old_depth = cab.depth;
-                            let case_t = self
-                                .session
-                                .project
-                                .material(&p.case_material)
-                                .map(|m| m.thickness)
-                                .unwrap_or(l("3/4"));
                             let back_t = self
                                 .session
                                 .project
@@ -1582,31 +1582,10 @@ impl DesignerApp {
                                 .map(|m| m.thickness)
                                 .unwrap_or(l("3/4"));
                             let inner_back = p.back_setback + back_t;
-                            let centered_x =
-                                cab.sinks.len() == 1 && cab.sinks[0].center_x == old_width / 2;
                             let centered_y =
                                 cab.sinks.len() == 1 && cab.sinks[0].center_y == old_depth / 2;
-                            let required = cab
-                                .sinks
-                                .iter()
-                                .map(|s| {
-                                    let clear_width =
-                                        s.bowl_width.unwrap() + s.clearance * 2 + p.frame_width * 2;
-                                    let positioned_right = if centered_x {
-                                        clear_width
-                                    } else {
-                                        s.center_x
-                                            + s.bowl_width.unwrap() / 2
-                                            + s.clearance
-                                            + case_t
-                                    };
-                                    s.minimum_cabinet
-                                        .unwrap()
-                                        .max(clear_width)
-                                        .max(positioned_right)
-                                })
-                                .max()
-                                .unwrap_or(cab.width);
+                            let required =
+                                crate::planning::sink_cabinet_width(&self.session.project, cab);
                             cab.width = cab.width.max(required);
                             let depth = cab
                                 .sinks
@@ -1629,9 +1608,7 @@ impl DesignerApp {
                                 .max()
                                 .unwrap_or(cab.depth);
                             cab.depth = cab.depth.max(depth);
-                            if centered_x {
-                                cab.sinks[0].center_x = cab.width / 2;
-                            }
+                            crate::planning::sync_sink_positions(cab, &before_sizing);
                             if centered_y {
                                 cab.sinks[0].center_y = (inner_back + cab.depth - frame_t) / 2;
                             }
@@ -1819,7 +1796,7 @@ impl DesignerApp {
                 }
             }
             if self.status == "sink-proposal-request" {
-                let sink_summary=project.cabinet(&id).map(|(_,_,c)|c.sinks.iter().map(|s|format!("Basin {}: proposed center {} from left / {} from back; clearances {}, manufacturer minimum {}. Auto-centered initial single-basin positions follow the proposed box; custom positions are retained.",s.name,s.center_x.display(),s.center_y.display(),s.clearance.display(),s.minimum_cabinet.map(|v|v.display()).unwrap_or_else(||"unknown".into()))).collect::<Vec<_>>()).unwrap_or_default();
+                let sink_summary=project.cabinet(&id).map(|(_,_,c)|c.sinks.iter().map(|s|format!("Basin {}: proposed center {} from left / {} from back; clearances {}, manufacturer minimum {}. Evenly centered sinks follow the proposed width; custom positions are retained.",s.name,s.center_x.display(),s.center_y.display(),s.clearance.display(),s.minimum_cabinet.map(|v|v.display()).unwrap_or_else(||"unknown".into()))).collect::<Vec<_>>()).unwrap_or_default();
                 self.proposal(project.clone(), true);
                 if let Some(preview) = &mut self.pending {
                     preview.summary.extend(sink_summary);

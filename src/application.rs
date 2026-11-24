@@ -225,6 +225,16 @@ impl Session {
                 }
             }
         }
+        for c in project
+            .rooms
+            .iter_mut()
+            .flat_map(|r| &mut r.runs)
+            .flat_map(|r| &mut r.cabinets)
+        {
+            if let Some((_, _, before)) = self.project.cabinet(&c.id) {
+                crate::planning::sync_sink_positions(c, before);
+            }
+        }
         crate::planning::ensure_glass_catalog(&mut project);
         let design = calculate_safely(&project);
         let mut impacts = vec![];

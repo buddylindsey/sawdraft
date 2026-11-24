@@ -1,6 +1,69 @@
 //! Compact controls for measured sinks and the externally supplied countertop's appearance.
 use super::*;
 impl DesignerApp {
+    pub(super) fn sink_layout_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        c: &mut Cabinet,
+        prefix: &str,
+    ) {
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(format!("Sinks ({})", c.sinks.len()));
+            if self.button(ui, &format!("{prefix}.add"), "+ Add sink") {
+                let template = c.sinks.last().cloned().unwrap_or_else(|| {
+                    let mut sink = default_sink(c.width);
+                    if self
+                        .session
+                        .project
+                        .rooms
+                        .iter()
+                        .find(|r| r.id == self.room_id)
+                        .is_some_and(|r| r.name.to_lowercase().contains("kitchen"))
+                    {
+                        sink.faucet_style = FaucetStyle::Gooseneck;
+                    }
+                    sink
+                });
+                crate::planning::add_sink(c, template);
+                self.clear_input_drafts();
+            }
+            if !c.sinks.is_empty() && self.button(ui, &format!("{prefix}.even"), "Space evenly") {
+                crate::planning::distribute_sinks(c);
+                self.clear_input_drafts();
+            }
+        });
+        ui.small("Centers divide the width evenly; no cabinet partitions are added.");
+        if !crate::planning::evenly_spaced_sinks(c) {
+            ui.small("Custom positions retained. Widening alone may not fix spacing; use Space evenly or edit each center.");
+        }
+        let mut remove = None;
+        let count = c.sinks.len();
+        for (i, sink) in c.sinks.iter_mut().enumerate() {
+            let key = format!("{prefix}.{i}");
+            let header = egui::CollapsingHeader::new(format!(
+                "Sink {} · center {}",
+                i + 1,
+                self.dimension(sink.center_x)
+            ))
+            .id_salt((&sink.id, prefix))
+            .default_open(count == 1)
+            .show(ui, |ui| self.sink_controls(ui, sink, &key));
+            self.remember(format!("{key}.details"), &header.header_response);
+            if self.button(
+                ui,
+                &format!("{key}.remove"),
+                &format!("Remove sink {}", i + 1),
+            ) {
+                remove = Some(sink.id.clone());
+            }
+        }
+        if let Some(id) = remove {
+            crate::planning::remove_sink(c, &id);
+            self.clear_input_drafts();
+        }
+    }
+
     pub(super) fn sink_controls(&mut self, ui: &mut egui::Ui, sink: &mut Sink, prefix: &str) {
         let before = sink.clone();
         ui.horizontal_wrapped(|ui| {

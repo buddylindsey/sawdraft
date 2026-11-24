@@ -27,7 +27,7 @@ impl<'a> Item<'a> {
     }
     fn top(self) -> Length {
         match self {
-            Self::Cabinet(c) => c.height,
+            Self::Cabinet(c) => vertical(c).1,
             Self::Appliance(o) => o.mount_height + o.height,
         }
     }
@@ -91,6 +91,46 @@ impl<'a> Item<'a> {
             ),
         }
     }
+}
+
+/// Compatible adjacency targets use installed edges plus the larger facing reserve.
+pub(super) fn neighbor_snap_targets(p: &Project, id: &str) -> Vec<Length> {
+    let (run, row, moving) = if let Some((_, r, c)) = p.cabinet(id) {
+        (r, c.row, Item::Cabinet(c))
+    } else if let Some((_, r, o)) = appliance(p, id) {
+        (r, o.row, Item::Appliance(o))
+    } else {
+        return vec![];
+    };
+    let bottom = |v: Item<'_>| match v {
+        Item::Cabinet(c) => vertical(c).0,
+        Item::Appliance(o) => o.mount_height,
+    };
+    let (a, b) = moving.installed(p);
+    let (ra, rb) = moving.reserved(p);
+    let mut targets = vec![
+        run.filler_left + moving.offset() - ra,
+        run.length - run.filler_right - run.fitting_allowance + moving.offset() - rb,
+    ];
+    for other in run
+        .cabinets
+        .iter()
+        .filter(|c| c.row == row)
+        .map(Item::Cabinet)
+        .chain(
+            run.appliance_openings
+                .iter()
+                .filter(|o| o.row == row)
+                .map(Item::Appliance),
+        )
+        .filter(|v| v.id() != id && intersects(bottom(moving), moving.top(), bottom(*v), v.top()))
+    {
+        let (x, y) = other.installed(p);
+        let (rx, ry) = other.reserved(p);
+        targets.push(x - (rb - b).max(x - rx) - b + moving.offset());
+        targets.push(y + (a - ra).max(ry - y) - a + moving.offset());
+    }
+    targets
 }
 
 /// One pure candidate serves snapping, drawing preview and drop for deliberate drags.

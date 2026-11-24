@@ -1013,6 +1013,14 @@ pub fn snap_offset(
     if locked {
         return (old_offset, Some("Position locked or linked".into()));
     }
+    let mut adjacent = reorder::neighbor_snap_targets(p, id);
+    adjacent.sort_by_key(|x| (*x - candidate).abs());
+    if let Some(offset) = adjacent
+        .into_iter()
+        .find(|x| (*x - candidate).abs() <= tolerance && move_or_reorder_item(p, id, *x).is_ok())
+    {
+        return (offset, Some("Snapped to neighboring edge".into()));
+    }
     let mut targets = vec![
         r.filler_left,
         r.length - r.filler_right - r.fitting_allowance - width,
@@ -1025,17 +1033,16 @@ pub fn snap_offset(
         .chain(
             r.appliance_openings
                 .iter()
-                .filter(|o| o.row == row)
+                .filter(|o| o.id != id && o.row == row)
                 .map(|o| (o.offset, o.width)),
         )
     {
         targets.extend([x - width, x + w, x, x + (w - width) / 2, x + w - width]);
     }
     targets.sort_by_key(|x| (*x - candidate).abs());
-    match targets
-        .into_iter()
-        .find(|x| (*x - candidate).abs() <= tolerance && move_or_reorder_item(p, id, *x).is_ok())
-    {
+    match targets.into_iter().find(|x| {
+        (*x - candidate).abs() <= tolerance / 2 && move_or_reorder_item(p, id, *x).is_ok()
+    }) {
         Some(x) => (x, Some("Aligned edge or center".into())),
         None => (candidate, None),
     }
@@ -1134,11 +1141,7 @@ pub fn fit_cabinet_to_gap(p: &Project, g: &Gap, c: &Cabinet) -> Result<Cabinet, 
     let mut fitted = c.clone();
     fitted.offset = g.start + left_allowance;
     fitted.width = width;
-    for sink in &mut fitted.sinks {
-        if sink.center_x == c.width / 2 {
-            sink.center_x = width / 2;
-        }
-    }
+    crate::planning::sync_sink_positions(&mut fitted, c);
     place_in_gap(p, g, &GapItem::cabinet(fitted.clone()))?;
     Ok(fitted)
 }

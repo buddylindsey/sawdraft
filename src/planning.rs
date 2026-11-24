@@ -3,6 +3,10 @@ use crate::{engine, measure::Length, model::*};
 use std::collections::BTreeMap;
 
 pub use crate::upper_layout::square_top_height;
+mod sinks;
+pub use sinks::{
+    add_sink, distribute_sinks, evenly_spaced_sinks, remove_sink, sync_sink_positions,
+};
 
 /// Add two independently built boxes sharing the existing upper stack identity.
 pub fn stack_upper(p: &Project, id: &str, infill: DoorInfill) -> Result<Project, String> {
@@ -276,20 +280,36 @@ pub fn drawer_fronts(count: usize) -> Vec<Front> {
 }
 /// Conservative planning suggestion, rounded up to three inches, not a product installation rule.
 pub fn sink_cabinet_width(p: &Project, c: &Cabinet) -> Length {
-    let side = p
-        .profile(c)
+    let profile = p.profile(c);
+    let side = profile
         .and_then(|profile| p.material(&profile.case_material))
         .map_or(l("3/4"), |m| m.thickness);
-    let need = c
-        .sinks
-        .iter()
-        .map(|s| {
-            (s.center_x + s.width / 2 + side + s.clearance)
-                .max(s.width + (side + s.clearance) * 2)
-                .max(s.minimum_cabinet.unwrap_or(Length::ZERO))
-        })
-        .max()
-        .unwrap_or(c.width);
+    let left = side + profile.map_or(Length::ZERO, |p| p.case_inset_left);
+    let right = side + profile.map_or(Length::ZERO, |p| p.case_inset_right);
+    let count = c.sinks.len() as i64;
+    let even = evenly_spaced_sinks(c);
+    let half = |s: &Sink| s.width.max(s.bowl_width.unwrap_or(s.width)) / 2 + s.clearance;
+    let mut need = Length::ZERO;
+    for (i, sink) in c.sinks.iter().enumerate() {
+        let envelope = half(sink);
+        let required = if even {
+            // Solve the exterior edge bounds with centers still at their default fractions.
+            ((envelope + left) * (2 * count) / (2 * i as i64 + 1))
+                .max((envelope + right) * (2 * count) / (2 * count - 2 * i as i64 - 1))
+        } else {
+            // Widening a custom layout cannot repair its left edge or inter-sink overlap.
+            (sink.center_x + envelope + right).max(envelope * 2 + left + right)
+        };
+        need = need
+            .max(required)
+            .max(sink.minimum_cabinet.unwrap_or(Length::ZERO));
+        if even && i > 0 {
+            need = need.max((half(&c.sinks[i - 1]) + envelope) * count);
+        }
+    }
+    if c.sinks.is_empty() {
+        return c.width;
+    }
     Length::whole((need.inches() / 3.).ceil() as i64 * 3)
 }
 

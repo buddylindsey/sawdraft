@@ -563,6 +563,7 @@ impl DesignerApp {
                     self.dimension(c.height),
                     self.dimension(c.depth)
                 ));
+                let before = (**c).clone();
                 self.length(ui, "insert.width", "Cabinet width", &mut c.width);
                 self.length(
                     ui,
@@ -570,9 +571,9 @@ impl DesignerApp {
                     "Position from run start",
                     &mut c.offset,
                 );
-                if let Some(sink) = c.sinks.first_mut() {
-                    sink.center_x = c.width / 2;
-                    self.sink_controls(ui, sink, "insert.sink");
+                crate::planning::sync_sink_positions(c, &before);
+                if c.kind == CabinetKind::Sink {
+                    self.sink_layout_controls(ui, c, "insert.sinks");
                     let minimum = crate::planning::sink_cabinet_width(project, c);
                     ui.small(format!("Planning cabinet width: {}. Manufacturer minimum and actual bowl clearance still control.", self.dimension(minimum)));
                     if minimum > c.width
@@ -582,8 +583,9 @@ impl DesignerApp {
                             &format!("Use {} cabinet", self.dimension(minimum)),
                         )
                     {
+                        let before = (**c).clone();
                         c.width = minimum;
-                        c.sinks[0].center_x = minimum / 2;
+                        crate::planning::sync_sink_positions(c, &before);
                         self.clear_insertion_fields();
                     }
                 }

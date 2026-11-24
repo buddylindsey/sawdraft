@@ -705,10 +705,10 @@ fn sink_measurements_and_two_kitchen_faucets_are_available_before_add_and_counte
     click(&ctx, &mut app, "design.add");
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.Sink");
-    visible_click(&ctx, &mut app, "insert.sink.width");
-    edit(&ctx, &mut app, "insert.sink.width", "45");
+    visible_click(&ctx, &mut app, "insert.sinks.0.width");
+    edit(&ctx, &mut app, "insert.sinks.0.width", "45");
     visible_click(&ctx, &mut app, "insert.sink_size");
-    visible_click(&ctx, &mut app, "insert.sink.faucets.2");
+    visible_click(&ctx, &mut app, "insert.sinks.0.faucets.2");
     // Add/Cancel remain fixed outside the scrolling measured-sink form.
     click(&ctx, &mut app, "insert.add");
     let id = app.cabinet_id.clone().unwrap();
@@ -738,8 +738,8 @@ fn a_round_bathroom_sink_uses_its_diameter_and_one_compact_faucet_by_default() {
     click(&ctx, &mut app, "design.add");
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.Sink");
-    visible_click(&ctx, &mut app, "insert.sink.shape.round");
-    edit(&ctx, &mut app, "insert.sink.width", "18");
+    visible_click(&ctx, &mut app, "insert.sinks.0.shape.round");
+    edit(&ctx, &mut app, "insert.sinks.0.width", "18");
     edit(&ctx, &mut app, "insert.width", "24");
     click(&ctx, &mut app, "insert.add");
     let cab = app
@@ -1266,4 +1266,96 @@ fn removal_keys_edit_text_and_do_not_remove_cabinets_in_preview_or_a_settings_di
         step(&ctx, &mut app, vec![]);
         assert!(app.session.project.cabinet(&id).is_some());
     }
+}
+
+#[test]
+fn multiple_sinks_are_added_before_insertion_then_centered_removed_and_customized_in_the_editor() {
+    let ctx = egui::Context::default();
+    let mut app = measured_empty_app();
+    click(&ctx, &mut app, "design.add");
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Sink");
+    visible_click(&ctx, &mut app, "insert.sinks.0.width");
+    edit(&ctx, &mut app, "insert.sinks.0.width", "18");
+    visible_click(&ctx, &mut app, "insert.sinks.add");
+    visible_click(&ctx, &mut app, "insert.width");
+    edit(&ctx, &mut app, "insert.width", "60");
+    assert!(
+        app.session.project.rooms[0].runs[0].cabinets.is_empty(),
+        "The insertion draft is only a preview"
+    );
+    visible_click(&ctx, &mut app, "insert.add");
+    let id = app.cabinet_id.clone().unwrap();
+    let positions = |app: &DesignerApp| {
+        app.session
+            .project
+            .cabinet(&id)
+            .unwrap()
+            .2
+            .sinks
+            .iter()
+            .map(|s| s.center_x)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(positions(&app), [l("15"), l("45")]);
+    let ids: Vec<_> = app
+        .session
+        .project
+        .cabinet(&id)
+        .unwrap()
+        .2
+        .sinks
+        .iter()
+        .map(|s| s.id.clone())
+        .collect();
+    visible_click(&ctx, &mut app, "cabinet.sink.1.remove");
+    assert_eq!(positions(&app), [l("30")]);
+    click(&ctx, &mut app, "undo");
+    assert_eq!(positions(&app), [l("15"), l("45")]);
+    visible_click(&ctx, &mut app, "cabinet.sink.0.details");
+    visible_click(&ctx, &mut app, "cabinet.sink.0.placement");
+    visible_click(&ctx, &mut app, "cabinet.sink.0.center_x");
+    edit(&ctx, &mut app, "cabinet.sink.0.center_x", "14");
+    visible_click(&ctx, &mut app, "cabinet.width");
+    edit(&ctx, &mut app, "cabinet.width", "54");
+    assert_eq!(positions(&app), [l("14"), l("45")]);
+    visible_click(&ctx, &mut app, "cabinet.sink.even");
+    assert_eq!(positions(&app), [l("13 1/2"), l("40 1/2")]);
+    let c = app.session.project.cabinet(&id).unwrap().2;
+    assert_eq!(
+        c.sinks.iter().map(|s| s.id.clone()).collect::<Vec<_>>(),
+        ids
+    );
+    assert_eq!(c.sections.len(), 1);
+    let reopened = cabinet_designer::persistence::parse_project(
+        &serde_json::to_string(&app.session.project).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(reopened, app.session.project);
+}
+
+#[test]
+fn custom_sink_center_in_the_add_form_survives_subsequent_frames_and_width_edit() {
+    let ctx = egui::Context::default();
+    let mut app = measured_empty_app();
+    click(&ctx, &mut app, "design.add");
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Sink");
+    visible_click(&ctx, &mut app, "insert.sinks.0.placement");
+    visible_click(&ctx, &mut app, "insert.sinks.0.center_x");
+    edit(&ctx, &mut app, "insert.sinks.0.center_x", "17");
+    for _ in 0..6 {
+        step(&ctx, &mut app, vec![]);
+    }
+    visible_click(&ctx, &mut app, "insert.width");
+    edit(&ctx, &mut app, "insert.width", "42");
+    visible_click(&ctx, &mut app, "insert.add");
+    let c = app
+        .session
+        .project
+        .cabinet(app.cabinet_id.as_ref().unwrap())
+        .unwrap()
+        .2;
+    assert_eq!(c.sinks[0].center_x, l("17"));
+    assert_eq!(c.width, l("42"));
 }

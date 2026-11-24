@@ -18,9 +18,16 @@ impl DesignerApp {
         ui: &mut egui::Ui,
         painter: &egui::Painter,
         label: DimensionLabel,
-        occupied: &mut Vec<Rect>,
+        occupied: &mut Vec<(Rect, String, f32, bool)>,
     ) {
         if self.widget_rects.contains_key(&label.key) {
+            return;
+        }
+        if label.key.starts_with("dimension.width.")
+            && occupied.iter().any(|(_, text, x, width)| {
+                *width && text == &label.text && (*x - label.anchor.x).abs() < 0.1
+            })
+        {
             return;
         }
         let clip = painter.clip_rect().shrink(3.);
@@ -50,7 +57,7 @@ impl DesignerApp {
             let candidate = Rect::from_center_size(Pos2::new(x, y), size);
             if !occupied
                 .iter()
-                .any(|prior| prior.expand(5.).intersects(candidate))
+                .any(|(prior, _, _, _)| prior.expand(5.).intersects(candidate))
             {
                 bounds = candidate;
                 break;
@@ -70,9 +77,14 @@ impl DesignerApp {
         painter.rect_filled(bounds.expand2(Vec2::new(3., 2.)), 2., appearance::PAPER);
         painter.galley(bounds.min, galley, appearance::INK);
         let response = ui.interact(bounds, egui::Id::new(&label.key), Sense::hover());
-        self.remember(label.key, &response);
-        response.on_hover_text(label.text);
-        occupied.push(bounds);
+        self.remember(&label.key, &response);
+        response.on_hover_text(&label.text);
+        occupied.push((
+            bounds,
+            label.text,
+            label.anchor.x,
+            label.key.starts_with("dimension.width."),
+        ));
     }
     pub(super) fn drawing(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         if self.workspace == Workspace::Elevation {
@@ -322,9 +334,9 @@ impl DesignerApp {
         let point = |x: f64, y: f64| origin + Vec2::new(x as f32 * scale, y as f32 * scale);
         let mut hits: Vec<(Rect, Vec<Pos2>, String)> = Vec::new();
         let mut text_bounds: Vec<Rect> = vec![];
-        let mut dimension_bounds: Vec<Rect> = vec![];
+        let mut dimension_bounds = vec![];
         let mut selected_caption = None;
-        let mut styled_windows: Vec<(Rect, String)> = vec![];
+        let mut styled_windows: Vec<(Rect, String, String)> = vec![];
         let mut styled_appliances: Vec<(Rect, &ApplianceOpening)> = vec![];
         let mut hidden_labels = false;
         for shape in scene.shapes {
@@ -427,7 +439,7 @@ impl DesignerApp {
                             if preview { "" } else { &window.name },
                             !preview && id.as_deref() == Some(&self.selected),
                         );
-                        styled_windows.push((r, window.name.clone()));
+                        styled_windows.push((r, window.name.clone(), window.id.clone()));
                     } else if self.workspace == Workspace::Elevation
                         && id.as_deref().is_some_and(|id| {
                             project
@@ -529,7 +541,7 @@ impl DesignerApp {
                             && fill == "none"
                             && styled_windows
                                 .iter()
-                                .any(|(bounds, _)| bounds.contains_rect(r));
+                                .any(|(bounds, _, _)| bounds.contains_rect(r));
                         if cabinet_detail || window_detail {
                             continue;
                         }
@@ -640,7 +652,7 @@ impl DesignerApp {
                     let a = point(x1, y1);
                     let b = point(x2, y2);
                     // The native frame supplies the same schematic crossbars as the shared scene.
-                    let window_crossbar = styled_windows.iter().any(|(bounds, _)| {
+                    let window_crossbar = styled_windows.iter().any(|(bounds, _, _)| {
                         let center = bounds.center();
                         bounds.expand(0.1).contains(a)
                             && bounds.expand(0.1).contains(b)
@@ -729,6 +741,26 @@ impl DesignerApp {
                         && let Some((room, run)) = crate::layout::run(project, &self.run_id)
                     {
                         let floor = 8. + run.effective_ceiling(room.ceiling).inches();
+                        if x < 8. && dimension.values[0] == run.effective_ceiling(room.ceiling) {
+                            let label =
+                                painter.layout_no_wrap(text.clone(), font.clone(), appearance::INK);
+                            let origin = Pos2::new(
+                                (point(2., y).x - label.size().x - 8.).max(rect.left() + 3.),
+                                pos.y - label.size().y / 2.,
+                            );
+                            let bounds = Rect::from_min_size(origin, label.size());
+                            painter.rect_filled(bounds.expand(2.), 2., appearance::PAPER);
+                            painter.galley(origin, label, appearance::INK);
+                            let response = ui.interact(
+                                bounds,
+                                egui::Id::new("dimension.height"),
+                                Sense::hover(),
+                            );
+                            self.remember("dimension.height", &response);
+                            response.on_hover_text(&text);
+                            dimension_bounds.push((bounds, text, origin.x, false));
+                            continue;
+                        }
                         let above = y < 8.;
                         if above || y > floor {
                             let value = dimension.values[0];
@@ -762,8 +794,31 @@ impl DesignerApp {
                             painter.layout_no_wrap(text.clone(), font.clone(), appearance::INK);
                         pos.x = (pos.x - label.size().x - 8.).max(rect.left() + 4.);
                         pos.y = (point(0., 5.).y - label.size().y - 4.).max(rect.top() + 3.);
-                        let bounds = Rect::from_min_size(pos, label.size());
-                        painter.galley(pos, label, appearance::INK);
+                        let clip = painter.clip_rect().shrink(3.);
+                        for (prior, _, _, _) in &dimension_bounds {
+                            if prior
+                                .expand(5.)
+                                .intersects(Rect::from_min_size(pos, label.size()))
+                                && prior.right() + 8. + label.size().x <= clip.right()
+                            {
+                                pos.x = prior.right() + 8.;
+                            }
+                        }
+                        let mut bounds = Rect::from_min_size(pos, label.size());
+                        for lane in 0..4 {
+                            let y = (pos.y + lane as f32 * (label.size().y + 6.))
+                                .clamp(clip.top(), clip.bottom() - label.size().y);
+                            bounds = Rect::from_min_size(Pos2::new(pos.x, y), label.size());
+                            if !dimension_bounds
+                                .iter()
+                                .any(|(r, _, _, _)| r.expand(5.).intersects(bounds))
+                            {
+                                break;
+                            }
+                        }
+                        painter.rect_filled(bounds.expand(2.), 2., appearance::PAPER);
+                        painter.galley(bounds.min, label, appearance::INK);
+                        dimension_bounds.push((bounds, text.clone(), bounds.center().x, false));
                         let response =
                             ui.interact(bounds, egui::Id::new("dimension.ceiling"), Sense::hover());
                         self.remember("dimension.ceiling", &response);
@@ -771,9 +826,9 @@ impl DesignerApp {
                         continue;
                     }
                     if measurement.is_some()
-                        && let Some((bounds, _)) = styled_windows
+                        && let Some((bounds, _, window_id)) = styled_windows
                             .iter()
-                            .find(|(bounds, _)| bounds.contains(pos))
+                            .find(|(bounds, _, _)| bounds.contains(pos))
                     {
                         let mut job = egui::text::LayoutJob::simple(
                             text,
@@ -788,12 +843,16 @@ impl DesignerApp {
                             bounds.center().x - label.size().x / 2.,
                             bounds.bottom() - 12. - label.size().y,
                         );
+                        let bounds = Rect::from_min_size(pos, label.size());
+                        let key = format!("dimension.window.{window_id}");
+                        let response = ui.interact(bounds, egui::Id::new(&key), Sense::hover());
+                        self.remember(key, &response);
                         painter.galley(pos, label, appearance::INK);
                         continue;
                     }
                     if styled_windows
                         .iter()
-                        .any(|(bounds, name)| *name == text && bounds.contains(pos))
+                        .any(|(bounds, name, _)| *name == text && bounds.contains(pos))
                     {
                         continue;
                     }
@@ -851,7 +910,7 @@ impl DesignerApp {
         if let Some((mut pos, text)) = selected_caption {
             if let Some(bottom) = dimension_bounds
                 .iter()
-                .map(|r| r.bottom())
+                .map(|(r, _, _, _)| r.bottom())
                 .max_by(f32::total_cmp)
             {
                 pos.y = pos.y.max(bottom + 12.);
@@ -994,7 +1053,7 @@ impl DesignerApp {
                             project,
                             &id,
                             candidate,
-                            Length::from_inches((8. / scale) as f64),
+                            Length::from_inches((16. / scale) as f64),
                         )
                     } else {
                         (candidate, None)

@@ -387,11 +387,9 @@ impl DesignerApp {
             }
         }
         if cabinet.kind == CabinetKind::Sink {
-            for (index, sink) in cabinet.sinks.iter_mut().enumerate() {
-                ui.separator();
-                ui.strong(format!("Sink {}", index + 1));
-                self.sink_controls(ui, sink, &format!("cabinet.sink.{index}"));
-            }
+            let before = project.cabinet(&id).unwrap().2;
+            crate::planning::sync_sink_positions(&mut cabinet, before);
+            self.sink_layout_controls(ui, &mut cabinet, "cabinet.sink");
             let suggested = crate::planning::sink_cabinet_width(project, &cabinet);
             if suggested > cabinet.width {
                 ui.small(format!(

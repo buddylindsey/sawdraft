@@ -126,3 +126,43 @@ All **246 all-features tests** pass. Seven new domain cases cover both direction
 Actual native pointer/keyboard input at **1600×1000** and **1000×700** started with a 24-inch dishwasher at offset 0 and a 36-inch cabinet at offset 24 in a 60-inch run. Dragging either item across its neighbor produced cabinet offset 0 and dishwasher offset 36; Undo restored the original. Both Delete and Backspace removed the cabinet with the inspector closed while leaving the dishwasher at 0. Text-field Backspace retained the cabinet. Preview rejected dragging and both removal keys; an out-of-run drop and Escape left the accepted offsets unchanged. Source assertions checked each result, and captured screens were visually inspected at both sizes. Evaluation was developer-operated, not an independent user trial.
 
 Local evidence: `output/ui/rearrange/before-1600.png`, `dishwasher-swapped-1600.png`, `cabinet-swapped-1000.png`, `delete-key-1000.png`, `backspace-key-1000.png`, `text-edit-safe-1000.png`, `preview-safe-1600.png` and `mixed-drag-demo.cabinet.json`. No printed-document layout or construction rule changed.
+
+
+## Multiple sinks, neighbor snapping and varied-layout audit (2026-11-24)
+
+TICKET-020 adds ordinary **+ Add sink**, numbered sink details/removal and **Space evenly** controls in both insertion and cabinet editors. One sink starts at the horizontal midpoint; n sinks use the centers of n equal width intervals without changing carcass sections. Default arrangements follow width/count changes; custom centers survive. The insertion form no longer overwrites a typed center every frame. Existing sink dimensions/identities/product/site records survive resizing; changed positions invalidate installation verification. Added sinks have new IDs and no copied support/apron/plumbing records. Cabinet-width suggestions solve the redistributed envelopes before rounding. Formats and construction readiness checks remain unchanged.
+
+Near compatible edges, the drag ghost now attracts within **16 screen pixels**, then uses a closer 8-pixel range for other edge/center references. Installed panels and facing reserve widths participate in adjacency; required gaps remain. Every target is checked through the same move/reorder operation as preview/drop. Shift bypass was exercised at a different zoom. Protected items, invalid drops and explicit fitting behavior retain their safeguards.
+
+The repeatable matrix uses these independent worked layouts at **1600×1000 and 1000×700**:
+
+| Layout | Worked expectations and visual checks |
+| --- | --- |
+| Compact 60-inch run | 24-inch dishwasher + 36-inch cabinet; total/ceiling separation |
+| Fractional 120 1/2-inch run | 18 1/4 + 30 1/8 + 21 1/8 + 24 + 27 inches; final cabinet begins at 93 1/2 |
+| Narrow appliances | 15 + 21 + 30 + 54 = 120 inches; separate appliance/width captions |
+| Kitchen | 30 + 48 + 24 + 42 = 144 inches; centered 45-inch sink, kitchen faucet, window and uppers |
+| Double vanity | 60-inch box, 18-inch round sinks centered at 15 and 45 inches |
+| Triple sinks | 96-inch box, centers at 16, 48 and 80 inches; mixed rim shapes and faucet counts |
+| Refrigerator, 8-foot ceiling | 72-inch fridge; upper mounts at 72, is 22 high and ends at 94, leaving the entered 2-inch allowance |
+| Room openings | 180-inch run; window, 36-inch pass-through, 30-inch room door, upper and 36-inch pantry |
+| Stacked uppers | 90-inch run, three 30-inch spans; ordinary/stacked/wood/glass fronts |
+| Island front | Three 32-inch spans, center appliance; only front-row objects drawn |
+| Island back | Same span widths, distinct two-drawer center; opposite row unaffected |
+
+`tests/layout_visual_audit.rs` checks object x positions, widths and heights against one screen scale, exact source/save round trips, total-width centering, all measurement-label containment/separation (including window and wall height), and one width label per distinct horizontal span. Rendering does not mutate the source. `tests/sink_spacing.rs` additionally checks fractional/default/custom centers, count/resize/fit operations, complete identity/site preservation, new-sink record clearing, Undo/Redo, save/reopen and independently worked width suggestions. `tests/neighbor_snapping.rs` covers either approach direction, attraction boundaries, enclosure panels/service reserves, locks, invalid targets and opposite faces. Two new real-input GUI tests exercise multiple sinks through insertion and editing, customization, even spacing, removal, resizing and persistence.
+
+The complete **256-test all-features suite** passes. After the final visual adjustments, the 29 affected matrix/GUI tests were rerun and pass. Formatting, strict all-target/all-feature Clippy, headless compilation and optimized release build pass. The focused architect reviewed the new shared operations and found no blockers; that review did not substitute for coordinator testing.
+
+The actual native audit completed **38 captures**: all 11 layouts at both sizes, sink editors, adding a third sink (centers 10/30/50 in a 60-inch box), removing it (15/45), explicitly changing a center to 14, edge attraction and Shift bypass at another zoom. Native source assertions verify the interactions. Overview captures/contact sheets and selected full-size originals were visually inspected. The audit found and corrected three presentation defects: ceiling/total captions crowding on short runs, repeated upper/fridge width captions on the same span, and wall-height text overlapping a narrow window's dimensions. The last two defects now have matrix assertions. No remaining dimension-label collisions or object clipping were found in these cases. Long appliance/run names deliberately shorten in the minimum-size view while exact dimensions stay available. This is developer-operated geometry and workflow verification, not a universal installation/engineering approval or an independent user trial.
+
+Evidence is under `output/ui/layout-audit/1600/` and `1000/`, with a corresponding saved project for every capture. Useful originals include `fractional.png`, `fridge-8ft.png`, `room-openings.png`, `stacked-uppers.png`, `double-vanity-three-added.png`, `custom-sink-center.png`, `snapped.png` and `shift-free.png`. The native runner is retained at `tools/layout_visual_audit.rs` and shares `tests/support/layout_variations.rs` with the automated matrix.
+
+To repeat the numerical and native audit from the repository, build and run the following; the virtual display isolates the test window from normal desktop use. The native runner writes only its generated evidence and isolated temporary project state.
+
+```sh
+cargo test --all-features --test layout_visual_audit --test sink_spacing --test neighbor_snapping --test simple_design_ui
+cargo build --example layout_visual_audit
+env -u WAYLAND_DISPLAY ACCESSKIT_UNIX_BACKEND=disabled NO_AT_BRIDGE=1 WINIT_UNIX_BACKEND=x11 XDG_SESSION_TYPE=x11 XDG_STATE_HOME=/tmp/cabinet-audit-wide xvfb-run -a -s '-screen 0 1920x1200x24' target/debug/examples/layout_visual_audit 1600 1000 output/ui/layout-audit/1600
+env -u WAYLAND_DISPLAY ACCESSKIT_UNIX_BACKEND=disabled NO_AT_BRIDGE=1 WINIT_UNIX_BACKEND=x11 XDG_SESSION_TYPE=x11 XDG_STATE_HOME=/tmp/cabinet-audit-small xvfb-run -a -s '-screen 0 1280x900x24' target/debug/examples/layout_visual_audit 1000 700 output/ui/layout-audit/1000
+```

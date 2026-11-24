@@ -26,3 +26,8 @@ debug = 1
 [profile.release]
 lto = "thin"
 strip = true
+
+[[example]]
+name = "layout_visual_audit"
+path = "tools/layout_visual_audit.rs"
+required-features = ["gui"]
