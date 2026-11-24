@@ -1102,8 +1102,9 @@ Architecture consultation accepted reusing complete insertion drafts and Other a
 
 ## TICKET-008: Organize the application around designer, procurement, builder and management tasks
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-23
+**Completed:** 2026-11-23
 
 ### Problem Statement
 
@@ -1185,6 +1186,16 @@ Reuse the project-operation seam previously approved by the user: load/create a 
 ### Out of Scope
 
 CNC, 3D, reinstating interactive Plan or exploded views, arbitrary new cabinet construction, supplier integrations, AI chat embedded in the product, automatic pricing, role-based access control and cosmetic redesign without workflow consolidation. Hardwood pricing-model changes belong to TICKET-009; final illustrated build content and packet redesign belong to TICKET-010; persisted project-material, handoff and management-progress behavior belongs to TICKET-011. No warehouse inventory or full production-management suite.
+
+### Completion Notes
+
+Implemented on `implement/TICKET-008-persona-workflow` in `19f57a9`, with review fixes in `f644508`. The application now uses Design, Materials, Workshop and Progress with task-specific controls, explicit stable named report targets, neutral selection and returnable cabinet/part inspection that preserves the originating camera and panels. Design uses one transactional Add dialog with band/target context, suggested fitting widths, a noncommitting placement preview and invalid/cancel/stale handling. Cabinet size, position and drawer/door controls precede expandable fitting/construction settings; narrow windows use a compact chooser and closable floating Inspector. Secondary file/source/settings and purchase-allocation controls are consolidated, and the persistent preset rail is removed.
+
+Workshop reuses existing cutting schedules/maps and adds named cabinet dimensions/status, current assembly references and inspection. Progress separates current design checks, estimate completeness and recorded physical part groups, explicitly identifying availability/orders as unrecorded. Applicable assembly references retain stable construction-stage identities matching the physical parts, including mixed drawer/door cabinets; inapplicable work is omitted without renumbering other stages. No saved project schema change was required.
+
+Verification: all 126 tests pass with `cargo test --all-features --no-fail-fast`; strict all-target/all-feature Clippy, formatting, diff checks and GUI build pass. Regression checks cover the shared placement flow, invalid widths/cancel/Escape/stale drafts/undo, upper shelf/envelope preservation, scoped-target purity and deletion, inspection return/camera preservation, empty projects, Materials-to-map navigation and unavailable band selection. Native real-input walkthroughs exercised all four destinations, inspection/return/checks, 30-inch suggested placement, invalid width and undo at 1600x1000 and 1000x700. Updated ordinary base and upper assembly-reference PDF pages were rendered and visually inspected. This is developer QA, not a physical build or independent shop-floor user study.
+
+Independent Standards and Spec reviews found and cleared the Materials cutting-map route, insertion-band fallback and mixed-front construction-stage mismatch. Focused re-reviews of the actual fixes report no remaining actionable findings. Final docs follow the new navigation. Tickets 009-012 remain pending: bulk hardwood economics, final compact illustrated packets, persistent project purchasing/partial-production/handoff facts and operating-clearance/run-width refinements are not claimed complete by this navigation ticket. Applicable visual hierarchy/responsiveness refinements from 012 were incorporated.
 
 ### Further Notes
 
