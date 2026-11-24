@@ -4,7 +4,7 @@
 
 Cabinet Designer uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 5.
+- A whole-house document has format "cabinet-designer" and format_version 6.
 - A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 4.
 
 The public contracts are schema/project.schema.json and schema/cabinet.schema.json. These use JSON Schema Draft 2020-12; the schema dialect, application document version, construction profile revision, hardware profile revision and project edit revision are different concepts.
@@ -91,7 +91,7 @@ Changing dimensions/profiles after physical work has started shows which cut/ass
 
 Save/Ctrl+S deliberately writes the editable project. Save As writes an alternative file. Atomic replacement and five previous-save backup copies protect the last saved state. A separate recovery file records unsaved work.
 
-Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 5. Unknown newer versions are rejected.
+Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 6. Unknown newer versions are rejected.
 
 Keep native project files in addition to shop reports. Reports carry source project/revision identifiers so old printed cutting plans remain identifiable.
 
@@ -156,3 +156,14 @@ Project v4 and cabinet v3 schemas are frozen alongside earlier versions. Input i
 - One/two drawer layouts reuse ordinary Drawer fronts and exact automatic front-height sharing. A trash pullout is one tall front with a separately specified six-inch tray-side height by default. Container fit, load rating and anti-racking attachment require confirmation; no purchased commercial waste kit is added implicitly.
 
 `HingeRules.require_spacing_wider_than_door` defaults to true, preserving the embedded Blum COMPACT rule. Square doors cannot satisfy that product's rule and remain provisional for that selection. An alternative verified product profile may explicitly set false only with applicable manufacturer evidence; positive, non-overlapping cup placement and ordinary overlay/thickness/count checks still apply. The square-door test profile is synthetic and is not a shipping product approval. Actual door weight and site installation still require checking.
+
+
+## Common appliances (project v6 / cabinet v4)
+
+`ApplianceKind` adds `freezer`, `range_hood`, `cooktop`, `wall_oven`, `microwave` and `wine_cooler`. Existing kinds and custom labels retain their original meanings. The original project v5 schema is frozen; files validate against their declared version before migration. Version 6 changes no old geometry, catalog identities, costs, progress or recorded supply. Standalone cabinet documents remain v4 because run appliance openings are not part of that document.
+
+Every appliance is still a measured `ApplianceOpening`: positive width/height/depth, row, horizontal offset and `mount_height` (bottom above floor), with separate real body dimensions, installation clearances and service/swing zones. The new shared presets are editable visual-planning examples with model/source/body and clearance evidence absent. Their sizes and bottom positions are not product approvals or universal standards. New kinds do not add wood parts, purchased appliance prices, countertop cutouts or duct machining.
+
+`appliances::target/place` acquire the actual free interval at the draft's stated horizontal position and vertical extent, then use existing transactional gap placement and conflict checks. They never redirect to another gap. The appliance-first GUI works even when floor space is full; contextual actions inherit the selected source's row. The short cooktop envelope sits above the current counter as a surface preview. Supplying an actual body/service envelope that penetrates a cabinet must continue to report a conflict until an explicit supported cabinet integration is supplied; appliance kinds do not exempt overlaps.
+
+Only supported floor-level undercounter openings may bridge a visual countertop. Hoods, cooktops, wall ovens, microwaves and upright refrigeration do not create spans from their raised or short envelopes. New shared vector face details drive native and printed elevation graphics; rendering and selection do not change fabrication or source revisions.

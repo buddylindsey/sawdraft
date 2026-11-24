@@ -10,6 +10,7 @@ A Rust toolchain and normal Linux graphics libraries are required to build from 
 - Start a new project: `cargo run`
 - Try appliance gaps, separate kick plates and a refrigerator upper: `cargo run -- --project examples/layout-refinements.cabinet.json`
 - Try drawers, square-door stacked uppers, glass, counters and sinks: `cargo run -- --project examples/planning-additions.cabinet.json`
+- Try cooktops, hoods, freezers, ovens and other appliances: `cargo run -- --project examples/appliance-planning.cabinet.json`
 - Open a project: `cargo run -- --project examples/house.cabinet.json`
 - Build a portable executable: `cargo build --release`, then run `target/release/cabinet-designer`.
 

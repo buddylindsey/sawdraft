@@ -1,3 +1,4 @@
+pub mod appliances;
 pub mod application;
 pub mod cutting;
 pub mod defaults;

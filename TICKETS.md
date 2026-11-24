@@ -1724,3 +1724,21 @@ Version native contracts for persisted infill, top/color and sink presentation c
 Implemented all TICKET-014 planning additions, including the confirmed tall-front pullout and square individual upper door leaves. Shared stack/sink/glass calculations, persisted contracts, ordinary native controls, elevation graphics and purchasing/build exports agree. Original accepted geometry and historical facts remain compatible. Default COMPACT hinges do not approve square doors; affected fronts/hinges and unsourced glass retention remain explicit provisional work rather than invented manufacturing approval.
 
 Verification: 217 all-features tests, strict all-target Clippy, formatting, headless compilation and optimized release build pass. Actual native input was exercised at both supported window sizes; the saved kitchen/bath demo and representative PDF pages were inspected. The focused architect cleared shared-contract and subsequent implementation findings. Evidence, worked examples, sources and limits are recorded in `docs/PLANNING_ADDITIONS_QA.md`.
+
+## TICKET-015: Common appliances in elevation
+
+**Status:** done
+**Created:** 2026-11-24
+
+Add explicit dishwasher, upright freezer, range, range hood/vent and thin cooktop planning choices. Also offer wall ovens, microwaves and wine/beverage coolers, retaining existing refrigerator, ice machine and custom undercounter choices. Appliance type must persist independently of its editable label. Keep the current simple walnut/metal visual style with distinct schematic fronts and consistent printed elevations.
+
+Allow an appliance-first dialog from Add opening even when the lower band is full. Show editable dimensions, horizontal position and bottom above floor; use the real opening envelope, gap checks, preview/apply and undo. Provide contextual cooktop-above-base and hood-above-range shortcuts. Raised appliances do not consume unrelated floor gaps or create false countertop spans. A cooktop is a positive thin surface planning envelope; actual penetrating body/service zones must still conflict until a supported integration is designed. Do not exempt appliance/cabinet overlaps or infer cutouts, ductwork, installation clearance or buying/building the appliance. All presets are editable planning examples, with actual model/source and clearances unverified.
+
+Version the project contract, freeze v5, retain old kinds/measurements/identities and cabinet v4 compatibility. Verify raised placement, fully occupied bases, fit/ceiling/stale rejection, selection/editing/history, unchanged cabinet purchases, legacy files and native windows at both sizes. Inspect representative exported elevation.
+
+
+### Completion notes
+
+Implemented all common-appliance choices, a dedicated appliance-first add flow, editable above-floor placement, base/range contextual shortcuts, and shared screen/print face artwork. Existing cabinet/gap operations, dimensional fit checks, history and purchasing remain authoritative. Project v6 validates prior formats with frozen schemas; cabinet v4 remains compatible. Cooktops are explicitly thin surface planning envelopes, with no invented cutout or cabinet-body collision exemptions.
+
+Verification: 227 all-features tests pass; final caption refinements received focused domain/UI regression checks. Formatting, strict all-target Clippy, headless compilation and release build pass. Real native input created all nine sample appliances at both supported window sizes, and the exported elevation and final release were inspected. The focused architect cleared the island-row finding after correction. Sources, exact checks and limits are recorded in `docs/APPLIANCES_QA.md`.

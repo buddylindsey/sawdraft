@@ -16,6 +16,8 @@ pub(super) enum InsertChoice {
     Dishwasher,
     IceMachine,
     Refrigerator,
+    Freezer,
+    WineCooler,
     UndercounterFridge,
     UndercounterAppliance,
     Reserved,
@@ -37,6 +39,8 @@ impl InsertChoice {
             Self::Dishwasher => "Dishwasher",
             Self::IceMachine => "Ice machine",
             Self::Refrigerator => "Refrigerator",
+            Self::Freezer => "Upright freezer",
+            Self::WineCooler => "Wine / beverage cooler",
             Self::UndercounterFridge => "Undercounter refrigerator",
             Self::UndercounterAppliance => "Undercounter appliance (custom label)",
             Self::Reserved => "Reserved empty space",
@@ -54,6 +58,17 @@ pub(super) struct InsertDraft {
     target_error: Option<String>,
 }
 impl InsertDraft {
+    pub(super) fn opening_preview(target: Gap, opening: ApplianceOpening, revision: u64) -> Self {
+        Self {
+            target,
+            revision,
+            choice: None,
+            item: Some(GapItem::opening(opening)),
+            requested_width: None,
+            just_opened: false,
+            target_error: None,
+        }
+    }
     pub(super) fn sized_cabinet(
         target: Gap,
         revision: u64,
@@ -270,6 +285,8 @@ impl DesignerApp {
                                     InsertChoice::Dishwasher,
                                     InsertChoice::IceMachine,
                                     InsertChoice::Refrigerator,
+                                    InsertChoice::Freezer,
+                                    InsertChoice::WineCooler,
                                     InsertChoice::UndercounterFridge,
                                     InsertChoice::UndercounterAppliance,
                                     InsertChoice::Reserved,
@@ -322,6 +339,10 @@ impl DesignerApp {
                             }
                         });
                     }
+                    if draft.item.is_none() && self.button(ui, "insert.more_appliances", "More appliances · hoods, cooktops, ovens…") {
+                        self.begin_appliance(project, ApplianceKind::RangeHood);
+                        cancel = true;
+                    }
                     if draft.item.is_none() && draft.target.z == Length::ZERO {
                         let more = ui.collapsing("More layouts", |ui| {
                             if self.button(
@@ -372,7 +393,12 @@ impl DesignerApp {
             self.width_dialog = Some(draft);
         }
     }
-    fn insertion_preview(&self, ui: &mut egui::Ui, project: &Project, draft: &InsertDraft) {
+    pub(super) fn insertion_preview(
+        &self,
+        ui: &mut egui::Ui,
+        project: &Project,
+        draft: &InsertDraft,
+    ) {
         let Some((room, run)) = crate::layout::run(project, &draft.target.run_id) else {
             return;
         };
@@ -728,11 +754,19 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
         }
         GapItem::cabinet(c)
     } else {
+        let preset_kind = match choice {
+            InsertChoice::Range => Some(ApplianceKind::Range),
+            InsertChoice::Dishwasher => Some(ApplianceKind::Dishwasher),
+            InsertChoice::IceMachine => Some(ApplianceKind::IceMachine),
+            InsertChoice::Refrigerator => Some(ApplianceKind::Refrigerator),
+            InsertChoice::Freezer => Some(ApplianceKind::Freezer),
+            InsertChoice::WineCooler => Some(ApplianceKind::WineCooler),
+            _ => None,
+        };
+        if let Some(kind) = preset_kind {
+            return GapItem::opening(crate::appliances::preset(kind, run, gap.row, gap.start));
+        }
         let (kind, width, height, depth) = match choice {
-            InsertChoice::Range => (ApplianceKind::Range, l("30"), l("36"), l("25")),
-            InsertChoice::Dishwasher => (ApplianceKind::Dishwasher, l("24"), l("34"), l("24")),
-            InsertChoice::IceMachine => (ApplianceKind::IceMachine, l("15"), l("34"), l("24")),
-            InsertChoice::Refrigerator => (ApplianceKind::Refrigerator, l("36"), l("72"), l("30")),
             InsertChoice::UndercounterFridge | InsertChoice::UndercounterAppliance => (
                 ApplianceKind::Other,
                 l("24"),

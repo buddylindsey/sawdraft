@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cabinet Designer v5 project",
+  "title": "Cabinet Designer v6 project",
   "$ref": "#/$defs/Project",
   "$defs": {
     "Length": {
@@ -15,6 +15,12 @@
         "dishwasher",
         "ice_machine",
         "refrigerator",
+        "freezer",
+        "range_hood",
+        "cooktop",
+        "wall_oven",
+        "microwave",
+        "wine_cooler",
         "other"
       ]
     },
@@ -703,7 +709,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 5
+          "const": 6
         },
         "id": {
           "type": "string"

@@ -1,4 +1,7 @@
 //! Shared, headless vector drawings. Native GUI and printed reports consume these scenes.
+mod appliance_art;
+pub(crate) use appliance_art::appliance_art;
+pub(crate) const APPLIANCE_CAPTION: &str = "Appliance caption background";
 mod room_context;
 use crate::{measure::Length, model::*};
 use serde::{Deserialize, Serialize};
@@ -959,25 +962,61 @@ pub fn elevation_scene_band(
                 "#d6e2e7"
             },
         );
-        s.text(x + 0.5, y + 4., opening.name.clone(), 1.2);
-        if dimensions {
-            s.measurement(
-                x + 0.5,
-                y + 7.,
-                vec![opening.width, opening.height],
-                vec![
-                    if opening.reserved_space {
-                        "Reserved "
-                    } else {
-                        "Clear opening "
-                    },
-                    " × ",
-                    "",
-                ],
-                1.0,
+        s.shapes.extend(appliance_art(
+            opening,
+            x,
+            y,
+            opening.width.inches(),
+            opening.height.inches(),
+        ));
+        if opening.height < l("4") {
+            s.text(x + 0.5, y - 1.5, opening.name.clone(), 1.2);
+        } else {
+            let caption_y = y + opening.height.inches() / 2. - 1.4;
+            let width = (opening.width.inches() - 1.2).max(0.1);
+            s.rect(
+                x + 0.6,
+                caption_y - 1.2,
+                width,
+                if dimensions { 4.6 } else { 2.5 },
+                APPLIANCE_CAPTION.into(),
+                None,
+                "#fcfbf7",
             );
+            let max_chars = (width / 0.7).max(1.) as usize;
+            let name = if opening.name.chars().count() > max_chars {
+                format!(
+                    "{}...",
+                    opening
+                        .name
+                        .chars()
+                        .take(max_chars.saturating_sub(3))
+                        .collect::<String>()
+                )
+            } else {
+                opening.name.clone()
+            };
+            s.text(x + 1., caption_y, name, 1.1);
+            if dimensions {
+                s.measurement(
+                    x + 1.,
+                    caption_y + 2.,
+                    vec![opening.width, opening.height],
+                    vec![
+                        if opening.reserved_space {
+                            "Reserved "
+                        } else {
+                            "Opening "
+                        },
+                        " × ",
+                        "",
+                    ],
+                    0.75,
+                );
+            }
         }
     }
+
     for opening in run.appliance_openings.iter().filter(|o| o.row == row) {
         for panel in &opening.enclosure_panels {
             let t = p

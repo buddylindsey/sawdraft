@@ -34,6 +34,12 @@ pub enum ApplianceKind {
     Dishwasher,
     IceMachine,
     Refrigerator,
+    Freezer,
+    RangeHood,
+    Cooktop,
+    WallOven,
+    Microwave,
+    WineCooler,
     Other,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]

@@ -11,7 +11,14 @@ pub(super) fn add(scene: &mut Scene, _p: &Project, run: &Run, row: u8, margin: f
     for opening in run.appliance_openings.iter().filter(|o| {
         o.row == row
             && !o.reserved_space
-            && !matches!(o.kind, ApplianceKind::Range | ApplianceKind::Refrigerator)
+            && o.mount_height == Length::ZERO
+            && matches!(
+                o.kind,
+                ApplianceKind::Dishwasher
+                    | ApplianceKind::IceMachine
+                    | ApplianceKind::WineCooler
+                    | ApplianceKind::Other
+            )
             && o.height <= run.base_cabinet_height() + Length::whole(1)
     }) {
         let neighbor = spans

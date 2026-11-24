@@ -1128,8 +1128,8 @@ pub fn place_in_gap(p: &Project, g: &Gap, item: &GapItem) -> Result<Project, Str
             add_platform_for_cabinet(&mut next, &c.id)?;
         }
         GapItem::Opening(o) => {
-            if o.row != g.row || o.mount_height != g.z || (!o.reserved_space && g.z != Z) {
-                return Err("Choose floor-level empty space for this appliance, or a plain reservation for this height band".into());
+            if o.row != g.row || o.mount_height != g.z {
+                return Err("Choose empty space at this appliance's bottom height and row".into());
             }
             let spans = opening_footprints(p, o);
             let left = spans

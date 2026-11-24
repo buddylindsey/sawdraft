@@ -63,3 +63,10 @@ The one-drawer trash preset uses an ordinary self-built drawer box with six-inch
 Two-piece uppers are two real boxes. The small top has square individual door leaves calculated from actual face-frame width, overlay and paired-door gap; its outside box is not necessarily square. The lower upper fills the remaining envelope. Wood infill uses the existing Shaker recipe. Glass infill removes the wooden center panel and counts supplier-sized inserts separately. Frame stock remains provisional until suitable joinery, retention, glass thickness/final cut size and hinge suitability are confirmed. The groove/panel dimensions for a wood panel are not a glass-cutting instruction.
 
 Primary product/workflow sources and the limits of their applicability are recorded in [planning-additions QA](PLANNING_ADDITIONS_QA.md). Countertops and faucet graphics are context only: no unverified countertop parts, faucet holes, purchased faucets or plumbing machining are generated.
+
+
+## Appliance planning envelopes
+
+Common appliance choices reserve real positive-size opening volumes at their explicit bottom heights. They do not construct or price appliances, create hidden cutouts, or certify installations. Dishwasher, ice machine and cooler previews may bridge a visual top when floor mounted; raised appliances never generate countertop material or false top spans. Existing fridge-upper links remain refrigerator-specific.
+
+The cooktop's initial one-inch surface strip is a visual-planning envelope, not its actual below-counter body. Entering a penetrating body/service zone remains a collision with the cabinet; resolving that requires a supported installation/opening detail, rather than a blanket cooktop exemption. Hood position is likewise editable planning context, with no invented universal cooking-surface clearance. Product dimensions, cutout, body, supports, ventilation and electrical/gas/service clearances must come from the selected models' installation documents. See [appliance QA](APPLIANCES_QA.md) for the manufacturer sources and practical checks.

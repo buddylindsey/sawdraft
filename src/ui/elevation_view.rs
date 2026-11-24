@@ -71,7 +71,20 @@ impl DesignerApp {
         if self.workspace == Workspace::Elevation {
             if let Some((_, run)) = crate::layout::run(project, &self.run_id) {
                 ui.horizontal(|ui| {
-                    ui.heading(format!("{} · Elevation", run.name));
+                    let title = format!("{} · Elevation", run.name);
+                    let width = (ui.available_width() - 400.).max(80.);
+                    let heading = ui.allocate_ui_with_layout(
+                        Vec2::new(width, 34.),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(&title).heading()).truncate(),
+                            )
+                            .on_hover_text(&title);
+                        },
+                    );
+                    self.widget_rects
+                        .insert("drawing.title".into(), heading.response.rect);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if self.button(ui, "drawing.fit", "Fit") {
                             self.zoom = 1.;
@@ -260,6 +273,7 @@ impl DesignerApp {
         let mut dimension_bounds: Vec<Rect> = vec![];
         let mut selected_caption = None;
         let mut styled_windows: Vec<(Rect, String)> = vec![];
+        let mut styled_appliances: Vec<(Rect, &ApplianceOpening)> = vec![];
         let mut hidden_labels = false;
         for shape in scene.shapes {
             match shape {
@@ -273,6 +287,10 @@ impl DesignerApp {
                     fill,
                     stroke,
                 } => {
+                    if self.workspace == Workspace::Elevation && label == drawing::APPLIANCE_CAPTION
+                    {
+                        continue;
+                    }
                     let r = Rect::from_min_size(
                         point(x, y),
                         Vec2::new(w as f32 * scale, h as f32 * scale),
@@ -367,6 +385,7 @@ impl DesignerApp {
                             .flat_map(|run| &run.appliance_openings)
                             .find(|o| Some(o.id.as_str()) == id.as_deref())
                             .unwrap();
+                        styled_appliances.push((r, name));
                         appliance_face::paint(
                             &painter,
                             r,
@@ -432,6 +451,18 @@ impl DesignerApp {
                     }
                     let _ = label; // Shape labels are metadata; explicit Text shapes supply visible annotations.
                     if let Some(id) = id {
+                        // Thin surface previews retain their exact drawing size but have a usable pointer target.
+                        let r = if project
+                            .rooms
+                            .iter()
+                            .flat_map(|r| &r.runs)
+                            .flat_map(|r| &r.appliance_openings)
+                            .any(|o| o.id == id && o.kind == ApplianceKind::Cooktop)
+                        {
+                            r.expand2(Vec2::new(0., 5.))
+                        } else {
+                            r
+                        };
                         self.widget_rects
                             .entry(format!("drawing.{id}"))
                             .or_insert(r);
@@ -546,6 +577,13 @@ impl DesignerApp {
                     size: _,
                     measurement,
                 } => {
+                    if self.workspace == Workspace::Elevation
+                        && styled_appliances
+                            .iter()
+                            .any(|(bounds, o)| o.name == text || bounds.contains(point(x, y)))
+                    {
+                        continue;
+                    }
                     if self.workspace == Workspace::Elevation
                         && (text.contains("| elevation face") || text.starts_with("Empty space "))
                     {
@@ -702,6 +740,9 @@ impl DesignerApp {
                     }
                 }
             }
+        }
+        for (bounds, opening) in styled_appliances {
+            appliance_face::label(&painter, bounds, opening, opening.id == self.selected);
         }
         if let Some((mut pos, text)) = selected_caption {
             if let Some(bottom) = dimension_bounds

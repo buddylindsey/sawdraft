@@ -117,7 +117,11 @@ impl DesignerApp {
                             }
                         }
                         ui.separator();
-                        if self.button(ui, "opening.add.appliance", "Appliance / reserved space") {
+                        if self.button(ui, "opening.add.appliance", "Appliance…") {
+                            self.begin_appliance(project, ApplianceKind::Dishwasher);
+                            ui.close();
+                        }
+                        if self.button(ui, "opening.add.reserved", "Reserved empty space") {
                             self.begin_add(project);
                             ui.close();
                         }
@@ -394,6 +398,11 @@ impl DesignerApp {
                 Err(error) => self.status = error,
             }
         }
+        if cabinet.kind == CabinetKind::Base
+            && self.button(ui, "appliance.add_cooktop", "Add cooktop above cabinet")
+        {
+            self.begin_appliance(project, ApplianceKind::Cooktop);
+        }
         if cabinet.kind == CabinetKind::Upper
             && cabinet.stack_group.is_none()
             && cabinet.above_appliance.is_none()
@@ -653,6 +662,12 @@ impl DesignerApp {
             self.length(ui, "layout.opening.depth", "Depth", &mut item.depth);
             self.length(
                 ui,
+                "layout.opening.bottom",
+                "Bottom above floor",
+                &mut item.mount_height,
+            );
+            self.length(
+                ui,
                 "layout.opening.offset",
                 "From run start",
                 &mut item.offset,
@@ -669,6 +684,11 @@ impl DesignerApp {
                     .is_some_and(|link| link.opening_id == id)
             })
             .map(|c| (c.id.clone(), c.name.clone()));
+        if opening.kind == ApplianceKind::Range
+            && self.button(ui, "appliance.add_hood", "Add hood above range")
+        {
+            self.begin_appliance(project, ApplianceKind::RangeHood);
+        }
         if opening.kind == ApplianceKind::Refrigerator {
             if let Some((cabinet_id, name)) = &linked {
                 if self.button(

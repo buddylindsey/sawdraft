@@ -761,3 +761,134 @@ fn a_round_bathroom_sink_uses_its_diameter_and_one_compact_faucet_by_default() {
         app.session.project
     );
 }
+
+#[test]
+fn cooktop_shortcut_works_above_a_full_base_run_and_undo_preserves_cabinets() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    let mut p = app.session.project.clone();
+    p.rooms[0].runs[0].length = l("96");
+    app = isolated_appliance_app(p);
+    app.set_view_for_capture("elevation");
+    let before = app.session.project.rooms[0].runs[0].cabinets.clone();
+    visible_click(&ctx, &mut app, "appliance.add_cooktop");
+    assert!(
+        app.widget_rects.contains_key("appliance.bottom"),
+        "keys {:?}",
+        app.widget_rects.keys()
+    );
+    click(&ctx, &mut app, "appliance.add");
+    let run = &app.session.project.rooms[0].runs[0];
+    let o = &run.appliance_openings[0];
+    assert_eq!(o.kind, ApplianceKind::Cooktop);
+    assert_eq!(o.mount_height, l("35 1/2"));
+    assert_eq!(o.height, l("1"));
+    assert_eq!(run.cabinets, before);
+    let id = o.id.clone();
+    assert_eq!(app.selected, id);
+    click(&ctx, &mut app, &format!("drawing.{id}"));
+    assert!(app.widget_rects.contains_key("layout.opening.bottom"));
+    click(&ctx, &mut app, "undo");
+    assert!(
+        app.session.project.rooms[0].runs[0]
+            .appliance_openings
+            .is_empty()
+    );
+    assert_eq!(app.session.project.rooms[0].runs[0].cabinets, before);
+}
+#[test]
+fn appliance_first_picker_can_add_a_hood_over_a_range_and_edit_its_height() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    let mut p = app.session.project.clone();
+    p.rooms[0].runs[0].cabinets.clear();
+    let range =
+        cabinet_designer::appliances::preset(ApplianceKind::Range, &p.rooms[0].runs[0], 0, l("0"));
+    let range_id = range.id.clone();
+    p.rooms[0].runs[0].appliance_openings.push(range);
+    app = isolated_appliance_app(p);
+    app.set_view_for_capture("elevation");
+    click(&ctx, &mut app, &format!("drawing.{range_id}"));
+    assert_eq!(app.selected, range_id, "keys {:?}", app.widget_rects.keys());
+    visible_click(&ctx, &mut app, "appliance.add_hood");
+    edit(&ctx, &mut app, "appliance.bottom", "68");
+    click(&ctx, &mut app, "appliance.add");
+    let hood = app.session.project.rooms[0].runs[0]
+        .appliance_openings
+        .iter()
+        .find(|o| o.kind == ApplianceKind::RangeHood)
+        .unwrap();
+    assert_eq!(hood.mount_height, l("68"));
+    let id = hood.id.clone();
+    click(&ctx, &mut app, &format!("drawing.{id}"));
+    edit(&ctx, &mut app, "layout.opening.bottom", "70");
+    assert_eq!(
+        app.session.project.rooms[0].runs[0].appliance_openings[1].mount_height,
+        l("70")
+    );
+    click(&ctx, &mut app, "undo");
+    assert_eq!(
+        app.session.project.rooms[0].runs[0].appliance_openings[1].mount_height,
+        l("68")
+    );
+}
+#[test]
+fn appliance_picker_can_change_type_with_no_lower_gap_and_rejects_stale_commit() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    app.set_view_for_capture("elevation");
+    click(&ctx, &mut app, "opening.menu");
+    click(&ctx, &mut app, "opening.add.appliance");
+    click(&ctx, &mut app, "appliance.kind");
+    click(&ctx, &mut app, "appliance.kind.Microwave");
+    edit(&ctx, &mut app, "appliance.offset", "102");
+    click(&ctx, &mut app, "appliance.add");
+    assert_eq!(
+        app.session.project.rooms[0].runs[0].appliance_openings[0].kind,
+        ApplianceKind::Microwave
+    );
+    assert_eq!(
+        app.session.project.rooms[0].runs[0].appliance_openings[0].mount_height,
+        l("54")
+    );
+    click(&ctx, &mut app, "opening.menu");
+    click(&ctx, &mut app, "opening.add.appliance");
+    edit(&ctx, &mut app, "appliance.offset", "102");
+    app.session.project.revision += 1;
+    let text = frame(&ctx, &mut app, vec![], Vec2::new(1600., 1000.));
+    assert!(text.contains("design changed"));
+    click(&ctx, &mut app, "appliance.add");
+    assert_eq!(
+        app.session.project.rooms[0].runs[0]
+            .appliance_openings
+            .len(),
+        1
+    );
+}
+
+fn isolated_appliance_app(project: Project) -> DesignerApp {
+    let mut app = DesignerApp::new(
+        project,
+        Some(std::env::temp_dir().join(format!("appliance-ui-{}.json", uuid::Uuid::new_v4()))),
+    );
+    app.session.path = None;
+    app
+}
+
+#[test]
+fn long_elevation_heading_does_not_overlap_fit_controls_at_minimum_window_size() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    app.session.project.rooms[0].runs[0].name =
+        "Appliance wall with a long descriptive room name".into();
+    app.set_view_for_capture("elevation");
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![], Vec2::new(1000., 700.));
+    }
+    let title = app.widget_rects["drawing.title"];
+    let details = app.widget_rects["layout.fit_details"];
+    assert!(
+        title.right() + 2. <= details.left(),
+        "{title:?} / {details:?}"
+    );
+}

@@ -318,7 +318,7 @@ fn v4_projects_and_v3_templates_preserve_sizes_and_validate_the_original_contrac
     support::pre_v5(&mut old);
     old["format_version"] = 4.into();
     let loaded = persistence::parse_project(&old.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 5);
+    assert_eq!(loaded.format_version, 6);
     assert_eq!(loaded.rooms[0].runs[0].external_top_thickness, n("1 1/2"));
     assert_eq!(
         loaded.cabinet("upper").unwrap().2,

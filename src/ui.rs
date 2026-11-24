@@ -1,6 +1,7 @@
 //! Native desktop interface. Editable values always change the authoritative project.
 mod appearance;
 mod appliance_face;
+mod appliance_insert;
 mod base_editor;
 mod clearance_editor;
 mod cutting_view;
@@ -105,6 +106,7 @@ pub struct DesignerApp {
     selected_gap: Option<crate::layout::Gap>,
     width_dialog: Option<insert::InsertDraft>,
     wall_dialog: Option<simple_design::WallDraft>,
+    appliance_dialog: Option<appliance_insert::ApplianceDraft>,
     show_countertop_options: bool,
     walnut_texture: Option<egui::TextureHandle>,
     appearance_initialized: bool,
@@ -195,6 +197,7 @@ impl DesignerApp {
             selected_gap: None,
             width_dialog: None,
             wall_dialog: None,
+            appliance_dialog: None,
             show_countertop_options: false,
             walnut_texture: None,
             appearance_initialized: false,
@@ -557,7 +560,8 @@ impl DesignerApp {
             && !self.import_open
             && !self.advanced_open
             && self.width_dialog.is_none()
-            && self.wall_dialog.is_none();
+            && self.wall_dialog.is_none()
+            && self.appliance_dialog.is_none();
         if editing_enabled
             && !ctx.wants_keyboard_input()
             && self.cabinet_id.as_deref() == Some(self.selected.as_str())
@@ -851,6 +855,7 @@ impl DesignerApp {
             self.status.clear();
         }
         self.cabinet_width_dialog(ctx, &mut draft);
+        self.appliance_dialog(ctx, &mut draft);
         self.wall_opening_dialog(ctx, &mut draft);
         self.countertop_dialog(ctx, &mut draft);
         if source_revision != self.session.project.revision {
