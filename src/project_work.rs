@@ -21,6 +21,8 @@ pub struct ProcurementRow {
     pub to_order: f64,
     pub surplus: f64,
     pub planned_owned_quantity: f64,
+    pub offers: Vec<StockOrder>,
+    pub unfulfilled_order: f64,
     pub purchase_quantity: u32,
     pub purchase_coverage: f64,
     pub purchase_board_feet: f64,
@@ -30,6 +32,19 @@ pub struct ProcurementRow {
     pub recorded: bool,
     pub minimum_blank_width: Length,
     pub minimum_blank_length: Length,
+}
+/// A feasible order from a supplier offer, separate from compatible demand and owned stock.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StockOrder {
+    pub stock_id: String,
+    pub name: String,
+    pub purchase_quantity: u32,
+    pub package_size: u32,
+    pub physical_coverage: f64,
+    pub billed_quantity: f64,
+    pub price_unit: PriceUnit,
+    pub unit_price_cents: Option<i64>,
+    pub cost_cents: Option<i64>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ProcurementSummary {
@@ -72,8 +87,14 @@ pub fn requirement_basis(p: &Project, line: &PurchaseLine) -> Option<SupplyBasis
         .stocks
         .iter()
         .find(|s| s.id == line.id && line.kind == "stock")?;
+    stock_basis(p, s)
+}
+fn stock_basis(p: &Project, s: &Stock) -> Option<SupplyBasis> {
     let m = p.material(&s.material_id)?;
     Some(if m.kind == MaterialKind::Sheet {
+        if s.kind == StockKind::Board {
+            return None;
+        }
         SupplyBasis::Sheet {
             material_id: m.id.clone(),
             thickness: m.thickness,
@@ -81,6 +102,9 @@ pub fn requirement_basis(p: &Project, line: &PurchaseLine) -> Option<SupplyBasis
             length: s.length,
         }
     } else {
+        if s.kind == StockKind::Sheet {
+            return None;
+        }
         SupplyBasis::Board {
             material_id: m.id.clone(),
             rough_thickness: m.rough_thickness.max(m.thickness),
@@ -89,6 +113,80 @@ pub fn requirement_basis(p: &Project, line: &PurchaseLine) -> Option<SupplyBasis
         }
     })
 }
+fn stock_package_size(s: &Stock) -> u32 {
+    if matches!(s.price_unit, PriceUnit::BoardFoot | PriceUnit::LinearFoot) {
+        1
+    } else {
+        s.package_quantity.max(1)
+    }
+}
+/// Bounded greedy reconciliation of interchangeable stock shapes. At each step
+/// compare whole-offer cash per still-needed piece, then consume a finite offer or
+/// finish the order. It is feasible and deterministic, not a global cost optimizer.
+fn stock_orders(p: &Project, basis: &SupplyBasis, required: f64) -> (Vec<StockOrder>, f64) {
+    let mut remaining = required;
+    let mut orders = vec![];
+    let mut candidates: Vec<_> = p
+        .stocks
+        .iter()
+        .filter(|s| {
+            !s.existing && s.kind != StockKind::Offcut && stock_basis(p, s).as_ref() == Some(basis)
+        })
+        .collect();
+    while remaining > 0. && !candidates.is_empty() {
+        let mut options: Vec<_> = candidates
+            .iter()
+            .enumerate()
+            .filter_map(|(index, s)| {
+                let package_size = stock_package_size(s);
+                let capacity = s
+                    .available
+                    .map_or(u32::MAX, |n| n / package_size * package_size);
+                let count = (remaining.ceil() as u32).min(capacity);
+                if count == 0 {
+                    return None;
+                }
+                let buy = crate::stock_cost::purchase(s, p.material(&s.material_id)?, count);
+                let useful = (buy.physical_pieces as f64).min(remaining);
+                let rate = buy.purchase_cost_cents.map(|cost| cost as f64 / useful);
+                Some((index, *s, package_size, buy, rate))
+            })
+            .collect();
+        options.sort_by(|a, b| {
+            match (a.4, b.4) {
+                (Some(x), Some(y)) => x.total_cmp(&y),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                _ => std::cmp::Ordering::Equal,
+            }
+            .then(a.2.cmp(&b.2))
+            .then(a.1.price_cents.cmp(&b.1.price_cents))
+            .then(a.1.available.cmp(&b.1.available))
+            .then(a.1.name.cmp(&b.1.name))
+            .then(a.1.supplier.cmp(&b.1.supplier))
+            .then(a.1.source.cmp(&b.1.source))
+            .then(a.1.id.cmp(&b.1.id))
+        });
+        let Some((index, stock, package_size, buy, _)) = options.into_iter().next() else {
+            break;
+        };
+        remaining = (remaining - buy.physical_pieces as f64).max(0.);
+        orders.push(StockOrder {
+            stock_id: stock.id.clone(),
+            name: stock.name.clone(),
+            purchase_quantity: buy.purchase_quantity,
+            package_size,
+            physical_coverage: buy.physical_pieces as f64,
+            billed_quantity: buy.billed_quantity,
+            price_unit: stock.price_unit,
+            unit_price_cents: stock.price_cents,
+            cost_cents: buy.purchase_cost_cents,
+        });
+        candidates.remove(index);
+    }
+    (orders, remaining)
+}
+
 fn checked_cost(quantity: f64, price: Option<i64>) -> Option<i64> {
     if quantity == 0. {
         return Some(0);
@@ -159,6 +257,8 @@ pub fn procurement(
             to_order: 0.,
             surplus: 0.,
             planned_owned_quantity: planned_owned,
+            offers: vec![],
+            unfulfilled_order: 0.,
             purchase_quantity: 0,
             purchase_coverage: 0.,
             purchase_board_feet: 0.,
@@ -171,6 +271,35 @@ pub fn procurement(
         });
     }
     for row in &mut out.rows {
+        match &row.basis {
+            SupplyBasis::Sheet {
+                material_id,
+                thickness,
+                width,
+                length,
+            } => {
+                if let Some(material) = p.material(material_id) {
+                    row.name = format!(
+                        "{} · {} thick · {} × {}",
+                        material.name, thickness, width, length
+                    );
+                }
+            }
+            SupplyBasis::Board {
+                material_id,
+                rough_thickness,
+                width,
+                length,
+            } => {
+                if let Some(material) = p.material(material_id) {
+                    row.name = format!(
+                        "{} · {} rough · {} × {}",
+                        material.name, rough_thickness, width, length
+                    );
+                }
+            }
+            _ => {}
+        }
         let records: Vec<_> = p
             .material_records
             .iter()
@@ -204,15 +333,30 @@ pub fn procurement(
                 )
             }
             _ => {
-                let s = p.stocks.iter().find(|s| s.id == row.id);
-                s.and_then(|s| {
-                    p.material(&s.material_id).map(|m| {
-                        let buy = crate::stock_cost::purchase(s, m, row.to_order.ceil() as u32);
-                        row.purchase_quantity = buy.purchase_quantity;
-                        buy.purchase_cost_cents
-                    })
-                })
-                .flatten()
+                let (offers, unfulfilled) = stock_orders(p, &row.basis, row.to_order);
+                row.unfulfilled_order = unfulfilled;
+                row.purchase_quantity = offers.iter().map(|o| o.purchase_quantity).sum();
+                row.purchase_coverage = offers.iter().map(|o| o.physical_coverage).sum();
+                row.package_size = if offers.len() == 1 {
+                    offers[0].package_size
+                } else {
+                    1
+                };
+                row.unit_price_cents = if offers.len() == 1 {
+                    offers[0].unit_price_cents
+                } else {
+                    None
+                };
+                let total = offers
+                    .iter()
+                    .try_fold(0_i64, |sum, o| sum.checked_add(o.cost_cents?));
+                row.offers = offers;
+                if unfulfilled > 0. {
+                    out.issues.push(format!("{}: {:.0} {} still need a feasible supplier offer; owned stock and offcuts are not new purchase offers",row.name,unfulfilled,supply_unit(&row.basis)));
+                    None
+                } else {
+                    total
+                }
             }
         };
         match &row.basis {
@@ -226,23 +370,7 @@ pub fn procurement(
                 row.purchase_coverage =
                     f64::from(row.purchase_quantity) * f64::from(*package_quantity);
             }
-            _ => {
-                if let Some(stock) = p.stocks.iter().find(|s| s.id == row.id)
-                    && let Some(material) = p.material(&stock.material_id)
-                {
-                    let buying =
-                        crate::stock_cost::purchase(stock, material, row.to_order.ceil() as u32);
-                    row.purchase_coverage = buying.physical_pieces as f64;
-                    row.package_size = if matches!(
-                        stock.price_unit,
-                        PriceUnit::BoardFoot | PriceUnit::LinearFoot
-                    ) {
-                        1
-                    } else {
-                        stock.package_quantity
-                    };
-                }
-            }
+            _ => {}
         }
         row.purchase_board_feet = match &row.basis {
             SupplyBasis::BulkBoardFeet { .. } => row.purchase_coverage,
@@ -260,7 +388,15 @@ pub fn procurement(
             }
             _ => 0.,
         };
-        if let Some(cost) = row.net_cost_cents {
+        let known_cost = if row.offers.is_empty() {
+            row.net_cost_cents
+        } else {
+            row.offers
+                .iter()
+                .filter_map(|offer| offer.cost_cents)
+                .try_fold(0_i64, |sum, cost| sum.checked_add(cost))
+        };
+        if let Some(cost) = known_cost {
             if let Some(sum) = out.known_cost_cents.checked_add(cost) {
                 out.known_cost_cents = sum;
             } else {
@@ -516,7 +652,48 @@ pub fn purchase_instruction(row: &ProcurementRow) -> String {
         return format!("Buy {:.2} board ft", row.purchase_coverage);
     }
     let unit = supply_unit(&row.basis);
-    if row.package_size > 1 {
+    if row.offers.len() > 1 {
+        let items: Vec<_> = row
+            .offers
+            .iter()
+            .map(|o| {
+                if o.package_size > 1 {
+                    format!(
+                        "{}: {} package(s) × {} = {:.0} {unit}",
+                        o.name, o.purchase_quantity, o.package_size, o.physical_coverage
+                    )
+                } else {
+                    format!("{}: {:.0} {unit}", o.name, o.physical_coverage)
+                }
+            })
+            .collect();
+        let unavailable = if row.unfulfilled_order > 0. {
+            format!(" · {:.0} {unit} lack an offer", row.unfulfilled_order)
+        } else {
+            String::new()
+        };
+        return format!("Buy {}{unavailable}", items.join("; "));
+    }
+    if row.unfulfilled_order > 0. {
+        let offered = row.offers.first().map_or_else(
+            || "No feasible new stock offer".into(),
+            |o| {
+                if o.package_size > 1 {
+                    format!(
+                        "Buy {} package(s) × {} from {} = {:.0} {unit}",
+                        o.purchase_quantity, o.package_size, o.name, o.physical_coverage
+                    )
+                } else {
+                    format!("Buy {:.0} {unit} from {}", o.physical_coverage, o.name)
+                }
+            },
+        );
+        return format!(
+            "{offered} · {:.0} {unit} lack a supplier offer",
+            row.unfulfilled_order
+        );
+    }
+    let instruction = if row.package_size > 1 {
         if matches!(row.basis, SupplyBasis::Hardware { .. }) {
             format!(
                 "Buy {} packages · {} {unit} per package · {:.0} {unit} total ({:.0} spare)",
@@ -536,6 +713,11 @@ pub fn purchase_instruction(row: &ProcurementRow) -> String {
         }
     } else {
         format!("Buy {:.0} {unit}", row.purchase_coverage)
+    };
+    if let Some(offer) = row.offers.first() {
+        format!("{instruction} — {}", offer.name)
+    } else {
+        instruction
     }
 }
 

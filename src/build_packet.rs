@@ -230,7 +230,8 @@ pub struct BuildPacket<'a> {
 impl<'a> BuildPacket<'a> {
     pub fn new(project: &'a Project, design: &'a Design, aliases: &AliasMap) -> Self {
         let mut cabinet_sheets = Vec::new();
-        let clearance_issues = crate::clearance::issues(project);
+        // Design checks retain the whole project's obstruction/evidence context before scope filtering.
+        // Rechecking a filtered Project would falsely stale evidence and invent exposed ends.
         for room in &project.rooms {
             for run in &room.runs {
                 for cabinet in &run.cabinets {
@@ -336,12 +337,6 @@ impl<'a> BuildPacket<'a> {
                         })
                         .map(|issue| format!("{:?}: {}", issue.severity, issue.message))
                         .collect();
-                    local_checks.extend(
-                        clearance_issues
-                            .iter()
-                            .filter(|issue| issue.entity_id == cabinet.id)
-                            .map(|issue| format!("{:?}: {}", issue.severity, issue.message)),
-                    );
                     let applicable_parts: Vec<_> = design
                         .parts
                         .iter()

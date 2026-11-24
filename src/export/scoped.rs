@@ -263,7 +263,7 @@ pub fn export_project_scope(
         detailed_parts,
         &aliases,
         scope.id,
-        &crate::project_work::source_basis(project),
+        project,
     )?;
     write_provenance(
         &p,

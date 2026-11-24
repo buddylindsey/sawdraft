@@ -361,17 +361,7 @@ pub fn export_all_with_options(
     detailed_parts: bool,
 ) -> Result<Vec<PathBuf>, String> {
     let aliases = crate::build_packet::AliasMap::new(p, d);
-    export_with_context(
-        p,
-        d,
-        cuts,
-        e,
-        dir,
-        detailed_parts,
-        &aliases,
-        &p.id,
-        &crate::project_work::source_basis(p),
-    )
+    export_with_context(p, d, cuts, e, dir, detailed_parts, &aliases, &p.id, p)
 }
 #[allow(clippy::too_many_arguments)]
 fn export_with_context(
@@ -383,8 +373,9 @@ fn export_with_context(
     detailed_parts: bool,
     aliases: &crate::build_packet::AliasMap,
     scope_id: &str,
-    current_basis: &str,
+    context_project: &Project,
 ) -> Result<Vec<PathBuf>, String> {
+    let current_basis = crate::project_work::source_basis(context_project);
     if cuts.project_id != p.id
         || e.project_id != p.id
         || cuts.revision != p.revision
@@ -767,6 +758,9 @@ fn export_with_context(
             "still_to_order",
             "surplus",
             "packages_to_purchase",
+            "purchase_coverage",
+            "unfulfilled_order",
+            "buying_instruction",
             "remaining_cost_cents",
             "confirmed",
         ],
@@ -784,9 +778,50 @@ fn export_with_context(
                     r.to_order.to_string(),
                     r.surplus.to_string(),
                     r.purchase_quantity.to_string(),
+                    r.purchase_coverage.to_string(),
+                    r.unfulfilled_order.to_string(),
+                    crate::project_work::purchase_instruction(r),
                     optional(r.net_cost_cents),
                     r.recorded.to_string(),
                 ]
+            })
+            .collect(),
+        p,
+        &mut out,
+    )?;
+    write_csv(
+        dir,
+        "purchase-offers.csv",
+        vec![
+            "requirement",
+            "stock_id",
+            "offer",
+            "packages",
+            "package_size",
+            "physical_coverage",
+            "price_unit",
+            "billed_quantity",
+            "unit_price_cents",
+            "estimated_cost_cents",
+        ],
+        procurement
+            .rows
+            .iter()
+            .flat_map(|row| {
+                row.offers.iter().map(move |offer| {
+                    vec![
+                        row.name.clone(),
+                        offer.stock_id.clone(),
+                        offer.name.clone(),
+                        offer.purchase_quantity.to_string(),
+                        offer.package_size.to_string(),
+                        offer.physical_coverage.to_string(),
+                        format!("{:?}", offer.price_unit),
+                        offer.billed_quantity.to_string(),
+                        optional(offer.unit_price_cents),
+                        optional(offer.cost_cents),
+                    ]
+                })
             })
             .collect(),
         p,
@@ -842,13 +877,13 @@ fn export_with_context(
                     &mut pages,
                 );
                 if let Some(chain) = crate::clearance::width_chain(
-                    p,
+                    context_project,
                     &run.id,
                     face,
                     crate::measure::Length::ZERO,
                     room.ceiling,
                 ) {
-                    let mut lines=vec![format!("Measured {} | union occupied {} | unallocated {}",chain.measured.display(),chain.occupied.display(),chain.remaining.display()),"Fitting allowance is a TOTAL RIGHT-END reserve. Shared filler/operating space is counted once. Raw stile scribe/milling stock is extra cut stock; preserve recorded installed reservations.".into()];
+                    let mut lines=vec![format!("Full installation context: measured {} | union occupied {} | unallocated {}",chain.measured.display(),chain.occupied.display(),chain.remaining.display()),"Fitting allowance is a TOTAL RIGHT-END reserve. Shared filler/operating space is counted once. Raw stile scribe/milling stock is extra cut stock; preserve recorded installed reservations.".into()];
                     lines.extend(chain.terms.iter().map(|t| {
                         format!(
                             "{} | {} to {} | {}",

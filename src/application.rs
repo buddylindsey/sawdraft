@@ -55,6 +55,59 @@ impl Session {
         project
             .operating_clearances
             .retain(|c| live.contains(&c.cabinet_id));
+        let adjacent_context: std::collections::BTreeMap<
+            String,
+            std::collections::BTreeSet<String>,
+        > = project
+            .rooms
+            .iter()
+            .flat_map(|room| {
+                room.runs.iter().flat_map(move |run| {
+                    run.cabinets.iter().map(move |owner| {
+                        (
+                            owner.id.clone(),
+                            run.cabinets
+                                .iter()
+                                .filter(|c| c.id != owner.id)
+                                .map(|c| c.id.clone())
+                                .chain(run.appliance_openings.iter().map(|o| o.id.clone()))
+                                .chain(room.obstacles.iter().map(|o| o.id.clone()))
+                                .collect(),
+                        )
+                    })
+                })
+            })
+            .collect();
+        for record in &mut project.operating_clearances {
+            if let Some(adjacent) = record.adjacent_object_id.as_ref()
+                && !adjacent_context
+                    .get(&record.cabinet_id)
+                    .is_some_and(|ids| ids.contains(adjacent))
+            {
+                let name = self
+                    .project
+                    .cabinet(adjacent)
+                    .map(|(_, _, c)| c.name.clone())
+                    .or_else(|| {
+                        self.project
+                            .rooms
+                            .iter()
+                            .flat_map(|room| {
+                                room.obstacles.iter().map(|o| (&o.id, &o.name)).chain(
+                                    room.runs.iter().flat_map(|r| {
+                                        r.appliance_openings.iter().map(|o| (&o.id, &o.name))
+                                    }),
+                                )
+                            })
+                            .find(|(id, _)| *id == adjacent)
+                            .map(|(_, name)| name.clone())
+                    })
+                    .unwrap_or_else(|| adjacent.clone());
+                record.site_condition.push_str(&format!(" Former adjacent object '{name}' was removed or changed scope; verify the new end/site condition."));
+                record.adjacent_object_id = None;
+                record.verified_input_basis = None;
+            }
+        }
         let added: Vec<_> = cabinets(&project)
             .iter()
             .filter(|c| self.project.cabinet(&c.id).is_none() && c.kind != CabinetKind::Upper)

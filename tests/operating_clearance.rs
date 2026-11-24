@@ -243,3 +243,60 @@ fn fitting_never_shares_reserve_from_an_unrelated_upper_band() {
     let fitted = layout::fit_run(&p, &run).unwrap();
     assert_eq!(fitted.cabinet(&id).unwrap().2.width, l("28"));
 }
+#[test]
+fn deleting_a_referenced_neighbor_preserves_owner_and_requires_new_site_check() {
+    use cabinet_designer::application::Session;
+    let (mut p, id, _) = fixture();
+    let mut neighbor = Cabinet::preset(CabinetKind::Base, "Former neighbor");
+    neighbor.offset = l("60");
+    let other = neighbor.id.clone();
+    p.rooms[0].runs[0].cabinets.push(neighbor);
+    let mut record = reserve(&id, ClearanceSide::Right, "2");
+    record.adjacent_object_id = Some(other.clone());
+    record.verified_input_basis = Some(clearance::verification_basis(&p, &record));
+    p.operating_clearances.push(record);
+    let mut session = Session::new(p);
+    let mut next = session.project.clone();
+    next.rooms[0].runs[0].cabinets.retain(|c| c.id != other);
+    session.apply(session.preview_project(next)).unwrap();
+    let record = &session.project.operating_clearances[0];
+    assert_eq!(record.cabinet_id, id);
+    assert!(record.adjacent_object_id.is_none());
+    assert!(record.verified_input_basis.is_none());
+    assert!(record.site_condition.contains("Former neighbor"));
+    assert!(session.project.cabinet(&other).is_none());
+}
+#[test]
+fn cabinet_build_scope_preserves_whole_design_operating_evidence() {
+    use cabinet_designer::{
+        application,
+        build_packet::{AliasMap, BuildPacket},
+        engine,
+    };
+    let (mut p, id, _) = fixture();
+    let mut neighbor = Cabinet::preset(CabinetKind::Base, "Neighbor");
+    neighbor.offset = l("60");
+    p.rooms[0].runs[0].cabinets.push(neighbor);
+    let mut record = reserve(&id, ClearanceSide::Front, "2");
+    record.verified_input_basis = Some(clearance::verification_basis(&p, &record));
+    p.operating_clearances.push(record);
+    let design = engine::calculate(&p);
+    let aliases = AliasMap::new(&p, &design);
+    let whole = BuildPacket::new(&p, &design, &aliases);
+    let before = whole
+        .cabinet_sheets
+        .iter()
+        .find(|s| s.cabinet.id == id)
+        .unwrap()
+        .local_checks
+        .clone();
+    let (scoped, scoped_design) = application::scoped_export(&p, &design, "cabinet", &id).unwrap();
+    let packet = BuildPacket::new(&scoped, &scoped_design, &aliases);
+    assert_eq!(packet.cabinet_sheets[0].local_checks, before);
+    assert!(
+        !packet.cabinet_sheets[0]
+            .local_checks
+            .iter()
+            .any(|s| s.contains("inputs changed"))
+    );
+}

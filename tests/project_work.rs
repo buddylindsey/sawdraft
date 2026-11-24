@@ -541,3 +541,188 @@ fn remaining_sheet_purchase_keeps_whole_selling_packages_visible() {
     assert_eq!(row.net_cost_cents, Some(2000));
     assert!(project_work::purchase_instruction(&row).contains("Buy 4 sheets · 2 package(s) × 2"));
 }
+fn stock_for_sheet(
+    s: &Session,
+    id: &str,
+    name: &str,
+    price: Option<i64>,
+    available: Option<u32>,
+    package: u32,
+    existing: bool,
+) -> Stock {
+    let mut stock = s
+        .project
+        .stocks
+        .iter()
+        .find(|st| st.material_id == "ply34")
+        .unwrap()
+        .clone();
+    stock.id = id.into();
+    stock.name = name.into();
+    stock.width = l("20");
+    stock.length = l("20");
+    stock.price_cents = price;
+    stock.available = available;
+    stock.package_quantity = package;
+    stock.price_unit = if package > 1 {
+        PriceUnit::Package
+    } else {
+        PriceUnit::Each
+    };
+    stock.existing = existing;
+    stock
+}
+#[test]
+fn owned_first_and_offcut_are_not_supplier_offers_after_confirmations() {
+    let mut s = fixture();
+    let owned = stock_for_sheet(
+        &s,
+        "aaa-owned",
+        "Owned replacement valuation",
+        Some(99900),
+        Some(6),
+        1,
+        true,
+    );
+    let supplier = stock_for_sheet(
+        &s,
+        "zzz-supplier",
+        "Supplier sheet",
+        Some(1200),
+        Some(6),
+        1,
+        false,
+    );
+    let mut offcut = owned.clone();
+    offcut.id = "aaa-offcut".into();
+    offcut.name = "Unique offcut".into();
+    offcut.kind = StockKind::Offcut;
+    offcut.price_cents = Some(1);
+    offcut.available = Some(1);
+    offcut.existing = false;
+    s.project.stocks = vec![owned, supplier, offcut];
+    s.design = Design {
+        parts: vec![part(&s, "six", "ply34", "19", "19", 6)],
+        ..Default::default()
+    };
+    let row = summary(&s).rows.remove(0);
+    assert_eq!(row.required, 6.);
+    assert_eq!(row.offers.len(), 1);
+    assert_eq!(row.offers[0].stock_id, "zzz-supplier");
+    assert_eq!(row.net_cost_cents, Some(7200));
+    assert!(!row.name.contains("Owned"));
+    s.record_material(record(&s, row.basis, 2., 3., 0.))
+        .unwrap();
+    let row = summary(&s).rows.remove(0);
+    assert_eq!(row.to_order, 1.);
+    assert_eq!(row.net_cost_cents, Some(1200));
+    assert_eq!(row.offers[0].physical_coverage, 1.);
+    assert!(project_work::purchase_instruction(&row).contains("Supplier sheet"));
+}
+#[test]
+fn finite_interchangeable_offers_keep_distinct_packages_costs_and_ignore_id_order() {
+    let mut s = fixture();
+    let owned = stock_for_sheet(&s, "a-owned", "Owned sheets", Some(1), Some(6), 1, true);
+    let cheap = stock_for_sheet(
+        &s,
+        "b-cheap",
+        "Two-sheet packs",
+        Some(1000),
+        Some(2),
+        2,
+        false,
+    );
+    let dear = stock_for_sheet(&s, "c-dear", "Dearer sheets", Some(900), Some(4), 1, false);
+    s.project.stocks = vec![owned, cheap, dear];
+    s.design = Design {
+        parts: vec![part(&s, "six", "ply34", "19", "19", 6)],
+        ..Default::default()
+    };
+    let a = summary(&s);
+    let row = &a.rows[0];
+    assert_eq!(row.required, 6.);
+    assert_eq!(row.purchase_coverage, 6.);
+    assert_eq!(row.net_cost_cents, Some(4600));
+    assert_eq!(row.unfulfilled_order, 0.);
+    assert_eq!(row.offers.len(), 2);
+    assert_eq!(row.offers[0].purchase_quantity, 1);
+    assert_eq!(row.offers[0].package_size, 2);
+    assert_eq!(row.offers[1].purchase_quantity, 4);
+    assert_eq!(row.offers[1].physical_coverage, 4.);
+    let label = project_work::purchase_instruction(row);
+    assert!(label.contains("Two-sheet packs"));
+    assert!(label.contains("Dearer sheets"));
+    assert!(label.contains("1 package(s) × 2"));
+    for stock in &mut s.project.stocks {
+        stock.id = format!(
+            "reversed-{}",
+            if stock.name == "Owned sheets" {
+                3
+            } else if stock.name == "Two-sheet packs" {
+                2
+            } else {
+                1
+            }
+        );
+    }
+    s.project.stocks.reverse();
+    let b = summary(&s);
+    assert_eq!(b.rows[0].required, 6.);
+    assert_eq!(b.rows[0].net_cost_cents, Some(4600));
+    assert_eq!(b.rows[0].purchase_coverage, 6.);
+    assert_eq!(
+        b.rows[0]
+            .offers
+            .iter()
+            .map(|o| (&o.name, o.purchase_quantity, o.physical_coverage))
+            .collect::<Vec<_>>(),
+        row.offers
+            .iter()
+            .map(|o| (&o.name, o.purchase_quantity, o.physical_coverage))
+            .collect::<Vec<_>>()
+    );
+}
+#[test]
+fn insufficient_whole_package_availability_is_explicit_and_unknown_price_is_not_zero() {
+    let mut s = fixture();
+    let owned = stock_for_sheet(&s, "a-owned", "Owned", Some(0), Some(6), 1, true);
+    let finite = stock_for_sheet(
+        &s,
+        "b-offer",
+        "One complete two-sheet pack",
+        Some(1000),
+        Some(3),
+        2,
+        false,
+    );
+    s.project.stocks = vec![owned, finite];
+    s.design = Design {
+        parts: vec![part(&s, "six", "ply34", "19", "19", 6)],
+        ..Default::default()
+    };
+    let a = summary(&s);
+    let row = &a.rows[0];
+    assert_eq!(row.purchase_coverage, 2.);
+    assert_eq!(row.unfulfilled_order, 4.);
+    assert_eq!(row.net_cost_cents, None);
+    assert_eq!(a.total_cost_cents, None);
+    assert_eq!(a.known_cost_cents, 1000);
+    assert!(
+        a.issues
+            .iter()
+            .any(|issue| issue.contains("feasible supplier offer"))
+    );
+    let unknown = stock_for_sheet(&s, "c-unpriced", "Unpriced sheets", None, Some(4), 1, false);
+    s.project.stocks.push(unknown);
+    let a = summary(&s);
+    let row = &a.rows[0];
+    assert_eq!(row.purchase_coverage, 6.);
+    assert_eq!(row.unfulfilled_order, 0.);
+    assert_eq!(row.net_cost_cents, None);
+    assert_eq!(a.total_cost_cents, None);
+    assert_eq!(a.known_cost_cents, 1000);
+    s.project.stocks.last_mut().unwrap().price_cents = Some(0);
+    let a = summary(&s);
+    assert_eq!(a.rows[0].net_cost_cents, Some(1000));
+    assert_eq!(a.rows[0].purchase_coverage, 6.);
+}
