@@ -1778,3 +1778,18 @@ Fix adding an upper by clicking the empty area above a refrigerator. The ordinar
 ### Completion notes
 
 Reproduced the literal white-space click failure, then added a native above-fridge target derived from the existing checked linked-upper operation. Direct clicks and both inspector routes add/select through ordinary project apply/history; Preview, existing links and occupied/no-height space suppress the target. All 236 tests, strict lint, formatting, headless and release builds pass. Real native input at both sizes verified dimensions, selection, Undo, inspector flow and Preview. The focused architect cleared the bounded fix. Evidence is recorded in `docs/SIMPLE_DESIGN_QA.md`.
+
+## TICKET-019: Keyboard removal and appliance/cabinet dragging
+
+**Status:** done
+**Created:** 2026-11-24
+
+Delete or Backspace removes a selected whole cabinet even when its inspector is closed, leaving its space and preserving neighboring offsets/bases. Text-field editing, dialogs and clean Preview must not trigger removal. Use the same checked design operations and normal history/physical-work safeguards as the visible Delete action.
+
+Allow deliberate dragging of an appliance opening, including swapping a dishwasher with a neighboring cabinet of equal or unequal width. Support the corresponding intentional cabinet drag through the same mixed-layout operation. Prefer free moves; reorder only the crossed floor-level block, preserving dimensions, stable identities, original exterior space/gaps, applicable installed/operating envelopes and independent plinths. Preview and drop must use one pure candidate and show every displaced item. Elevated appliances may move into genuinely free space but must not pull floor cabinets into their band. Explicit empty reservations, measured wall openings, locked/stacked/built-in cabinets and linked refrigerator assemblies retain their protections. No automatic fit behavior, schema or appliance install evidence is invented or relaxed.
+
+Verify keyboard removal with open/closed inspector and text focus, both drag directions with unequal widths, exact source/platform identities, reserves/clearances and invalid placement rejection, Preview/Escape, history and real native input at both window sizes.
+
+### Completion notes
+
+Reproduced both reported failures, then routed Delete/Backspace through the same checked removal helper regardless of inspector visibility. Intentional mixed dragging now uses a pure layout operation shared by snapping, preview and drop; both swap directions preserve unequal widths, identities and independent kick plates. Symmetric collision ownership prevents changed appliances from retaining stale overlap errors; opposite island faces remain independent. All 246 tests, strict lint, formatting, headless compilation and optimized release build pass. Actual native input at both window sizes verified both drag directions, Delete/Backspace with the inspector closed, text editing, Undo, Preview, invalid drop and Escape. The focused architect cleared the final implementation. Evidence is recorded in `docs/SIMPLE_DESIGN_QA.md`.

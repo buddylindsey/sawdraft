@@ -564,14 +564,14 @@ impl DesignerApp {
             && self.width_dialog.is_none()
             && self.wall_dialog.is_none()
             && self.appliance_dialog.is_none();
-        if editing_enabled
+        let keyboard_remove = editing_enabled
             && !self.clean_elevation_preview()
             && !ctx.wants_keyboard_input()
+            && !self.show_countertop_options
+            && !egui::Popup::is_any_open(ctx)
             && self.cabinet_id.as_deref() == Some(self.selected.as_str())
-            && ctx.input(|i| i.key_pressed(egui::Key::Delete))
-        {
-            self.status = "remove-request".into();
-        }
+            && ctx
+                .input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace));
         appearance::apply(
             ctx,
             self.destination == Destination::Design
@@ -594,6 +594,9 @@ impl DesignerApp {
         }
         let mut draft = self.session.project.clone();
         let source_revision = draft.revision;
+        if keyboard_remove {
+            self.remove_selected_cabinet(&mut draft);
+        }
         self.toolbar(ctx, editing_enabled, &mut draft);
         if (self.destination != Destination::Design || self.show_checks)
             && !self.clean_elevation_preview()

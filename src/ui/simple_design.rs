@@ -503,18 +503,27 @@ impl DesignerApp {
             self.simple_duplicate(project, &id);
         }
         if delete || self.status == "remove-request" {
-            match layout::delete_cabinet(project, &id) {
-                Ok(next) => {
-                    *project = next;
-                    self.cabinet_id = None;
-                    self.selected = self.run_id.clone();
-                    self.show_details = Some(false);
-                    self.status =
-                        "Cabinet deleted. Click the empty space to add something else.".into();
-                }
-                Err(error) => self.status = error,
-            }
+            self.remove_selected_cabinet(project);
         }
+    }
+
+    pub(super) fn remove_selected_cabinet(&mut self, project: &mut Project) {
+        let Some(id) = self.cabinet_id.clone() else {
+            return;
+        };
+        match layout::delete_cabinet(project, &id) {
+            Ok(next) => {
+                *project = next;
+                self.cabinet_id = None;
+                self.selected = self.run_id.clone();
+                self.show_details = Some(false);
+                self.status =
+                    "Cabinet deleted. Click the empty space to add something else.".into();
+            }
+            Err(error) => self.status = error,
+        }
+        self.clear_input_drafts();
+        self.drag_start = None;
     }
 
     fn simple_duplicate(&mut self, project: &mut Project, id: &str) {

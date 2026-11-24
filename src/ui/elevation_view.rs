@@ -941,6 +941,26 @@ impl DesignerApp {
                 && self.workspace == Workspace::Elevation
                 && self.drag_start.is_none()
                 && let Some(id) = hit.clone()
+                && let Some((room, run, opening)) = crate::layout::appliance(project, &id)
+                && !opening.reserved_space
+            {
+                self.show_details = Some(self.widget_rects.contains_key("details.viewport"));
+                self.drag_start = Some((
+                    id.clone(),
+                    opening.offset,
+                    ui.input(|i| i.pointer.press_origin()).unwrap_or(pos),
+                ));
+                self.room_id = room.id.clone();
+                self.run_id = run.id.clone();
+                self.face = opening.row;
+                self.selected = id;
+                self.cabinet_id = None;
+                self.clear_input_drafts();
+            }
+            if response.drag_started()
+                && self.workspace == Workspace::Elevation
+                && self.drag_start.is_none()
+                && let Some(id) = hit.clone()
                 && let Some((_, run)) = crate::layout::run(project, &self.run_id)
                 && let Some(obstacle) = project
                     .rooms
@@ -966,21 +986,21 @@ impl DesignerApp {
                 let delta = (pos - pointer_start) / scale;
                 let inches = delta.x;
                 let candidate = (start + Length::from_inches(inches as f64)).snap(l("1/8"));
-                let (offset, target) = if project.cabinet(&id).is_some()
-                    && self.snap_enabled
-                    && !ui.input(|i| i.modifiers.shift)
-                {
-                    crate::layout::snap_offset(
-                        project,
-                        &id,
-                        candidate,
-                        Length::from_inches((8. / scale) as f64),
-                    )
-                } else {
-                    (candidate, None)
-                };
-                let proposed = if project.cabinet(&id).is_some() {
-                    crate::layout::move_or_reorder_cabinet(project, &id, offset)
+                let movable_item = project.cabinet(&id).is_some()
+                    || crate::layout::appliance(project, &id).is_some();
+                let (offset, target) =
+                    if movable_item && self.snap_enabled && !ui.input(|i| i.modifiers.shift) {
+                        crate::layout::snap_offset(
+                            project,
+                            &id,
+                            candidate,
+                            Length::from_inches((8. / scale) as f64),
+                        )
+                    } else {
+                        (candidate, None)
+                    };
+                let proposed = if movable_item {
+                    crate::layout::move_or_reorder_item(project, &id, offset)
                 } else {
                     crate::layout::move_wall_opening(project, &self.run_id, self.face, &id, offset)
                 };
@@ -1012,12 +1032,41 @@ impl DesignerApp {
                     }
                 }
 
+                if let Ok(next) = &proposed {
+                    for old in project
+                        .rooms
+                        .iter()
+                        .flat_map(|r| &r.runs)
+                        .flat_map(|r| &r.appliance_openings)
+                        .filter(|o| o.id != id)
+                    {
+                        if let Some((_, _, new)) = crate::layout::appliance(next, &old.id)
+                            && old.offset != new.offset
+                            && let Some(bounds) =
+                                self.widget_rects.get(&format!("drawing.{}", old.id))
+                        {
+                            painter.rect_stroke(
+                                bounds.translate(Vec2::new(
+                                    (new.offset - old.offset).inches() as f32 * scale,
+                                    0.,
+                                )),
+                                0.,
+                                Stroke::new(2., Color32::from_rgb(46, 117, 63)),
+                                egui::StrokeKind::Outside,
+                            );
+                        }
+                    }
+                }
                 if let Some(bounds) = self.widget_rects.get(&format!("drawing.{id}")) {
                     let shown_offset = proposed
                         .as_ref()
                         .ok()
-                        .and_then(|p| p.cabinet(&id))
-                        .map_or(offset, |(_, _, c)| c.offset);
+                        .and_then(|p| {
+                            p.cabinet(&id).map(|(_, _, c)| c.offset).or_else(|| {
+                                crate::layout::appliance(p, &id).map(|(_, _, o)| o.offset)
+                            })
+                        })
+                        .unwrap_or(offset);
                     let distance = (shown_offset - start).inches() as f32 * scale;
                     let shift = Vec2::new(distance, 0.);
                     let preview = bounds.translate(shift);
@@ -1041,7 +1090,7 @@ impl DesignerApp {
                         Ok(_) => format!(
                             "{} · position {} · hold Shift to bypass snapping",
                             target.unwrap_or_else(|| "Move".into()),
-                            offset
+                            shown_offset
                         ),
                     };
                     painter.text(

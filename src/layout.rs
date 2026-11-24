@@ -1,5 +1,7 @@
 //! Exact, transactional run-layout operations shared by the GUI and headless clients.
 use crate::{measure::Length, model::*};
+mod reorder;
+pub use reorder::move_or_reorder_item;
 const Z: Length = Length::ZERO;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gap {
@@ -14,6 +16,19 @@ pub fn run<'a>(p: &'a Project, id: &str) -> Option<(&'a Room, &'a Run)> {
     p.rooms
         .iter()
         .find_map(|room| room.runs.iter().find(|r| r.id == id).map(|r| (room, r)))
+}
+pub fn appliance<'a>(
+    p: &'a Project,
+    id: &str,
+) -> Option<(&'a Room, &'a Run, &'a ApplianceOpening)> {
+    p.rooms.iter().find_map(|room| {
+        room.runs.iter().find_map(|run| {
+            run.appliance_openings
+                .iter()
+                .find(|o| o.id == id)
+                .map(|o| (room, run, o))
+        })
+    })
 }
 fn run_mut<'a>(p: &'a mut Project, id: &str) -> Result<&'a mut Run, String> {
     p.rooms
@@ -249,17 +264,25 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
                 ));
             }
         }
-        if opening_intervals(p, r, c.row, z, top - z)
-            .iter()
-            .any(|(x, y)| intersects(a, b, *x, *y))
-        {
-            errors.push(issue(
-                &c.id,
-                format!(
-                    "{} overlaps an appliance opening, enclosure or clearance zone",
-                    c.name
-                ),
-            ));
+        for opening in r.appliance_openings.iter().filter(|o| o.row == c.row) {
+            if opening_footprints(p, opening)
+                .iter()
+                .any(|(x, y, bottom, end)| {
+                    intersects(a, b, *x, *y) && intersects(z, top, *bottom, *end)
+                })
+            {
+                errors.push(issue(
+                    &c.id,
+                    format!(
+                        "{} overlaps an appliance opening, enclosure or clearance zone",
+                        c.name
+                    ),
+                ));
+                errors.push(issue(
+                    &opening.id,
+                    format!("{} overlaps cabinet {}", opening.name, c.name),
+                ));
+            }
         }
         for obstacle in &room.obstacles {
             if let Some(o) = crate::placement::obstacle_in_run(p, r, c.row, obstacle)
@@ -327,6 +350,10 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
                 )
             }) {
                 errors.push(issue(&o.id, format!("{} overlaps {}", o.name, other.name)));
+                errors.push(issue(
+                    &other.id,
+                    format!("{} overlaps {}", other.name, o.name),
+                ));
             }
         }
     }
@@ -483,6 +510,8 @@ fn checked(previous: &Project, mut next: Project, run_id: &str) -> Result<Projec
             && (platforms_changed
                 || previous.cabinet(&e.entity_id).map(|(_, _, c)| c)
                     != next.cabinet(&e.entity_id).map(|(_, _, c)| c)
+                || appliance(previous, &e.entity_id).map(|(_, _, o)| o)
+                    != appliance(&next, &e.entity_id).map(|(_, _, o)| o)
                 || !prior
                     .iter()
                     .any(|old| old.entity_id == e.entity_id && old.message == e.message))
@@ -610,6 +639,8 @@ pub fn move_cabinet(p: &Project, id: &str, offset: Length) -> Result<Project, St
 }
 /// One pure candidate for drag preview and drop. Free movement is preferred; crossing
 /// cabinet centers reorders only the smallest intervening block in the same band.
+/// This cabinet-only operation treats appliances as fixed. Intentional mixed drags
+/// use `move_or_reorder_item`; automatic fit retains its existing reservations.
 pub fn move_or_reorder_cabinet(p: &Project, id: &str, offset: Length) -> Result<Project, String> {
     let free = move_cabinet(p, id, offset);
     if free.is_ok() {
@@ -961,40 +992,49 @@ pub fn snap_offset(
     candidate: Length,
     tolerance: Length,
 ) -> (Length, Option<String>) {
-    let Some((_, r, c)) = p.cabinet(id) else {
+    let (r, row, width, old_offset, locked) = if let Some((_, r, c)) = p.cabinet(id) {
+        (r, c.row, c.width, c.offset, c.position_locked)
+    } else if let Some((_, r, o)) = appliance(p, id) {
+        (
+            r,
+            o.row,
+            o.width,
+            o.offset,
+            o.reserved_space
+                || r.cabinets.iter().any(|c| {
+                    c.above_appliance
+                        .as_ref()
+                        .is_some_and(|link| link.opening_id == id)
+                }),
+        )
+    } else {
         return (candidate, None);
     };
-    if c.position_locked {
-        return (c.offset, Some("Position locked".into()));
+    if locked {
+        return (old_offset, Some("Position locked or linked".into()));
     }
     let mut targets = vec![
         r.filler_left,
-        r.length - r.filler_right - r.fitting_allowance - c.width,
+        r.length - r.filler_right - r.fitting_allowance - width,
     ];
     for (x, w) in r
         .cabinets
         .iter()
-        .filter(|o| o.id != id && o.row == c.row)
+        .filter(|o| o.id != id && o.row == row)
         .map(|o| (o.offset, o.width))
         .chain(
             r.appliance_openings
                 .iter()
-                .filter(|o| o.row == c.row)
+                .filter(|o| o.row == row)
                 .map(|o| (o.offset, o.width)),
         )
     {
-        targets.extend([
-            x - c.width,
-            x + w,
-            x,
-            x + (w - c.width) / 2,
-            x + w - c.width,
-        ]);
+        targets.extend([x - width, x + w, x, x + (w - width) / 2, x + w - width]);
     }
     targets.sort_by_key(|x| (*x - candidate).abs());
     match targets
         .into_iter()
-        .find(|x| (*x - candidate).abs() <= tolerance && move_or_reorder_cabinet(p, id, *x).is_ok())
+        .find(|x| (*x - candidate).abs() <= tolerance && move_or_reorder_item(p, id, *x).is_ok())
     {
         Some(x) => (x, Some("Aligned edge or center".into())),
         None => (candidate, None),

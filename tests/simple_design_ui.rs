@@ -1086,3 +1086,184 @@ fn refrigerator_target_hides_in_preview_returns_after_undo_and_inspector_add_sel
     assert!(cabinet.above_appliance.is_some());
     assert!(app.widget_rects.contains_key("cabinet.width"));
 }
+
+#[test]
+fn delete_and_backspace_remove_the_selected_cabinet_with_its_inspector_closed() {
+    for key in [Key::Delete, Key::Backspace] {
+        let ctx = egui::Context::default();
+        let mut app = fixture();
+        app.set_view_for_capture("elevation");
+        step(&ctx, &mut app, vec![]);
+        let id = app.selected.clone();
+        let neighbor = app.session.project.cabinet("b").unwrap().2.clone();
+        click(&ctx, &mut app, "details.close");
+        assert!(!app.widget_rects.contains_key("details.viewport"));
+        step(
+            &ctx,
+            &mut app,
+            vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+        step(&ctx, &mut app, vec![]);
+        assert!(
+            app.session.project.cabinet(&id).is_none(),
+            "{key:?} must work without the inspector"
+        );
+        assert_eq!(app.session.project.cabinet("b").unwrap().2, &neighbor);
+        click(&ctx, &mut app, "undo");
+        assert!(app.session.project.cabinet(&id).is_some());
+    }
+}
+#[test]
+fn dragging_a_dishwasher_over_a_wider_cabinet_swaps_their_places() {
+    let ctx = egui::Context::default();
+    let mut p = defaults::empty_project();
+    let mut run = Run::new("Dishwasher wall", RunKind::Wall);
+    run.id = "run".into();
+    run.length = l("60");
+    run.fitting_allowance = Length::ZERO;
+    let mut c = Cabinet::preset(CabinetKind::Base, "Drawers");
+    c.id = "cabinet".into();
+    c.width = l("36");
+    c.offset = l("24");
+    run.cabinets.push(c);
+    let mut o = cabinet_designer::appliances::preset(ApplianceKind::Dishwasher, &run, 0, l("0"));
+    o.id = "dishwasher".into();
+    run.appliance_openings.push(o);
+    p.rooms[0].runs = vec![run];
+    let mut app = isolated_appliance_app(p);
+    app.set_view_for_capture("elevation");
+    step(&ctx, &mut app, vec![]);
+    let r = app.widget_rects["drawing.dishwasher"];
+    let start = r.center();
+    let end = start + Vec2::new(r.width() * 36. / 24., 0.);
+    step(
+        &ctx,
+        &mut app,
+        vec![
+            Event::PointerMoved(start),
+            Event::PointerButton {
+                pos: start,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    for fraction in [0.15, 0.35, 0.65, 1.] {
+        step(
+            &ctx,
+            &mut app,
+            vec![Event::PointerMoved(start + (end - start) * fraction)],
+        );
+    }
+    step(
+        &ctx,
+        &mut app,
+        vec![Event::PointerButton {
+            pos: end,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    step(&ctx, &mut app, vec![]);
+    assert_eq!(
+        app.session.project.rooms[0].runs[0].appliance_openings[0].offset,
+        l("36")
+    );
+    assert_eq!(
+        app.session.project.cabinet("cabinet").unwrap().2.offset,
+        l("0")
+    );
+    assert_eq!(app.selected, "dishwasher");
+    click(&ctx, &mut app, "undo");
+    assert_eq!(
+        app.session.project.rooms[0].runs[0].appliance_openings[0].offset,
+        l("0")
+    );
+}
+
+#[test]
+fn removal_keys_edit_text_and_do_not_remove_cabinets_in_preview_or_a_settings_dialog() {
+    for key in [Key::Delete, Key::Backspace] {
+        let ctx = egui::Context::default();
+        let mut app = fixture();
+        app.set_view_for_capture("elevation");
+        step(&ctx, &mut app, vec![]);
+        let id = app.selected.clone();
+        click(&ctx, &mut app, "cabinet.name");
+        step(
+            &ctx,
+            &mut app,
+            vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+        step(&ctx, &mut app, vec![]);
+        assert!(app.session.project.cabinet(&id).is_some());
+        step(
+            &ctx,
+            &mut app,
+            vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+        click(&ctx, &mut app, "drawing.preview");
+        let before = app.session.project.clone();
+        step(
+            &ctx,
+            &mut app,
+            vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+        step(&ctx, &mut app, vec![]);
+        assert_eq!(app.session.project, before);
+        step(
+            &ctx,
+            &mut app,
+            vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+        click(&ctx, &mut app, "drawing.preview");
+        click(&ctx, &mut app, "space.menu");
+        click(&ctx, &mut app, "design.countertop");
+        assert!(app.widget_rects.contains_key("countertop.close"));
+        step(
+            &ctx,
+            &mut app,
+            vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+        step(&ctx, &mut app, vec![]);
+        assert!(app.session.project.cabinet(&id).is_some());
+    }
+}
