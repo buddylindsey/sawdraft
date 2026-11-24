@@ -12,6 +12,10 @@ pub(super) const WINDOW_FRAME: Color32 = Color32::from_rgb(247, 245, 236);
 pub(super) const DRAWING_STROKE: f32 = 1.8;
 pub(super) const SELECTED_STROKE: f32 = 4.5;
 pub(super) const RED: Color32 = Color32::from_rgb(178, 45, 34);
+pub(super) const SAGE: Color32 = Color32::from_rgb(231, 236, 216);
+pub(super) const ROW: Color32 = Color32::from_rgb(245, 241, 233);
+pub(super) const AMBER: Color32 = Color32::from_rgb(255, 244, 219);
+pub(super) const AMBER_INK: Color32 = Color32::from_rgb(126, 77, 22);
 pub(super) fn bold(ctx: &egui::Context, size: f32) -> egui::FontId {
     let family = egui::FontFamily::Name("cabinet-bold".into());
     // egui activates newly supplied fonts on the following frame.

@@ -1035,20 +1035,20 @@ fn shopping_scope_stays_stable_until_an_explicit_target_is_chosen() {
     }
     assert!(
         visible_text(&ctx, &mut app)
-            .contains("cabinet · Kitchen / Main sink run / Kitchen drawers")
+            .contains("Cabinet · Kitchen / Main sink run / Kitchen drawers")
     );
     click(&ctx, &mut app, "destination.Design");
     click(&ctx, &mut app, "tree.example-second");
     click(&ctx, &mut app, "destination.Shopping");
     assert!(
         visible_text(&ctx, &mut app)
-            .contains("cabinet · Kitchen / Main sink run / Kitchen drawers")
+            .contains("Cabinet · Kitchen / Main sink run / Kitchen drawers")
     );
     click(&ctx, &mut app, "scope.selector");
     click(&ctx, &mut app, "target.cabinet.example-second");
     assert!(
         visible_text(&ctx, &mut app)
-            .contains("cabinet · Kitchen / Main sink run / Second drawer cabinet")
+            .contains("Cabinet · Kitchen / Main sink run / Second drawer cabinet")
     );
 }
 

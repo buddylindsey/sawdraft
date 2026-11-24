@@ -21,6 +21,7 @@ impl DesignerApp {
             ui.label(format!("{prefix}:"));
             let combo = egui::ComboBox::from_id_salt("scope.selector")
                 .selected_text(&target_label)
+                .truncate()
                 .width(260.)
                 .show_ui(ui, |ui| {
                     let id = project.id.clone();
@@ -64,6 +65,7 @@ impl DesignerApp {
                     }
                 });
             self.remember("scope.selector", &combo.response);
+            combo.response.on_hover_text(&target_label);
         });
         if selected != self.output_target {
             self.output_scope = if selected == project.id {

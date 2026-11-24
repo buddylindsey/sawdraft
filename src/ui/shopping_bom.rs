@@ -115,21 +115,19 @@ fn used_for(row: &ProcurementRow, report: &ReportCache) -> String {
                     }
             })
             .map(|p| match p.role.as_str() {
-                "case-back" => "Carcass backs".into(),
-                "brace" => "Carcass braces".into(),
+                "case-back" => "Cabinet backs".into(),
+                "brace" => "Cabinet bracing".into(),
                 "mounting-rail" => "Mounting rails".into(),
-                role if role.starts_with("case-") => "Carcasses".into(),
-                "frame-stile" => "Face-frame stiles".into(),
-                "frame-rail" => "Face-frame rails".into(),
-                "front-stile" => "Door/drawer stiles".into(),
-                "front-rail" => "Door/drawer rails".into(),
+                role if role.starts_with("case-") => "Cabinet boxes".into(),
+                "frame-stile" | "frame-rail" => "Face frames".into(),
+                "front-stile" | "front-rail" => "Shaker door & drawer frames".into(),
                 "front-panel" if p.name.contains("door") => "Door panels".into(),
                 "front-panel" if p.name.contains("drawer") => "Drawer front panels".into(),
                 "front-panel" => "Front panels".into(),
                 "drawer-bottom" => "Drawer bottoms".into(),
                 role if role.starts_with("drawer-") => "Drawer boxes".into(),
                 "shelf" | "fixed-shelf" => "Shelves".into(),
-                "platform" => "Independent bases / kick plates".into(),
+                "platform" => "Independent kick plates".into(),
                 _ => p.name.clone(),
             })
             .collect(),
@@ -203,71 +201,109 @@ impl DesignerApp {
         ui: &mut egui::Ui,
         report: &ReportCache,
         buying: &ProcurementSummary,
+        project: &mut Project,
     ) {
         egui::ScrollArea::vertical().id_salt("shopping_scroll").show(ui, |ui| {
             self.widget_rects.insert("shopping.viewport".into(), ui.clip_rect());
-            ui.small("To buy includes package rounding. Used for describes the cabinet parts these purchases support.");
-            for (group, title) in [(0, "Plywood & sheet goods"), (1, "Hardwood"), (2, "Hardware"), (3, "Purchased glass inserts")] {
-                let rows: Vec<_> = buying.rows.iter().filter(|r| match group {
-                    0 => matches!(r.basis, SupplyBasis::Sheet { .. }),
-                    1 => matches!(r.basis, SupplyBasis::BulkBoardFeet { .. } | SupplyBasis::Board { .. }),
-                    _ => match &r.basis { SupplyBasis::Hardware { hardware_id, .. } => {
+            for (group, title, icon) in [(0,"Plywood & sheet goods",0),(1,"Hardwood",1),(2,"Hardware",2),(3,"Purchased glass inserts",7)] {
+                let rows:Vec<_>=buying.rows.iter().filter(|row|match (&row.basis,group) {
+                    (SupplyBasis::Sheet{..},0)=>true,
+                    (SupplyBasis::BulkBoardFeet{..}|SupplyBasis::Board{..},1)=>true,
+                    (SupplyBasis::Hardware{hardware_id,..},2|3)=>{
                         let glass=report.project.hardware_item(hardware_id).is_some_and(|h|h.kind==HardwareKind::GlassInsert);
-                        if group==3 {glass}else{!glass}
-                    }, _=>false },
+                        glass==(group==3)
+                    },_=>false,
                 }).collect();
-                if rows.is_empty() { continue; }
-                ui.add_space(12.);
-                ui.heading(title);
-                ui.add_space(6.);
-                let available = (ui.available_width() - 64. - 80.).max(300.);
-                let widths = [available * 0.36, available * 0.14, available * 0.34, available * 0.16, 80.];
-                let mut reveal_details = false;
-                egui::Grid::new(("shopping.bom", group)).num_columns(5).striped(true).spacing([16., 12.]).show(ui, |ui| {
-                    for (index, heading) in ["Item / specification", "To buy", "Used for / notes", "Est. cost", ""].iter().enumerate() {
-                        cell(ui, widths[index], |ui| { ui.label(egui::RichText::new(*heading).font(appearance::bold(ui.ctx(), 14.))); });
-                    }
-                    ui.end_row();
-                    for row in &rows {
-                        cell(ui, widths[0], |ui| { ui.label(egui::RichText::new(name(row, report)).font(appearance::bold(ui.ctx(), 14.))); let spec = self.shopping_spec(row); if !spec.is_empty() { ui.small(spec); } });
-                        cell(ui, widths[1], |ui| {
-                            let response = ui.label(egui::RichText::new(quantity(row)).font(appearance::bold(ui.ctx(), 14.)));
-                            self.remember(format!("shopping.quantity.{}", row.id), &response);
-                            if row.package_size > 1 { ui.small(format!("{} packages", row.purchase_quantity)); }
+                if rows.is_empty(){continue;}
+                ui.add_space(10.);
+                let frame=egui::Frame::new().fill(appearance::PAPER).stroke(Stroke::new(1.,appearance::BORDER)).corner_radius(8).show(ui,|ui|{
+                    egui::Frame::new().inner_margin(egui::Margin::symmetric(12,4)).show(ui,|ui|{
+                        ui.horizontal(|ui|{
+                            self.shopping_art(ui,icon,Vec2::splat(46.),&format!("shopping.icon.group.{group}"));
+                            ui.label(egui::RichText::new(title).font(appearance::bold(ui.ctx(),24.)));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                                let summary=match group{0=>format!("{:.0} sheets",rows.iter().map(|r|r.purchase_coverage).sum::<f64>()),1=>format!("{:.2} board ft",rows.iter().map(|r|r.purchase_board_feet).sum::<f64>()),_=>format!("{} items",rows.len())};
+                                ui.label(egui::RichText::new(summary).font(appearance::bold(ui.ctx(),18.)).color(Color32::from_rgb(77,92,70)));
+                            });
                         });
-                        cell(ui, widths[2], |ui| {
-                            ui.label(used_for(row, report));
-                            if row.package_size > 1 { ui.small(format!("{} {} per package · {:.0} spare", row.package_size, unit(row), (row.purchase_coverage - row.to_order).max(0.))); }
-                            if row.recorded { ui.small(format!("Required {:.2} · available {:.2} · pending {:.2} {}", row.required, row.confirmed_available, row.pending, unit(row))); }
-                            if row.unfulfilled_order > 0. { ui.colored_label(Color32::from_rgb(149,83,34), format!("{:.2} {} lack a supplier offer", row.unfulfilled_order, unit(row))); }
+                    });
+                    let compact=ui.available_width()<1100.;
+                    let buy=if compact{112.}else{142.};let cost_width=if compact{132.}else{155.};
+                    let remaining=(ui.available_width()-28.-48.-buy-cost_width-24.).max(250.);
+                    let widths=[buy,remaining*0.59,remaining*0.41,cost_width,24.];
+                    egui::Frame::new().fill(appearance::SAGE).inner_margin(egui::Margin::symmetric(14,6)).show(ui,|ui|{
+                        ui.horizontal(|ui|{ui.spacing_mut().item_spacing.x=12.;for (i,text) in ["BUY","MATERIAL / SPECIFICATION","USED FOR","ESTIMATED COST",""] .iter().enumerate(){cell(ui,widths[i],|ui|{ui.label(egui::RichText::new(*text).font(appearance::bold(ui.ctx(),12.)));});}});
+                    });
+                    for (index,row) in rows.iter().enumerate(){
+                        let mut clicked=false;
+                        let row_frame=egui::Frame::new().fill(if index%2==0{appearance::PAPER}else{appearance::ROW}).inner_margin(egui::Margin::symmetric(14,7)).show(ui,|ui|{
+                            ui.horizontal_top(|ui|{
+                                ui.spacing_mut().item_spacing.x=12.;
+                                cell(ui,widths[0],|ui|{
+                                    let r=ui.label(egui::RichText::new(quantity(row)).font(appearance::bold(ui.ctx(),17.)));
+                                    self.remember(format!("shopping.quantity.{}",row.id),&r);
+                                    if row.package_size>1{ui.small(format!("{} packages",row.purchase_quantity));}
+                                });
+                                cell(ui,widths[1],|ui|{
+                                    ui.horizontal_top(|ui|{
+                                        self.shopping_art(ui,super::shopping_art::row_tile(&report.project,row),Vec2::splat(46.),&format!("shopping.icon.{}",row.id));
+                                        ui.vertical(|ui|{
+                                            ui.set_max_width((widths[1]-56.).max(80.));
+                                            ui.label(egui::RichText::new(name(row,report)).font(appearance::bold(ui.ctx(),15.)));
+                                            let spec=self.shopping_spec(row);if !spec.is_empty(){ui.small(spec);}
+                                        });
+                                    });
+                                });
+                                cell(ui,widths[2],|ui|{
+                                    ui.label(used_for(row,report));
+                                    if row.package_size>1{ui.small(format!("{} {} per package · {:.0} spare",row.package_size,unit(row),(row.purchase_coverage-row.to_order).max(0.)));}
+                                    if row.recorded{ui.small(format!("Available {:.2} · pending {:.2}",row.confirmed_available,row.pending));}
+                                    if row.unfulfilled_order>0.{ui.colored_label(appearance::AMBER_INK,"Supplier offer needed");}
+                                });
+                                cell(ui,widths[3],|ui|{
+                                    if let Some(amount)=row.net_cost_cents {
+                                        ui.label(egui::RichText::new(cost(report,Some(amount))).font(appearance::bold(ui.ctx(),16.)));
+                                        if let Some(price)=row.unit_price_cents{
+                                            let label=match &row.basis{SupplyBasis::BulkBoardFeet{..}=>"board ft".to_string(),SupplyBasis::Hardware{hardware_id,..}=>report.project.hardware_item(hardware_id).map_or_else(||"item".into(),super::shopping_view::hardware_price_unit),_=>row.offers.first().and_then(|o|report.project.stocks.iter().find(|s|s.id==o.stock_id)).map_or_else(||"item".into(),super::shopping_view::stock_price_unit)};
+                                            ui.small(format!("{} / {label}",cost(report,Some(price))));
+                                        }
+                                    }else if self.button(ui,&format!("shopping.add_price.{}",row.id),if super::shopping_view::needs_price(row){"Add price"}else{"Check stock"}){self.shopping_bom_detail=Some(row.id.clone());self.shopping_focus_row=Some(row.id.clone());}
+                                });
+                                cell(ui,widths[4],|ui|{
+                                    let open=self.shopping_bom_detail.as_deref()==Some(&row.id);
+                                    let r=ui.add(egui::Button::new("").frame(false).min_size(Vec2::splat(24.)));
+                                    let center=r.rect.center();
+                                    let points=if open{vec![center+Vec2::new(-4.,-2.),center+Vec2::new(0.,2.),center+Vec2::new(4.,-2.)]}else{vec![center+Vec2::new(-2.,-4.),center+Vec2::new(2.,0.),center+Vec2::new(-2.,4.)]};
+                                    ui.painter().add(egui::Shape::line(points,Stroke::new(1.8,appearance::INK)));
+                                    self.remember(format!("shopping.details.{}",row.id),&r);clicked=r.clicked();
+                                    r.on_hover_text(if open{"Close item details"}else{"Open item details"});
+                                });
+                            });
                         });
-                        cell(ui, widths[3], |ui| { ui.label(cost(report, row.net_cost_cents)); });
-                        cell(ui, widths[4], |ui| {
-                            let open = self.shopping_bom_detail.as_deref() == Some(&row.id);
-                            if self.button(ui, &format!("shopping.details.{}", row.id), if open { "Hide" } else { "Details" }) {
-                                self.shopping_bom_detail = if open { None } else { Some(row.id.clone()) };
-                                reveal_details = !open;
-                            }
-                        });
-                        ui.end_row();
+                        let response=ui.interact(row_frame.response.rect,ui.id().with(("shopping.row",&row.id)),Sense::click());
+                        self.remember(format!("shopping.row.{}",row.id),&response);
+                        if clicked||response.clicked(){self.shopping_bom_detail=if self.shopping_bom_detail.as_deref()==Some(&row.id){None}else{self.shopping_focus_row=Some(row.id.clone());Some(row.id.clone())};}
+                        if self.shopping_bom_detail.as_deref()==Some(&row.id){
+                            let details=egui::Frame::new().fill(Color32::from_rgb(240,245,232)).inner_margin(14.).show(ui,|ui|{
+                                ui.set_min_width(ui.available_width());
+                                ui.horizontal_wrapped(|ui|{ui.strong(name(row,report));if self.button(ui,&format!("shopping.details.close.{}",row.id),"Close details"){self.shopping_bom_detail=None;}});
+                                ui.label(format!("Required {:.2} {} · still to order {:.2} {} before package rounding",row.required,unit(row),row.to_order,unit(row)));
+                                if row.recorded{ui.small(format!("Confirmed available {:.2} · ordered/pending {:.2} {}",row.confirmed_available,row.pending,unit(row)));}
+                                if row.minimum_blank_length>Length::ZERO{ui.small(format!("Largest usable blanks: {} wide × {} long. Buy by volume; choose suitable boards at the lumberyard.",self.dimension(row.minimum_blank_width),self.dimension(row.minimum_blank_length)));}
+                                if row.offers.len()>1{for offer in &row.offers{ui.small(format!("{} · {} packages · {}",offer.name,offer.purchase_quantity,cost(report,offer.cost_cents)));}}
+                                self.shopping_price_fields(ui,project,row);
+                            });
+                            if self.shopping_focus_row.as_deref()==Some(&row.id){details.response.scroll_to_me(Some(egui::Align::Center));self.shopping_focus_row=None;}
+                        }
                     }
                 });
-                if let Some(row) = rows.into_iter().find(|r| self.shopping_bom_detail.as_deref() == Some(&r.id)) {
-                    let details = egui::Frame::group(ui.style()).inner_margin(12.).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.strong(name(row, report));
-                            if self.button(ui, &format!("shopping.details.close.{}", row.id), "Close details") { self.shopping_bom_detail = None; }
-                        });
-                        ui.label(format!("Required {:.2} {} · still to order {:.2} {} before package rounding", row.required, unit(row), row.to_order, unit(row)));
-                        if row.minimum_blank_length > Length::ZERO { ui.label(format!("Select usable stock at least {} wide × {} long for the largest blanks. Volume is an estimate, not an exact board layout.", self.dimension(row.minimum_blank_width), self.dimension(row.minimum_blank_length))); }
-                        for offer in &row.offers { ui.label(format!("{} · {} packages · {}", offer.name, offer.purchase_quantity, cost(report, offer.cost_cents))); }
-                    });
-                    if reveal_details { details.response.scroll_to_me(Some(egui::Align::Center)); }
-                }
+                self.remember(format!("shopping.group.{group}"),&frame.response);
             }
-            if buying.rows.is_empty() { ui.label("Add cabinets in Design to calculate your shopping list."); }
-            if !buying.issues.is_empty() { ui.collapsing(format!("Items to check ({})", buying.issues.len()), |ui| { for issue in &buying.issues { ui.label(issue); } }); }
-            if self.button(ui, "shopping.advanced", "Advanced purchasing & recorded supply…") { self.advanced_shopping = true; }
+            if buying.rows.is_empty(){ui.add_space(16.);ui.heading("Your shopping list starts with your design");ui.label("Add cabinets in Design. Supported material requirements will appear here.");}
+            ui.add_space(12.);
+            ui.small("Quantities include whole sheets and packages. Open a row to see its calculation and enter prices.");
+            ui.small("Illustrations and wood colors are visual cues. Buy using the listed product and specification.");
+            if self.button(ui,"shopping.advanced","Advanced purchasing & recorded supply…"){self.advanced_shopping=true;}
         });
     }
 }

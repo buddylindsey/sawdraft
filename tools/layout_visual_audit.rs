@@ -10,6 +10,7 @@ enum Step {
     Edit(String, String),
     Shot(String),
     Drag(String, f32, bool),
+    Scroll(f32),
 }
 struct Audit {
     app: DesignerApp,
@@ -29,16 +30,57 @@ fn shot(key: &str) -> Step {
     Step::Shot(key.into())
 }
 fn app(name: &str) -> DesignerApp {
+    let mut project = if name.starts_with("shopping") {
+        if name == "shopping-empty" {
+            cabinet_designer::defaults::empty_project()
+        } else {
+            let mut p = persistence::load_project(std::path::Path::new(
+                "examples/planning-additions.cabinet.json",
+            ))
+            .unwrap();
+            p.name = if name == "shopping-long" {
+                "A whole house with descriptive cabinetry and material names for a narrow window"
+            } else {
+                "My house"
+            }
+            .into();
+            for stock in &mut p.stocks {
+                stock.price_cents = Some(7500);
+            }
+            for h in &mut p.hardware {
+                h.price_cents = if h.kind == cabinet_designer::model::HardwareKind::Pull {
+                    None
+                } else {
+                    Some(600)
+                };
+            }
+            p.hardwood_purchasing
+                .entry("poplar".into())
+                .or_default()
+                .price_per_board_foot_cents = Some(1200);
+            if let Some(material) = p.materials.iter_mut().find(|m| m.id == "ply34") {
+                material.name=if name=="shopping-long"{"3/4 walnut plywood with a deliberately long descriptive supplier finish and grade"}else{"3/4 walnut plywood"}.into();
+            }
+            p
+        }
+    } else {
+        variations::fixture(name)
+    };
+    if name == "shopping-empty" {
+        project.name = "New cabinet project".into();
+    }
     let mut app = DesignerApp::new(
-        variations::fixture(name),
+        project,
         Some(
             std::env::temp_dir().join(format!("native-layout-audit-{}.json", uuid::Uuid::new_v4())),
         ),
     );
     app.session.path = None;
     app.set_view_for_capture("elevation");
-    app.cabinet_id = None;
-    app.selected = "wall".into();
+    if !name.starts_with("shopping") {
+        app.cabinet_id = None;
+        app.selected = "wall".into();
+    }
     app
 }
 impl Audit {
@@ -50,6 +92,21 @@ impl Audit {
     }
     fn check(&self, label: &str) {
         let p = &self.app.session.project;
+        if label == "shopping-price-edited" || label == "shopping-invalid-price" {
+            assert_eq!(
+                p.hardware_item("blum-38n355b08-v18").unwrap().price_cents,
+                Some(1875)
+            );
+        }
+        if label == "shopping-price-unknown" {
+            assert_eq!(
+                p.hardware_item("blum-38n355b08-v18").unwrap().price_cents,
+                None
+            );
+        }
+        if label.starts_with("shopping") && label != "shopping-design-return" {
+            assert!(!self.app.widget_rects.contains_key("details.viewport"));
+        }
         if label == "double-vanity-three-added" {
             assert_eq!(
                 p.cabinet("sink")
@@ -113,6 +170,18 @@ impl eframe::App for Audit {
             std::process::exit(0);
         };
         match step {
+            Step::Scroll(amount) => {
+                let pos = self.app.widget_rects["shopping.viewport"].center();
+                self.pending = vec![
+                    Event::PointerMoved(pos),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0., *amount),
+                        modifiers: Modifiers::NONE,
+                    },
+                ];
+                self.advance();
+            }
             Step::Load(name) => {
                 self.app = app(name);
                 self.advance();
@@ -159,8 +228,15 @@ impl eframe::App for Audit {
                         panic!("Missing {key}: {:?}", self.app.widget_rects.keys())
                     });
                 if self.phase == 0
-                    && key.starts_with("cabinet.")
-                    && let Some(view) = self.app.widget_rects.get("details.viewport")
+                    && (key.starts_with("cabinet.")
+                        || key.starts_with("shopping.details.")
+                        || key.starts_with("shopping.price."))
+                    && let Some(view) = self
+                        .app
+                        .widget_rects
+                        .get("shopping.prices.viewport")
+                        .or_else(|| self.app.widget_rects.get("details.viewport"))
+                        .or_else(|| self.app.widget_rects.get("shopping.viewport"))
                     && !view.shrink(3.).contains_rect(rect)
                 {
                     self.pending = vec![
@@ -207,7 +283,17 @@ impl eframe::App for Audit {
                                     ..Modifiers::NONE
                                 },
                             },
-                            Event::Text(text.clone()),
+                            if text.is_empty() {
+                                Event::Key {
+                                    key: Key::Backspace,
+                                    physical_key: None,
+                                    pressed: true,
+                                    repeat: false,
+                                    modifiers: Modifiers::NONE,
+                                }
+                            } else {
+                                Event::Text(text.clone())
+                            },
                             Event::Key {
                                 key: Key::Enter,
                                 physical_key: None,
@@ -330,6 +416,63 @@ fn main() -> eframe::Result {
         Step::Drag("drawing.drawers".into(), 2.5, true),
         shot("shift-free"),
     ]);
+    if args.get(4).is_some_and(|s| s == "shopping") {
+        steps = vec![
+            Step::Load("shopping"),
+            click("destination.Shopping"),
+            shot("shopping-project"),
+            click("scope.selector"),
+            click("target.run.sink-wall"),
+            shot("shopping-run"),
+            Step::Scroll(-520.),
+            shot("shopping-hardwood-hardware"),
+            click("shopping.details.blum-38n355b08-v18"),
+            shot("shopping-row-details"),
+            Step::Edit(
+                "shopping.price.hardware.blum-38n355b08-v18".into(),
+                "18.75".into(),
+            ),
+            shot("shopping-price-edited"),
+            Step::Edit(
+                "shopping.price.hardware.blum-38n355b08-v18".into(),
+                "-4".into(),
+            ),
+            shot("shopping-invalid-price"),
+            Step::Edit(
+                "shopping.price.hardware.blum-38n355b08-v18".into(),
+                "".into(),
+            ),
+            shot("shopping-price-unknown"),
+            click("undo"),
+            click("project.catalog"),
+            shot("shopping-price-dialog"),
+            click("shopping.prices.close"),
+            click("shopping.review"),
+            shot("shopping-review"),
+            click("shopping.review"),
+            click("destination.Design"),
+            shot("shopping-design-return"),
+            Step::Load("shopping-long"),
+            click("destination.Shopping"),
+            Step::Scroll(10000.),
+            shot("shopping-long-names"),
+            Step::Load("shopping-empty"),
+            click("destination.Shopping"),
+            shot("shopping-empty"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "shopping-long") {
+        steps = vec![
+            Step::Load("shopping-long"),
+            click("destination.Shopping"),
+            shot("shopping-long-names"),
+            Step::Load("shopping-empty"),
+            click("destination.Shopping"),
+            shot("shopping-empty"),
+        ]
+        .into();
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([width, height]),
         renderer: eframe::Renderer::Glow,

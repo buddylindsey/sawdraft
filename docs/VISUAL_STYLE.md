@@ -44,3 +44,10 @@ Preview is a quiet presentation state of the same elevation: no dimensions, capt
 ## Checking a change
 
 Compare the actual native application with the approved reference and the current Design baseline. Inspect both 1600×1000 and 1000×700, including long names, selected/unselected objects and open editors. Primary actions must fit, details must scroll deliberately, and labels must not collide. Exercise any affected selection/editing workflow; rendering alone must leave the project, revision and quantities unchanged. Record actual screenshots and checks in [SIMPLE_DESIGN_QA.md](SIMPLE_DESIGN_QA.md).
+
+
+## Shopping
+
+The approved [Shopping concept](design/shopping-concept.png) sets the visual target. Use the shared `SAGE` summary/table header fill, warm `ROW` tint, `AMBER` review banner and `AMBER_INK` caution text from `appearance.rs`. Keep bold quantities first, actual material/product specifications, concise use notes and aligned costs. The printer action is solid green; category illustrations and approximate material swatches are embedded in `assets/shopping/supplies-atlas.png` and selected centrally by `shopping_art.rs`. [Asset provenance and prompt](../assets/shopping/README.md) define their illustrative role. Icons and color never change saved material choices or substitute for an item name/SKU. A future wood-selection surface is separate from these cues.
+
+Shopping has a full-width list, actual representative elevation, a single named scope selector with a readable full scope path, and sheet/board-foot/cost totals. Retain plain missing-price versus unresolved-requirement feedback. Row/chevron expansion carries purchase explanations and price editing; the default surface has no inherited cabinet construction editor or production dashboard. The compact Materials & prices window follows the same palette and explicit selling-unit labels. Keep the default three-tab journey and preserve Design context on return.

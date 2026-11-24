@@ -48,13 +48,15 @@ The cut list groups raw blanks by material, thickness and size, retaining grain/
 
 ## Shopping
 
-The target selector states whether you are buying for the whole project or a selected room, run or cabinet. Shopping leads with sheets, hardwood board feet, hardware packages/pairs and estimated costs. Its grouped BOM table places the item/specification beside **To buy**, **Used for / notes** and **Est. cost**. Notes identify carcasses, panels, frames, stiles or hardware use. Quantities name sheets, board feet, each, pairs or sets; packaged products show package size and spare units. **Details** opens the requirement/order breakdown and brings it into view. Material/thickness/stock size rows keep incompatible requirements separate. Enter your own prices through **Materials & prices**; unknown prices stay explicit, and a zero known subtotal is not a complete free build.
+Shopping uses the full window, with a small representative elevation and the full named buying scope. The selector chooses the whole project, room, run or cabinet; selecting another cabinet in Design does not silently change your buying scope. Large totals show sheets, hardwood board feet and a complete estimate or clearly labeled known subtotal. **Before you buy → Review items** separates missing prices from unresolved requirements and supplier checks. Excluded requirements keep totals incomplete.
+
+The grouped table reads **Buy**, **Material / specification**, **Used for** and **Estimated cost**. Quantity comes first, with real units, stock sizes and product names/SKUs. Illustrated plywood, hardwood, hardware and glass icons and approximate wood-color swatches help identify categories; the item text controls what to buy. Open a row or its chevron to see required/available/pending quantities, package rounding and price fields. A package price is explicitly labeled per package, including pairs/sets where applicable. **Materials & prices** opens a compact price list instead of cabinet construction properties. Enter a price and press Enter or leave the field; blank means unknown, zero means free, and invalid input keeps the accepted price. Undo/Redo and saving use the normal project operations.
 
 Hardwood defaults to species/rough thickness and board feet, with the configured allowance included once. You do not need to invent board widths or lengths. Select stock wide/long enough for the listed largest blanks. Optional measured boards retain exact layouts when actual stock is known. Plywood uses real sheet sizes and optimized layouts, rather than area division.
 
 Saved checked supply and pending orders continue to affect remaining purchases correctly. A short reconciliation appears when those facts exist. **Advanced purchasing & recorded supply** contains the previous detailed supply and allocation tools; fresh planning projects can simply use the ordinary totals. Required, Available for project, Pending, Physical shortage and Still to order retain separate meanings. Pending deliveries are not material already available for building.
 
-**Print / export shopping list** uses the same scope and calculation as the visible list.
+**Print / export shopping list** uses the same scope and calculation as the visible list. It retains the existing scoped PDF packet and shopping CSV export.
 
 ## Measurements, saving and checks
 

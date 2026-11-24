@@ -7,9 +7,12 @@ use cabinet_designer::{
 };
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 fn frame(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) -> String {
+    frame_at(ctx, app, events, Vec2::new(1600., 1000.))
+}
+fn frame_at(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>, size: Vec2) -> String {
     let output = ctx.run(
         RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1600., 1000.))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
             events,
             ..Default::default()
         },
@@ -191,6 +194,8 @@ fn buying_rows_show_physical_stock_and_hardware_package_contents_then_reveal_det
     }
     let text = frame(&ctx, &mut app, vec![]);
     assert!(text.contains("2 sheets"), "{text}");
+    assert!(text.contains("USD 100.00 / package of 2 sheets"), "{text}");
+    assert!(text.contains("USD 12.00 / package of 3 pairs"), "{text}");
     assert!(
         text.contains("6 pairs")
             && text.contains("3 pairs per package")
@@ -463,11 +468,11 @@ fn bom_names_each_item_and_explains_the_parts_it_supports_without_changing_the_p
     }
     let text = frame(&ctx, &mut app, vec![]);
     assert!(
-        text.contains("Item / specification") && text.contains("To buy"),
+        text.contains("MATERIAL / SPECIFICATION") && text.contains("BUY"),
         "{text}"
     );
     assert!(
-        text.contains("Carcasses") && text.contains("Door panels"),
+        text.contains("Cabinet boxes") && text.contains("Door panels"),
         "{text}"
     );
     assert!(
@@ -493,5 +498,325 @@ fn bom_names_each_item_and_explains_the_parts_it_supports_without_changing_the_p
     );
     let close_key = format!("shopping.details.close.{}", hardware.id);
     click_visible(&ctx, &mut app, &close_key);
+    assert_eq!(app.session.project, before);
+}
+
+fn edit_price(ctx: &egui::Context, app: &mut DesignerApp, key: &str, value: &str) {
+    for _ in 0..12 {
+        frame(ctx, app, vec![]);
+        let Some(rect) = app.widget_rects.get(key).copied() else {
+            break;
+        };
+        let Some(view) = app
+            .widget_rects
+            .get("shopping.prices.viewport")
+            .or_else(|| app.widget_rects.get("shopping.viewport"))
+            .copied()
+        else {
+            break;
+        };
+        if view.contains(rect.center()) {
+            break;
+        }
+        frame(
+            ctx,
+            app,
+            vec![
+                Event::PointerMoved(view.center()),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(
+                        0.,
+                        if rect.center().y > view.bottom() {
+                            -200.
+                        } else {
+                            200.
+                        },
+                    ),
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    click(ctx, app, key);
+    frame(
+        ctx,
+        app,
+        vec![
+            Event::Key {
+                key: egui::Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers {
+                    ctrl: true,
+                    command: true,
+                    ..Modifiers::NONE
+                },
+            },
+            if value.is_empty() {
+                Event::Key {
+                    key: egui::Key::Backspace,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                }
+            } else {
+                Event::Text(value.into())
+            },
+            Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    frame(ctx, app, vec![]);
+}
+
+fn reveal_shopping(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
+    for _ in 0..20 {
+        frame(ctx, app, vec![]);
+        let rect = app.widget_rects[key];
+        let view = app.widget_rects["shopping.viewport"];
+        if view.contains(rect.center()) {
+            return;
+        }
+        frame(
+            ctx,
+            app,
+            vec![
+                Event::PointerMoved(view.center()),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(
+                        0.,
+                        if rect.center().y > view.bottom() {
+                            -160.
+                        } else {
+                            160.
+                        },
+                    ),
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+    }
+}
+
+#[test]
+fn shopping_uses_the_whole_window_and_actual_scope_art_with_readable_totals_at_both_sizes() {
+    for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
+        let ctx = egui::Context::default();
+        let mut app = fixture();
+        app.set_view_for_capture("elevation");
+        app.destination = Destination::Shopping;
+        let before = app.session.project.clone();
+        let selected = app.cabinet_id.clone();
+        let mut text = String::new();
+        for _ in 0..5 {
+            text = frame_at(&ctx, &mut app, vec![], size);
+        }
+        assert!(
+            text.contains("Your shopping list")
+                && text.contains("BUY")
+                && text.contains("MATERIAL / SPECIFICATION"),
+            "{text}"
+        );
+        assert!(
+            !app.widget_rects.contains_key("details.viewport"),
+            "The inherited cabinet editor must not occupy Shopping"
+        );
+        assert!(app.widget_rects["shopping.viewport"].width() > size.x - 40.);
+        assert!(app.widget_rects["shopping.summary"].right() <= size.x);
+        assert!(app.widget_rects["shopping.print"].right() <= size.x);
+        assert!(app.widget_rects["project.catalog"].right() <= size.x);
+        assert!(
+            !app.widget_rects["shopping.total.sheets"].intersects(
+                app.widget_rects
+                    .get("shopping.total.hardwood")
+                    .copied()
+                    .unwrap()
+            )
+        );
+        assert!(app.widget_rects.contains_key("shopping.icon.group.0"));
+        assert!(app.widget_rects.contains_key("shopping.icon.group.2"));
+        assert_eq!(app.session.project, before);
+        assert_eq!(app.cabinet_id, selected);
+        app.session.project.name =
+            "A whole house with descriptive cabinetry and material names for a narrow window "
+                .repeat(3);
+        app.session.project.materials[0].name =
+            "Plywood with a deliberately long supplier finish and grade description ".repeat(3);
+        app.session.project.revision += 1;
+        for _ in 0..5 {
+            frame_at(&ctx, &mut app, vec![], size);
+        }
+        for key in [
+            "scope.selector",
+            "shopping.summary",
+            "shopping.group.0",
+            "shopping.total.cost",
+        ] {
+            assert!(
+                app.widget_rects[key].right() <= size.x,
+                "{key} overflowed at {size:?}: {:?}",
+                app.widget_rects[key]
+            );
+        }
+        app.session.project = before.clone();
+        frame_at(
+            &ctx,
+            &mut app,
+            vec![Event::Key {
+                key: egui::Key::Delete,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+            size,
+        );
+        assert_eq!(
+            app.session.project, before,
+            "Shopping selection is not a cabinet deletion context"
+        );
+    }
+}
+
+#[test]
+fn shopping_row_price_edit_preserves_units_geometry_and_history_and_rejects_invalid_text() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    app.session.project.cabinet_mut("base").unwrap().sections[0].fronts =
+        vec![Front::new(FrontKind::DoorPair)];
+    app.session.design = cabinet_designer::application::calculate_safely(&app.session.project);
+    let h = app
+        .session
+        .project
+        .hardware
+        .iter()
+        .find(|h| h.kind == HardwareKind::Hinge)
+        .unwrap()
+        .clone();
+    let before = app.session.project.clone();
+    for _ in 0..4 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    reveal_shopping(&ctx, &mut app, &format!("shopping.details.{}", h.id));
+    click_visible(&ctx, &mut app, &format!("shopping.details.{}", h.id));
+    let key = format!("shopping.price.hardware.{}", h.id);
+    edit_price(&ctx, &mut app, &key, "18.75");
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(text.contains("USD / package of 3 pairs"), "{text}");
+    let changed = app.session.project.hardware_item(&h.id).unwrap();
+    assert_eq!(changed.price_cents, Some(1875));
+    assert_eq!(changed.package_quantity, 3);
+    assert_eq!(changed.price_unit, PriceUnit::Pair);
+    assert_eq!(app.session.project.rooms, before.rooms);
+    assert!(app.session.undo());
+    assert_eq!(app.session.project.hardware_item(&h.id).unwrap(), &h);
+    assert!(app.session.redo());
+    assert_eq!(
+        app.session
+            .project
+            .hardware_item(&h.id)
+            .unwrap()
+            .price_cents,
+        Some(1875)
+    );
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    let accepted = app.session.project.clone();
+    edit_price(&ctx, &mut app, &key, "-4");
+    assert_eq!(app.session.project, accepted);
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(text.contains("nonnegative price"), "{text}");
+    edit_price(&ctx, &mut app, &key, "0");
+    assert_eq!(
+        app.session
+            .project
+            .hardware_item(&h.id)
+            .unwrap()
+            .price_cents,
+        Some(0)
+    );
+    edit_price(&ctx, &mut app, &key, "");
+    assert_eq!(
+        app.session
+            .project
+            .hardware_item(&h.id)
+            .unwrap()
+            .price_cents,
+        None
+    );
+    let reopened = cabinet_designer::persistence::parse_project(
+        &serde_json::to_string(&app.session.project).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(reopened, app.session.project);
+}
+
+#[test]
+fn materials_prices_dialog_edits_existing_offers_without_opening_construction_properties() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    let before = app.session.project.clone();
+    for _ in 0..4 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    click(&ctx, &mut app, "project.catalog");
+    assert!(!app.widget_rects.contains_key("details.viewport"));
+    let stock = app.session.project.stocks[0].id.clone();
+    edit_price(
+        &ctx,
+        &mut app,
+        &format!("shopping.price.stock.{stock}"),
+        "125",
+    );
+    assert_eq!(
+        app.session
+            .project
+            .stocks
+            .iter()
+            .find(|s| s.id == stock)
+            .unwrap()
+            .price_cents,
+        Some(12500)
+    );
+    assert_eq!(app.session.project.rooms, before.rooms);
+    click(&ctx, &mut app, "shopping.prices.close");
+    assert!(!app.widget_rects.contains_key("shopping.prices.close"));
+}
+
+#[test]
+fn an_empty_shopping_list_guides_design_without_negative_zero_or_a_free_build_estimate() {
+    let ctx = egui::Context::default();
+    let mut app = DesignerApp::new(
+        defaults::empty_project(),
+        Some(std::env::temp_dir().join(format!("empty-shopping-{}.json", new_id("ui")))),
+    );
+    app.session.path = None;
+    app.destination = Destination::Shopping;
+    app.workspace = Workspace::Purchases;
+    let before = app.session.project.clone();
+    let mut text = String::new();
+    for _ in 0..4 {
+        text = frame(&ctx, &mut app, vec![]);
+    }
+    assert!(
+        text.contains("0 sheets") && text.contains("0.00 board ft"),
+        "{text}"
+    );
+    assert!(!text.contains("-0") && !text.contains("USD 0.00"), "{text}");
+    assert!(
+        text.contains("Add cabinets to calculate")
+            && text.contains("Your shopping list starts with your design"),
+        "{text}"
+    );
     assert_eq!(app.session.project, before);
 }

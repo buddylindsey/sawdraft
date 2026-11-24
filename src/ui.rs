@@ -15,7 +15,9 @@ mod navigation;
 mod planning_controls;
 mod progress_view;
 mod shopping;
+mod shopping_art;
 mod shopping_bom;
+mod shopping_view;
 mod simple_design;
 mod workshop_view;
 use crate::{
@@ -98,6 +100,9 @@ pub struct DesignerApp {
     purchase_basis: shopping::PurchaseBasis,
     advanced_shopping: bool,
     shopping_bom_detail: Option<String>,
+    shopping_focus_row: Option<String>,
+    shopping_catalog_open: bool,
+    shopping_review_open: bool,
     detailed_output: bool,
     cutting_tab: cutting_view::Tab,
     scope_reports_cache: Option<shopping::ReportCache>,
@@ -110,6 +115,7 @@ pub struct DesignerApp {
     appliance_dialog: Option<appliance_insert::ApplianceDraft>,
     show_countertop_options: bool,
     walnut_texture: Option<egui::TextureHandle>,
+    shopping_texture: Option<egui::TextureHandle>,
     appearance_initialized: bool,
     layout_gaps: Vec<crate::layout::Gap>,
     alignment_target: String,
@@ -190,6 +196,9 @@ impl DesignerApp {
             purchase_basis: shopping::PurchaseBasis::Standalone,
             advanced_shopping: false,
             shopping_bom_detail: None,
+            shopping_focus_row: None,
+            shopping_catalog_open: false,
+            shopping_review_open: false,
             detailed_output: false,
             cutting_tab: cutting_view::Tab::Blanks,
             scope_reports_cache: None,
@@ -202,6 +211,7 @@ impl DesignerApp {
             appliance_dialog: None,
             show_countertop_options: false,
             walnut_texture: None,
+            shopping_texture: None,
             appearance_initialized: false,
             layout_gaps: vec![],
             alignment_target: String::new(),
@@ -565,6 +575,7 @@ impl DesignerApp {
             && self.wall_dialog.is_none()
             && self.appliance_dialog.is_none();
         let keyboard_remove = editing_enabled
+            && self.destination == Destination::Design
             && !self.clean_elevation_preview()
             && !ctx.wants_keyboard_input()
             && !self.show_countertop_options
@@ -598,7 +609,8 @@ impl DesignerApp {
             self.remove_selected_cabinet(&mut draft);
         }
         self.toolbar(ctx, editing_enabled, &mut draft);
-        if (self.destination != Destination::Design || self.show_checks)
+        if (self.destination != Destination::Shopping || self.detail_return.is_some())
+            && (self.destination != Destination::Design || self.show_checks)
             && !self.clean_elevation_preview()
         {
             self.issues_panel(ctx, editing_enabled);
@@ -753,7 +765,12 @@ impl DesignerApp {
                         .iter()
                         .any(|run| run.appliance_openings.iter().any(|o| o.id == self.selected))
             });
-        if self.show_details.unwrap_or(!shopping && has_object) && !self.clean_elevation_preview() {
+        if self.show_details.unwrap_or(!shopping && has_object)
+            && !self.clean_elevation_preview()
+            && (self.destination != Destination::Shopping
+                || self.detail_return.is_some()
+                || self.advanced_shopping)
+        {
             egui::SidePanel::right("properties")
                 .resizable(true)
                 .default_width(if compact { 280. } else { 320. })
@@ -819,7 +836,9 @@ impl DesignerApp {
             if !editing_enabled {
                 ui.disable();
             }
-            if self.destination != Destination::Design {
+            if self.destination != Destination::Design
+                && (self.destination != Destination::Shopping || self.advanced_shopping)
+            {
                 self.contextual_target(ui);
             }
             if self.detail_return.is_some() && self.workspace == Workspace::Cabinet {
@@ -837,7 +856,7 @@ impl DesignerApp {
             } else {
                 match self.destination {
                     Destination::Design => self.drawing(ui, &mut draft),
-                    Destination::Shopping => self.simple_shopping(ui),
+                    Destination::Shopping => self.simple_shopping(ui, &mut draft),
                     Destination::Plans => self.workshop(ui, &mut draft),
                     Destination::Progress => self.progress(ui),
                 }

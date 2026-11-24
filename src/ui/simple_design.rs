@@ -1,6 +1,6 @@
 //! The everyday homeowner workflow. Domain changes still use the project operations.
 use super::*;
-use crate::{layout, project_work};
+use crate::layout;
 
 pub(super) struct WallDraft {
     kind: ObstacleKind,
@@ -862,97 +862,5 @@ impl DesignerApp {
             false,
             self.walnut_texture.as_ref(),
         );
-    }
-
-    pub(super) fn simple_shopping(&mut self, ui: &mut egui::Ui) {
-        if self.advanced_shopping {
-            if self.button(ui, "shopping.back", "← Simple shopping list") {
-                self.advanced_shopping = false;
-            }
-            self.shopping_purchases(ui);
-            return;
-        }
-
-        ui.horizontal_wrapped(|ui| {
-            ui.heading("Shopping list");
-            if self.button(ui, "shopping.print", "Print / export shopping list") {
-                self.export();
-            }
-            if self.button(ui, "project.catalog", "Materials & prices…") {
-                self.selected = self.session.project.id.clone();
-                self.cabinet_id = None;
-                self.show_details = Some(true);
-            }
-        });
-        let report = match self.cached_reports(false) {
-            Ok(r) => r,
-            Err(error) => {
-                ui.label(error);
-                return;
-            }
-        };
-        let buying = project_work::procurement(
-            &report.project,
-            &report.design,
-            &report.cuts,
-            &report.estimate,
-            &self.output_target,
-        );
-        let money = |amount: Option<i64>| {
-            amount
-                .map(|c| format!("{} {:.2}", report.project.currency, c as f64 / 100.))
-                .unwrap_or_else(|| "Price needed".into())
-        };
-        ui.label(format!("{} · {}", self.scope_kind(), self.scope_name()));
-        ui.add_space(8.);
-        let sheets = buying
-            .rows
-            .iter()
-            .filter(|r| matches!(r.basis, SupplyBasis::Sheet { .. }))
-            .map(|r| r.purchase_coverage)
-            .sum::<f64>();
-        let bf = buying
-            .rows
-            .iter()
-            .map(|r| r.purchase_board_feet)
-            .sum::<f64>();
-        ui.horizontal_wrapped(|ui| {
-            ui.strong(format!("{sheets:.0} sheets"));
-            ui.separator();
-            ui.strong(format!("{bf:.2} board ft"));
-            ui.separator();
-            ui.strong(format!(
-                "Estimated cost: {}",
-                money(buying.total_cost_cents)
-            ));
-        });
-        if buying.total_cost_cents.is_none() {
-            ui.colored_label(
-                Color32::from_rgb(149, 83, 34),
-                format!(
-                    "{} known. Some prices or construction details still need attention.",
-                    money(Some(buying.known_cost_cents))
-                ),
-            );
-        }
-        if report
-            .project
-            .rooms
-            .iter()
-            .flat_map(|r| &r.runs)
-            .flat_map(|r| &r.cabinets)
-            .any(|c| {
-                c.square_top_doors
-                    && report
-                        .design
-                        .issues
-                        .iter()
-                        .any(|i| i.entity_id == c.id && i.field == "hinges_per_door")
-            })
-        {
-            ui.colored_label(Color32::from_rgb(149,83,34),"Square top-door fronts and hinges are still provisional: choose a suitable verified hinge profile. Totals exclude unreleased parts.");
-        }
-        ui.add_space(12.);
-        self.shopping_bom(ui, &report, &buying);
     }
 }
