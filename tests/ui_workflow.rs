@@ -1567,3 +1567,31 @@ fn removed_started_parts_remain_visible_to_the_builder_without_a_handoff() {
             .contains_key(&format!("workshop.progress.{}.correction.open", part.id))
     );
 }
+#[test]
+fn inspecting_an_unconfigured_hardwood_never_changes_the_design() {
+    let mut p = defaults::empty_project();
+    let mut material = p.material("poplar").unwrap().clone();
+    material.id = "maple".into();
+    material.name = "Maple".into();
+    material.purchase_allowance_percent = 300.;
+    p.materials.push(material);
+    let mut app = isolated_app(p);
+    app.selected = app.session.project.id.clone();
+    let before = app.session.project.clone();
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "project.materials");
+    for _ in 0..5 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert_eq!(
+        app.session.project, before,
+        "Rendering valid material settings must not insert defaults, clamp allowance, or revise the project"
+    );
+    assert!(
+        !app.session
+            .project
+            .hardwood_purchasing
+            .contains_key("maple")
+    );
+}

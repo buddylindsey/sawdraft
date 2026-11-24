@@ -2028,13 +2028,15 @@ impl DesignerApp {
                 });
             }
         });
-        ui.collapsing("Materials · actual thickness", |ui| {
+        let materials=ui.collapsing("Materials · actual thickness", |ui| {
+            let effective_offers:BTreeMap<_,_>=project.materials.iter().filter(|m|m.kind==MaterialKind::Hardwood).map(|m|{let offer=project.hardwood_purchasing.get(&m.id).cloned().unwrap_or_else(||HardwoodPurchasing{mode:if project.bulk_hardwood(&m.id).is_some(){HardwoodMode::BulkBoardFeet}else{HardwoodMode::MeasuredBoards},..Default::default()});(m.id.clone(),offer)}).collect();
             for m in &mut project.materials {
                 ui.group(|ui| {
                     ui.strong(&m.name);
                     ui.label(&m.nominal);
                     if m.kind == MaterialKind::Hardwood {
-                        let offer=project.hardwood_purchasing.entry(m.id.clone()).or_insert(HardwoodPurchasing{mode:HardwoodMode::BulkBoardFeet,price_per_board_foot_cents:None,supplier:String::new(),source:String::new()});
+                        let mut offer=effective_offers[&m.id].clone();
+                        let before=offer.clone();
                         egui::ComboBox::from_id_salt(("hardwood_mode",&m.id)).selected_text(match offer.mode{HardwoodMode::BulkBoardFeet=>"Buy board feet",HardwoodMode::MeasuredBoards=>"Measured boards"}).show_ui(ui,|ui|{
                             ui.selectable_value(&mut offer.mode,HardwoodMode::BulkBoardFeet,"Buy board feet (no board shapes)");
                             ui.selectable_value(&mut offer.mode,HardwoodMode::MeasuredBoards,"Measured boards / exact maps");
@@ -2046,6 +2048,7 @@ impl DesignerApp {
                             ui.label("Supplier / price source");ui.text_edit_singleline(&mut offer.supplier);ui.text_edit_singleline(&mut offer.source);
                             ui.small("Usable volume estimate. Minimum blank dimensions remain required; no exact board layout is implied.");
                         }
+                        if offer!=before{project.hardwood_purchasing.insert(m.id.clone(),offer);}
                     }
                     self.length(
                         ui,
@@ -2063,12 +2066,13 @@ impl DesignerApp {
                         ui.label("Milling allowance %");
                         ui.add(
                             egui::DragValue::new(&mut m.purchase_allowance_percent)
-                                .range(0.0..=100.0),
+                                .range(0.0..=1000.0),
                         );
                     });
                 });
             }
         });
+        self.remember("project.materials", &materials.header_response);
         ui.collapsing("Stock · prices & existing offcuts", |ui| {
             if self.button(ui, "stock.add", "+ Stock / offcut")
                 && let Some(m) = project.materials.first()

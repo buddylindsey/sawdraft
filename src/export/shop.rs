@@ -339,7 +339,7 @@ pub(super) fn map_pages(
                 plan.width, plan.length, plan.thickness, plan.id
             ),
         );
-        let area = [42., 270., 430., 240.];
+        let area = [42., 110., 430., 400.];
         let scale =
             (area[2] / plan.width.inches().max(0.01)).min(area[3] / plan.length.inches().max(0.01));
         c.push_str(&format!(
@@ -369,16 +369,11 @@ pub(super) fn map_pages(
             c.push_str(&format!(
                 "0.15 0.15 0.15 RG 0.5 w {x0:.2} {y0:.2} {ww:.2} {hh:.2} re S\n"
             ));
-            if ww >= 32. && hh >= 12. {
-                text_at(
-                    &mut c,
-                    x0 + 2.,
-                    y0 + hh / 2.,
-                    6.,
-                    aliases
-                        .part(&placement.part_id, placement.instance)
-                        .unwrap_or("?"),
-                );
+            let short_key = aliases
+                .part(&placement.part_id, placement.instance)
+                .unwrap_or("?");
+            if ww >= short_key.len() as f64 * 4.5 + 4. && hh >= 16. {
+                text_at(&mut c, x0 + 2., y0 + hh / 2., 8., short_key);
             }
             let key_height = wrap(&plain(&id), 48).len() as f64 * 11. + 28.;
             if !key_full && y - key_height > 100. {

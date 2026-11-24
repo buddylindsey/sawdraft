@@ -831,7 +831,7 @@ fn export_with_context(
     fs::copy(dir.join("procurement-summary.csv"), &purchase_path).map_err(|e| e.to_string())?;
     out.push(purchase_path);
     let mut pages = vec![];
-    let mut intro=vec![format!("{} cabinets | source basis {} | revision {}",p.rooms.iter().flat_map(|r|&r.runs).map(|r|r.cabinets.len()).sum::<usize>(),current_basis,p.revision),"Design / Buy / Cut / Build. This packet is a dated design and status snapshot; exporting does not record an order, receipt, cut or assembly.".into()];
+    let mut intro=vec![format!("{} cabinets | source basis {} | revision {}",p.rooms.iter().flat_map(|r|&r.runs).map(|r|r.cabinets.len()).sum::<usize>(),current_basis,p.revision),"Design / Buy / Cut / Build. This packet is a design and status snapshot; exporting does not record an order, receipt, cut or assembly.".into()];
     match &p.workshop_handoff {
         Some(h) => intro.push(format!(
             "Workshop basis recorded at revision {}: {}. {} unresolved checks at handoff.",

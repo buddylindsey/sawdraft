@@ -509,10 +509,12 @@ pub fn joint_scene(part: &Part, m: &Machining) -> drawing::Scene {
 
 /// Pocket-joint operations defer bore depth to the thickness-set jig; zero is not a drilling instruction.
 pub fn format_machining(part: &Part, m: &Machining) -> String {
+    let face = m.face.replace('_', " ");
+    let kind = m.kind.replace('_', " ");
     if matches!(m.kind.as_str(), "pocket_holes" | "pocket_joint") && m.depth == Length::ZERO {
         format!(
             "Pocket jig / {}; set for {} stock. Bore depth follows the jig/recipe.",
-            m.face,
+            face,
             format_measurement(part.thickness, MeasurementKind::Ordinary)
         )
     } else if m.kind == "template"
@@ -520,12 +522,12 @@ pub fn format_machining(part: &Part, m: &Machining) -> String {
         && m.length == Length::ZERO
         && m.depth == Length::ZERO
     {
-        format!("Maker template / {}; see product.", m.face)
+        format!("Maker template / {}; see product.", face)
     } else {
         format!(
             "{} / {}: {}, {}; {} x {} x {}",
-            m.kind,
-            m.face,
+            kind,
+            face,
             format_measurement(m.x, MeasurementKind::Ordinary),
             format_measurement(m.y, MeasurementKind::Ordinary),
             format_measurement(m.width, MeasurementKind::Ordinary),

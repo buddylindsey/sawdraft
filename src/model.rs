@@ -651,6 +651,16 @@ pub struct HardwoodPurchasing {
     pub supplier: String,
     pub source: String,
 }
+impl Default for HardwoodPurchasing {
+    fn default() -> Self {
+        Self {
+            mode: HardwoodMode::BulkBoardFeet,
+            price_per_board_foot_cents: None,
+            supplier: String::new(),
+            source: String::new(),
+        }
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SupplyBasis {
@@ -842,8 +852,17 @@ pub struct Assembly {
 
 impl Project {
     pub fn bulk_hardwood(&self, material_id: &str) -> Option<&HardwoodPurchasing> {
+        if !self
+            .material(material_id)
+            .is_some_and(|m| m.kind == MaterialKind::Hardwood)
+        {
+            return None;
+        }
+        static DEFAULT_BULK: std::sync::LazyLock<HardwoodPurchasing> =
+            std::sync::LazyLock::new(HardwoodPurchasing::default);
         self.hardwood_purchasing
             .get(material_id)
+            .or_else(|| (self.format_version == 3).then_some(&*DEFAULT_BULK))
             .filter(|p| p.mode == HardwoodMode::BulkBoardFeet)
     }
     pub fn effective_hardware_id<'a>(

@@ -23,7 +23,7 @@ impl DesignerApp {
             &self.output_target,
         );
         let production = crate::project_work::production_summary(&report.project, &report.design);
-        egui::ScrollArea::vertical().id_salt("progress_contents").show(ui,|ui|{
+        egui::ScrollArea::vertical().id_salt("progress_contents").show(ui,|ui|{self.widget_rects.insert("progress.viewport".into(),ui.clip_rect());
             ui.group(|ui|{
                 ui.heading("Design & instructions");
                 let errors=report.design.issues.iter().filter(|i|i.severity==Severity::Error).count();let unverified=report.design.issues.iter().filter(|i|i.severity==Severity::Provisional).count();

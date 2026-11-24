@@ -329,3 +329,42 @@ fn bulk_ignores_supplier_board_shapes_and_rejects_invalid_thickness_and_allowanc
         assert_eq!(e.purchase_total_cents, None);
     }
 }
+#[test]
+fn new_v3_hardwood_without_an_offer_defaults_to_bulk_without_shapes() {
+    let mut p = fixture();
+    let mut material = p.material("poplar").unwrap().clone();
+    material.id = "maple".into();
+    material.name = "Maple".into();
+    p.materials.push(material);
+    let mut part = blank();
+    part.material_id = "maple".into();
+    assert!(p.bulk_hardwood("maple").is_some());
+    assert!(p.bulk_hardwood("ply34").is_none());
+    assert!(p.bulk_hardwood("missing").is_none());
+    let (_, cuts, estimate) = demand(&p, vec![part]);
+    assert!(cuts.exclusions.is_empty());
+    assert_eq!(cuts.schedule_only[0].quantity, 10);
+    assert_eq!(
+        estimate
+            .lines
+            .iter()
+            .find(|l| l.id == "bulk-maple")
+            .unwrap()
+            .required,
+        3.75
+    );
+    assert!(estimate.purchase_total_cents.is_none());
+    let loaded = persistence::parse_project(&serde_json::to_string(&p).unwrap()).unwrap();
+    assert!(loaded.bulk_hardwood("maple").is_some());
+    p.hardwood_purchasing.insert(
+        "maple".into(),
+        HardwoodPurchasing {
+            mode: HardwoodMode::MeasuredBoards,
+            ..Default::default()
+        },
+    );
+    assert!(p.bulk_hardwood("maple").is_none());
+    p.hardwood_purchasing.remove("maple");
+    p.format_version = 2;
+    assert!(p.bulk_hardwood("maple").is_none());
+}
