@@ -514,3 +514,56 @@ fn a_thirty_five_inch_sill_preserves_the_clickable_opening_for_thirty_four_and_a
     assert_eq!(cabinet.height, l("34 1/2"));
     assert!(layout::conflicts(&app.session.project, "run").is_empty());
 }
+
+#[test]
+fn a_120_inch_run_centers_15_and_21_inch_appliance_guides_without_overlapping_or_editing() {
+    let source = cabinet_designer::persistence::parse_project(include_str!(
+        "../examples/layout-refinements.cabinet.json"
+    ))
+    .unwrap();
+    for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
+        let ctx = egui::Context::default();
+        let mut app = fixture();
+        let run = &mut app.session.project.rooms[0].runs[0];
+        run.length = l("120");
+        run.cabinets.clear();
+        run.appliance_openings.clear();
+        for (id, offset, width) in [("appliance15", "0", "15"), ("appliance21", "15", "21")] {
+            let mut opening = source.rooms[0].runs[0].appliance_openings[0].clone();
+            opening.id = id.into();
+            opening.name = id.into();
+            opening.offset = l(offset);
+            opening.width = l(width);
+            run.appliance_openings.push(opening);
+        }
+        app.cabinet_id = None;
+        app.selected = "run".into();
+        app.session.design = cabinet_designer::application::calculate_safely(&app.session.project);
+        let before = app.session.project.clone();
+        for _ in 0..4 {
+            frame(&ctx, &mut app, vec![], size);
+        }
+        let guide15 = app.widget_rects["dimension.width.appliance15"];
+        let guide21 = app.widget_rects["dimension.width.appliance21"];
+        let drawing15 = app.widget_rects["drawing.appliance15"];
+        let drawing21 = app.widget_rects["drawing.appliance21"];
+        assert!(!guide15.expand(2.).intersects(guide21));
+        assert!((guide15.center().x - drawing15.center().x).abs() < 0.1);
+        assert!((guide21.center().x - drawing21.center().x).abs() < 0.1);
+        let canvas = app.widget_rects["drawing.canvas"];
+        for guide in [
+            guide15,
+            guide21,
+            app.widget_rects["dimension.run"],
+            app.widget_rects["dimension.ceiling"],
+        ] {
+            assert!(
+                canvas.contains_rect(guide),
+                "Size guide must stay in the canvas at {size:?}: {guide:?}"
+            );
+        }
+        let expected_center = drawing15.left() + drawing15.width() / 15. * 60.;
+        assert!((app.widget_rects["dimension.run"].center().x - expected_center).abs() < 0.1);
+        assert_eq!(app.session.project, before);
+    }
+}

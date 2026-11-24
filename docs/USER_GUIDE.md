@@ -30,7 +30,7 @@ The cut list groups raw blanks by material, thickness and size, retaining grain/
 
 ## Shopping
 
-The target selector states whether you are buying for the whole project or a selected room, run or cabinet. Shopping leads with sheets, hardwood board feet, hardware packages/pairs and estimated costs. Material/thickness/stock size rows keep incompatible requirements separate. Enter your own prices through **Materials & prices**; unknown prices stay explicit, and a zero known subtotal is not a complete free build.
+The target selector states whether you are buying for the whole project or a selected room, run or cabinet. Shopping leads with sheets, hardwood board feet, hardware packages/pairs and estimated costs. Its grouped BOM table places the item/specification beside **To buy**, **Used for / notes** and **Est. cost**. Notes identify carcasses, panels, frames, stiles or hardware use. Quantities name sheets, board feet, each, pairs or sets; packaged products show package size and spare units. **Details** opens the requirement/order breakdown and brings it into view. Material/thickness/stock size rows keep incompatible requirements separate. Enter your own prices through **Materials & prices**; unknown prices stay explicit, and a zero known subtotal is not a complete free build.
 
 Hardwood defaults to species/rough thickness and board feet, with the configured allowance included once. You do not need to invent board widths or lengths. Select stock wide/long enough for the listed largest blanks. Optional measured boards retain exact layouts when actual stock is known. Plywood uses real sheet sizes and optimized layouts, rather than area division.
 

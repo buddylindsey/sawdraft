@@ -26,11 +26,13 @@ Design gives most space to the elevation. Keep room/run, run length, ceiling and
 
 The inspector shows a cabinet preview beside its main measurements, then fronts and optional detail disclosures. Keep Duplicate/Delete visible at its bottom. Use the same control shapes, typography and color roles for windows, appliances and future objects.
 
-Plans, Shopping, dialogs and detailed forms use the compact variant of the same appearance. Favor named sections and useful totals over decorative cards. Keep the three main destinations stable.
+Plans, Shopping, dialogs and detailed forms use the compact variant of the same appearance. Shopping uses grouped BOM tables with named items, explicit buying units, use notes and optional detail panels. Favor named sections and useful totals over decorative cards. Keep the three main destinations stable.
 
 ## Elevation drawings
 
 Render actual editable geometry. Cabinet width, front proportions, window location and free openings come from the accepted project. Texture, highlights and schematic frame widths are visual finishes; they must not create parts, change material selections or imply a measured casing/clearance.
+
+Upper-door pulls sit near the lower edge; their drawn placement is schematic and does not specify drilling. Center width labels on their guide spans, separate colliding labels into rows and keep the run length/ceiling labels inside the canvas.
 
 Use `DRAWING_STROKE` for strong object contours and `SELECTED_STROKE` for selection. Window frame, sill and reflected light stay inside the measured opening. Its existing four-pane schematic is illustrative; the software does not yet specify window products or frame construction. Keep free space, appliances, wall openings and cabinets visually distinct.
 

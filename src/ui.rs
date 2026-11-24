@@ -12,6 +12,7 @@ mod layout_extras;
 mod navigation;
 mod progress_view;
 mod shopping;
+mod shopping_bom;
 mod simple_design;
 mod workshop_view;
 use crate::{
@@ -92,6 +93,7 @@ pub struct DesignerApp {
     output_target: String,
     purchase_basis: shopping::PurchaseBasis,
     advanced_shopping: bool,
+    shopping_bom_detail: Option<String>,
     detailed_output: bool,
     cutting_tab: cutting_view::Tab,
     scope_reports_cache: Option<shopping::ReportCache>,
@@ -180,6 +182,7 @@ impl DesignerApp {
             output_target,
             purchase_basis: shopping::PurchaseBasis::Standalone,
             advanced_shopping: false,
+            shopping_bom_detail: None,
             detailed_output: false,
             cutting_tab: cutting_view::Tab::Blanks,
             scope_reports_cache: None,

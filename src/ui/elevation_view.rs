@@ -1,5 +1,72 @@
 use super::*;
+struct DimensionLabel {
+    text: String,
+    anchor: Pos2,
+    above: bool,
+    key: String,
+}
 impl DesignerApp {
+    fn elevation_dimension_label(
+        &mut self,
+        ui: &mut egui::Ui,
+        painter: &egui::Painter,
+        label: DimensionLabel,
+        occupied: &mut Vec<Rect>,
+    ) {
+        if self.widget_rects.contains_key(&label.key) {
+            return;
+        }
+        let clip = painter.clip_rect().shrink(3.);
+        let font = appearance::bold(
+            ui.ctx(),
+            if ui.ctx().content_rect().width() < 1200. {
+                14.
+            } else {
+                16.
+            },
+        );
+        let mut job =
+            egui::text::LayoutJob::simple(label.text.clone(), font, appearance::INK, clip.width());
+        job.wrap.max_rows = 1;
+        job.wrap.overflow_character = Some('…');
+        let galley = painter.layout_job(job);
+        let size = galley.size();
+        let x = label
+            .anchor
+            .x
+            .clamp(clip.left() + size.x / 2., clip.right() - size.x / 2.);
+        let direction = if label.above { -1. } else { 1. };
+        let mut bounds = Rect::NOTHING;
+        for lane in 0..4 {
+            let y = (label.anchor.y + direction * (size.y / 2. + 4. + lane as f32 * (size.y + 6.)))
+                .clamp(clip.top() + size.y / 2., clip.bottom() - size.y / 2.);
+            let candidate = Rect::from_center_size(Pos2::new(x, y), size);
+            if !occupied
+                .iter()
+                .any(|prior| prior.expand(5.).intersects(candidate))
+            {
+                bounds = candidate;
+                break;
+            }
+        }
+        if !bounds.is_positive() {
+            return;
+        }
+        if (bounds.center().x - label.anchor.x).abs() > 1.
+            || (bounds.center().y - label.anchor.y).abs() > size.y + 7.
+        {
+            painter.line_segment(
+                [label.anchor, bounds.center()],
+                Stroke::new(1., appearance::BORDER),
+            );
+        }
+        painter.rect_filled(bounds.expand2(Vec2::new(3., 2.)), 2., appearance::PAPER);
+        painter.galley(bounds.min, galley, appearance::INK);
+        let response = ui.interact(bounds, egui::Id::new(&label.key), Sense::hover());
+        self.remember(label.key, &response);
+        response.on_hover_text(label.text);
+        occupied.push(bounds);
+    }
     pub(super) fn drawing(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         if self.workspace == Workspace::Elevation {
             if let Some((_, run)) = crate::layout::run(project, &self.run_id) {
@@ -190,6 +257,8 @@ impl DesignerApp {
         let point = |x: f64, y: f64| origin + Vec2::new(x as f32 * scale, y as f32 * scale);
         let mut hits: Vec<(Rect, Vec<Pos2>, String)> = Vec::new();
         let mut text_bounds: Vec<Rect> = vec![];
+        let mut dimension_bounds: Vec<Rect> = vec![];
+        let mut selected_caption = None;
         let mut styled_windows: Vec<(Rect, String)> = vec![];
         let mut hidden_labels = false;
         for shape in scene.shapes {
@@ -316,7 +385,7 @@ impl DesignerApp {
                             .flat_map(|run| &run.appliance_openings)
                             .find(|o| Some(o.id.as_str()) == id.as_deref())
                             .unwrap();
-                        let text = painter.layout_job(egui::text::LayoutJob::simple(
+                        let mut job = egui::text::LayoutJob::simple(
                             name.name.clone(),
                             appearance::bold(
                                 ui.ctx(),
@@ -330,7 +399,10 @@ impl DesignerApp {
                             ),
                             appearance::INK,
                             (r.width() - 8.).max(24.),
-                        ));
+                        );
+                        job.wrap.max_rows = 2;
+                        job.wrap.overflow_character = Some('…');
+                        let text = painter.layout_job(job);
                         painter.galley(r.center() - text.size() / 2., text, appearance::INK);
                         if !name.reserved_space {
                             painter.line_segment(
@@ -353,19 +425,16 @@ impl DesignerApp {
                                     Stroke::new(1.5, appearance::INK),
                                 );
                             }
-                            painter.text(
-                                Pos2::new(r.center().x, y + 1.),
-                                egui::Align2::LEFT_TOP,
-                                self.dimension(name.width),
-                                appearance::bold(
-                                    ui.ctx(),
-                                    if ui.ctx().content_rect().width() < 1200. {
-                                        14.
-                                    } else {
-                                        16.
-                                    },
-                                ),
-                                appearance::INK,
+                            self.elevation_dimension_label(
+                                ui,
+                                &painter,
+                                DimensionLabel {
+                                    text: self.dimension(name.width),
+                                    anchor: Pos2::new(r.center().x, y),
+                                    above: false,
+                                    key: format!("dimension.width.{}", name.id),
+                                },
+                                &mut dimension_bounds,
                             );
                         }
                     } else if !(self.workspace == Workspace::Elevation && front) {
@@ -516,6 +585,15 @@ impl DesignerApp {
                     {
                         continue;
                     }
+                    if self.workspace == Workspace::Elevation
+                        && measurement.is_none()
+                        && project
+                            .cabinet(&self.selected)
+                            .is_some_and(|(_, _, c)| c.name == text)
+                    {
+                        selected_caption = Some((point(x, y), text));
+                        continue;
+                    }
                     let emphasis = self.workspace == Workspace::Elevation
                         && (measurement.is_some()
                             || project
@@ -537,7 +615,55 @@ impl DesignerApp {
                             12.
                         })
                     };
-                    let pos = point(x, y);
+                    let mut pos = point(x, y);
+                    if self.workspace == Workspace::Elevation
+                        && let Some(dimension) = &measurement
+                        && dimension.values.len() == 1
+                        && dimension.labels == ["", ""]
+                        && let Some((room, run)) = crate::layout::run(project, &self.run_id)
+                    {
+                        let floor = 8. + run.effective_ceiling(room.ceiling).inches();
+                        let above = y < 8.;
+                        if above || y > floor {
+                            let value = dimension.values[0];
+                            let owner = run.cabinets.iter().find(|c| {
+                                c.row == self.face
+                                    && c.width == value
+                                    && (8. + c.offset.inches() + value.inches() * 0.2 - x).abs()
+                                        < 0.001
+                            });
+                            let key = if above {
+                                "dimension.run".into()
+                            } else {
+                                format!("dimension.width.{}", owner.map_or("cabinet", |c| &c.id))
+                            };
+                            self.elevation_dimension_label(
+                                ui,
+                                &painter,
+                                DimensionLabel {
+                                    text,
+                                    anchor: point(x + value.inches() * 0.3, y + 0.7),
+                                    above,
+                                    key,
+                                },
+                                &mut dimension_bounds,
+                            );
+                            continue;
+                        }
+                    }
+                    if self.workspace == Workspace::Elevation && text.starts_with("Ceiling ") {
+                        let label =
+                            painter.layout_no_wrap(text.clone(), font.clone(), appearance::INK);
+                        pos.x = (pos.x - label.size().x - 8.).max(rect.left() + 4.);
+                        pos.y = (point(0., 5.).y - label.size().y - 4.).max(rect.top() + 3.);
+                        let bounds = Rect::from_min_size(pos, label.size());
+                        painter.galley(pos, label, appearance::INK);
+                        let response =
+                            ui.interact(bounds, egui::Id::new("dimension.ceiling"), Sense::hover());
+                        self.remember("dimension.ceiling", &response);
+                        response.on_hover_text(text);
+                        continue;
+                    }
                     if measurement.is_some()
                         && let Some((bounds, _)) = styled_windows
                             .iter()
@@ -610,6 +736,32 @@ impl DesignerApp {
                     }
                 }
             }
+        }
+        if let Some((mut pos, text)) = selected_caption {
+            if let Some(bottom) = dimension_bounds
+                .iter()
+                .map(|r| r.bottom())
+                .max_by(f32::total_cmp)
+            {
+                pos.y = pos.y.max(bottom + 12.);
+            }
+            let mut job = egui::text::LayoutJob::simple(
+                text,
+                appearance::bold(ui.ctx(), 14.),
+                appearance::INK,
+                (rect.right() - pos.x - 12.).max(1.),
+            );
+            job.wrap.max_rows = 1;
+            job.wrap.overflow_character = Some('…');
+            let label = painter.layout_job(job);
+            pos.y = pos.y.min(rect.bottom() - label.size().y - 8.);
+            let bounds = Rect::from_min_size(pos, label.size());
+            painter.rect_filled(
+                bounds.expand2(Vec2::new(8., 4.)),
+                4.,
+                Color32::from_rgb(220, 235, 209),
+            );
+            painter.galley(pos, label, appearance::INK);
         }
         if hidden_labels && interactive && self.workspace != Workspace::Elevation {
             painter.text(
@@ -982,7 +1134,15 @@ pub(super) fn paint_cabinet_face(
                     Pos2::new(x, bounds.top()),
                     Vec2::new(half, bounds.height()),
                 );
-                paint_shaker(painter, door, rail, texture, true, side == 0);
+                paint_shaker(
+                    painter,
+                    door,
+                    rail,
+                    texture,
+                    true,
+                    side == 0,
+                    cabinet.kind == CabinetKind::Upper,
+                );
             }
         } else {
             paint_shaker(
@@ -992,6 +1152,7 @@ pub(super) fn paint_cabinet_face(
                 texture,
                 front.kind == FrontKind::Door,
                 false,
+                cabinet.kind == CabinetKind::Upper,
             );
         }
     }
@@ -1062,6 +1223,7 @@ fn paint_shaker(
     texture: Option<&egui::TextureHandle>,
     door: bool,
     handle_right: bool,
+    upper: bool,
 ) {
     let rail = rail.max(1.).min(rect.width() / 2.).min(rect.height() / 2.);
     let center = rect.shrink(rail);
@@ -1110,10 +1272,15 @@ fn paint_shaker(
         } else {
             rect.left() + rail / 2.
         };
-        Rect::from_center_size(
-            Pos2::new(x, rect.center().y),
-            Vec2::new(2., (rect.height() * 0.16).clamp(10., 24.)),
-        )
+        let length = (rect.height() * 0.16)
+            .clamp(10., 24.)
+            .min(rect.height() * 0.6);
+        let y = if upper {
+            rect.bottom() - rail / 2. - length / 2.
+        } else {
+            rect.center().y
+        };
+        Rect::from_center_size(Pos2::new(x, y), Vec2::new(2., length))
     } else {
         Rect::from_center_size(
             Pos2::new(rect.center().x, rect.top() + rail / 2.),

@@ -190,9 +190,11 @@ fn buying_rows_show_physical_stock_and_hardware_package_contents_then_reveal_det
         frame(&ctx, &mut app, vec![]);
     }
     let text = frame(&ctx, &mut app, vec![]);
-    assert!(text.contains("Buy 2 sheets"), "{text}");
+    assert!(text.contains("2 sheets"), "{text}");
     assert!(
-        text.contains("Buy 2 packages · 3 pairs per package"),
+        text.contains("6 pairs")
+            && text.contains("3 pairs per package")
+            && text.contains("2 packages"),
         "{text}"
     );
     assert!(
@@ -259,7 +261,7 @@ fn allocations_hide_buy_rows_and_missing_prices_stay_explicit() {
     let text = frame(&ctx, &mut app, vec![]);
     assert!(text.contains("Share of house purchase cost"), "{text}");
     assert!(
-        !text.contains("Buy 2 sheets"),
+        !text.contains("2 sheets"),
         "Allocation is not presented as a separate buy list: {text}"
     );
     assert!(!text.contains("consumed raw panels"));
@@ -316,8 +318,8 @@ fn board_foot_pricing_still_displays_a_whole_board_to_buy() {
         frame(&ctx, &mut app, vec![]);
     }
     let text = frame(&ctx, &mut app, vec![]);
-    assert!(text.contains("Buy 1 board"), "{text}");
-    assert!(!text.contains("Buy 100 boards"));
+    assert!(text.contains("1 board"), "{text}");
+    assert!(!text.contains("100 boards"));
     assert!(text.contains("Poplar"));
     assert!(
         text.contains("measured "),
@@ -428,5 +430,68 @@ fn a_material_contributor_map_opens_the_same_target_in_workshop() {
     assert!(app.widget_rects.contains_key(&format!("cutting.map.{map}")));
     let text = frame(&ctx, &mut app, vec![]);
     assert!(text.contains("Cut list for") && text.contains("Our house"));
+    assert_eq!(app.session.project, before);
+}
+
+#[test]
+fn bom_names_each_item_and_explains_the_parts_it_supports_without_changing_the_project() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    app.session
+        .project
+        .hardware
+        .iter_mut()
+        .find(|h| h.kind == HardwareKind::Hinge)
+        .unwrap()
+        .price_unit = PriceUnit::Each;
+    app.session
+        .project
+        .hardware
+        .iter_mut()
+        .find(|h| h.kind == HardwareKind::Hinge)
+        .unwrap()
+        .package_quantity = 1;
+    app.session.design.parts[0].role = "case-side".into();
+    let mut panel = app.session.design.parts[0].clone();
+    panel.id = "door-panel".into();
+    panel.name = "door panel".into();
+    panel.role = "front-panel".into();
+    app.session.design.parts.push(panel);
+    let before = app.session.project.clone();
+    for _ in 0..4 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(
+        text.contains("Item / specification") && text.contains("To buy"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Carcasses") && text.contains("Door panels"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Door hinges") && text.contains("4 each"),
+        "{text}"
+    );
+    let hardware = before
+        .hardware
+        .iter()
+        .find(|h| h.kind == HardwareKind::Hinge)
+        .unwrap();
+    assert!(
+        text.contains(&hardware.name),
+        "The BOM must name the product beside its quantity: {text}"
+    );
+    assert!(!text.contains("configured units"), "{text}");
+    let details_key = format!("shopping.details.{}", hardware.id);
+    click_visible(&ctx, &mut app, &details_key);
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(
+        text.contains("Required 4.00 each") && text.contains("still to order 4.00 each"),
+        "{text}"
+    );
+    let close_key = format!("shopping.details.close.{}", hardware.id);
+    click_visible(&ctx, &mut app, &close_key);
     assert_eq!(app.session.project, before);
 }

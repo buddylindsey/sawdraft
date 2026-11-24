@@ -767,37 +767,6 @@ impl DesignerApp {
             );
         }
         ui.add_space(12.);
-        egui::ScrollArea::vertical().id_salt("shopping_scroll").show(ui,|ui| {
-            self.widget_rects.insert("shopping.viewport".into(),ui.clip_rect());
-            for (group,title) in [(0,"Plywood & sheet goods"),(1,"Hardwood"),(2,"Hardware")] {
-                let rows:Vec<_>=buying.rows.iter().filter(|r|match group {0=>matches!(r.basis,SupplyBasis::Sheet{..}),1=>matches!(r.basis,SupplyBasis::BulkBoardFeet{..}|SupplyBasis::Board{..}),_=>matches!(r.basis,SupplyBasis::Hardware{..})}).collect();
-                if rows.is_empty(){continue;}
-                ui.heading(title);ui.add_space(6.);
-                for row in rows {
-                    ui.push_id(&row.id,|ui| {egui::Frame::group(ui.style()).inner_margin(14.).show(ui,|ui| {
-                        ui.set_min_width((ui.available_width()-4.).max(100.));
-                        ui.horizontal_wrapped(|ui|{ui.label(egui::RichText::new(project_work::purchase_instruction(row)).strong().size(18.));ui.label(money(row.net_cost_cents));});
-                        ui.label(&row.name);
-                        let spec=match &row.basis {
-                            SupplyBasis::Sheet{thickness,width,length,..}=>format!("{} thick · {} × {} sheets",self.dimension(*thickness),self.dimension(*width),self.dimension(*length)),
-                            SupplyBasis::BulkBoardFeet{rough_thickness,..}=>format!("{} rough · allowance included",self.dimension(*rough_thickness)),
-                            SupplyBasis::Board{rough_thickness,width,length,..}=>format!("{} rough · measured {} × {}",self.dimension(*rough_thickness),self.dimension(*width),self.dimension(*length)),
-                            SupplyBasis::Hardware{package_quantity,..}=>format!("{} · {} per priced package",project_work::supply_unit(&row.basis),package_quantity),
-                        };ui.small(spec);
-                        if row.recorded{ui.small(format!("Required {:.2} · available {:.2} · pending {:.2} · still to order {:.2} {}",row.required,row.confirmed_available,row.pending,row.to_order,project_work::supply_unit(&row.basis)));}
-                        let details=ui.collapsing("Details",|ui| {
-                            ui.label(format!("Required {:.2} {}",row.required,project_work::supply_unit(&row.basis)));
-                            if row.minimum_blank_length>Length::ZERO{ui.label(format!("Select usable stock at least {} wide × {} long for the largest blanks. Volume is an estimate, not an exact board layout.",self.dimension(row.minimum_blank_width),self.dimension(row.minimum_blank_length)));}
-                            if row.unfulfilled_order>0.{ui.colored_label(Color32::from_rgb(149,83,34),"Known supplier offers do not cover all required material.");}
-                            for offer in &row.offers{ui.label(format!("{} · {} packages · {}",offer.name,offer.purchase_quantity,money(offer.cost_cents)));}
-                        });self.remember(format!("shopping.details.{}",row.id),&details.header_response);
-                    });});ui.add_space(8.);
-                }
-                ui.add_space(12.);
-            }
-            if buying.rows.is_empty(){ui.label("Add cabinets in Design to calculate your shopping list.");}
-            if !buying.issues.is_empty(){ui.collapsing(format!("Items to check ({})",buying.issues.len()),|ui|{for issue in &buying.issues{ui.label(issue);}});}
-            if self.button(ui,"shopping.advanced","Advanced purchasing & recorded supply…") {self.advanced_shopping=true;}
-        });
+        self.shopping_bom(ui, &report, &buying);
     }
 }
