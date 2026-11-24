@@ -317,7 +317,7 @@ impl DesignerApp {
                             let height = if upper {
                                 run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
                             } else {
-                                run.counter_height
+                                run.base_cabinet_height()
                             };
                             [0, 1].into_iter().find_map(|row| {
                                 crate::layout::gaps(&self.session.project, &run.id, row, z, height)
@@ -394,6 +394,7 @@ impl DesignerApp {
                         self.room_id = room.id.clone();
                         self.run_id = run.id.clone();
                         self.cabinet_id = Some(cabinet.id.clone());
+                        self.layout_band_upper = cabinet.kind == CabinetKind::Upper;
                         self.part_view = false;
                         return;
                     }

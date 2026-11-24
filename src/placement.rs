@@ -65,21 +65,33 @@ pub fn obstacle_in_run(p: &Project, run: &Run, row: u8, obstacle: &Obstacle) -> 
         },
     );
     let [_, origin] = row_origin(p, run, row, Z, Z, Z);
-    let depth = run
+    // The broad projection must contain every installed front/back/panel envelope.
+    // Callers narrow this to the actual candidate's vertical/depth band.
+    let envelopes = run
         .cabinets
         .iter()
         .filter(|c| c.row == row)
-        .map(|c| c.depth)
+        .map(|c| envelope(p, run, c))
+        .collect::<Vec<_>>();
+    let start = envelopes
+        .iter()
+        .map(|z| z.y)
+        .chain(std::iter::once(origin))
+        .min()
+        .unwrap();
+    let end = envelopes
+        .iter()
+        .map(|z| z.y + z.depth)
         .chain(
             run.appliance_openings
                 .iter()
                 .filter(|o| o.row == row)
-                .map(|o| o.depth),
+                .map(|o| origin + o.depth),
         )
+        .chain(std::iter::once(origin + Length::whole(24)))
         .max()
-        .unwrap_or(Z)
-        .max(Length::whole(24));
-    if !obstacle_depth_intersects(obstacle, &zone, origin, depth) {
+        .unwrap();
+    if !obstacle_depth_intersects(obstacle, &zone, start, end - start) {
         return None;
     }
     if row == 1 {

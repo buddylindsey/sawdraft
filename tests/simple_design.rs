@@ -416,3 +416,62 @@ fn opposing_face_wall_opening_uses_reversed_run_axis_and_undo() {
         inch(20)
     );
 }
+
+#[test]
+fn obstacle_projection_gaps_and_drag_keep_applied_back_and_front_depths() {
+    for (name, y) in [
+        ("Back panel obstruction", Length::inch(97, 4)),
+        ("Front projection obstruction", Length::inch(-1, 2)),
+    ] {
+        let mut p = project(90);
+        let id = cabinet(&mut p, 0, 30);
+        p.rooms[0].runs[0].y = inch(30);
+        p.cabinet_mut(&id).unwrap().surfaces.back = Surface::PlainPanel;
+        let run = p.rooms[0].runs[0].clone();
+        let world = placement::local_to_room(
+            &run,
+            &Zone {
+                name: name.into(),
+                x: inch(45),
+                y,
+                z: inch(10),
+                width: inch(20),
+                depth: Length::inch(1, 4),
+                height: inch(20),
+            },
+        );
+        let obstacle = Obstacle {
+            id: new_id("window"),
+            name: name.into(),
+            kind: ObstacleKind::Window,
+            x: world.x,
+            y: world.y,
+            width: world.width,
+            depth: world.depth,
+            z: world.z,
+            height: world.height,
+            clearance: Z,
+        };
+        p.rooms[0].obstacles.push(obstacle.clone());
+        assert!(placement::raw_obstacle_in_run(&p, &run, 0, &obstacle).is_some());
+        let gaps = layout::gaps(&p, &run.id, 0, Z, Length::inch(69, 2));
+        assert_eq!(
+            gaps.iter().map(|g| (g.start, g.end)).collect::<Vec<_>>(),
+            [(inch(30), inch(45)), (inch(65), inch(90))]
+        );
+        assert!(layout::move_or_reorder_cabinet(&p, &id, inch(40)).is_err());
+        let mut colliding = p.clone();
+        colliding.cabinet_mut(&id).unwrap().offset = inch(40);
+        assert!(
+            layout::conflicts(&colliding, &run.id)
+                .iter()
+                .any(|i| i.entity_id == id && i.message.contains(name))
+        );
+        assert!(
+            engine::calculate(&colliding)
+                .issues
+                .iter()
+                .any(|i| i.entity_id == id && i.message.contains(name))
+        );
+    }
+}

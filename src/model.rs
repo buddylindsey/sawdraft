@@ -1049,6 +1049,9 @@ impl Run {
             platform_spans: None,
         }
     }
+    pub fn base_cabinet_height(&self) -> Length {
+        self.counter_height - self.external_top_thickness
+    }
     pub fn upper_height(&self, ceiling: Length) -> Length {
         self.effective_ceiling(ceiling)
             - self.counter_height

@@ -47,7 +47,7 @@ impl DesignerApp {
         });
     }
     pub(super) fn run_width_chain(&mut self, ui: &mut egui::Ui, p: &Project) {
-        let Some((_, run)) = crate::layout::run(p, &self.run_id) else {
+        let Some((room, run)) = crate::layout::run(p, &self.run_id) else {
             return;
         };
         let z = if self.layout_band_upper {
@@ -56,9 +56,9 @@ impl DesignerApp {
             Length::ZERO
         };
         let h = if self.layout_band_upper {
-            Length::inch(1, 1)
+            run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
         } else {
-            run.counter_height
+            run.base_cabinet_height()
         };
         let Some(chain) = crate::clearance::width_chain(p, &run.id, self.face, z, h) else {
             return;

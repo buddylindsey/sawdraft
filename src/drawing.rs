@@ -482,8 +482,8 @@ fn transform(run: &Run, x: f64, y: f64) -> [f64; 2] {
 }
 pub fn gap_id(gap: &crate::layout::Gap) -> String {
     format!(
-        "gap:{}:{}:{}:{}:{}:{}",
-        gap.run_id, gap.row, gap.z, gap.height, gap.start, gap.end
+        "gap:{}:{}:{}:{}:{}",
+        gap.run_id, gap.row, gap.z, gap.start, gap.end
     )
 }
 pub fn plan_scene(
@@ -539,7 +539,7 @@ pub fn plan_scene_band(
         let band_height = if upper_band {
             run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
         } else {
-            run.counter_height
+            run.base_cabinet_height()
         };
         for row in [0, 1] {
             if row == 1 && run.kind != RunKind::Island {
@@ -902,7 +902,7 @@ pub fn elevation_scene_band(
         let height = if upper {
             run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
         } else {
-            run.counter_height
+            run.base_cabinet_height()
         };
         crate::layout::gaps(p, &run.id, row, z, height)
     }) {

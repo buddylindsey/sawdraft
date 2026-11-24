@@ -448,3 +448,69 @@ fn fresh_project_reaches_its_first_cabinet_without_opening_a_navigator_or_needin
     assert!(bounds.width() > 60. && bounds.width() < canvas.width());
     assert!(!app.widget_rects.keys().any(|k| k.starts_with("tree.")));
 }
+
+#[test]
+fn choosing_a_window_from_empty_space_replaces_the_insertion_modal() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    step(&ctx, &mut app, vec![]);
+    let gap = layout::gaps(&app.session.project, "run", 0, Length::ZERO, l("34 1/2"))
+        .pop()
+        .unwrap();
+    click(
+        &ctx,
+        &mut app,
+        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+    );
+    click(&ctx, &mut app, "insert.wall.window");
+    assert!(
+        !app.widget_rects.contains_key("insert.choice"),
+        "Only the wall-opening editor should remain active"
+    );
+    assert!(app.widget_rects.contains_key("wall.width"));
+    click(&ctx, &mut app, "wall.add");
+    assert_eq!(app.session.project.rooms[0].obstacles.len(), 1);
+}
+
+#[test]
+fn a_thirty_five_inch_sill_preserves_the_clickable_opening_for_thirty_four_and_a_half_inch_bases() {
+    let ctx = egui::Context::default();
+    let mut p = fixture().session.project.clone();
+    p.rooms[0].runs[0].cabinets.clear();
+    p.rooms[0].runs[0].length = l("72");
+    p = layout::add_wall_opening(
+        &p,
+        "run",
+        0,
+        ObstacleKind::Window,
+        "Low sill",
+        Length::ZERO,
+        l("72"),
+        l("36"),
+        l("35"),
+    )
+    .unwrap();
+    let gap = layout::gaps(&p, "run", 0, Length::ZERO, l("34 1/2"))[0].clone();
+    let mut app = DesignerApp::new(
+        p,
+        Some(std::env::temp_dir().join(format!("sill-ui-{}.json", uuid::Uuid::new_v4()))),
+    );
+    app.session.path = None;
+    step(&ctx, &mut app, vec![]);
+    click(
+        &ctx,
+        &mut app,
+        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+    );
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.ThreeDrawers");
+    click(&ctx, &mut app, "insert.add");
+    let cabinet = app
+        .session
+        .project
+        .cabinet(app.cabinet_id.as_ref().unwrap())
+        .unwrap()
+        .2;
+    assert_eq!(cabinet.height, l("34 1/2"));
+    assert!(layout::conflicts(&app.session.project, "run").is_empty());
+}

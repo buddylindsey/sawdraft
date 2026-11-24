@@ -18,7 +18,7 @@ impl DesignerApp {
         let height = if self.layout_band_upper {
             run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
         } else {
-            run.counter_height
+            run.base_cabinet_height()
         };
         ui.horizontal_wrapped(|ui| {
             ui.strong(run_name);

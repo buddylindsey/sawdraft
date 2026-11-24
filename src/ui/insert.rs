@@ -77,7 +77,7 @@ impl DesignerApp {
         let height = if self.layout_band_upper {
             run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
         } else {
-            run.counter_height
+            run.base_cabinet_height()
         };
         let gaps = crate::layout::gaps(project, &run.id, self.face, z, height);
         let gap = if let Some(selected) = self.selected_gap.clone() {
@@ -167,7 +167,7 @@ impl DesignerApp {
                         let height = if self.layout_band_upper {
                             run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
                         } else {
-                            run.counter_height
+                            run.base_cabinet_height()
                         };
                         let gaps = crate::layout::gaps(project, &run.id, self.face, z, height);
                         if let Some(gap) = gaps
@@ -313,7 +313,7 @@ impl DesignerApp {
                         });
                         self.remember("insert.more_layouts", &more.header_response);
                     }
-                    cancel = self.button(ui, "insert.cancel", "Cancel");
+                    cancel |= self.button(ui, "insert.cancel", "Cancel");
                 });
         });
         // A ComboBox closes its popup with a UI close command; that must not close this dialog.
@@ -642,7 +642,7 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
                 depth: (c.depth - l("2")).max(l("1")),
             });
         } else if kind != CabinetKind::Tall {
-            c.height = run.counter_height - run.external_top_thickness;
+            c.height = run.base_cabinet_height();
         }
         if choice == InsertChoice::DrawerDoors {
             c.sections[0].fronts = vec![
