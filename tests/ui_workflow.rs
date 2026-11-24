@@ -1525,3 +1525,45 @@ fn changed_handoff_rows_have_unique_controls_and_keep_started_quantities() {
         &app.session.design
     ));
 }
+
+#[test]
+fn removed_started_parts_remain_visible_to_the_builder_without_a_handoff() {
+    let p = cabinet_designer::persistence::parse_project(include_str!(
+        "../examples/layout-refinements.cabinet.json"
+    ))
+    .unwrap();
+    let mut app = isolated_app(p);
+    let id = app.session.project.rooms[0].runs[0].cabinets[0].id.clone();
+    let part = app
+        .session
+        .design
+        .parts
+        .iter()
+        .find(|p| p.cabinet_id == id && p.ready)
+        .unwrap()
+        .clone();
+    app.session.record_part_quantities(&part.id, 1, 0).unwrap();
+    let mut next = app.session.project.clone();
+    next.rooms[0].runs[0].cabinets.retain(|c| c.id != id);
+    app.session
+        .apply(app.session.preview_project(next))
+        .unwrap();
+    assert!(app.session.project.workshop_handoff.is_none());
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "destination.Workshop");
+    click(&ctx, &mut app, "workshop.tab.assembly");
+    click(&ctx, &mut app, "workshop.removed_work");
+    let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
+    assert!(text.contains("Removed from current design"));
+    assert!(text.contains(&part.name));
+    assert!(!text.contains("First use of widget ID"));
+    assert!(
+        !app.widget_rects
+            .contains_key(&format!("workshop.progress.{}.record", part.id))
+    );
+    assert!(
+        app.widget_rects
+            .contains_key(&format!("workshop.progress.{}.correction.open", part.id))
+    );
+}

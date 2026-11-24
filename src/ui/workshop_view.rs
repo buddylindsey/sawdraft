@@ -44,6 +44,25 @@ impl DesignerApp {
             }
         });
         ui.separator();
+        if self.workshop_tab == WorkshopTab::Assembly && self.output_scope == OutputScope::Project {
+            let removed: Vec<_> = whole
+                .project
+                .progress
+                .iter()
+                .filter(|(id, r)| {
+                    r.quantities(0).0 > 0 && !whole.design.parts.iter().any(|p| p.id == **id)
+                })
+                .filter_map(|(_, r)| r.original.clone())
+                .collect();
+            if !removed.is_empty() {
+                let history=ui.collapsing(format!("Original recorded work from removed parts ({})",removed.len()),|ui|{
+                ui.small("These physical pieces are no longer required by the current design. Corrections change the original recorded basis; they do not create replacement parts.");
+                let height=(ui.available_height()*0.35).clamp(100.,220.);
+                egui::ScrollArea::vertical().id_salt("removed_work_history").max_height(height).show(ui,|ui|{for part in removed{ui.push_id(("removed_work",&part.id),|ui|{ui.strong(&part.name);self.part_progress_controls(ui,&whole.project,&part);});}});
+            });
+                self.remember("workshop.removed_work", &history.header_response);
+            }
+        }
         match self.workshop_tab {
             WorkshopTab::Cutting => {
                 ui.heading(format!(
@@ -267,8 +286,10 @@ impl DesignerApp {
 
     fn part_progress_controls(&mut self, ui: &mut egui::Ui, project: &Project, part: &Part) {
         let record = project.progress.get(&part.id);
-        let stale =
-            record.is_some_and(|r| r.fingerprint != crate::application::part_fingerprint(part));
+        let current = self.session.design.parts.iter().any(|p| p.id == part.id);
+        let stale = record.is_some_and(|r| {
+            !current || r.fingerprint != crate::application::part_fingerprint(part)
+        });
         let (cut, assembled) = record
             .map(|r| r.quantities(part.quantity))
             .unwrap_or((0, 0));
@@ -281,8 +302,15 @@ impl DesignerApp {
                 Color32::from_rgb(160, 65, 24),
                 "Needs review · physical counts are tied to the original part dimensions.",
             );
+            if !current {
+                ui.label("Removed from current design; original recorded dimensions remain authoritative for this work.");
+            }
             if let Some(original) = record.and_then(|r| r.original.as_ref()) {
-                ui.small(format!("Original part: {} x {} x {}; current planned: {} x {} x {}. Prior counts: {} cut, {} assembled of {}.", format_measurement(original.width, MeasurementKind::Ordinary), format_measurement(original.length, MeasurementKind::Ordinary), format_measurement(original.thickness, MeasurementKind::Ordinary), format_measurement(part.width, MeasurementKind::Ordinary), format_measurement(part.length, MeasurementKind::Ordinary), format_measurement(part.thickness, MeasurementKind::Ordinary), cut, assembled, basis_quantity));
+                if !current {
+                    ui.small(format!("Original: {} × {} × {} · {cut} cut, {assembled} assembled of {basis_quantity}",format_measurement(original.width,MeasurementKind::Ordinary),format_measurement(original.length,MeasurementKind::Ordinary),format_measurement(original.thickness,MeasurementKind::Ordinary)));
+                } else {
+                    ui.small(format!("Original part: {} x {} x {}; current planned: {} x {} x {}. Prior counts: {} cut, {} assembled of {}.", format_measurement(original.width, MeasurementKind::Ordinary), format_measurement(original.length, MeasurementKind::Ordinary), format_measurement(original.thickness, MeasurementKind::Ordinary), format_measurement(part.width, MeasurementKind::Ordinary), format_measurement(part.length, MeasurementKind::Ordinary), format_measurement(part.thickness, MeasurementKind::Ordinary), cut, assembled, basis_quantity));
+                }
             }
             let correction = egui::CollapsingHeader::new("Correct recorded quantities")
                 .id_salt(format!("{}.correction", prefix))
@@ -304,11 +332,13 @@ impl DesignerApp {
                 format!("{prefix}.correction.open"),
                 &correction.header_response,
             );
-            if self.button(
-                ui,
-                &format!("{}.supersede", prefix),
-                "Archive prior basis and start replacement work",
-            ) {
+            if current
+                && self.button(
+                    ui,
+                    &format!("{}.supersede", prefix),
+                    "Archive prior basis and start replacement work",
+                )
+            {
                 match self.session.supersede_part_progress(&part.id) {
                     Ok(()) => {
                         self.project_reports_cache = None;
@@ -345,11 +375,13 @@ impl DesignerApp {
         if let Some(error) = self.field_errors.get(&format!("{}.status", prefix)) {
             ui.colored_label(Color32::RED, error);
         }
-        if self.button(
-            ui,
-            &format!("workshop.assembly.inspect.{}", part.id),
-            "Inspect part",
-        ) {
+        if current
+            && self.button(
+                ui,
+                &format!("workshop.assembly.inspect.{}", part.id),
+                "Inspect part",
+            )
+        {
             self.open_detail(part.id.clone());
         }
     }

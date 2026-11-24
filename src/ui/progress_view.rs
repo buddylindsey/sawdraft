@@ -71,6 +71,7 @@ impl DesignerApp {
                 let attention=production.cabinets.iter().filter(|c|c.state==crate::project_work::ProductionState::NeedsAttention).count();
                 ui.strong(format!("{} cabinets · {assembled} assembled · {started} partly built · {untouched} not started · {attention} need attention",production.cabinets.len()));
                 ui.label(format!("Physical pieces · {} required · {} cut (includes assembled) · {} assembled",production.required_parts,production.cut_parts,production.assembled_parts));
+                if production.changed_started_parts>0{ui.strong(format!("{} recorded part groups changed or removed after work started; their original work remains recorded.",production.changed_started_parts));}
                 for cabinet in &production.cabinets{ui.label(format!("{} · {} · cut {}/{} · assembled {}/{} · {} unresolved parts · {} changed started parts",cabinet.name,crate::project_work::production_label(cabinet.state),cabinet.cut_quantity,cabinet.required_quantity,cabinet.assembled_quantity,cabinet.required_quantity,cabinet.unresolved_parts,cabinet.changed_started_parts));}
                 if self.button(ui,"progress.workshop","Open Workshop to record work"){self.destination=Destination::Workshop;self.workshop_tab=WorkshopTab::Assembly;}
             });
