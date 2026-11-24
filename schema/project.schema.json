@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cabinet Designer v3 project",
+  "title": "Cabinet Designer v4 project",
   "$ref": "#/$defs/Project",
   "$defs": {
     "Length": {
@@ -702,7 +702,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 3
+          "const": 4
         },
         "id": {
           "type": "string"
@@ -945,6 +945,16 @@
                 "$ref": "#/$defs/PlatformSpan"
               },
               "maxItems": 10000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ceiling_override": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
             },
             {
               "type": "null"

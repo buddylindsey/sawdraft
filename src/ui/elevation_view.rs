@@ -2,55 +2,76 @@ use super::*;
 impl DesignerApp {
     pub(super) fn drawing(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         if self.workspace == Workspace::Elevation {
-            self.setup_guidance(ui, project);
+            if let Some((_, run)) = crate::layout::run(project, &self.run_id) {
+                ui.horizontal(|ui| {
+                    ui.heading(format!("{} · Elevation", run.name));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if self.button(ui, "drawing.fit", "Fit") {
+                            self.zoom = 1.;
+                            self.pan = Vec2::ZERO;
+                        }
+                        if self.button(ui, "drawing.zoom_in", "+") {
+                            self.zoom = (self.zoom * 1.2).min(12.);
+                        }
+                        if self.button(ui, "drawing.zoom_out", "−") {
+                            self.zoom = (self.zoom / 1.2).max(0.15);
+                        }
+                    });
+                });
+                let fitting = ui.collapsing("Fit details", |ui| {
+                    self.run_width_chain(ui, project);
+                    self.layout_tools(ui, project);
+                });
+                self.remember("layout.fit_details", &fitting.header_response);
+            } else {
+                self.setup_guidance(ui, project);
+            }
         }
-        if self.workspace == Workspace::Elevation {
-            self.layout_tools(ui, project);
-            self.run_width_chain(ui, project);
-        }
-        ui.horizontal_wrapped(|ui| {
-            if self.workspace == Workspace::Cabinet {
-                for (v, label) in [
-                    (View::Front, "Front"),
-                    (View::Back, "Back"),
-                    (View::Left, "Left"),
-                    (View::Right, "Right"),
-                    (View::Top, "Top"),
-                    (View::Bottom, "Bottom"),
-                    (View::Section, "Section"),
-                ] {
-                    let r = ui.selectable_label(self.view == v && !self.part_view, label);
-                    self.remember(format!("view.{label}"), &r);
-                    if r.clicked() {
-                        self.view = v;
-                        self.part_view = false;
-                        self.zoom = 1.;
-                        self.pan = Vec2::ZERO;
+        if self.workspace == Workspace::Cabinet {
+            ui.horizontal_wrapped(|ui| {
+                if self.workspace == Workspace::Cabinet {
+                    for (v, label) in [
+                        (View::Front, "Front"),
+                        (View::Back, "Back"),
+                        (View::Left, "Left"),
+                        (View::Right, "Right"),
+                        (View::Top, "Top"),
+                        (View::Bottom, "Bottom"),
+                        (View::Section, "Section"),
+                    ] {
+                        let r = ui.selectable_label(self.view == v && !self.part_view, label);
+                        self.remember(format!("view.{label}"), &r);
+                        if r.clicked() {
+                            self.view = v;
+                            self.part_view = false;
+                            self.zoom = 1.;
+                            self.pan = Vec2::ZERO;
+                        }
+                    }
+                    if self
+                        .session
+                        .design
+                        .parts
+                        .iter()
+                        .any(|p| p.id == self.selected)
+                    {
+                        ui.selectable_value(&mut self.part_view, true, "Selected part");
                     }
                 }
-                if self
-                    .session
-                    .design
-                    .parts
-                    .iter()
-                    .any(|p| p.id == self.selected)
+                if self.workspace == Workspace::Elevation
+                    && crate::layout::run(project, &self.run_id)
+                        .is_some_and(|(_, r)| r.kind == RunKind::Island)
                 {
-                    ui.selectable_value(&mut self.part_view, true, "Selected part");
+                    ui.selectable_value(&mut self.face, 0, "Face 1");
+                    ui.selectable_value(&mut self.face, 1, "Opposing face 2");
                 }
-            }
-            if self.workspace == Workspace::Elevation
-                && crate::layout::run(project, &self.run_id)
-                    .is_some_and(|(_, r)| r.kind == RunKind::Island)
-            {
-                ui.selectable_value(&mut self.face, 0, "Face 1");
-                ui.selectable_value(&mut self.face, 1, "Opposing face 2");
-            }
-            ui.checkbox(&mut self.dimensions, "Dimensions");
-            if self.button(ui, "drawing.fit", "Fit view") {
-                self.zoom = 1.;
-                self.pan = Vec2::ZERO;
-            }
-        });
+                ui.checkbox(&mut self.dimensions, "Dimensions");
+                if self.button(ui, "drawing.fit", "Fit view") {
+                    self.zoom = 1.;
+                    self.pan = Vec2::ZERO;
+                }
+            });
+        }
         if self.workspace == Workspace::Cabinet && self.cabinet_id.is_none() {
             ui.label("Select a cabinet in the project tree, or add a preset.");
             return;
@@ -82,31 +103,54 @@ impl DesignerApp {
                 self.dimensions,
             )
         };
-        ui.small("Drag to move · Shift: no snap · wheel: zoom · middle-drag: pan");
+        ui.small("Drag cabinets to arrange. Click a cabinet to edit. Click empty space to add.");
         self.paint_scene(ui, scene, project);
     }
     pub(super) fn paint_scene(&mut self, ui: &mut egui::Ui, scene: Scene, project: &mut Project) {
+        self.render_scene(ui, scene, project, true);
+    }
+    pub(super) fn paint_static_scene(
+        &mut self,
+        ui: &mut egui::Ui,
+        scene: Scene,
+        project: &mut Project,
+    ) {
+        self.render_scene(ui, scene, project, false);
+    }
+    fn render_scene(
+        &mut self,
+        ui: &mut egui::Ui,
+        scene: Scene,
+        project: &mut Project,
+        interactive: bool,
+    ) {
         let scene = scene.present(self.units);
         let (rect, response) = ui.allocate_exact_size(
             ui.available_size().max(Vec2::new(100., 100.)),
-            Sense::click_and_drag(),
+            if interactive {
+                Sense::click_and_drag()
+            } else {
+                Sense::hover()
+            },
         );
-        self.remember("drawing.canvas", &response);
+        if interactive {
+            self.remember("drawing.canvas", &response);
+        }
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 6., Color32::from_rgb(235, 239, 235));
+        painter.rect_filled(rect, 6., Color32::from_rgb(253, 252, 249));
         let scale = ((rect.width() - 60.) / scene.width.max(1.) as f32)
             .min((rect.height() - 60.) / scene.height.max(1.) as f32)
             * self.zoom;
         let origin = rect.center()
             - Vec2::new(scene.width as f32, scene.height as f32) * scale / 2.
             + self.pan;
-        if response.hovered() {
+        if interactive && response.hovered() {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);
             if scroll.abs() > 0.1 {
                 self.zoom = (self.zoom * (scroll * 0.002).exp()).clamp(0.15, 12.);
             }
         }
-        if response.dragged_by(egui::PointerButton::Middle) {
+        if interactive && response.dragged_by(egui::PointerButton::Middle) {
             self.pan += response.drag_delta();
         }
         let point = |x: f64, y: f64| origin + Vec2::new(x as f32 * scale, y as f32 * scale);
@@ -129,20 +173,80 @@ impl DesignerApp {
                         point(x, y),
                         Vec2::new(w as f32 * scale, h as f32 * scale),
                     );
-                    painter.rect_filled(r, 1., color(&fill));
-                    painter.rect_stroke(
-                        r,
-                        1.,
-                        Stroke::new(
-                            if id.as_deref() == Some(&self.selected) {
-                                2.5
-                            } else {
-                                1.
-                            },
-                            color(&stroke),
-                        ),
-                        egui::StrokeKind::Inside,
-                    );
+                    let cabinet = id
+                        .as_deref()
+                        .and_then(|id| project.cabinet(id).map(|(_, _, c)| c));
+                    let front = id.as_deref().is_some_and(|id| {
+                        project
+                            .rooms
+                            .iter()
+                            .flat_map(|r| &r.runs)
+                            .flat_map(|r| &r.cabinets)
+                            .flat_map(|c| &c.sections)
+                            .flat_map(|s| &s.fronts)
+                            .any(|f| f.id == id)
+                    });
+                    let gap = id.as_deref().is_some_and(|id| id.starts_with("gap:"));
+                    let platform = id.as_deref().is_some_and(|id| {
+                        self.session
+                            .design
+                            .parts
+                            .iter()
+                            .any(|p| p.id == id && p.role == "platform")
+                    });
+                    if self.workspace == Workspace::Elevation && gap {
+                        let hover = response.hover_pos().is_some_and(|p| r.contains(p));
+                        if hover {
+                            painter.rect_filled(r, 3., Color32::from_rgb(241, 244, 234));
+                            painter.rect_stroke(
+                                r,
+                                3.,
+                                Stroke::new(1., Color32::from_rgb(139, 160, 132)),
+                                egui::StrokeKind::Inside,
+                            );
+                        }
+                        if r.width() > 32. {
+                            let width = label.strip_prefix("Empty space ").unwrap_or("");
+                            painter.text(
+                                r.center(),
+                                egui::Align2::CENTER_CENTER,
+                                format!("+\n{width}"),
+                                egui::FontId::proportional(12.),
+                                Color32::from_rgb(110, 120, 106),
+                            );
+                        }
+                    } else if self.workspace == Workspace::Elevation && platform {
+                        painter.rect_filled(r, 0., Color32::from_rgb(67, 48, 35));
+                    } else if self.workspace == Workspace::Elevation
+                        && let Some(cabinet) = cabinet
+                    {
+                        paint_cabinet_face(
+                            &painter,
+                            r,
+                            cabinet,
+                            project,
+                            &self.session.design,
+                            id.as_deref() == Some(&self.selected),
+                            self.walnut_texture.as_ref(),
+                        );
+                    } else if !(self.workspace == Workspace::Elevation && front) {
+                        if fill != "none" {
+                            painter.rect_filled(r, 1., color(&fill));
+                        }
+                        painter.rect_stroke(
+                            r,
+                            1.,
+                            Stroke::new(
+                                if id.as_deref() == Some(&self.selected) {
+                                    2.5
+                                } else {
+                                    1.
+                                },
+                                color(&stroke),
+                            ),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
                     let _ = label; // Shape labels are metadata; explicit Text shapes supply visible annotations.
                     if let Some(id) = id {
                         self.widget_rects
@@ -215,6 +319,11 @@ impl DesignerApp {
                     size: _,
                     ..
                 } => {
+                    if self.workspace == Workspace::Elevation
+                        && (text.contains("| elevation face") || text.starts_with("Empty space "))
+                    {
+                        continue;
+                    }
                     let pos = point(x, y);
                     let available = hits
                         .iter()
@@ -225,7 +334,7 @@ impl DesignerApp {
                         .max(24.);
                     let mut job = egui::text::LayoutJob::simple(
                         text,
-                        egui::FontId::proportional(11.),
+                        egui::FontId::proportional(12.),
                         Color32::from_rgb(42, 58, 51),
                         available,
                     );
@@ -251,9 +360,15 @@ impl DesignerApp {
                 rect.left_bottom() + Vec2::new(8., -16.),
                 egui::Align2::LEFT_TOP,
                 "Zoom in for more dimensions",
-                egui::FontId::proportional(11.),
+                egui::FontId::proportional(12.),
                 Color32::from_rgb(42, 58, 51),
             );
+        }
+        if !interactive {
+            return;
+        }
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.drag_start = None;
         }
         if let Some(pos) = response.interact_pointer_pos() {
             let hit = hits
@@ -271,13 +386,7 @@ impl DesignerApp {
                 let selection = if prior_workspace == Workspace::Elevation {
                     hit_owner
                         .as_ref()
-                        .map(|(owner, _)| {
-                            if self.cabinet_id.as_deref() == Some(owner.as_str()) {
-                                hit_id.clone()
-                            } else {
-                                owner.clone()
-                            }
-                        })
+                        .map(|(owner, _)| owner.clone())
                         .unwrap_or(hit_id)
                 } else {
                     hit_id
@@ -295,6 +404,7 @@ impl DesignerApp {
                 && let Some(id) = drag_cabinet
                 && let Some((_, _, c)) = project.cabinet(&id)
             {
+                self.show_details = Some(self.widget_rects.contains_key("details.viewport"));
                 self.drag_start = Some((
                     id.clone(),
                     c.offset,
@@ -304,14 +414,37 @@ impl DesignerApp {
                 self.cabinet_id = Some(id);
                 self.buffers.clear();
             }
+            if response.drag_started()
+                && self.workspace == Workspace::Elevation
+                && self.drag_start.is_none()
+                && let Some(id) = hit.clone()
+                && let Some((_, run)) = crate::layout::run(project, &self.run_id)
+                && let Some(obstacle) = project.rooms.iter().flat_map(|r| &r.obstacles).find(|o| {
+                    o.id == id && matches!(o.kind, ObstacleKind::Door | ObstacleKind::Window)
+                })
+                && let Some(zone) =
+                    crate::placement::raw_obstacle_in_run(project, run, self.face, obstacle)
+            {
+                self.drag_start = Some((
+                    id.clone(),
+                    zone.x,
+                    ui.input(|i| i.pointer.press_origin()).unwrap_or(pos),
+                ));
+                self.selected = id;
+                self.cabinet_id = None;
+                self.show_details = Some(self.widget_rects.contains_key("details.viewport"));
+                self.clear_input_drafts();
+            }
             if (response.dragged() || response.drag_stopped())
                 && let Some((id, start, pointer_start)) = self.drag_start.clone()
-                && let Some((_, _, _cabinet)) = project.cabinet(&id)
             {
                 let delta = (pos - pointer_start) / scale;
                 let inches = delta.x;
                 let candidate = (start + Length::from_inches(inches as f64)).snap(l("1/8"));
-                let (offset, target) = if self.snap_enabled && !ui.input(|i| i.modifiers.shift) {
+                let (offset, target) = if project.cabinet(&id).is_some()
+                    && self.snap_enabled
+                    && !ui.input(|i| i.modifiers.shift)
+                {
                     crate::layout::snap_offset(
                         project,
                         &id,
@@ -321,10 +454,46 @@ impl DesignerApp {
                 } else {
                     (candidate, None)
                 };
-                let proposed = crate::layout::move_cabinet(project, &id, offset);
+                let proposed = if project.cabinet(&id).is_some() {
+                    crate::layout::move_or_reorder_cabinet(project, &id, offset)
+                } else {
+                    crate::layout::move_wall_opening(project, &self.run_id, self.face, &id, offset)
+                };
                 let valid = proposed.is_ok();
+                if let Ok(next) = &proposed {
+                    for old in project
+                        .rooms
+                        .iter()
+                        .flat_map(|r| &r.runs)
+                        .flat_map(|r| &r.cabinets)
+                        .filter(|c| c.id != id)
+                    {
+                        if let Some((_, _, new)) = next.cabinet(&old.id)
+                            && old.offset != new.offset
+                            && let Some(bounds) =
+                                self.widget_rects.get(&format!("drawing.{}", old.id))
+                        {
+                            let moved = bounds.translate(Vec2::new(
+                                (new.offset - old.offset).inches() as f32 * scale,
+                                0.,
+                            ));
+                            painter.rect_stroke(
+                                moved,
+                                0.,
+                                Stroke::new(2., Color32::from_rgb(46, 117, 63)),
+                                egui::StrokeKind::Outside,
+                            );
+                        }
+                    }
+                }
+
                 if let Some(bounds) = self.widget_rects.get(&format!("drawing.{id}")) {
-                    let distance = (offset - start).inches() as f32 * scale;
+                    let shown_offset = proposed
+                        .as_ref()
+                        .ok()
+                        .and_then(|p| p.cabinet(&id))
+                        .map_or(offset, |(_, _, c)| c.offset);
+                    let distance = (shown_offset - start).inches() as f32 * scale;
                     let shift = Vec2::new(distance, 0.);
                     let preview = bounds.translate(shift);
                     let color = if valid {
@@ -360,6 +529,7 @@ impl DesignerApp {
                 }
                 if response.drag_stopped() {
                     self.drag_start = None;
+                    self.show_details = Some(true);
                     match proposed {
                         Ok(next) => *project = next,
                         Err(error) => self.status = error,
@@ -397,4 +567,229 @@ fn hit_cabinet_owner(id: &str, project: &Project, design: &Design) -> Option<(St
         .iter()
         .find(|part| part.id == id)
         .map(|part| (part.cabinet_id.clone(), false))
+}
+
+/// Appearance is layered over exact opening/front geometry; it never edits the project.
+pub(super) fn paint_cabinet_face(
+    painter: &egui::Painter,
+    rect: Rect,
+    cabinet: &Cabinet,
+    project: &Project,
+    design: &Design,
+    selected: bool,
+    texture: Option<&egui::TextureHandle>,
+) {
+    let scale = rect.width() / cabinet.width.inches() as f32;
+    paint_wood(
+        painter,
+        rect,
+        texture,
+        false,
+        Color32::from_rgb(230, 218, 202),
+    );
+    let profile = project.profile(cabinet);
+    let rail = profile.map_or(2.0, |p| p.front_frame_width.inches()) as f32 * scale;
+    let overlay = profile.map_or(0.5, |p| p.overlay.inches()) as f32 * scale;
+    let base = project.cabinet(&cabinet.id).map_or(0., |(_, run, c)| {
+        crate::placement::base_height(run, c).inches()
+    }) as f32
+        * scale;
+    if base > 0. {
+        painter.rect_filled(
+            Rect::from_min_max(
+                Pos2::new(rect.left(), rect.bottom() - base),
+                rect.right_bottom(),
+            ),
+            0.,
+            Color32::from_rgb(67, 48, 35),
+        );
+    }
+    for opening in design
+        .openings
+        .iter()
+        .filter(|o| o.cabinet_id == cabinet.id)
+    {
+        let Some(front) = cabinet
+            .sections
+            .iter()
+            .flat_map(|s| &s.fronts)
+            .find(|f| f.id == opening.front_id)
+        else {
+            continue;
+        };
+        let x = rect.left() + opening.x.inches() as f32 * scale - overlay;
+        let y =
+            rect.bottom() - base - (opening.z + opening.height).inches() as f32 * scale - overlay;
+        let bounds = Rect::from_min_size(
+            Pos2::new(x, y),
+            Vec2::new(
+                opening.front_width.inches() as f32 * scale,
+                opening.front_height.inches() as f32 * scale,
+            ),
+        );
+        if front.kind == FrontKind::Open {
+            painter.rect_filled(bounds, 0., Color32::from_rgb(60, 45, 34));
+            continue;
+        }
+        if front.kind == FrontKind::Apron {
+            painter.rect_filled(bounds, 1., Color32::from_rgb(211, 213, 207));
+            painter.rect_stroke(
+                bounds,
+                1.,
+                Stroke::new(1., Color32::from_rgb(80, 85, 80)),
+                egui::StrokeKind::Inside,
+            );
+            continue;
+        }
+        if front.kind == FrontKind::DoorPair {
+            let gap = profile.map_or(0.125, |p| p.door_gap.inches()) as f32 * scale;
+            let half = (bounds.width() - gap) / 2.;
+            for (side, x) in [bounds.left(), bounds.left() + half + gap]
+                .into_iter()
+                .enumerate()
+            {
+                let door = Rect::from_min_size(
+                    Pos2::new(x, bounds.top()),
+                    Vec2::new(half, bounds.height()),
+                );
+                paint_shaker(painter, door, rail, texture, true, side == 0);
+            }
+        } else {
+            paint_shaker(
+                painter,
+                bounds,
+                rail,
+                texture,
+                front.kind == FrontKind::Door,
+                false,
+            );
+        }
+    }
+    painter.rect_stroke(
+        rect,
+        0.,
+        Stroke::new(
+            if selected { 3.5 } else { 1. },
+            if selected {
+                Color32::from_rgb(36, 112, 56)
+            } else {
+                Color32::from_rgb(65, 49, 35)
+            },
+        ),
+        egui::StrokeKind::Outside,
+    );
+}
+fn paint_wood(
+    painter: &egui::Painter,
+    rect: Rect,
+    texture: Option<&egui::TextureHandle>,
+    horizontal: bool,
+    tint: Color32,
+) {
+    painter.rect_filled(rect, 0., Color32::from_rgb(128, 85, 53));
+    if let Some(texture) = texture {
+        let mut mesh = egui::Mesh::with_texture(texture.id());
+        let corners = [
+            rect.left_top(),
+            rect.right_top(),
+            rect.right_bottom(),
+            rect.left_bottom(),
+        ];
+        let uv = if horizontal {
+            [
+                Pos2::new(0., 0.),
+                Pos2::new(0., 1.),
+                Pos2::new(1., 1.),
+                Pos2::new(1., 0.),
+            ]
+        } else {
+            [
+                Pos2::new(0., 0.),
+                Pos2::new(1., 0.),
+                Pos2::new(1., 1.),
+                Pos2::new(0., 1.),
+            ]
+        };
+        for (pos, uv) in corners.into_iter().zip(uv) {
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos,
+                uv,
+                color: tint,
+            });
+        }
+        mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+        painter.add(egui::Shape::mesh(mesh));
+    }
+}
+fn paint_shaker(
+    painter: &egui::Painter,
+    rect: Rect,
+    rail: f32,
+    texture: Option<&egui::TextureHandle>,
+    door: bool,
+    handle_right: bool,
+) {
+    let rail = rail.max(1.).min(rect.width() / 2.).min(rect.height() / 2.);
+    let center = rect.shrink(rail);
+    paint_wood(
+        painter,
+        rect,
+        texture,
+        false,
+        Color32::from_rgb(245, 234, 219),
+    );
+    paint_wood(
+        painter,
+        center,
+        texture,
+        false,
+        Color32::from_rgb(211, 199, 180),
+    );
+    for r in [
+        Rect::from_min_max(rect.left_top(), Pos2::new(rect.right(), rect.top() + rail)),
+        Rect::from_min_max(
+            Pos2::new(rect.left(), rect.bottom() - rail),
+            rect.right_bottom(),
+        ),
+    ] {
+        paint_wood(painter, r, texture, true, Color32::from_rgb(244, 232, 214));
+    }
+    painter.rect_stroke(
+        center,
+        0.,
+        Stroke::new(0.8, Color32::from_rgb(65, 43, 28)),
+        egui::StrokeKind::Inside,
+    );
+    painter.line_segment(
+        [center.left_bottom(), center.right_bottom()],
+        Stroke::new(1., Color32::from_rgb(185, 146, 103)),
+    );
+    painter.rect_stroke(
+        rect,
+        0.,
+        Stroke::new(1., Color32::from_rgb(60, 43, 29)),
+        egui::StrokeKind::Inside,
+    );
+    let handle = if door {
+        let x = if handle_right {
+            rect.right() - rail / 2.
+        } else {
+            rect.left() + rail / 2.
+        };
+        Rect::from_center_size(
+            Pos2::new(x, rect.center().y),
+            Vec2::new(2., (rect.height() * 0.16).clamp(10., 24.)),
+        )
+    } else {
+        Rect::from_center_size(
+            Pos2::new(rect.center().x, rect.top() + rail / 2.),
+            Vec2::new((rect.width() * 0.18).clamp(12., 30.), 2.),
+        )
+    };
+    painter.rect_filled(
+        handle.translate(Vec2::new(0., 1.)),
+        1.,
+        Color32::from_black_alpha(70),
+    );
+    painter.rect_filled(handle, 1., Color32::from_rgb(38, 37, 32));
 }

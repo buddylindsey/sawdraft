@@ -11,6 +11,7 @@ mod layout_extras;
 mod navigation;
 mod progress_view;
 mod shopping;
+mod simple_design;
 mod workshop_view;
 use crate::{
     application::{ChangePreview, Session, fit_run},
@@ -36,8 +37,8 @@ pub enum Workspace {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Destination {
     Design,
-    Materials,
-    Workshop,
+    Shopping,
+    Plans,
     Progress,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -88,6 +89,7 @@ pub struct DesignerApp {
     output_scope: OutputScope,
     output_target: String,
     purchase_basis: shopping::PurchaseBasis,
+    advanced_shopping: bool,
     detailed_output: bool,
     cutting_tab: cutting_view::Tab,
     scope_reports_cache: Option<shopping::ReportCache>,
@@ -96,6 +98,9 @@ pub struct DesignerApp {
     layout_band_upper: bool,
     selected_gap: Option<crate::layout::Gap>,
     width_dialog: Option<insert::InsertDraft>,
+    wall_dialog: Option<simple_design::WallDraft>,
+    walnut_texture: Option<egui::TextureHandle>,
+    texture_attempted: bool,
     layout_gaps: Vec<crate::layout::Gap>,
     alignment_target: String,
     buffers: BTreeMap<String, String>,
@@ -159,7 +164,7 @@ impl DesignerApp {
             cabinet_id: None,
             workspace: Workspace::Elevation,
             destination: Destination::Design,
-            workshop_tab: WorkshopTab::Cutting,
+            workshop_tab: WorkshopTab::Assembly,
             workshop_cabinet_id: None,
             show_checks: false,
             detail_return: None,
@@ -171,6 +176,7 @@ impl DesignerApp {
             output_scope: OutputScope::Project,
             output_target,
             purchase_basis: shopping::PurchaseBasis::Standalone,
+            advanced_shopping: false,
             detailed_output: false,
             cutting_tab: cutting_view::Tab::Blanks,
             scope_reports_cache: None,
@@ -179,6 +185,9 @@ impl DesignerApp {
             layout_band_upper: false,
             selected_gap: None,
             width_dialog: None,
+            wall_dialog: None,
+            walnut_texture: None,
+            texture_attempted: false,
             layout_gaps: vec![],
             alignment_target: String::new(),
             buffers: BTreeMap::new(),
@@ -226,11 +235,11 @@ impl DesignerApp {
             "elevation" => self.workspace = Workspace::Elevation,
             "cutting" => {
                 self.workspace = Workspace::Cutting;
-                self.destination = Destination::Workshop;
+                self.destination = Destination::Plans;
             }
             "costs" => {
                 self.workspace = Workspace::Purchases;
-                self.destination = Destination::Materials;
+                self.destination = Destination::Shopping;
             }
             "part" => {
                 if let Some(id) = self
@@ -276,7 +285,7 @@ impl DesignerApp {
             Color32::from_rgb(35, 52, 48)
         }));
         if primary {
-            button = button.fill(Color32::from_rgb(30, 111, 106));
+            button = button.fill(Color32::from_rgb(33, 101, 54));
         }
         let r = ui.add(button);
         self.remember(key, &r);
@@ -297,22 +306,24 @@ impl DesignerApp {
             self.field_errors.remove("insert.offset");
             let found = self.session.project.rooms.iter().find_map(|room| {
                 room.runs.iter().find_map(|run| {
-                    let z = if self.layout_band_upper {
-                        run.counter_height + run.upper_gap
-                    } else {
-                        Length::ZERO
-                    };
-                    let height = if self.layout_band_upper {
-                        room.ceiling - z - run.ceiling_allowance
-                    } else {
-                        run.counter_height
-                    };
-                    [0, 1]
+                    [false, true]
                         .into_iter()
-                        .find_map(|row| {
-                            crate::layout::gaps(&self.session.project, &run.id, row, z, height)
-                                .into_iter()
-                                .find(|g| crate::drawing::gap_id(g) == id)
+                        .find_map(|upper| {
+                            let z = if upper {
+                                run.counter_height + run.upper_gap
+                            } else {
+                                Length::ZERO
+                            };
+                            let height = if upper {
+                                run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
+                            } else {
+                                run.counter_height
+                            };
+                            [0, 1].into_iter().find_map(|row| {
+                                crate::layout::gaps(&self.session.project, &run.id, row, z, height)
+                                    .into_iter()
+                                    .find(|g| crate::drawing::gap_id(g) == id)
+                            })
                         })
                         .map(|gap| (room.id.clone(), run.id.clone(), gap))
                 })
@@ -321,6 +332,7 @@ impl DesignerApp {
                 self.room_id = room;
                 self.run_id = run;
                 self.face = gap.row;
+                self.layout_band_upper = gap.z > Length::ZERO;
                 self.selected_gap = Some(gap);
             }
             self.selected = id;
@@ -483,6 +495,18 @@ impl DesignerApp {
                 self.close_detail();
             }
         }
+        if !self.texture_attempted {
+            self.texture_attempted = true;
+            if let Ok(image) = image::load_from_memory(include_bytes!("../assets/walnut.png")) {
+                let rgba = image.to_rgba8();
+                let color = egui::ColorImage::from_rgba_unmultiplied(
+                    [rgba.width() as usize, rgba.height() as usize],
+                    rgba.as_raw(),
+                );
+                self.walnut_texture =
+                    Some(ctx.load_texture("walnut", color, egui::TextureOptions::LINEAR_REPEAT));
+            }
+        }
         self.widget_rects.clear();
         self.field_attempts.clear();
         if self.input_entity != self.selected {
@@ -499,7 +523,8 @@ impl DesignerApp {
             && self.recovery.is_none()
             && !self.import_open
             && !self.advanced_open
-            && self.width_dialog.is_none();
+            && self.width_dialog.is_none()
+            && self.wall_dialog.is_none();
         if editing_enabled
             && !ctx.wants_keyboard_input()
             && self.cabinet_id.as_deref() == Some(self.selected.as_str())
@@ -508,10 +533,16 @@ impl DesignerApp {
             self.status = "remove-request".into();
         }
         let mut visuals = egui::Visuals::light();
-        visuals.panel_fill = Color32::from_rgb(246, 247, 245);
+        visuals.panel_fill = Color32::from_rgb(251, 250, 247);
         visuals.window_fill = Color32::from_rgb(252, 252, 249);
-        visuals.selection.bg_fill = Color32::from_rgb(30, 111, 106);
+        visuals.selection.bg_fill = Color32::from_rgb(32, 101, 55);
         visuals.selection.stroke = Stroke::new(1., Color32::WHITE);
+        visuals.widgets.inactive.bg_fill = Color32::from_rgb(253, 252, 249);
+        visuals.widgets.inactive.bg_stroke = Stroke::new(1., Color32::from_rgb(190, 191, 183));
+        visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(5);
+        visuals.text_edit_bg_color = Some(Color32::WHITE);
+        visuals.widgets.active.bg_fill = Color32::from_rgb(222, 234, 222);
+        visuals.widgets.hovered.bg_fill = Color32::from_rgb(235, 239, 230);
         ctx.set_visuals(visuals);
         ctx.style_mut(|s| {
             s.spacing.item_spacing = Vec2::new(8., 8.);
@@ -534,12 +565,12 @@ impl DesignerApp {
             self.session.redo();
             self.clear_input_drafts();
         }
-        self.toolbar(ctx, editing_enabled);
         let mut draft = self.session.project.clone();
         let source_revision = draft.revision;
+        self.toolbar(ctx, editing_enabled, &mut draft);
         self.issues_panel(ctx, editing_enabled);
         let compact = ctx.content_rect().width() < 1200.;
-        let house_visible = self.show_house.unwrap_or(!compact);
+        let house_visible = self.show_house.unwrap_or(false);
         let shopping = self.destination != Destination::Design;
         if !shopping && house_visible {
             egui::SidePanel::left("hierarchy")
@@ -680,46 +711,52 @@ impl DesignerApp {
                         });
                 });
         }
-        if self.show_details.unwrap_or(!shopping && !compact) {
-            if compact {
-                let mut open = true;
-                egui::Window::new("Details")
-                    .id(egui::Id::new("responsive_inspector"))
-                    .anchor(egui::Align2::RIGHT_TOP, [-10., 115.])
-                    .default_width(315.)
-                    .max_width(340.)
-                    .max_height((ctx.content_rect().height() - 175.).max(200.))
-                    .open(&mut open)
-                    .vscroll(true)
-                    .show(ctx, |ui| {
-                        if !editing_enabled {
-                            ui.disable();
-                        }
-                        self.inspector_contents(ui, &mut draft);
-                    });
-                if !open {
-                    self.show_details = Some(false);
-                }
-            } else {
-                egui::SidePanel::right("properties")
-                    .resizable(true)
-                    .default_width(325.)
-                    .width_range(285.0..=420.0)
-                    .show(ctx, |ui| {
-                        if !editing_enabled {
-                            ui.disable();
-                        }
-                        ui.horizontal_wrapped(|ui| {
-                            ui.heading("Details");
+        let has_object = self.cabinet_id.is_some()
+            || draft.rooms.iter().any(|room| {
+                room.obstacles.iter().any(|o| o.id == self.selected)
+                    || room
+                        .runs
+                        .iter()
+                        .any(|run| run.appliance_openings.iter().any(|o| o.id == self.selected))
+            });
+        if self.show_details.unwrap_or(!shopping && has_object) {
+            egui::SidePanel::right("properties")
+                .resizable(true)
+                .default_width(if compact { 280. } else { 320. })
+                .width_range(260.0..=400.0)
+                .show(ctx, |ui| {
+                    if !editing_enabled {
+                        ui.disable();
+                    }
+                    ui.horizontal(|ui| {
+                        ui.strong("Selected item");
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if self.button(ui, "details.close", "Close") {
                                 self.show_details = Some(false);
                             }
                         });
-                        egui::ScrollArea::vertical()
-                            .id_salt("properties_scroll")
-                            .show(ui, |ui| self.inspector_contents(ui, &mut draft));
                     });
-            }
+                    ui.add_space(8.);
+                    if self.destination == Destination::Design
+                        && self.detail_return.is_none()
+                        && self.cabinet_id.is_some()
+                    {
+                        egui::TopBottomPanel::bottom("selected_cabinet_actions")
+                            .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 10)))
+                            .show_inside(ui, |ui| self.simple_cabinet_actions(ui, &mut draft));
+                    }
+                    egui::ScrollArea::vertical()
+                        .id_salt("properties_scroll")
+                        .show(ui, |ui| {
+                            if self.destination == Destination::Design
+                                && self.detail_return.is_none()
+                            {
+                                self.simple_inspector(ui, &mut draft);
+                            } else {
+                                self.inspector_contents(ui, &mut draft);
+                            }
+                        });
+                });
         }
         egui::CentralPanel::default().show(ctx, |ui| {
             if !editing_enabled {
@@ -743,8 +780,8 @@ impl DesignerApp {
             } else {
                 match self.destination {
                     Destination::Design => self.drawing(ui, &mut draft),
-                    Destination::Materials => self.purchases(ui),
-                    Destination::Workshop => self.workshop(ui, &mut draft),
+                    Destination::Shopping => self.simple_shopping(ui),
+                    Destination::Plans => self.workshop(ui, &mut draft),
                     Destination::Progress => self.progress(ui),
                 }
             }
@@ -769,6 +806,7 @@ impl DesignerApp {
             self.status.clear();
         }
         self.cabinet_width_dialog(ctx, &mut draft);
+        self.wall_opening_dialog(ctx, &mut draft);
         if source_revision != self.session.project.revision {
             draft.progress = self.session.project.progress.clone();
             draft.build_history = self.session.project.build_history.clone();
@@ -841,6 +879,8 @@ impl DesignerApp {
             kind,
         );
         self.run_id = run.id.clone();
+        self.zoom = 1.;
+        self.pan = Vec2::ZERO;
         self.selected = run.id.clone();
         self.cabinet_id = None;
         room.runs.push(run);
@@ -899,7 +939,7 @@ impl DesignerApp {
         if kind == CabinetKind::Upper {
             cab.mount_height = z;
             if run.auto_upper_height {
-                cab.height = run.upper_height(room.ceiling);
+                cab.height = run.upper_height(run.effective_ceiling(room.ceiling));
             }
             if cab.height <= Length::ZERO {
                 self.status =
@@ -1610,7 +1650,7 @@ impl DesignerApp {
                     surface(ui, "surface_back", "Back", &mut cab.surfaces.back);
                 });
                 ui.separator();
-                if self.destination == Destination::Workshop {
+                if self.destination == Destination::Plans {
                     self.progress_buttons(ui, &id);
                 }
                 if let Some(a) = self
@@ -1892,7 +1932,7 @@ impl DesignerApp {
                 run.counter_height,
                 run.upper_gap,
                 run.ceiling_allowance,
-                run.upper_height(ceiling)
+                run.upper_height(run.effective_ceiling(ceiling))
             ));
             let automatic = ui.checkbox(
                 &mut run.auto_upper_height,
@@ -2352,7 +2392,7 @@ impl DesignerApp {
                 self.view = View::Front;
             }
         }
-        if self.destination == Destination::Workshop {
+        if self.destination == Destination::Progress {
             self.progress_buttons(ui, &p.id);
         }
         if let Some(record) = self.session.project.progress.get(&p.id) {
@@ -2367,9 +2407,6 @@ impl DesignerApp {
                 ));
             }
         }
-    }
-    fn purchases(&mut self, ui: &mut egui::Ui) {
-        self.shopping_purchases(ui);
     }
     fn export(&mut self) {
         if let Some(path) = rfd::FileDialog::new()

@@ -259,7 +259,7 @@ pub fn cabinet_scene(
         if matches!(view, View::Top | View::Bottom) {
             d + margin * 2. + 6.
         } else {
-            h + margin * 2. + 6.
+            h + margin * 2. + 12.
         },
     );
     scene.text(2., 2.2, format!("{} | {}", c.name, view.label()), 1.7);
@@ -353,26 +353,45 @@ pub fn cabinet_scene(
                         WOOD
                     },
                 );
-                scene.rect(
-                    x,
-                    y,
-                    o.width.inches(),
-                    o.height.inches(),
-                    String::new(),
-                    None,
-                    PANEL,
-                );
-                if c.sections
+                let kind = c
+                    .sections
                     .iter()
                     .flat_map(|s| &s.fronts)
-                    .any(|f| f.id == o.front_id && f.kind == FrontKind::DoorPair)
-                {
-                    scene.line(
-                        x + o.width.inches() / 2.,
-                        y - overlay,
-                        x + o.width.inches() / 2.,
-                        y - overlay + o.front_height.inches(),
-                    );
+                    .find(|f| f.id == o.front_id)
+                    .map(|f| f.kind)
+                    .unwrap_or(FrontKind::Open);
+                let profile = p.profile(c);
+                let rail = profile.map_or(0., |p| p.front_frame_width.inches());
+                let gap = profile.map_or(0., |p| p.door_gap.inches());
+                let count = if kind == FrontKind::DoorPair { 2 } else { 1 };
+                let dw = (o.front_width.inches() - gap * (count - 1) as f64) / count as f64;
+                for n in 0..count {
+                    let fx = x - overlay + n as f64 * (dw + gap);
+                    if count == 2 {
+                        scene.rect(
+                            fx,
+                            y - overlay,
+                            dw,
+                            o.front_height.inches(),
+                            String::new(),
+                            None,
+                            "none",
+                        );
+                    }
+                    if kind != FrontKind::Apron
+                        && dw > rail * 2.
+                        && o.front_height.inches() > rail * 2.
+                    {
+                        scene.rect(
+                            fx + rail,
+                            y - overlay + rail,
+                            dw - rail * 2.,
+                            o.front_height.inches() - rail * 2.,
+                            String::new(),
+                            None,
+                            "none",
+                        );
+                    }
                 }
             }
             if dimensions {
@@ -462,7 +481,10 @@ fn transform(run: &Run, x: f64, y: f64) -> [f64; 2] {
     ]
 }
 pub fn gap_id(gap: &crate::layout::Gap) -> String {
-    format!("gap:{}:{}:{}:{}", gap.run_id, gap.row, gap.start, gap.end)
+    format!(
+        "gap:{}:{}:{}:{}:{}:{}",
+        gap.run_id, gap.row, gap.z, gap.height, gap.start, gap.end
+    )
 }
 pub fn plan_scene(
     p: &Project,
@@ -515,7 +537,7 @@ pub fn plan_scene_band(
             Length::ZERO
         };
         let band_height = if upper_band {
-            room.ceiling - z - run.ceiling_allowance
+            run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
         } else {
             run.counter_height
         };
@@ -850,7 +872,7 @@ pub fn elevation_scene_band(
     row: u8,
     selected: Option<&str>,
     dimensions: bool,
-    upper_band: bool,
+    _upper_band: bool,
 ) -> Scene {
     let Some((room, run)) = p.rooms.iter().find_map(|room| {
         room.runs
@@ -860,9 +882,9 @@ pub fn elevation_scene_band(
     }) else {
         return Scene::new(120., 90.);
     };
-    let margin = 12.;
-    let h = room.ceiling.inches();
-    let mut s = Scene::new(run.length.inches() + margin * 2., h + margin * 2. + 6.);
+    let margin = 8.;
+    let h = run.effective_ceiling(room.ceiling).inches();
+    let mut s = Scene::new(run.length.inches() + margin * 2., h + margin * 2. + 12.);
     s.text(
         2.,
         3.,
@@ -871,17 +893,21 @@ pub fn elevation_scene_band(
     );
     s.line(margin, margin + h, margin + run.length.inches(), margin + h);
     s.line(margin, margin, margin + run.length.inches(), margin);
-    let z = if upper_band {
-        run.counter_height + run.upper_gap
-    } else {
-        Length::ZERO
-    };
-    let band_height = if upper_band {
-        room.ceiling - z - run.ceiling_allowance
-    } else {
-        run.counter_height
-    };
-    for gap in crate::layout::gaps(p, &run.id, row, z, band_height) {
+    for gap in [false, true].into_iter().flat_map(|upper| {
+        let z = if upper {
+            run.counter_height + run.upper_gap
+        } else {
+            Length::ZERO
+        };
+        let height = if upper {
+            run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
+        } else {
+            run.counter_height
+        };
+        crate::layout::gaps(p, &run.id, row, z, height)
+    }) {
+        let z = gap.z;
+        let band_height = gap.height;
         let id = gap_id(&gap);
         s.rect(
             margin + gap.start.inches(),
@@ -999,6 +1025,57 @@ pub fn elevation_scene_band(
             1.2,
         );
     }
+    for obstacle in room
+        .obstacles
+        .iter()
+        .filter(|o| matches!(o.kind, ObstacleKind::Door | ObstacleKind::Window))
+    {
+        let Some(zone) = crate::placement::raw_obstacle_in_run(p, run, row, obstacle) else {
+            continue;
+        };
+        let ox = margin + zone.x.inches();
+        let oy = margin + h - zone.z.inches() - zone.height.inches();
+        let ow = zone.width.inches();
+        let oh = zone.height.inches();
+        s.rect(
+            ox,
+            oy,
+            ow,
+            oh,
+            obstacle.name.clone(),
+            Some(obstacle.id.clone()),
+            if obstacle.kind == ObstacleKind::Window {
+                "#e9f0ed"
+            } else {
+                "#f6f1e9"
+            },
+        );
+        s.rect(
+            ox + 0.6,
+            oy + 0.6,
+            (ow - 1.2).max(0.),
+            (oh - 1.2).max(0.),
+            String::new(),
+            None,
+            "none",
+        );
+        if obstacle.kind == ObstacleKind::Window {
+            s.line(ox + ow / 2., oy, ox + ow / 2., oy + oh);
+            s.line(ox, oy + oh / 2., ox + ow, oy + oh / 2.);
+        } else {
+            s.line(ox + ow - 2., oy + oh / 2., ox + ow - 4., oy + oh / 2.);
+        }
+        s.text(ox + 1., oy + 3., obstacle.name.clone(), 1.2);
+        if dimensions {
+            s.measurement(
+                ox + 1.,
+                oy + 6.,
+                vec![zone.width, zone.height],
+                vec!["", " × ", ""],
+                1.1,
+            );
+        }
+    }
     for c in run.cabinets.iter().filter(|c| c.row == row) {
         let x = margin + c.offset.inches();
         let y = margin + h - c.mount_height.inches() - c.height.inches();
@@ -1021,39 +1098,58 @@ pub fn elevation_scene_band(
             },
         );
         for opening in design.openings.iter().filter(|a| a.cabinet_id == c.id) {
-            let fx = x + opening.x.inches() - 0.5;
-            let fy =
-                margin + h - case_elevation - opening.z.inches() - opening.height.inches() - 0.5;
+            let profile = p.profile(c);
+            let overlay = profile.map_or(0., |p| p.overlay.inches());
+            let fx = x + opening.x.inches() - overlay;
+            let fy = margin + h
+                - case_elevation
+                - opening.z.inches()
+                - opening.height.inches()
+                - overlay;
+            let kind = c
+                .sections
+                .iter()
+                .flat_map(|s| &s.fronts)
+                .find(|f| f.id == opening.front_id)
+                .map(|f| f.kind)
+                .unwrap_or(FrontKind::Open);
+            let width = opening.front_width.inches();
+            let height = opening.front_height.inches();
             s.rect(
                 fx,
                 fy,
-                opening.front_width.inches(),
-                opening.front_height.inches(),
+                width,
+                height,
                 String::new(),
                 Some(opening.front_id.clone()),
-                if c.sections
-                    .iter()
-                    .flat_map(|s| &s.fronts)
-                    .any(|f| f.id == opening.front_id && f.kind == FrontKind::Open)
-                {
+                if kind == FrontKind::Open {
                     "none"
-                } else if selected == Some(opening.front_id.as_str()) {
-                    SELECTED
                 } else {
                     "#f7efe0"
                 },
             );
-            if c.sections
-                .iter()
-                .flat_map(|section| section.fronts.iter())
-                .any(|front| front.id == opening.front_id && front.kind == FrontKind::DoorPair)
-            {
-                s.line(
-                    fx + opening.front_width.inches() / 2.,
-                    fy,
-                    fx + opening.front_width.inches() / 2.,
-                    fy + opening.front_height.inches(),
-                );
+            if kind != FrontKind::Open {
+                let rail = profile.map_or(2., |p| p.front_frame_width.inches());
+                let gap = profile.map_or(0., |p| p.door_gap.inches());
+                let count = if kind == FrontKind::DoorPair { 2 } else { 1 };
+                let dw = (width - gap * (count - 1) as f64) / count as f64;
+                for n in 0..count {
+                    let dx = fx + n as f64 * (dw + gap);
+                    if count == 2 {
+                        s.rect(dx, fy, dw, height, String::new(), None, "none");
+                    }
+                    if dw > rail * 2. && height > rail * 2. {
+                        s.rect(
+                            dx + rail,
+                            fy + rail,
+                            dw - rail * 2.,
+                            height - rail * 2.,
+                            String::new(),
+                            None,
+                            "none",
+                        );
+                    }
+                }
             }
         }
         let base = crate::placement::base_height(run, c);
@@ -1077,20 +1173,32 @@ pub fn elevation_scene_band(
                 "#c3b59d",
             );
         }
-        s.text(x + 1., y + 3., c.name.clone(), 1.4);
+        if selected == Some(c.id.as_str()) {
+            s.text(x + 1., margin + h + 12., c.name.clone(), 1.4);
+        }
         if dimensions {
-            s.measurement(
-                x + 1.,
-                y + 6.,
-                vec![c.width, c.height],
-                vec!["", " × ", ""],
-                1.2,
-            );
+            s.hdim(x, margin + h + 4., c.width.inches(), c.width);
         }
     }
     if dimensions {
-        s.hdim(margin, margin + h + 6., run.length.inches(), run.length);
-        s.vdim(2., margin, h, room.ceiling);
+        s.hdim(margin, margin - 3., run.length.inches(), run.length);
+        s.text(
+            margin + run.length.inches() + 1.,
+            margin + 2.,
+            format!(
+                "Ceiling {}",
+                if run.effective_ceiling(room.ceiling).inches() % 12. == 0. {
+                    format!(
+                        "{:.0} ft",
+                        run.effective_ceiling(room.ceiling).inches() / 12.
+                    )
+                } else {
+                    run.effective_ceiling(room.ceiling).display()
+                }
+            ),
+            1.2,
+        );
+        s.vdim(2., margin, h, run.effective_ceiling(room.ceiling));
     }
     s
 }

@@ -79,8 +79,19 @@ fn click_drawing(ctx: &egui::Context, app: &mut DesignerApp, id: &str) {
     click_at(ctx, app, rect.center());
 }
 
+fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
+    for _ in 0..3 {
+        frame(ctx, app, vec![]);
+    }
+    let rect = *app
+        .widget_rects
+        .get(key)
+        .unwrap_or_else(|| panic!("Missing control {key}"));
+    click_at(ctx, app, rect.center());
+}
+
 #[test]
-fn first_click_selects_lower_or_upper_and_second_click_selects_its_front() {
+fn cabinet_selection_is_stable_and_drawer_details_require_the_explicit_editor() {
     let ctx = egui::Context::default();
     let (mut app, lower_id, upper_id) = app_with_lower_and_upper();
     frame(&ctx, &mut app, vec![]);
@@ -95,18 +106,17 @@ fn first_click_selects_lower_or_upper_and_second_click_selects_its_front() {
         app.widget_rects.contains_key("cabinet.name"),
         "Whole-cabinet selection opens Details"
     );
-    click_drawing(&ctx, &mut app, &lower_front);
+    assert!(app.widget_rects.contains_key("cabinet.drawer_sizes"));
+    click(&ctx, &mut app, "cabinet.drawer_sizes");
+    click(&ctx, &mut app, &format!("cabinet.drawer.{lower_front}"));
     assert_eq!(app.selected, lower_front);
     assert_eq!(app.cabinet_id.as_deref(), Some(lower_id.as_str()));
     assert_eq!(app.workspace, Workspace::Elevation);
     assert!(
         app.widget_rects.contains_key("drawer.front_height"),
-        "Details follow the selected drawer"
+        "Explicit drawer details follow the selected drawer"
     );
 
-    let upper_front = app.session.project.cabinet(&upper_id).unwrap().2.sections[0].fronts[0]
-        .id
-        .clone();
     click_drawing(&ctx, &mut app, &upper_id);
     assert_eq!(
         app.selected, upper_id,
@@ -114,10 +124,7 @@ fn first_click_selects_lower_or_upper_and_second_click_selects_its_front() {
     );
     assert_eq!(app.cabinet_id.as_deref(), Some(upper_id.as_str()));
     assert_eq!(app.workspace, Workspace::Elevation);
-    click_drawing(&ctx, &mut app, &upper_front);
-    assert_eq!(app.selected, upper_front);
-    assert_eq!(app.cabinet_id.as_deref(), Some(upper_id.as_str()));
-    assert_eq!(app.workspace, Workspace::Elevation);
+    assert!(app.widget_rects.contains_key("cabinet.name"));
 }
 
 #[test]
@@ -180,19 +187,32 @@ fn active_component_selection_keeps_viewport_and_source_placement() {
     }
     let moved = app.widget_rects[&format!("drawing.{lower_id}")];
     click_drawing(&ctx, &mut app, &lower_id);
+    let selected = app.widget_rects[&format!("drawing.{lower_id}")];
     assert_eq!(
-        app.widget_rects[&format!("drawing.{lower_id}")],
-        moved,
-        "Whole-cabinet selection also preserves an adjusted viewport"
+        selected.width(),
+        moved.width(),
+        "Opening the compact editor preserves drawing zoom"
     );
-    let viewport_before = app.widget_rects[&format!("drawing.{lower_id}")];
-    click_drawing(&ctx, &mut app, &front_id);
+    assert_eq!(
+        selected.height(),
+        moved.height(),
+        "Opening the compact editor preserves drawing zoom"
+    );
+    let viewport_before = selected;
+    click(&ctx, &mut app, "cabinet.drawer_sizes");
+    click(&ctx, &mut app, &format!("cabinet.drawer.{front_id}"));
     let viewport_after = app.widget_rects[&format!("drawing.{lower_id}")];
     let after = app.session.project.cabinet(&lower_id).unwrap().2;
     assert_eq!(after, &before);
     assert_eq!(
-        viewport_after, viewport_before,
-        "Selection preserves drawing zoom and pan"
+        viewport_after.width(),
+        viewport_before.width(),
+        "Drawer selection preserves drawing zoom"
+    );
+    assert_eq!(
+        viewport_after.height(),
+        viewport_before.height(),
+        "Drawer selection preserves drawing zoom"
     );
     assert_eq!(app.workspace, Workspace::Elevation);
     assert_eq!(app.selected, front_id);

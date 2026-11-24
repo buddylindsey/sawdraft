@@ -246,8 +246,8 @@ impl DesignerApp {
                     let details=ui.collapsing("Usage and cutting references",|ui|{
                         if matches!(row.basis,SupplyBasis::Hardware{..}) {ui.label(format!("Required installed: {:.0} {}",row.required,crate::project_work::supply_unit(&row.basis)));ui.label(format!("Whole-package surplus: {:.0} {}",(row.purchase_coverage-row.to_order).max(0.),crate::project_work::supply_unit(&row.basis)));}
                         for line in report.estimate.lines.iter().filter(|line|crate::project_work::requirement_basis(&report.project,line).as_ref()==Some(&row.basis)){for c in crate::purchasing::contributors(&report.project,&report.design,&report.cuts,line){ui.label(c.description);if !c.cabinet_id.is_empty()&&self.button(ui,&format!("purchase.cabinet.{}.{}",line.id,c.cabinet_id),"Inspect cabinet"){self.open_detail(c.cabinet_id);}
-                        if let Some(id)=c.stock_plan_id&&self.button(ui,&format!("purchase.map.{}.{}",line.id,id),"Open cutting map"){self.selected=id;self.destination=Destination::Workshop;self.workshop_tab=WorkshopTab::Cutting;self.workspace=Workspace::Cutting;self.show_details=Some(false);self.cutting_tab=super::cutting_view::Tab::Maps;}}}
-                    });self.remember(format!("purchase.details.{}",row.id),&details.header_response);
+                        if let Some(id)=c.stock_plan_id&&self.button(ui,&format!("purchase.map.{}.{}",line.id,id),"Open cutting map"){self.selected=id;self.destination=Destination::Plans;self.workshop_tab=WorkshopTab::Cutting;self.workspace=Workspace::Cutting;self.show_details=Some(false);self.cutting_tab=super::cutting_view::Tab::Maps;}}}
+                    });self.remember(format!("purchase.details.{}",row.id),&details.header_response);self.remember(format!("purchase.references.{}",row.id),&details.header_response);
                 });});}
             }
             ui.collapsing("Checks, history and purchase allocation",|ui|{

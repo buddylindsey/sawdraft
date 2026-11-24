@@ -2,9 +2,9 @@
 
 ## Two document kinds
 
-Cabinet Designer v3 uses readable JSON:
+Cabinet Designer uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 3.
+- A whole-house document has format "cabinet-designer" and format_version 4.
 - A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 3.
 
 The public contracts are schema/project.schema.json and schema/cabinet.schema.json. These use JSON Schema Draft 2020-12; the schema dialect, application document version, construction profile revision, hardware profile revision and project edit revision are different concepts.
@@ -91,7 +91,7 @@ Changing dimensions/profiles after physical work has started shows which cut/ass
 
 Save/Ctrl+S deliberately writes the editable project. Save As writes an alternative file. Atomic replacement and five previous-save backup copies protect the last saved state. A separate recovery file records unsaved work.
 
-Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Save deliberately writes version 2. Unknown newer versions are rejected.
+Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 4. Unknown newer versions are rejected.
 
 Keep native project files in addition to shop reports. Reports carry source project/revision identifiers so old printed cutting plans remain identifiable.
 
@@ -120,7 +120,7 @@ Undercounter refrigerator and custom undercounter-appliance presets reuse an ord
 
 ## Version 3 project-work records
 
-The reader validates original v1/v2/v3 documents against their respective schemas, then migrates older projects. Legacy hardwood explicitly keeps measured-board purchasing; new projects default to bulk board feet. Unknown future versions are rejected. Physical identities, original progress parts, prices and stock sizes survive migration.
+The reader validates original v1/v2/v3/v4 documents against their respective schemas, then migrates older projects. Legacy hardwood explicitly keeps measured-board purchasing; new projects default to bulk board feet. Unknown future versions are rejected. Physical identities, original progress parts, prices and stock sizes survive migration.
 
 `hardwood_purchasing` selects bulk board feet or measured boards per hardwood material, with optional cents per board foot and supplier/source. Material rough thickness and allowance remain authoritative. Bulk offers do not create board geometry.
 
@@ -134,4 +134,13 @@ Progress optionally stores cut and assembled counts; assembled is included in cu
 
 Short labels in packets are presentation aliases assigned from the whole project before scope filtering. `aliases.csv` resolves every physical instance to its native identity. Controlling manufacturer dimensions remain metric; any display approximation is marked and exact technical values remain available.
 
-For v3, an actual hardwood material with no purchasing entry uses BulkBoardFeet with unknown price. Explicit MeasuredBoards entries override that default; legacy migration writes explicit MeasuredBoards entries. Merely inspecting material settings does not insert configuration or change source revision.
+For v3 and v4, an actual hardwood material with no purchasing entry uses BulkBoardFeet with unknown price. Explicit MeasuredBoards entries override that default; legacy migration writes explicit MeasuredBoards entries. Merely inspecting material settings does not insert configuration or change source revision.
+
+
+## Version 4: local ceilings and wall-opening editing
+
+Runs may carry `ceiling_override`, an optional exact length. Missing/null inherits the owning Room.ceiling; new rooms retain the 108-inch default. Effective run height drives layout, upper/built-in and refrigerator-upper calculations, drawing bounds and fit. An explicit 96-inch run does not change its neighboring runs. Original v3 files validate against the retained v3 schema before migration; v3 supply, progress, original parts, handoff and material purchasing semantics remain intact. Format migration alone is normalized out of the handoff source fingerprint. Actual ceiling edits still change that basis. Cabinet templates remain version 3 because they contain no Run.
+
+Room doors and windows remain `Room.obstacles`, with stable identities and room coordinates. Run-facing operations transform exact quarter-turn rectangles to/from local position; there is no second decorative opening model. New door/window openings use a zero-depth wall plane at the selected face baseline, with no invented casing depth, swing or clearance. A door starts at floor zero. Window z is its sill/bottom height. Existing measured positive depths and explicit clearances retain their meanings; true vertical/depth intersection determines which cabinets and available bands are affected. The raw projection is used for drawing/editing body dimensions; the clearance-expanded footprint is used for reservations.
+
+The three everyday GUI destinations are Design, Plans and Shopping. Their selection, pan/zoom, insertion drafts and free-gap targets are presentation state, not extra inventory or production records. Free gaps derive from accepted geometry, including their vertical band; adding/deleting does not create an artificial placeholder ledger. Pure move/reorder previews preserve physical identities, dimensions and independent bases, and accepted changes continue through project preview/apply and undo. Existing recorded work and supply facts remain separate from design undo.

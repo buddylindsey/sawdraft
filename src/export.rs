@@ -914,7 +914,7 @@ fn export_with_context(
                     &run.id,
                     face,
                     crate::measure::Length::ZERO,
-                    room.ceiling,
+                    run.effective_ceiling(room.ceiling),
                 ) {
                     let mut lines=vec![format!("Full installation context: measured {} | union occupied {} | unallocated {}",chain.measured.display(),chain.occupied.display(),chain.remaining.display()),"Fitting allowance is a TOTAL RIGHT-END reserve. Shared filler/operating space is counted once. Raw stile scribe/milling stock is extra cut stock; preserve recorded installed reservations.".into()];
                     lines.extend(chain.terms.iter().map(|t| {

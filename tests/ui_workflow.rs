@@ -250,6 +250,7 @@ fn elevation_drag_snaps_and_zoom_does_not_change_source_dimensions() {
     click(&ctx, &mut app, "destination.Design");
     assert_eq!(app.workspace, Workspace::Elevation);
     assert!(!app.widget_rects.contains_key("workspace.Plan"));
+    click(&ctx, &mut app, "drawing.fit");
     for _ in 0..40 {
         frame(&ctx, &mut app, vec![]);
     }
@@ -318,12 +319,13 @@ fn elevation_drag_snaps_and_zoom_does_not_change_source_dimensions() {
         original.width,
         "Inspection zoom never changes source dimensions"
     );
-    click(&ctx, &mut app, "destination.Materials");
+    click(&ctx, &mut app, "destination.Shopping");
     assert!(
         app.widget_rects.contains_key("project.catalog"),
         "Purchase review provides a route to enter prices"
     );
-    click(&ctx, &mut app, "destination.Workshop");
+    click(&ctx, &mut app, "destination.Plans");
+    click(&ctx, &mut app, "workshop.tab.cutting");
     assert!(
         app.widget_rects.keys().any(|k| k.starts_with("cutting.")),
         "Ready ordinary drawer parts receive selectable stock placements"
@@ -398,6 +400,203 @@ fn frame(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) {
     );
 }
 fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
+    if key == "destination.Materials" {
+        click(ctx, app, "destination.Shopping");
+        return;
+    }
+    if key == "destination.Workshop" {
+        click(ctx, app, "destination.Plans");
+        return;
+    }
+    if key == "units.selector" {
+        click(ctx, app, "file.menu");
+        return;
+    }
+    if let Some(id) = key.strip_prefix("tree.") {
+        if app.destination != cabinet_designer::ui::Destination::Design {
+            click(ctx, app, "destination.Design");
+        }
+        if app.session.project.rooms.iter().any(|room| room.id == id) {
+            click(ctx, app, "design.room");
+            click(ctx, app, &format!("room.{id}"));
+            click(ctx, app, "space.menu");
+            click(ctx, app, "space.room_details");
+            return;
+        }
+        if app
+            .session
+            .project
+            .rooms
+            .iter()
+            .flat_map(|room| &room.runs)
+            .any(|run| run.id == id)
+        {
+            click(ctx, app, "design.run");
+            click(ctx, app, &format!("run.{id}"));
+            click(ctx, app, "space.menu");
+            click(ctx, app, "space.run_details");
+            return;
+        }
+        if let Some((room, run, _)) = app.session.project.cabinet(id) {
+            let room_id = room.id.clone();
+            let run_id = run.id.clone();
+            if app.room_id != room_id {
+                click(ctx, app, "design.room");
+                click(ctx, app, &format!("room.{room_id}"));
+            }
+            if app.run_id != run_id {
+                click(ctx, app, "design.run");
+                click(ctx, app, &format!("run.{run_id}"));
+            }
+            click(ctx, app, &format!("drawing.{id}"));
+            return;
+        }
+        if app
+            .session
+            .project
+            .rooms
+            .iter()
+            .flat_map(|room| &room.runs)
+            .any(|run| {
+                run.built_ins.iter().any(|built_in| built_in.id == id)
+                    || run
+                        .appliance_openings
+                        .iter()
+                        .any(|opening| opening.id == id)
+            })
+        {
+            click(ctx, app, &format!("drawing.{id}"));
+            return;
+        }
+    }
+    if key == "add_room" {
+        click(ctx, app, "design.room");
+        click(ctx, app, "space.add_room");
+        return;
+    }
+    if key == "destination.Progress" {
+        if !app.widget_rects.contains_key("tools.advanced") {
+            click(ctx, app, "file.menu");
+        }
+        if !app.widget_rects.contains_key("management.open") {
+            click(ctx, app, "tools.advanced");
+        }
+        click(ctx, app, "management.open");
+        return;
+    }
+    if key == "project.materials" {
+        click(ctx, app, "file.menu");
+        click(ctx, app, "settings.project");
+        return;
+    }
+    if key == "import" && !app.widget_rects.contains_key("import") {
+        if !app.widget_rects.contains_key("tools.advanced") {
+            click(ctx, app, "file.menu");
+        }
+        if !app.widget_rects.contains_key("import") {
+            click(ctx, app, "tools.advanced");
+        }
+        click(ctx, app, "import");
+        return;
+    }
+    if key == "run.length" {
+        click(ctx, app, "design.run_length");
+        return;
+    }
+    if key == "room.ceiling" && !app.widget_rects.contains_key(key) {
+        click(ctx, app, "design.ceiling");
+        return;
+    }
+    if let Some(index) = key
+        .strip_prefix("cabinet.drawer.")
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|_| !app.widget_rects.contains_key(key))
+    {
+        if !app.widget_rects.contains_key("cabinet.drawer_sizes") {
+            click(ctx, app, "detail.back");
+        }
+        click(ctx, app, "cabinet.drawer_sizes");
+        let front = app
+            .session
+            .project
+            .cabinet(app.cabinet_id.as_ref().unwrap())
+            .unwrap()
+            .2
+            .sections
+            .iter()
+            .flat_map(|s| &s.fronts)
+            .nth(index)
+            .unwrap()
+            .id
+            .clone();
+        click(ctx, app, &format!("cabinet.drawer.{front}"));
+        return;
+    }
+    if key.starts_with("layout.row.") && !app.widget_rects.contains_key(key) {
+        click(ctx, app, "layout.fit_details");
+    }
+    if key.starts_with("part.") && !app.widget_rects.contains_key(key) {
+        click(ctx, app, "file.menu");
+        if !app.widget_rects.contains_key("panels.house") {
+            click(ctx, app, "tools.advanced");
+        }
+        click(ctx, app, "panels.house");
+        // Dismiss the menu before using the newly visible navigator.
+        frame(
+            ctx,
+            app,
+            vec![Event::Key {
+                key: Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+    }
+    if key == "cabinet.inspect" && !app.widget_rects.contains_key(key) {
+        click(ctx, app, "cabinet.more");
+    }
+    if key == "add_run" {
+        if app.widget_rects.contains_key("guide.run") {
+            click(ctx, app, "guide.run");
+        } else {
+            click(ctx, app, "design.run");
+            click(ctx, app, "space.add_run");
+        }
+        return;
+    }
+    if key == "project.settings" {
+        click(ctx, app, "file.menu");
+        click(ctx, app, "settings.project");
+        return;
+    }
+    if key == "cabinet.construction" {
+        if !app.widget_rects.contains_key("cabinet.inspect") {
+            click(ctx, app, "cabinet.more");
+        }
+        if !app.widget_rects.contains_key(key) {
+            click(ctx, app, "cabinet.advanced");
+        }
+    }
+    if key == "cabinet.arrangement" || key == "cabinet.fitting" {
+        if !app.widget_rects.contains_key("cabinet.inspect") {
+            click(ctx, app, "cabinet.more");
+        }
+        if !app.widget_rects.contains_key(key) {
+            click(ctx, app, "cabinet.advanced");
+        }
+    }
+    if key.starts_with("cabinet.pull") && !app.widget_rects.contains_key(key) {
+        click(ctx, app, "cabinet.construction");
+    }
+    if key.starts_with("run.")
+        && !app.widget_rects.contains_key(key)
+        && !app.widget_rects.contains_key("space.run_details")
+    {
+        click(ctx, app, "space.menu");
+        click(ctx, app, "space.run_details");
+    }
     if (key.starts_with("front.") || key.starts_with("section."))
         && !app.widget_rects.contains_key(key)
     {
@@ -696,7 +895,7 @@ fn appliance_reservation_drawer_inspection_and_deletion_leave_a_real_gap() {
     let front = app.session.project.cabinet(&id).unwrap().2.sections[0].fronts[1]
         .id
         .clone();
-    click(&ctx, &mut app, &format!("drawing.{front}"));
+    click(&ctx, &mut app, "cabinet.drawer.1");
     assert_eq!(app.selected, front);
     assert!(app.widget_rects.contains_key("drawer.front_height"));
     edit(&ctx, &mut app, "drawer.front_height", "10");
@@ -799,7 +998,7 @@ fn shopping_scope_stays_stable_until_an_explicit_target_is_chosen() {
     let mut app = isolated_app(project);
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, &format!("tree.{first}"));
-    click(&ctx, &mut app, "destination.Materials");
+    click(&ctx, &mut app, "destination.Shopping");
     click(&ctx, &mut app, "scope.selector");
     click(&ctx, &mut app, &format!("target.cabinet.{first}"));
     fn visible_text(ctx: &egui::Context, app: &mut DesignerApp) -> String {
@@ -836,20 +1035,20 @@ fn shopping_scope_stays_stable_until_an_explicit_target_is_chosen() {
     }
     assert!(
         visible_text(&ctx, &mut app)
-            .contains("Materials · cabinet · Kitchen / Main sink run / Kitchen drawers")
+            .contains("cabinet · Kitchen / Main sink run / Kitchen drawers")
     );
     click(&ctx, &mut app, "destination.Design");
     click(&ctx, &mut app, "tree.example-second");
-    click(&ctx, &mut app, "destination.Materials");
+    click(&ctx, &mut app, "destination.Shopping");
     assert!(
         visible_text(&ctx, &mut app)
-            .contains("Materials · cabinet · Kitchen / Main sink run / Kitchen drawers")
+            .contains("cabinet · Kitchen / Main sink run / Kitchen drawers")
     );
     click(&ctx, &mut app, "scope.selector");
     click(&ctx, &mut app, "target.cabinet.example-second");
     assert!(
         visible_text(&ctx, &mut app)
-            .contains("Materials · cabinet · Kitchen / Main sink run / Second drawer cabinet")
+            .contains("cabinet · Kitchen / Main sink run / Second drawer cabinet")
     );
 }
 
@@ -988,10 +1187,11 @@ fn minimum_window_keeps_canvas_and_essential_controls_reachable() {
             "save",
             "design.add",
             "destination.Design",
-            "destination.Workshop",
-            "panels.house",
-            "panels.details",
-            "units.selector",
+            "destination.Plans",
+            "destination.Shopping",
+            "file.menu",
+            "design.ceiling",
+            "design.run_length",
             "drawing.fit",
         ] {
             let r = app.widget_rects[key];
@@ -1358,8 +1558,8 @@ fn persona_destinations_are_pure_and_keep_tools_in_their_task() {
     frame(&ctx, &mut app, vec![]);
     let before = app.session.project.clone();
     for (key, destination) in [
-        ("Materials", Destination::Materials),
-        ("Workshop", Destination::Workshop),
+        ("Materials", Destination::Shopping),
+        ("Workshop", Destination::Plans),
         ("Progress", Destination::Progress),
         ("Design", Destination::Design),
     ] {
@@ -1377,7 +1577,7 @@ fn persona_destinations_are_pure_and_keep_tools_in_their_task() {
             assert!(!app.widget_rects.contains_key("design.add"));
             assert!(!app.widget_rects.contains_key("add_run"));
         }
-        if destination == Destination::Workshop {
+        if destination == Destination::Plans {
             click(&ctx, &mut app, "workshop.tab.assembly");
             assert_eq!(app.session.project, before);
         }
@@ -1442,7 +1642,7 @@ fn explicit_inspection_returns_to_workshop_and_design_camera_without_editing() {
         "{bounds:?} -> {restored:?}"
     );
     assert_eq!(app.session.project, before);
-    click(&ctx, &mut app, "destination.Workshop");
+    click(&ctx, &mut app, "destination.Plans");
     click(&ctx, &mut app, "workshop.tab.assembly");
     click(
         &ctx,
@@ -1451,7 +1651,7 @@ fn explicit_inspection_returns_to_workshop_and_design_camera_without_editing() {
     );
     assert_eq!(app.workspace, Workspace::Cabinet);
     click(&ctx, &mut app, "detail.back");
-    assert_eq!(app.destination, cabinet_designer::ui::Destination::Workshop);
+    assert_eq!(app.destination, cabinet_designer::ui::Destination::Plans);
     assert_eq!(
         app.workshop_tab,
         cabinet_designer::ui::WorkshopTab::Assembly
@@ -1469,7 +1669,7 @@ fn deleting_a_report_target_requires_an_explicit_new_target() {
     let ctx = egui::Context::default();
     let mut app = isolated_app(p);
     frame(&ctx, &mut app, vec![]);
-    click(&ctx, &mut app, "destination.Materials");
+    click(&ctx, &mut app, "destination.Shopping");
     click(&ctx, &mut app, "scope.selector");
     click(&ctx, &mut app, &format!("target.cabinet.{first}"));
     click(&ctx, &mut app, "destination.Design");
@@ -1477,7 +1677,7 @@ fn deleting_a_report_target_requires_an_explicit_new_target() {
     click(&ctx, &mut app, "cabinet.delete");
     assert!(app.session.project.cabinet(&first).is_none());
     let after = app.session.project.clone();
-    click(&ctx, &mut app, "destination.Materials");
+    click(&ctx, &mut app, "destination.Shopping");
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
     assert!(text.contains("Target no longer exists"), "{text}");
     click(&ctx, &mut app, "scope.selector");
@@ -1551,11 +1751,10 @@ fn removed_started_parts_remain_visible_to_the_builder_without_a_handoff() {
     assert!(app.session.project.workshop_handoff.is_none());
     let ctx = egui::Context::default();
     frame(&ctx, &mut app, vec![]);
-    click(&ctx, &mut app, "destination.Workshop");
-    click(&ctx, &mut app, "workshop.tab.assembly");
+    click(&ctx, &mut app, "destination.Progress");
     click(&ctx, &mut app, "workshop.removed_work");
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
-    assert!(text.contains("Removed from current design"));
+    assert!(text.contains("original dimensions"));
     assert!(text.contains(&part.name));
     assert!(!text.contains("First use of widget ID"));
     assert!(

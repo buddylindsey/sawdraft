@@ -75,7 +75,7 @@ impl DesignerApp {
             Length::ZERO
         };
         let height = if self.layout_band_upper {
-            room.ceiling - z - run.ceiling_allowance
+            run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
         } else {
             run.counter_height
         };
@@ -165,7 +165,7 @@ impl DesignerApp {
                             Length::ZERO
                         };
                         let height = if self.layout_band_upper {
-                            room.ceiling - z - run.ceiling_allowance
+                            run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
                         } else {
                             run.counter_height
                         };
@@ -289,6 +289,13 @@ impl DesignerApp {
                         self.insertion_preview(ui, project, &draft);
                     }
                     added = self.insertion_form(ui, project, &mut draft);
+                    if draft.item.is_none() {
+                        ui.horizontal(|ui| {
+                            for (key,label,kind) in [("door","Room door",ObstacleKind::Door),("window","Window",ObstacleKind::Window)] {
+                                if self.button(ui,&format!("insert.wall.{key}"),label) { self.start_wall_opening(kind); cancel=true; }
+                            }
+                        });
+                    }
                     if draft.item.is_none() && draft.target.z == Length::ZERO {
                         let more = ui.collapsing("More layouts", |ui| {
                             if self.button(
@@ -346,7 +353,7 @@ impl DesignerApp {
                 }
                 GapItem::Opening(o) => o.mount_height + o.height,
             })
-            .unwrap_or(room.ceiling);
+            .unwrap_or(run.effective_ceiling(room.ceiling));
         let top = run
             .cabinets
             .iter()

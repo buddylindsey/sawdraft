@@ -1589,7 +1589,7 @@ The exact responsive widget arrangement, visual tokens and persisted clearance r
 
 ## TICKET-013: Reset Cabinet Designer around a simple walnut Shaker elevation, plans and shopping workflow
 
-**Status:** ready-for-agent
+**Status:** in-progress
 **Created:** 2026-11-24
 
 ### Problem Statement

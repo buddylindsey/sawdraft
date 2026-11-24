@@ -39,10 +39,61 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
     for _ in 0..3 {
         frame(ctx, app, vec![]);
     }
+    if key.starts_with("purchase.") && !app.widget_rects.contains_key(key) {
+        for _ in 0..12 {
+            let Some(viewport) = app.widget_rects.get("shopping.viewport").copied() else {
+                break;
+            };
+            frame(
+                ctx,
+                app,
+                vec![
+                    Event::PointerMoved(viewport.center()),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: Vec2::new(0., -520.),
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            );
+            for _ in 0..4 {
+                frame(ctx, app, vec![]);
+            }
+            if app.widget_rects.contains_key(key) {
+                break;
+            }
+        }
+    }
     let pos = app
         .widget_rects
         .get(key)
         .unwrap_or_else(|| panic!("Missing control {key}"))
+        .center();
+    for pressed in [true, false] {
+        frame(
+            ctx,
+            app,
+            vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    frame(ctx, app, vec![]);
+}
+fn open_advanced_purchasing(ctx: &egui::Context, app: &mut DesignerApp) {
+    click(ctx, app, "shopping.advanced");
+}
+fn click_visible(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
+    let pos = app
+        .widget_rects
+        .get(key)
+        .unwrap_or_else(|| panic!("Missing visible control {key}"))
         .center();
     for pressed in [true, false] {
         frame(
@@ -94,7 +145,7 @@ fn fixture() -> DesignerApp {
     );
     app.session.path = None;
     app.workspace = Workspace::Purchases;
-    app.destination = Destination::Materials;
+    app.destination = Destination::Shopping;
     app.session.design = Design {
         parts: vec![Part {
             id: "panel".into(),
@@ -144,19 +195,26 @@ fn buying_rows_show_physical_stock_and_hardware_package_contents_then_reveal_det
         text.contains("Buy 2 packages · 3 pairs per package"),
         "{text}"
     );
-    assert!(text.contains("Purchase scope and cost allocation"));
-    assert!(!text.contains("Share of house purchases"));
+    assert!(
+        !text.contains("Purchase scope and cost allocation"),
+        "Advanced purchasing details stay closed by default: {text}"
+    );
     assert!(text.contains("Our house"));
-    assert!(text.contains("To buy: 2 sheets"));
-    assert!(text.contains("Sheet goods"));
+    assert!(text.contains("Plywood & sheet goods"));
     assert!(!text.contains("whole stock pieces/packages"));
     assert!(!text.contains("Captured scope shopping-home"));
     assert!(!text.contains("Required installed:"));
-    let key = format!(
-        "purchase.details.{}",
-        app.session.design.hardware[0].hardware_id
+    open_advanced_purchasing(&ctx, &mut app);
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(
+        text.contains("Purchase scope and cost allocation"),
+        "{text}"
     );
-    click(&ctx, &mut app, &key);
+    assert!(!text.contains("Share of house purchases"));
+    assert!(text.contains("Sheet goods"));
+    let hardware_id = app.session.design.hardware[0].hardware_id.clone();
+    let key = format!("purchase.details.{hardware_id}");
+    click_visible(&ctx, &mut app, &key);
     for _ in 0..4 {
         frame(&ctx, &mut app, vec![]);
     }
@@ -178,6 +236,7 @@ fn all_excluded_parts_produce_unavailable_estimate_instead_of_zero_build_cost() 
     for _ in 0..3 {
         frame(&ctx, &mut app, vec![]);
     }
+    open_advanced_purchasing(&ctx, &mut app);
     let text = frame(&ctx, &mut app, vec![]);
     assert!(
         text.contains("Estimate unavailable for Our house"),
@@ -194,11 +253,15 @@ fn allocations_hide_buy_rows_and_missing_prices_stay_explicit() {
     for _ in 0..3 {
         frame(&ctx, &mut app, vec![]);
     }
+    open_advanced_purchasing(&ctx, &mut app);
     click(&ctx, &mut app, "shopping.basis.options");
     click(&ctx, &mut app, "shopping.basis.allocation");
     let text = frame(&ctx, &mut app, vec![]);
     assert!(text.contains("Share of house purchase cost"), "{text}");
-    assert!(!text.contains("Buy 2 sheets"));
+    assert!(
+        !text.contains("Buy 2 sheets"),
+        "Allocation is not presented as a separate buy list: {text}"
+    );
     assert!(!text.contains("consumed raw panels"));
     assert!(text.contains("not a separate shopping list"));
     let mut app = fixture();
@@ -210,6 +273,7 @@ fn allocations_hide_buy_rows_and_missing_prices_stay_explicit() {
     for _ in 0..3 {
         frame(&ctx, &mut app, vec![]);
     }
+    open_advanced_purchasing(&ctx, &mut app);
     let text = frame(&ctx, &mut app, vec![]);
     assert!(text.contains("1 missing prices"), "{text}");
     assert!(text.contains("Estimate unavailable"));
@@ -224,7 +288,12 @@ fn board_foot_pricing_still_displays_a_whole_board_to_buy() {
         .project
         .hardwood_purchasing
         .get_mut("poplar")
-        .unwrap()
+        .unwrap_or_else(|| {
+            panic!(
+                "No advanced cutting map link was rendered; keys: {:?}",
+                app.widget_rects.keys().collect::<Vec<_>>()
+            )
+        })
         .mode = HardwoodMode::MeasuredBoards;
     let mut board = defaults::empty_project()
         .stocks
@@ -250,16 +319,18 @@ fn board_foot_pricing_still_displays_a_whole_board_to_buy() {
     assert!(text.contains("Buy 1 board"), "{text}");
     assert!(!text.contains("Buy 100 boards"));
     assert!(text.contains("Poplar"));
-    assert!(text.contains("Measured boards"));
-    assert!(text.contains("1 measured boards"));
+    assert!(
+        text.contains("measured "),
+        "The simple hardwood card identifies measured board dimensions: {text}"
+    );
 }
 
 #[test]
 fn cutting_view_groups_raw_blanks_before_stock_layouts() {
     let ctx = egui::Context::default();
     let mut app = fixture();
-    app.workspace = Workspace::Cutting;
-    app.destination = Destination::Workshop;
+    click(&ctx, &mut app, "destination.Plans");
+    click(&ctx, &mut app, "workshop.tab.cutting");
     for _ in 0..3 {
         frame(&ctx, &mut app, vec![]);
     }
@@ -300,8 +371,8 @@ fn later_map_link_brings_its_heading_into_view_after_first_layout() {
     let before = app.session.project.clone();
     let cuts = cabinet_designer::cutting::optimize(&app.session.project, &app.session.design);
     assert_eq!(cuts.sheets.len(), 8);
-    app.workspace = Workspace::Cutting;
-    app.destination = Destination::Workshop;
+    click(&ctx, &mut app, "destination.Plans");
+    click(&ctx, &mut app, "workshop.tab.cutting");
     for _ in 0..4 {
         frame(&ctx, &mut app, vec![]);
     }
@@ -333,27 +404,29 @@ fn a_material_contributor_map_opens_the_same_target_in_workshop() {
     for _ in 0..5 {
         frame(&ctx, &mut app, vec![]);
     }
+    open_advanced_purchasing(&ctx, &mut app);
     let stock = app.session.project.stocks[0].id.clone();
     let before = app.session.project.clone();
-    click(&ctx, &mut app, &format!("purchase.details.{stock}"));
+    click_visible(&ctx, &mut app, &format!("purchase.references.{stock}"));
+    let references = frame(&ctx, &mut app, vec![]);
     let key = app
         .widget_rects
         .keys()
         .find(|k| k.starts_with(&format!("purchase.map.{stock}.")))
-        .unwrap()
+        .unwrap_or_else(|| panic!("No advanced cutting map link was rendered; visible references: {references}; keys: {:?}", app.widget_rects.keys().collect::<Vec<_>>()))
         .clone();
     let map = key
         .strip_prefix(&format!("purchase.map.{stock}."))
         .unwrap()
         .to_owned();
-    click(&ctx, &mut app, &key);
+    click_visible(&ctx, &mut app, &key);
     for _ in 0..20 {
         frame(&ctx, &mut app, vec![]);
     }
-    assert_eq!(app.destination, Destination::Workshop);
+    assert_eq!(app.destination, Destination::Plans);
     assert_eq!(app.workshop_tab, cabinet_designer::ui::WorkshopTab::Cutting);
     assert!(app.widget_rects.contains_key(&format!("cutting.map.{map}")));
     let text = frame(&ctx, &mut app, vec![]);
-    assert!(text.contains("Cutting for") && text.contains("Our house"));
+    assert!(text.contains("Cut list for") && text.contains("Our house"));
     assert_eq!(app.session.project, before);
 }

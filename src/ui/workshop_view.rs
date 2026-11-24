@@ -1,40 +1,17 @@
 use super::*;
-use crate::{
-    build_packet::{AliasMap, BuildPacket, MeasurementKind, format_measurement},
-    project_work,
-};
+use crate::build_packet::{AliasMap, BuildPacket, MeasurementKind, format_measurement};
 
 impl DesignerApp {
     pub(super) fn workshop(&mut self, ui: &mut egui::Ui, _project: &mut Project) {
-        ui.heading("Workshop");
-        let scoped = match self.cached_reports(false) {
-            Ok(report) => report,
-            Err(error) => {
-                ui.label(error);
-                return;
-            }
-        };
-        let whole = match self.cached_reports(true) {
-            Ok(report) => report,
-            Err(error) => {
-                ui.label(error);
-                return;
-            }
-        };
-        let aliases = AliasMap::new(&whole.project, &whole.design);
-        let packet = BuildPacket::new(&scoped.project, &scoped.design, &aliases);
-        let production = project_work::production_summary(&whole.project, &whole.design);
-        let cabinets = &packet.cabinet_sheets;
-        ui.small(format!(
-            "{} · {} · revision {}",
-            self.scope_name(),
-            self.session.project.name,
-            self.session.project.revision
-        ));
         ui.horizontal_wrapped(|ui| {
+            ui.heading("Plans");
             for (tab, label, key) in [
-                (WorkshopTab::Cutting, "Cutting", "workshop.tab.cutting"),
-                (WorkshopTab::Assembly, "Assembly", "workshop.tab.assembly"),
+                (
+                    WorkshopTab::Assembly,
+                    "Cabinet plans",
+                    "workshop.tab.assembly",
+                ),
+                (WorkshopTab::Cutting, "Cut list", "workshop.tab.cutting"),
             ] {
                 let response = ui.selectable_label(self.workshop_tab == tab, label);
                 self.remember(key, &response);
@@ -42,214 +19,127 @@ impl DesignerApp {
                     self.workshop_tab = tab;
                 }
             }
+            if self.button(ui, "plans.print", "Print / export plans") {
+                self.export();
+            }
         });
-        ui.separator();
-        if self.workshop_tab == WorkshopTab::Assembly && self.output_scope == OutputScope::Project {
-            let removed: Vec<_> = whole
-                .project
-                .progress
-                .iter()
-                .filter(|(id, r)| {
-                    r.quantities(0).0 > 0 && !whole.design.parts.iter().any(|p| p.id == **id)
-                })
-                .filter_map(|(_, r)| r.original.clone())
-                .collect();
-            if !removed.is_empty() {
-                let history=ui.collapsing(format!("Original recorded work from removed parts ({})",removed.len()),|ui|{
-                ui.small("These physical pieces are no longer required by the current design. Corrections change the original recorded basis; they do not create replacement parts.");
-                let height=(ui.available_height()*0.35).clamp(100.,220.);
-                egui::ScrollArea::vertical().id_salt("removed_work_history").max_height(height).show(ui,|ui|{for part in removed{ui.push_id(("removed_work",&part.id),|ui|{ui.strong(&part.name);self.part_progress_controls(ui,&whole.project,&part);});}});
-            });
-                self.remember("workshop.removed_work", &history.header_response);
+        let scoped = match self.cached_reports(false) {
+            Ok(r) => r,
+            Err(error) => {
+                ui.label(error);
+                return;
             }
-        }
-        match self.workshop_tab {
-            WorkshopTab::Cutting => {
-                ui.heading(format!(
-                    "{} cabinet(s) · {} part instances in scope",
-                    cabinets.len(),
-                    scoped.design.parts.iter().map(|p| p.quantity).sum::<u32>()
-                ));
-                egui::ScrollArea::vertical()
-                    .max_height(155.)
-                    .show(ui, |ui| {
-                        for sheet in cabinets {
-                            let status = production
-                                .cabinets
-                                .iter()
-                                .find(|row| row.cabinet_id == sheet.cabinet.id);
-                            let alias = aliases.cabinet(&sheet.cabinet.id).unwrap_or("X00");
-                            let line = status
-                                .map(|row| {
-                                    format!(
-                                        "{} · {} · W {} × H {} × D {} · {} / {} cut / {} assembled",
-                                        alias,
-                                        sheet.cabinet.name,
-                                        self.dimension(sheet.cabinet.width),
-                                        self.dimension(sheet.cabinet.height),
-                                        self.dimension(sheet.cabinet.depth),
-                                        project_work::production_label(row.state),
-                                        row.cut_quantity,
-                                        row.assembled_quantity
-                                    )
-                                })
-                                .unwrap_or_else(|| {
-                                    format!(
-                                        "{} · {} · production status unavailable",
-                                        alias, sheet.cabinet.name
-                                    )
-                                });
-                            ui.label(line);
-                        }
-                    });
-                self.cutting(ui);
+        };
+        let whole = match self.cached_reports(true) {
+            Ok(r) => r,
+            Err(error) => {
+                ui.label(error);
+                return;
             }
-            WorkshopTab::Assembly => self.workshop_assembly(
-                ui,
-                &scoped.project,
-                &scoped.design,
-                &packet,
-                &aliases,
-                &production,
-            ),
-        }
-    }
-
-    fn workshop_assembly(
-        &mut self,
-        ui: &mut egui::Ui,
-        project: &Project,
-        design: &Design,
-        packet: &BuildPacket<'_>,
-        aliases: &AliasMap,
-        production: &project_work::ProductionSummary,
-    ) {
-        if packet.cabinet_sheets.is_empty() {
-            ui.label("Choose a project, room or run scope containing cabinets to see the build schedule.");
+        };
+        let aliases = AliasMap::new(&whole.project, &whole.design);
+        let packet = BuildPacket::new(&scoped.project, &scoped.design, &aliases);
+        ui.small(format!(
+            "{} cabinets · {} · revision {}",
+            packet.cabinet_sheets.len(),
+            self.scope_name(),
+            self.session.project.revision
+        ));
+        ui.add_space(8.);
+        if self.workshop_tab == WorkshopTab::Cutting {
+            self.cutting(ui);
             return;
         }
-        ui.heading("Assembly and build schedule");
-        ui.small("Progress is recorded per physical part quantity. Changed started work needs review before its previous counts are carried forward.");
-
-        let selected_exists = self
+        if packet.cabinet_sheets.is_empty() {
+            ui.label("Add cabinets in Design to see their drawings and building plans.");
+            return;
+        }
+        if !self
             .workshop_cabinet_id
             .as_ref()
-            .is_some_and(|id| packet.cabinet_sheets.iter().any(|s| &s.cabinet.id == id));
-        if !selected_exists {
-            self.workshop_cabinet_id = Some(packet.cabinet_sheets[0].cabinet.id.clone());
+            .is_some_and(|id| packet.cabinet_sheets.iter().any(|s| &s.cabinet.id == id))
+        {
+            self.workshop_cabinet_id = self
+                .cabinet_id
+                .clone()
+                .filter(|id| packet.cabinet_sheets.iter().any(|s| &s.cabinet.id == id))
+                .or_else(|| Some(packet.cabinet_sheets[0].cabinet.id.clone()));
         }
-        let selected_name = self
-            .workshop_cabinet_id
-            .as_deref()
-            .and_then(|id| packet.cabinet_sheets.iter().find(|s| s.cabinet.id == id))
-            .map(|s| {
-                format!(
-                    "{} · {}",
-                    aliases.cabinet(&s.cabinet.id).unwrap_or("X00"),
-                    s.cabinet.name
-                )
-            })
-            .unwrap_or_default();
-        egui::ComboBox::from_id_salt("workshop.cabinet.chooser")
-            .selected_text(selected_name)
+        let name = packet
+            .cabinet_sheets
+            .iter()
+            .find(|s| Some(&s.cabinet.id) == self.workshop_cabinet_id.as_ref())
+            .map(|s| s.cabinet.name.as_str())
+            .unwrap_or("Choose cabinet");
+        let response = egui::ComboBox::from_id_salt("workshop.cabinet.chooser")
+            .width(300.)
+            .selected_text(name)
             .show_ui(ui, |ui| {
                 for sheet in &packet.cabinet_sheets {
-                    let text = format!(
-                        "{} · {}",
-                        aliases.cabinet(&sheet.cabinet.id).unwrap_or("X00"),
-                        sheet.cabinet.name
-                    );
-                    ui.selectable_value(
+                    let response = ui.selectable_value(
                         &mut self.workshop_cabinet_id,
                         Some(sheet.cabinet.id.clone()),
-                        text,
+                        format!(
+                            "{} · {}",
+                            aliases.cabinet(&sheet.cabinet.id).unwrap_or("X00"),
+                            sheet.cabinet.name
+                        ),
                     );
+                    self.remember(format!("plans.cabinet.{}", sheet.cabinet.id), &response);
                 }
             });
-        let Some(sheet) = self
-            .workshop_cabinet_id
-            .as_deref()
-            .and_then(|id| packet.cabinet_sheets.iter().find(|s| s.cabinet.id == id))
+        self.remember("plans.cabinet.chooser", &response.response);
+        let Some(sheet) = packet
+            .cabinet_sheets
+            .iter()
+            .find(|s| Some(&s.cabinet.id) == self.workshop_cabinet_id.as_ref())
         else {
             return;
         };
         let cabinet = sheet.cabinet;
-        let alias = aliases.cabinet(&cabinet.id).unwrap_or("X00");
-        let production_row = production
-            .cabinets
-            .iter()
-            .find(|row| row.cabinet_id == cabinet.id);
-        ui.group(|ui| {
-            ui.heading(format!("{} · {}",alias,cabinet.name));
-            ui.label(format!("{} / {} / face {} · W {} × H {} × D {}",sheet.room.name,sheet.run.name,cabinet.row+1,self.dimension(cabinet.width),self.dimension(cabinet.height),self.dimension(cabinet.depth)));
-            if let Some(row)=production_row {
-                ui.label(format!("{} · {} / {} physical parts cut · {} assembled · {} unresolved · {} started parts changed",project_work::production_label(row.state),row.cut_quantity,row.required_quantity,row.assembled_quantity,row.unresolved_parts,row.changed_started_parts));
-                if row.changed_started_parts>0 { ui.colored_label(Color32::from_rgb(160,65,24),"NEEDS REVIEW · recorded counts refer to dimensions before a design change."); }
-                if row.unresolved_parts>0 { ui.colored_label(Color32::from_rgb(160,65,24),"BUILD PROVISIONAL · some required parts are not released."); }
-            }
-            if self.button(ui,&format!("workshop.assembly.cabinet.{}",cabinet.id),"Inspect cabinet") { self.open_detail(cabinet.id.clone()); }
-            ui.collapsing("Record work for all pieces in this cabinet / run",|ui|{
-                self.progress_buttons(ui,&cabinet.id);
-                if self.output_scope==OutputScope::Run {self.progress_buttons(ui,&sheet.run.id);}
+        egui::ScrollArea::vertical().id_salt("workshop_assembly_details").show(ui,|ui| {
+            self.widget_rects.insert("workshop.viewport".into(),ui.clip_rect());
+            ui.add_space(12.);
+            ui.heading(format!("{} · {}",aliases.cabinet(&cabinet.id).unwrap_or("X00"),cabinet.name));
+            ui.label(format!("{} wide × {} high × {} deep · {} / {}",self.dimension(cabinet.width),self.dimension(cabinet.height),self.dimension(cabinet.depth),sheet.room.name,sheet.run.name));
+            ui.horizontal_wrapped(|ui| {
+                if self.button(ui,&format!("workshop.assembly.cabinet.{}",cabinet.id),"All sides & details"){self.open_detail(cabinet.id.clone());}
+                if self.button(ui,"plans.edit","Edit in Design"){self.select(cabinet.id.clone());self.destination=Destination::Design;self.workspace=Workspace::Elevation;self.show_details=Some(true);}
             });
-            let mut front=drawing::cabinet_scene(project,design,&cabinet.id,View::Front,None,true);
-            ui.collapsing("Cabinet identifying elevation",|ui|{self.thumbnail(ui,&mut front,project,"workshop.build.front");});
-        });
-
-        egui::ScrollArea::vertical().id_salt("workshop_assembly_details").show(ui,|ui|{self.widget_rects.insert("workshop.viewport".into(),ui.clip_rect());
-            if let Some(assembly)=sheet.assembly {
-                ui.group(|ui| {
-                    ui.heading("Assembly steps");
-                    for (index,step) in assembly.steps.iter().enumerate().filter(|(_,s)|!s.trim().is_empty()) {
-                        ui.label(format!("{}. {}",index+1,step));
-                    }
-                });
-            }
+            let mut front=drawing::cabinet_scene(&scoped.project,&scoped.design,&cabinet.id,View::Front,None,true);
+            let elevation=egui::CollapsingHeader::new("Cabinet drawing").default_open(true).show(ui,|ui|{self.thumbnail(ui,&mut front,&scoped.project,"workshop.build.front");});self.remember("plans.elevation",&elevation.header_response);
+            if !sheet.local_checks.is_empty(){let checks=ui.collapsing(format!("Construction / installation checks ({})",sheet.local_checks.len()),|ui|{for issue in &sheet.local_checks{ui.label(issue);}});self.remember("plans.checks",&checks.header_response);}
+            if let Some(assembly)=sheet.assembly {ui.collapsing("How to build this cabinet",|ui|{for (index,step) in assembly.steps.iter().enumerate().filter(|(_,s)|!s.trim().is_empty()){ui.label(format!("{}. {}",index+1,step));}});}
             for chunk in &sheet.chunks {
-                ui.group(|ui| {
-                    ui.heading(chunk.title);
-                    for item in chunk.grouped_parts() {
-                        let part=item.part;
-                                ui.label(format!("{} | {} instance(s) | material {} | thickness {} | raw {} × {} | finished {} × {} | {}",item.aliases.join(", "),item.aliases.len(),part.material_id,format_measurement(part.thickness,MeasurementKind::Ordinary),format_measurement(part.width,MeasurementKind::Ordinary),format_measurement(part.length,MeasurementKind::Ordinary),format_measurement(part.finished_width,MeasurementKind::Ordinary),format_measurement(part.finished_length,MeasurementKind::Ordinary),crate::workshop::grain_label(part.grain,part.allow_rotation)));
-                        for machining in &part.machining {
-                            ui.small(format!("{} · {}",crate::build_packet::format_machining(part,machining),machining.note));
-                            if part.role.to_ascii_lowercase().contains("case-side") && (machining.kind.to_ascii_lowercase().contains("rabbet") || machining.kind.to_ascii_lowercase().contains("groove")) {
-                                let mut joint=crate::build_packet::joint_scene(part,machining);
-                                self.thumbnail(ui,&mut joint,project,&format!("workshop.build.joint.{}.{}",item.aliases.first().map(String::as_str).unwrap_or("part"),machining.kind));
-                            }
+                ui.add_space(14.);
+                egui::Frame::group(ui.style()).inner_margin(14.).show(ui,|ui| {
+                    ui.set_min_width((ui.available_width()-8.).max(120.));
+                    ui.heading(chunk.title);ui.add_space(6.);
+                    let table_width=(ui.available_width()-48.).max(450.);
+                    let widths=[table_width*0.30,40.,table_width*0.30,(table_width*0.40-40.).max(120.)];
+                    egui::Grid::new(("plans.parts",&cabinet.id,chunk.title)).num_columns(4).striped(true).spacing([16.,10.]).show(ui,|ui| {
+                        for (label,width) in ["Part / key","Qty","Material · thickness","Raw size W × L"].into_iter().zip(widths) {ui.add_sized([width,20.],egui::Label::new(egui::RichText::new(label).strong()));}ui.end_row();
+                        for item in chunk.grouped_parts(){let part=item.part;
+                            ui.vertical(|ui|{ui.set_width(widths[0]);let response=ui.link(&part.name);self.remember(format!("part.{}",part.id),&response);if response.clicked(){self.open_detail(part.id.clone());}ui.small(item.aliases.join(", "));});
+                            ui.label(item.aliases.len().to_string());
+                            ui.vertical(|ui|{ui.set_width(widths[2]);ui.label(scoped.project.material(&part.material_id).map(|m|m.name.as_str()).unwrap_or(&part.material_id));ui.small(format_measurement(part.thickness,MeasurementKind::Ordinary));});
+                            ui.vertical(|ui|{ui.set_width(widths[3]);ui.label(format!("{} × {}",format_measurement(part.width,MeasurementKind::Ordinary),format_measurement(part.length,MeasurementKind::Ordinary)));ui.small(crate::workshop::grain_label(part.grain,part.allow_rotation));if part.width!=part.finished_width||part.length!=part.finished_length{ui.small(format!("Finished {} × {}",format_measurement(part.finished_width,MeasurementKind::Ordinary),format_measurement(part.finished_length,MeasurementKind::Ordinary)));}});
+                            ui.end_row();
                         }
-                        let mut scene=crate::build_packet::part_scene(project,design,&part.id,true);
-                        self.thumbnail(ui,&mut scene,project,&format!("workshop.build.part.{}",item.aliases.first().map(String::as_str).unwrap_or("part")));
-                        for source in &item.sources {ui.label(format!("{} · {}",aliases.part(&source.id,1).unwrap_or("part"),source.name));self.part_progress_controls(ui,project,source);}
-                    }
+                    });
+                    ui.push_id(("plans.details",&cabinet.id,chunk.title),|ui|{ui.collapsing("Joint, machining & part drawings",|ui| {
+                        for item in chunk.grouped_parts(){let part=item.part;ui.strong(&part.name);
+                            for machining in &part.machining{ui.label(crate::build_packet::format_machining(part,machining));ui.small(&machining.note);
+                                if part.role.to_ascii_lowercase().contains("case-side")&&(machining.kind.contains("rabbet")||machining.kind.contains("groove")){let mut joint=crate::build_packet::joint_scene(part,machining);self.thumbnail(ui,&mut joint,&scoped.project,&format!("plans.joint.{}.{}",part.id,machining.kind));}
+                            }
+                            let mut scene=crate::build_packet::part_scene(&scoped.project,&scoped.design,&part.id,true);self.thumbnail(ui,&mut scene,&scoped.project,&format!("plans.part.{}",part.id));
+                        }
+                    });});
                 });
             }
-            if !sheet.openings.is_empty() {
-                ui.group(|ui| {
-                    ui.heading("Front openings and drawers");
-                    for (index,opening) in sheet.openings.iter().enumerate() {
-                        let dim=|v:Option<Length>|v.map(|n|format_measurement(n,MeasurementKind::MetricCritical)).unwrap_or_else(||"not calculated".into());
-                        ui.label(format!("Opening {} · clear {} × {} · front {} × {} · drawer clear width {} · outside width {} · box height {}",index+1,format_measurement(opening.width,MeasurementKind::Ordinary),format_measurement(opening.height,MeasurementKind::Ordinary),format_measurement(opening.front_width,MeasurementKind::Ordinary),format_measurement(opening.front_height,MeasurementKind::Ordinary),dim(opening.drawer_inside_width),dim(opening.drawer_outside_width),dim(opening.drawer_box_height)));
-                    }
-                });
-            }
-            if !sheet.hardware.is_empty() {
-                ui.group(|ui| {
-                    ui.heading("Applicable hardware");
-                    for usage in &sheet.hardware {
-                        let selected=project.hardware.iter().find(|h|h.id==usage.hardware_id);
-                        ui.label(format!("{} × {} · {}",selected.map(|h|h.name.as_str()).unwrap_or("Unspecified hardware"),usage.quantity,usage.purpose));
-                        if let Some(slide)=selected.and_then(|h|h.slide.as_ref()) { ui.small(format!("Slide dimensions · opening width deduction {} · drawer length {} · minimum depth {} · notch {} × {} · hook {} depth {}.",format_measurement(slide.inside_width_deduction,MeasurementKind::MetricCritical),format_measurement(slide.drawer_length,MeasurementKind::MetricCritical),format_measurement(slide.minimum_depth,MeasurementKind::MetricCritical),format_measurement(slide.notch_width,MeasurementKind::MetricCritical),format_measurement(slide.notch_height,MeasurementKind::MetricCritical),format_measurement(slide.hook_diameter,MeasurementKind::MetricCritical),format_measurement(slide.hook_depth,MeasurementKind::MetricCritical))); }
-                        if let Some(hinge)=selected.and_then(|h|h.hinge.as_ref()) { ui.small(format!("Hinge · overlay {} · cup diameter/depth {} / {} · center from edge {} · opening {} degrees.",format_measurement(hinge.overlay,MeasurementKind::Ordinary),format_measurement(hinge.cup_diameter,MeasurementKind::MetricCritical),format_measurement(hinge.cup_depth,MeasurementKind::MetricCritical),format_measurement(hinge.cup_center_from_edge,MeasurementKind::MetricCritical),hinge.opening_degrees)); }
-                    }
-                });
-            }
-            if !sheet.local_checks.is_empty() {
-                ui.group(|ui| {
-                    ui.heading("Local checks · resolve before relying on these instructions");
-                    for issue in &sheet.local_checks { ui.colored_label(Color32::from_rgb(160,65,24),issue); }
-                });
-            }
+            if !sheet.openings.is_empty(){ui.add_space(14.);ui.heading("Individual drawers & openings");for(index,opening)in sheet.openings.iter().enumerate(){ui.label(format!("{} · clear {} × {} · visible front {} × {}",index+1,format_measurement(opening.width,MeasurementKind::Ordinary),format_measurement(opening.height,MeasurementKind::Ordinary),format_measurement(opening.front_width,MeasurementKind::Ordinary),format_measurement(opening.front_height,MeasurementKind::Ordinary)));if let(Some(inside),Some(outside))=(opening.drawer_inside_width,opening.drawer_outside_width){ui.small(format!("Box inside {} · outside {} · height {}",format_measurement(inside,MeasurementKind::MetricCritical),format_measurement(outside,MeasurementKind::MetricCritical),opening.drawer_box_height.map(|v|format_measurement(v,MeasurementKind::MetricCritical)).unwrap_or_else(||"not calculated".into())));}}}
+            ui.collapsing("Hardware & installation dimensions",|ui|{for usage in &sheet.hardware{let item=scoped.project.hardware_item(&usage.hardware_id);ui.label(format!("{} × {}",usage.quantity,item.map(|h|h.name.as_str()).unwrap_or("Unspecified hardware")));if let Some(slide)=item.and_then(|h|h.slide.as_ref()){ui.small(format!("Width deduction {} · drawer length {} · notch {} × {} · hook bore {} / depth {}",format_measurement(slide.inside_width_deduction,MeasurementKind::MetricCritical),format_measurement(slide.drawer_length,MeasurementKind::MetricCritical),format_measurement(slide.notch_width,MeasurementKind::MetricCritical),format_measurement(slide.notch_height,MeasurementKind::MetricCritical),format_measurement(slide.hook_diameter,MeasurementKind::MetricCritical),format_measurement(slide.hook_depth,MeasurementKind::MetricCritical)));}}});
+            ui.collapsing("Advanced · original recorded physical work",|ui|{for part in scoped.design.parts.iter().filter(|p|p.cabinet_id==cabinet.id){if whole.project.progress.contains_key(&part.id){ui.strong(&part.name);self.part_progress_controls(ui,&whole.project,part);}}});
         });
     }
 
@@ -272,10 +162,8 @@ impl DesignerApp {
                 ),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
-                    ui.add_enabled_ui(false, |ui| {
-                        let mut project_preview = project.clone();
-                        self.paint_scene(ui, scene.clone(), &mut project_preview);
-                    });
+                    let mut project_preview = project.clone();
+                    self.paint_static_scene(ui, scene.clone(), &mut project_preview);
                 },
             );
         });
@@ -284,7 +172,12 @@ impl DesignerApp {
         self.selected = selected;
     }
 
-    fn part_progress_controls(&mut self, ui: &mut egui::Ui, project: &Project, part: &Part) {
+    pub(super) fn part_progress_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Project,
+        part: &Part,
+    ) {
         let record = project.progress.get(&part.id);
         let current = self.session.design.parts.iter().any(|p| p.id == part.id);
         let stale = record.is_some_and(|r| {

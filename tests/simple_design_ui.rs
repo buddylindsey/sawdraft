@@ -1,0 +1,450 @@
+#![cfg(feature = "gui")]
+use cabinet_designer::{
+    defaults, layout,
+    measure::Length,
+    model::*,
+    ui::{DesignerApp, Destination},
+};
+use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
+fn l(value: &str) -> Length {
+    value.parse().unwrap()
+}
+fn fixture() -> DesignerApp {
+    let mut p = defaults::empty_project();
+    p.name = "My house".into();
+    let mut run = Run::new("Sink wall", RunKind::Wall);
+    run.id = "run".into();
+    run.length = l("144");
+    run.fitting_allowance = Length::ZERO;
+    for (id, offset, width) in [("a", "0", "30"), ("b", "30", "36"), ("c", "66", "30")] {
+        let mut c = Cabinet::preset(CabinetKind::Base, id);
+        c.id = id.into();
+        c.offset = l(offset);
+        c.width = l(width);
+        run.cabinets.push(c);
+    }
+    let mut second = Run::new("Other wall", RunKind::Wall);
+    second.y = l("60");
+    p.rooms[0].runs = vec![run, second];
+    let mut app = DesignerApp::new(
+        p,
+        Some(std::env::temp_dir().join(format!("reset-ui-{}.json", uuid::Uuid::new_v4()))),
+    );
+    app.session.path = None;
+    app
+}
+fn frame(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>, size: Vec2) -> String {
+    let output = ctx.run(
+        RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        },
+        |ctx| app.show(ctx),
+    );
+    fn text(s: &egui::Shape, out: &mut String) {
+        match s {
+            egui::Shape::Text(t) => {
+                out.push_str(t.galley.job.text.as_str());
+                out.push('\n');
+            }
+            egui::Shape::Vec(v) => {
+                for s in v {
+                    text(s, out)
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut result = String::new();
+    for shape in output.shapes {
+        text(&shape.shape, &mut result);
+    }
+    result
+}
+fn step(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) {
+    frame(ctx, app, events, Vec2::new(1600., 1000.));
+}
+fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
+    for _ in 0..3 {
+        step(ctx, app, vec![]);
+    }
+    let p = app
+        .widget_rects
+        .get(key)
+        .unwrap_or_else(|| panic!("Missing {key}; {:?}", app.widget_rects.keys()))
+        .center();
+    click_at(ctx, app, p);
+}
+fn click_at(ctx: &egui::Context, app: &mut DesignerApp, p: Pos2) {
+    for pressed in [true, false] {
+        step(
+            ctx,
+            app,
+            vec![
+                Event::PointerMoved(p),
+                Event::PointerButton {
+                    pos: p,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    step(ctx, app, vec![]);
+}
+fn edit(ctx: &egui::Context, app: &mut DesignerApp, key: &str, value: &str) {
+    click(ctx, app, key);
+    step(
+        ctx,
+        app,
+        vec![
+            Event::Key {
+                key: Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers {
+                    ctrl: true,
+                    command: true,
+                    ..Modifiers::NONE
+                },
+            },
+            Event::Text(value.into()),
+            Event::Key {
+                key: Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    step(ctx, app, vec![]);
+}
+#[test]
+fn three_tabs_are_pure_and_the_primary_screen_has_no_management_setup() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    step(&ctx, &mut app, vec![]);
+    let before = app.session.project.clone();
+    for (key, destination) in [
+        ("Shopping", Destination::Shopping),
+        ("Plans", Destination::Plans),
+        ("Design", Destination::Design),
+    ] {
+        click(&ctx, &mut app, &format!("destination.{key}"));
+        assert_eq!(app.destination, destination);
+        assert_eq!(app.session.project, before);
+        assert!(!app.widget_rects.contains_key("destination.Progress"));
+        assert!(
+            !app.widget_rects
+                .keys()
+                .any(|k| k.starts_with("supply.record.") || k.starts_with("workshop.progress."))
+        );
+    }
+    assert!(app.widget_rects["drawing.canvas"].width() > 1000.);
+    assert!(app.widget_rects.contains_key("design.ceiling"));
+    let text = frame(&ctx, &mut app, vec![], Vec2::new(1000., 700.));
+    assert!(!text.contains("First use of widget ID"));
+    assert!(app.widget_rects["drawing.canvas"].height() > 350.);
+    assert!(app.widget_rects["destination.Shopping"].right() <= 1000.);
+    assert!(app.widget_rects["save"].right() <= 1000.);
+}
+#[test]
+fn repeated_front_click_keeps_whole_cabinet_then_deletion_and_refill_use_the_actual_gap() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    step(&ctx, &mut app, vec![]);
+    let front = app.session.project.cabinet("b").unwrap().2.sections[0].fronts[0]
+        .id
+        .clone();
+    click(&ctx, &mut app, &format!("drawing.{front}"));
+    click(&ctx, &mut app, &format!("drawing.{front}"));
+    assert_eq!(app.selected, "b");
+    assert!(app.widget_rects.contains_key("cabinet.width"));
+    let neighbor = app.session.project.cabinet("c").unwrap().2.clone();
+    click(&ctx, &mut app, "cabinet.delete");
+    assert!(app.session.project.cabinet("b").is_none());
+    assert_eq!(app.session.project.cabinet("c").unwrap().2, &neighbor);
+    let gap = layout::gaps(&app.session.project, "run", 0, Length::ZERO, l("36"))
+        .into_iter()
+        .find(|g| g.start == l("30"))
+        .unwrap();
+    assert_eq!(gap.end, l("66"));
+    click(
+        &ctx,
+        &mut app,
+        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+    );
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.ThreeDrawers");
+    edit(&ctx, &mut app, "insert.width", "30");
+    click(&ctx, &mut app, "insert.add");
+    let inserted = app
+        .session
+        .project
+        .cabinet(app.cabinet_id.as_ref().unwrap())
+        .unwrap()
+        .2;
+    assert_eq!(inserted.offset, l("30"));
+    assert_eq!(inserted.width, l("30"));
+    assert_eq!(app.session.project.cabinet("c").unwrap().2, &neighbor);
+    assert!(
+        layout::gaps(&app.session.project, "run", 0, Length::ZERO, l("36"))
+            .iter()
+            .any(|g| g.start == l("60") && g.end == l("66"))
+    );
+}
+#[test]
+fn ceiling_is_local_and_invalid_text_leaves_geometry_accepted() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    step(&ctx, &mut app, vec![]);
+    edit(&ctx, &mut app, "design.ceiling", "8 ft");
+    let room = &app.session.project.rooms[0];
+    assert_eq!(room.runs[0].effective_ceiling(room.ceiling), l("96"));
+    assert_eq!(room.runs[1].effective_ceiling(room.ceiling), l("108"));
+    let before = app.session.project.clone();
+    edit(&ctx, &mut app, "design.ceiling", "garbage");
+    assert_eq!(app.session.project, before);
+    assert!(app.widget_rects.contains_key("error.design.ceiling"));
+}
+#[test]
+fn a_window_added_in_the_simple_flow_keeps_bases_below_usable_and_can_be_edited() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    step(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "opening.menu");
+    click(&ctx, &mut app, "opening.add.window");
+    edit(&ctx, &mut app, "wall.offset", "30");
+    edit(&ctx, &mut app, "wall.width", "36");
+    click(&ctx, &mut app, "wall.add");
+    let opening = app.session.project.rooms[0].obstacles[0].clone();
+    assert_eq!(opening.kind, ObstacleKind::Window);
+    assert_eq!(opening.z, l("42"));
+    assert_eq!(opening.width, l("36"));
+    assert_eq!(app.session.project.cabinet("b").unwrap().2.offset, l("30"));
+    edit(&ctx, &mut app, "wall.sill", "44");
+    assert_eq!(app.session.project.rooms[0].obstacles[0].z, l("44"));
+    click(&ctx, &mut app, "wall.delete");
+    assert!(app.session.project.rooms[0].obstacles.is_empty());
+}
+#[test]
+fn actual_drag_reorders_and_undo_restores_identical_cabinets() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    step(&ctx, &mut app, vec![]);
+    let before = app.session.project.clone();
+    let start = app.widget_rects["drawing.a"].center();
+    let scale = app.widget_rects["drawing.a"].width() / 30.;
+    let end = start + Vec2::new(36. * scale, 0.);
+    step(
+        &ctx,
+        &mut app,
+        vec![
+            Event::PointerMoved(start),
+            Event::PointerButton {
+                pos: start,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    for fraction in [0.1, 0.4, 0.7, 1.] {
+        step(
+            &ctx,
+            &mut app,
+            vec![Event::PointerMoved(start + (end - start) * fraction)],
+        );
+    }
+    step(
+        &ctx,
+        &mut app,
+        vec![
+            Event::PointerMoved(end),
+            Event::PointerButton {
+                pos: end,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    step(&ctx, &mut app, vec![]);
+    assert_eq!(app.session.project.cabinet("b").unwrap().2.offset, l("0"));
+    assert_eq!(app.session.project.cabinet("a").unwrap().2.offset, l("36"));
+    assert_eq!(app.session.project.cabinet("c").unwrap().2.offset, l("66"));
+    click(&ctx, &mut app, "undo");
+    assert_eq!(app.session.project.rooms, before.rooms);
+}
+
+#[test]
+fn free_drag_commits_an_exact_quarter_inch_offset_and_escape_preserves_the_layout() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    app.session.project.rooms[0].runs[0]
+        .cabinets
+        .retain(|c| c.id == "a");
+    app.set_view_for_capture("elevation");
+    for _ in 0..8 {
+        step(&ctx, &mut app, vec![]);
+    }
+    let rect = app.widget_rects["drawing.a"];
+    let start = rect.center();
+    let end = start + Vec2::new(rect.width() / 30. * 7.25, 0.);
+    step(
+        &ctx,
+        &mut app,
+        vec![
+            Event::PointerMoved(start),
+            Event::PointerButton {
+                pos: start,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    step(&ctx, &mut app, vec![Event::PointerMoved(end)]);
+    step(
+        &ctx,
+        &mut app,
+        vec![Event::PointerButton {
+            pos: end,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    step(&ctx, &mut app, vec![]);
+    assert_eq!(
+        app.session.project.cabinet("a").unwrap().2.offset,
+        l("7 1/4")
+    );
+    let before = app.session.project.clone();
+    let rect = app.widget_rects["drawing.a"];
+    let start = rect.center();
+    let end = start + Vec2::new(40., 0.);
+    step(
+        &ctx,
+        &mut app,
+        vec![
+            Event::PointerMoved(start),
+            Event::PointerButton {
+                pos: start,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    step(&ctx, &mut app, vec![Event::PointerMoved(end)]);
+    step(
+        &ctx,
+        &mut app,
+        vec![Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    step(
+        &ctx,
+        &mut app,
+        vec![Event::PointerButton {
+            pos: end,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    assert_eq!(app.session.project, before);
+}
+
+#[test]
+fn upper_and_lower_empty_areas_have_distinct_targets_and_small_screen_actions_stay_visible() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    app.session.project.rooms[0].runs[0].cabinets.clear();
+    step(&ctx, &mut app, vec![]);
+    let run = &app.session.project.rooms[0].runs[0];
+    let lower = layout::gaps(
+        &app.session.project,
+        &run.id,
+        0,
+        Length::ZERO,
+        run.counter_height,
+    )[0]
+    .clone();
+    let upper = layout::gaps(
+        &app.session.project,
+        &run.id,
+        0,
+        run.counter_height + run.upper_gap,
+        run.effective_ceiling(app.session.project.rooms[0].ceiling)
+            - run.counter_height
+            - run.upper_gap,
+    )[0]
+    .clone();
+    assert_ne!(
+        cabinet_designer::drawing::gap_id(&lower),
+        cabinet_designer::drawing::gap_id(&upper)
+    );
+    click(
+        &ctx,
+        &mut app,
+        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&upper)),
+    );
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Upper");
+    click(&ctx, &mut app, "insert.add");
+    assert_eq!(
+        app.session
+            .project
+            .cabinet(app.cabinet_id.as_ref().unwrap())
+            .unwrap()
+            .2
+            .kind,
+        CabinetKind::Upper
+    );
+    for _ in 0..4 {
+        frame(&ctx, &mut app, vec![], Vec2::new(1000., 700.));
+    }
+    assert!(app.widget_rects["cabinet.delete"].bottom() < 680.);
+    assert!(app.widget_rects["drawing.canvas"].width() > 500.);
+}
+
+#[test]
+fn fresh_project_reaches_its_first_cabinet_without_opening_a_navigator_or_needing_fit() {
+    let mut project = defaults::empty_project();
+    project.rooms.clear();
+    let mut app = DesignerApp::new(
+        project,
+        Some(std::env::temp_dir().join(format!("fresh-simple-{}.json", uuid::Uuid::new_v4()))),
+    );
+    app.session.path = None;
+    let ctx = egui::Context::default();
+    step(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "design.room");
+    click(&ctx, &mut app, "space.add_room");
+    click(&ctx, &mut app, "guide.run");
+    assert!(
+        !app.widget_rects.keys().any(|k| k.starts_with("tree.")),
+        "Fresh setup must retain the simple canvas instead of opening a permanent rail"
+    );
+    click(&ctx, &mut app, "design.add");
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.ThreeDrawers");
+    click(&ctx, &mut app, "insert.add");
+    let cabinet = app.cabinet_id.as_ref().unwrap();
+    let bounds = app.widget_rects[&format!("drawing.{cabinet}")];
+    let canvas = app.widget_rects["drawing.canvas"];
+    assert!(canvas.intersects(bounds));
+    assert!(bounds.width() > 60. && bounds.width() < canvas.width());
+    assert!(!app.widget_rects.keys().any(|k| k.starts_with("tree.")));
+}

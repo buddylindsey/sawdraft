@@ -59,31 +59,9 @@ fn zone_overlap(a: &Zone, b: &Zone) -> bool {
         && overlaps(a.z, a.z + a.height, b.z, b.z + b.height)
 }
 fn world(r: &Run, zone: &Zone) -> Zone {
-    let pts = [
-        (zone.x, zone.y),
-        (zone.x + zone.width, zone.y),
-        (zone.x, zone.y + zone.depth),
-        (zone.x + zone.width, zone.y + zone.depth),
-    ]
-    .map(|(x, y)| {
-        let (x, y) = match r.rotation.rem_euclid(360) {
-            90 => (-y, x),
-            180 => (-x, -y),
-            270 => (y, -x),
-            _ => (x, y),
-        };
-        (r.x + x, r.y + y)
-    });
-    let x = pts.iter().map(|p| p.0).min().unwrap();
-    let y = pts.iter().map(|p| p.1).min().unwrap();
-    Zone {
-        x,
-        y,
-        width: pts.iter().map(|p| p.0).max().unwrap() - x,
-        depth: pts.iter().map(|p| p.1).max().unwrap() - y,
-        ..zone.clone()
-    }
+    placement::local_to_room(r, zone)
 }
+
 fn reserve_zone(p: &Project, r: &Run, c: &Cabinet, record: &OperatingClearance) -> Zone {
     let mut zone = placement::envelope(p, r, c);
     let (a, b) = installed_interval(p, c);

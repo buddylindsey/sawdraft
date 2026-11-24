@@ -136,7 +136,7 @@ impl Session {
                             .map(|old| (r, old))
                     });
                 if old.is_some_and(|(r, old)| {
-                    r.ceiling != room.ceiling
+                    old.effective_ceiling(r.ceiling) != run.effective_ceiling(room.ceiling)
                         || old.counter_height != run.counter_height
                         || old.upper_gap != run.upper_gap
                         || old.ceiling_allowance != run.ceiling_allowance

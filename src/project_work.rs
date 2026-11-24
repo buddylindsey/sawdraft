@@ -437,6 +437,9 @@ fn hash(bytes: &[u8]) -> String {
 pub fn source_basis(p: &Project) -> String {
     let mut value = serde_json::to_value(p).expect("serializable project");
     let obj = value.as_object_mut().expect("project object");
+    // v4 adds optional local ceilings, but the format number alone changes no
+    // construction input. Keep existing v3 handoff fingerprints current on Open.
+    obj.insert("format_version".into(), serde_json::json!(3));
     for field in [
         "revision",
         "progress",

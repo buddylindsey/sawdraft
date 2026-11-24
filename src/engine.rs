@@ -269,6 +269,14 @@ impl Builder<'_> {
         }
     }
     fn run(&mut self, room: &Room, run: &Run) {
+        if run.effective_ceiling(room.ceiling) <= Z {
+            self.issue(
+                Severity::Error,
+                &run.id,
+                "ceiling",
+                "Ceiling height must be positive.",
+            );
+        }
         if run.length <= Z {
             self.issue(
                 Severity::Error,
@@ -489,7 +497,7 @@ impl Builder<'_> {
                 "Cabinet width is outside its specified editable limits.",
             );
         }
-        if elevation + h > room.ceiling - run.ceiling_allowance {
+        if elevation + h > run.effective_ceiling(room.ceiling) - run.ceiling_allowance {
             self.issue(
                 Severity::Error,
                 &c.id,
@@ -2106,7 +2114,7 @@ impl Builder<'_> {
                 || panel.mount_height < Z
                 || panel.depth <= Z
                 || panel.height <= Z
-                || panel.mount_height + panel.height > room.ceiling
+                || panel.mount_height + panel.height > run.effective_ceiling(room.ceiling)
             {
                 self.d.parts[index].ready = false;
                 self.issue(Severity::Error,&panel.id,"enclosure","Enclosure panels require a left/right side and positive dimensions within the measured floor/ceiling envelope.");
@@ -2200,16 +2208,8 @@ impl Builder<'_> {
         for run in &room.runs {
             for c in &run.cabinets {
                 let envelope = crate::placement::envelope(self.p, run, c);
-                let x0 = envelope.x;
-                let y0 = envelope.y;
-                let x1 = x0 + envelope.width;
-                let y1 = y0 + envelope.depth;
-                let points =
-                    [(x0, y0), (x0, y1), (x1, y0), (x1, y1)].map(|(x, y)| transform(run, x, y));
-                let bx = points.iter().map(|p| p.0).min().unwrap();
-                let by = points.iter().map(|p| p.1).min().unwrap();
-                let ex = points.iter().map(|p| p.0).max().unwrap();
-                let ey = points.iter().map(|p| p.1).max().unwrap();
+                let zone = crate::placement::local_to_room(run, &envelope);
+                let (bx, by, ex, ey) = (zone.x, zone.y, zone.x + zone.width, zone.y + zone.depth);
                 if bx < Z || by < Z || ex > room.width || ey > room.depth {
                     self.issue(
                         Severity::Error,
@@ -2219,15 +2219,6 @@ impl Builder<'_> {
                     );
                     self.block_cabinet(&c.id);
                 }
-                let zone = Zone {
-                    name: c.name.clone(),
-                    x: bx,
-                    y: by,
-                    z: envelope.z,
-                    width: ex - bx,
-                    depth: ey - by,
-                    height: envelope.height,
-                };
                 for obstacle in &room.obstacles {
                     let cl = obstacle.clearance;
                     let other = Zone {
@@ -2319,16 +2310,6 @@ fn part_intersects(p: &Part, z: &Zone) -> bool {
     }
     true
 }
-fn transform(r: &Run, x: Length, y: Length) -> (Length, Length) {
-    let (x, y) = match r.rotation.rem_euclid(360) {
-        90 => (-y, x),
-        180 => (-x, -y),
-        270 => (y, -x),
-        _ => (x, y),
-    };
-    (r.x + x, r.y + y)
-}
-
 /// The first supported apron construction detail: a single centered apron above doors.
 fn supported_apron(c: &Cabinet) -> Option<&ApronSpec> {
     if c.sinks.len() != 1 || c.sections.len() != 1 {

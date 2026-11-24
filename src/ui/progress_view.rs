@@ -62,7 +62,7 @@ impl DesignerApp {
                 ui.label(format!("{} requirement lines · {} unconfirmed · {} with a physical shortage",supply.rows.len(),supply.rows.iter().filter(|r|!r.recorded).count(),supply.rows.iter().filter(|r|r.physical_shortage>0.).count()));
                 ui.collapsing("Material quantities by type",|ui|{for row in &supply.rows{ui.label(format!("{} · {:.2} available · {:.2} pending · {:.2} still to order · {}",row.name,row.confirmed_available,row.pending,row.to_order,if row.recorded{"recorded"}else{"supply unconfirmed"}));}});
                 ui.small("Pending orders are unavailable to the builder until received. Requirement estimates may remain incomplete while design checks are unresolved.");
-                if self.button(ui,"progress.materials","Review / record Materials"){self.destination=Destination::Materials;}
+                if self.button(ui,"progress.materials","Review / record Materials"){self.destination=Destination::Shopping;self.advanced_shopping=true;}
             });
             ui.group(|ui|{
                 ui.heading("Production · actual recorded work");
@@ -73,7 +73,16 @@ impl DesignerApp {
                 ui.label(format!("Physical pieces · {} required · {} cut (includes assembled) · {} assembled",production.required_parts,production.cut_parts,production.assembled_parts));
                 if production.changed_started_parts>0{ui.strong(format!("{} recorded part groups changed or removed after work started; their original work remains recorded.",production.changed_started_parts));}
                 for cabinet in &production.cabinets{ui.label(format!("{} · {} · cut {}/{} · assembled {}/{} · {} unresolved parts · {} changed started parts",cabinet.name,crate::project_work::production_label(cabinet.state),cabinet.cut_quantity,cabinet.required_quantity,cabinet.assembled_quantity,cabinet.required_quantity,cabinet.unresolved_parts,cabinet.changed_started_parts));}
-                if self.button(ui,"progress.workshop","Open Workshop to record work"){self.destination=Destination::Workshop;self.workshop_tab=WorkshopTab::Assembly;}
+                if self.output_scope==OutputScope::Project {
+                    let removed:Vec<_>=self.session.project.progress.iter().filter(|(id,r)|r.quantities(0).0>0&&!self.session.design.parts.iter().any(|p|p.id==**id)).filter_map(|(_,r)|r.original.clone()).collect();
+                    if !removed.is_empty(){
+                        let history=ui.collapsing(format!("Original recorded work from removed parts ({})",removed.len()),|ui| {
+                            ui.small("These pieces remain recorded on their original dimensions.");
+                            for part in removed {ui.push_id(("removed_work",&part.id),|ui|{ui.strong(&part.name);self.part_progress_controls(ui,&report.project,&part);});}
+                        });self.remember("workshop.removed_work",&history.header_response);
+                    }
+                }
+                if self.button(ui,"progress.workshop","Open cabinet plans"){self.destination=Destination::Plans;self.workshop_tab=WorkshopTab::Assembly;}
             });
         });
     }

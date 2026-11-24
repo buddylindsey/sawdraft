@@ -36,6 +36,9 @@ pub fn parse_project(input: &str) -> Result<Project, String> {
             .collect();
         project.format_version = 3;
     }
+    // Local ceilings are optional; migration inherits each saved room measurement.
+    // No physical facts or accepted geometry change during this format upgrade.
+    project.format_version = 4;
     validate_references(&project)?;
     Ok(project)
 }
@@ -90,13 +93,15 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
 }
 fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     let version = value.get("format_version").and_then(Value::as_u64);
-    if !matches!(version, Some(1) | Some(2) | Some(3)) {
-        return Err("Unsupported format_version. This application reads versions 1, 2 and 3; keep the original file and use a compatible application.".into());
+    if !matches!(version, Some(1) | Some(2) | Some(3) | Some(4)) || (cabinet && version == Some(4))
+    {
+        return Err("Unsupported format_version. This application reads project versions 1 through 4 and cabinet versions 1 through 3; keep the original file and use a compatible application.".into());
     }
     static PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V2_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V2_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V3_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static LEGACY_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static LEGACY_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     let (slot, schema) = match (cabinet, version) {
@@ -115,6 +120,10 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
         (true, Some(2)) => (
             &V2_CABINET,
             include_str!("../schema/cabinet-v2.schema.json"),
+        ),
+        (false, Some(3)) => (
+            &V3_PROJECT,
+            include_str!("../schema/project-v3.schema.json"),
         ),
         (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
         (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),

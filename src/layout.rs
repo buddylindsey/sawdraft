@@ -91,7 +91,7 @@ fn opening_intervals(
 }
 /// Union occupied intervals at the requested vertical band. Touching edges are legal.
 pub fn gaps(p: &Project, run_id: &str, row: u8, z: Length, height: Length) -> Vec<Gap> {
-    let Some((_, r)) = run(p, run_id) else {
+    let Some((room, r)) = run(p, run_id) else {
         return vec![];
     };
     if height <= Z || row > 1 || (row == 1 && r.kind != RunKind::Island) {
@@ -103,6 +103,57 @@ pub fn gaps(p: &Project, run_id: &str, row: u8, z: Length, height: Length) -> Ve
         return vec![];
     }
     let mut spans = opening_intervals(p, r, row, z, height);
+    let [_, origin] = crate::placement::row_origin(p, r, row, Z, Z, Z);
+    let depth_start = r
+        .cabinets
+        .iter()
+        .filter(|c| {
+            c.row == row && {
+                let (bottom, top) = vertical(c);
+                intersects(z, z + height, bottom, top)
+            }
+        })
+        .map(|c| crate::placement::envelope(p, r, c).y)
+        .min()
+        .unwrap_or(origin);
+    let depth = r
+        .cabinets
+        .iter()
+        .filter(|c| {
+            c.row == row && {
+                let (bottom, top) = vertical(c);
+                intersects(z, z + height, bottom, top)
+            }
+        })
+        .map(|c| {
+            let envelope = crate::placement::envelope(p, r, c);
+            envelope.y + envelope.depth - origin
+        })
+        .chain(
+            r.appliance_openings
+                .iter()
+                .filter(|o| {
+                    o.row == row
+                        && intersects(z, z + height, o.mount_height, o.mount_height + o.height)
+                })
+                .map(|o| o.depth),
+        )
+        .max()
+        .unwrap_or_else(|| {
+            if z >= r.counter_height + r.upper_gap {
+                Length::whole(12)
+            } else {
+                Length::whole(24)
+            }
+        })
+        + origin
+        - depth_start;
+    spans.extend(room.obstacles.iter().filter_map(|obstacle| {
+        let o = crate::placement::obstacle_in_run(p, r, row, obstacle)?;
+        (intersects(z, z + height, o.z, o.z + o.height)
+            && crate::placement::obstacle_depth_intersects(obstacle, &o, depth_start, depth))
+        .then_some((o.x, o.x + o.width))
+    }));
     spans.extend(r.cabinets.iter().filter(|c| c.row == row).filter_map(|c| {
         let (a, b) = vertical(c);
         intersects(z, z + height, a, b).then(|| horizontal(p, c))
@@ -153,6 +204,9 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
         return vec![issue(run_id, "Run does not exist")];
     };
     let mut errors = vec![];
+    if r.effective_ceiling(room.ceiling) <= Z {
+        errors.push(issue(&r.id, "Ceiling height must be positive"));
+    }
     if r.length <= Z
         || r.filler_left < Z
         || r.filler_right < Z
@@ -172,7 +226,7 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
             || a < lo
             || b > hi
             || z < Z
-            || top > room.ceiling
+            || top > r.effective_ceiling(room.ceiling)
             || c.row > 1
             || (c.row == 1 && r.kind != RunKind::Island)
         {
@@ -207,12 +261,32 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
                 ),
             ));
         }
+        for obstacle in &room.obstacles {
+            if let Some(o) = crate::placement::obstacle_in_run(p, r, c.row, obstacle)
+                && intersects(a, b, o.x, o.x + o.width)
+                && intersects(z, top, o.z, o.z + o.height)
+                && {
+                    let envelope = crate::placement::envelope(p, r, c);
+                    crate::placement::obstacle_depth_intersects(
+                        obstacle,
+                        &o,
+                        envelope.y,
+                        envelope.depth,
+                    )
+                }
+            {
+                errors.push(issue(
+                    &c.id,
+                    format!("{} overlaps {}", c.name, obstacle.name),
+                ));
+            }
+        }
     }
     for (i, o) in r.appliance_openings.iter().enumerate() {
         if o.offset < lo
             || o.offset + o.width > hi
             || o.mount_height < Z
-            || o.mount_height + o.height > room.ceiling
+            || o.mount_height + o.height > r.effective_ceiling(room.ceiling)
             || o.width <= Z
             || o.height <= Z
             || o.depth <= Z
@@ -220,6 +294,21 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
             || (o.row == 1 && r.kind != RunKind::Island)
         {
             errors.push(issue(&o.id,"Appliance opening must have positive dimensions within the run and floor/ceiling bounds"));
+        }
+        let [_, y] = crate::placement::row_origin(p, r, o.row, o.offset, o.width, Z);
+        for obstacle in &room.obstacles {
+            if let Some(wall) = crate::placement::obstacle_in_run(p, r, o.row, obstacle)
+                && opening_footprints(p, o).iter().any(|(a, b, z, top)| {
+                    intersects(*a, *b, wall.x, wall.x + wall.width)
+                        && intersects(*z, *top, wall.z, wall.z + wall.height)
+                })
+                && crate::placement::obstacle_depth_intersects(obstacle, &wall, y, o.depth)
+            {
+                errors.push(issue(
+                    &o.id,
+                    format!("{} overlaps {}", o.name, obstacle.name),
+                ));
+            }
         }
         for other in r
             .appliance_openings
@@ -278,7 +367,7 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
                 || zone.height <= Z
                 || zone.depth <= Z
                 || o.mount_height + zone.z < Z
-                || o.mount_height + zone.z + zone.height > room.ceiling
+                || o.mount_height + zone.z + zone.height > r.effective_ceiling(room.ceiling)
             {
                 errors.push(issue(&o.id,"Appliance clearance zones need positive dimensions within the floor/ceiling envelope"));
             }
@@ -298,7 +387,7 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
                 || panel.depth <= Z
                 || panel.height <= Z
                 || panel.mount_height < Z
-                || panel.mount_height + panel.height > room.ceiling
+                || panel.mount_height + panel.height > r.effective_ceiling(room.ceiling)
                 || x < lo
                 || x + t > hi
             {
@@ -331,7 +420,7 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
                 || span.width <= Z
                 || span.depth <= Z
                 || top <= Z
-                || top > room.ceiling
+                || top > r.effective_ceiling(room.ceiling)
                 || span.row > 1
                 || (span.row == 1 && r.kind != RunKind::Island)
             {
@@ -418,36 +507,39 @@ fn platform_span(r: &Run, c: &Cabinet) -> PlatformSpan {
 /// Save independent cabinet bases, retaining already explicit singleton edits.
 pub fn materialize_platforms(p: &mut Project) {
     for r in p.rooms.iter_mut().flat_map(|r| &mut r.runs) {
-        let Some(old) = r.platform_spans.clone() else {
-            r.platform_spans = Some(
-                r.cabinets
-                    .iter()
-                    .filter(|c| c.kind != CabinetKind::Upper && r.platform.enabled)
-                    .map(|c| platform_span(r, c))
-                    .collect(),
-            );
-            continue;
-        };
-        let mut spans = vec![];
-        for span in old {
-            if span.members.len() == 1 {
-                if r.cabinets.iter().any(|c| span.members[0] == c.id) {
-                    spans.push(span);
-                }
-            } else {
-                for c in r
-                    .cabinets
-                    .iter()
-                    .filter(|c| c.kind != CabinetKind::Upper && span.members.contains(&c.id))
-                {
-                    let mut own = platform_span(r, c);
-                    own.platform = span.platform.clone();
-                    spans.push(own);
-                }
+        materialize_run_platforms(r);
+    }
+}
+fn materialize_run_platforms(r: &mut Run) {
+    let Some(old) = r.platform_spans.clone() else {
+        r.platform_spans = Some(
+            r.cabinets
+                .iter()
+                .filter(|c| c.kind != CabinetKind::Upper && r.platform.enabled)
+                .map(|c| platform_span(r, c))
+                .collect(),
+        );
+        return;
+    };
+    let mut spans = vec![];
+    for span in old {
+        if span.members.len() == 1 {
+            if r.cabinets.iter().any(|c| span.members[0] == c.id) {
+                spans.push(span);
+            }
+        } else {
+            for c in r
+                .cabinets
+                .iter()
+                .filter(|c| c.kind != CabinetKind::Upper && span.members.contains(&c.id))
+            {
+                let mut own = platform_span(r, c);
+                own.platform = span.platform.clone();
+                spans.push(own);
             }
         }
-        r.platform_spans = Some(spans);
     }
+    r.platform_spans = Some(spans);
 }
 pub fn add_platform_for_cabinet(p: &mut Project, id: &str) -> Result<(), String> {
     let (_, r, c) = p.cabinet(id).ok_or("Cabinet does not exist")?;
@@ -513,6 +605,309 @@ pub fn move_cabinet(p: &Project, id: &str, offset: Length) -> Result<Project, St
     next.cabinet_mut(id).unwrap().offset = offset;
     sync_platform(&mut next, id, &old);
     checked(p, next, &r_id)
+}
+/// One pure candidate for drag preview and drop. Free movement is preferred; crossing
+/// cabinet centers reorders only the smallest intervening block in the same band.
+pub fn move_or_reorder_cabinet(p: &Project, id: &str, offset: Length) -> Result<Project, String> {
+    let free = move_cabinet(p, id, offset);
+    if free.is_ok() {
+        return free;
+    }
+    let (room, r, c) = p.cabinet(id).ok_or("Select a cabinet to move")?;
+    if c.position_locked || c.above_appliance.is_some() {
+        return free;
+    }
+    let (installed_left, installed_right) = installed_horizontal(p, c);
+    if offset - (c.offset - installed_left) < r.filler_left
+        || offset + (installed_right - c.offset) > r.length - r.filler_right - r.fitting_allowance
+    {
+        return free;
+    }
+    let (bottom, top) = vertical(c);
+    let mut band: Vec<_> = r
+        .cabinets
+        .iter()
+        .filter(|other| {
+            let (z, end) = vertical(other);
+            other.row == c.row && intersects(bottom, top, z, end)
+        })
+        .collect();
+    band.sort_by(|a, b| (a.offset, &a.id).cmp(&(b.offset, &b.id)));
+    let from = band.iter().position(|v| v.id == id).unwrap();
+    let center = offset + c.width / 2;
+    let to = band
+        .iter()
+        .filter(|v| {
+            v.id != id && {
+                let other_center = v.offset + v.width / 2;
+                other_center < center || (other_center == center && offset > c.offset)
+            }
+        })
+        .count();
+    if from == to {
+        return free;
+    }
+    let (first, last) = (from.min(to), from.max(to));
+    let block = &band[first..=last];
+    let lo = installed_horizontal(p, block[0]).0;
+    let hi = installed_horizontal(p, block[block.len() - 1]).1;
+    if block.iter().any(|v| {
+        v.position_locked
+            || v.above_appliance.is_some()
+            || v.stack_group.is_some()
+            || r.built_ins
+                .iter()
+                .any(|g| g.columns.iter().any(|col| col.modules.contains(&v.id)))
+    }) {
+        return Err("The crossed cabinets include a locked, stacked or linked assembly".into());
+    }
+    if opening_intervals(p, r, c.row, bottom, top - bottom)
+        .iter()
+        .any(|(a, b)| intersects(lo, hi, *a, *b))
+        || room
+            .obstacles
+            .iter()
+            .filter_map(|obstacle| {
+                crate::placement::obstacle_in_run(p, r, c.row, obstacle).map(|o| (obstacle, o))
+            })
+            .any(|(obstacle, o)| {
+                intersects(lo, hi, o.x, o.x + o.width)
+                    && intersects(bottom, top, o.z, o.z + o.height)
+                    && block.iter().any(|cabinet| {
+                        let envelope = crate::placement::envelope(p, r, cabinet);
+                        crate::placement::obstacle_depth_intersects(
+                            obstacle,
+                            &o,
+                            envelope.y,
+                            envelope.depth,
+                        )
+                    })
+            })
+    {
+        return Err("Reordering cannot cross an appliance or measured wall opening".into());
+    }
+    let gaps: Vec<_> = block
+        .windows(2)
+        .map(|pair| installed_horizontal(p, pair[1]).0 - installed_horizontal(p, pair[0]).1)
+        .collect();
+    if gaps.iter().any(|gap| *gap < Z) {
+        return Err("Correct overlapping cabinets before reordering".into());
+    }
+    let mut order = block.to_vec();
+    let moving = order.remove(from - first);
+    order.insert(to - first, moving);
+    let mut next = p.clone();
+    materialize_run_platforms(run_mut(&mut next, &r.id)?);
+    let mut cursor = lo;
+    for (i, old) in order.iter().enumerate() {
+        let (a, b) = installed_horizontal(p, old);
+        if i > 0 {
+            let previous = order[i - 1];
+            let right_reserve = horizontal(p, previous).1 - installed_horizontal(p, previous).1;
+            let left_reserve = a - horizontal(p, old).0;
+            cursor = cursor + gaps[i - 1].max(right_reserve.max(left_reserve));
+        }
+        next.cabinet_mut(&old.id).unwrap().offset = cursor + old.offset - a;
+        cursor = cursor + b - a;
+        sync_platform(&mut next, &old.id, old);
+    }
+    if cursor > hi {
+        return Err(
+            "The reordered cabinets and their operating reserves do not fit in this space".into(),
+        );
+    }
+    checked(p, next, &r.id)
+}
+/// Add a measured opening on a run's wall plane. A zero-depth plane records no
+/// unmeasured wall thickness, casing or door swing.
+#[allow(clippy::too_many_arguments)]
+pub fn add_wall_opening(
+    p: &Project,
+    run_id: &str,
+    row: u8,
+    kind: ObstacleKind,
+    name: &str,
+    offset: Length,
+    width: Length,
+    height: Length,
+    sill: Length,
+) -> Result<Project, String> {
+    let (room, r) = run(p, run_id).ok_or("Select a run")?;
+    let id = new_id("obstacle");
+    let [x, y] = crate::placement::row_origin(p, r, row, offset, width, Z);
+    let world = crate::placement::local_to_room(
+        r,
+        &Zone {
+            name: name.into(),
+            x,
+            y,
+            z: sill,
+            width,
+            depth: Z,
+            height,
+        },
+    );
+    let mut next = p.clone();
+    next.rooms
+        .iter_mut()
+        .find(|v| v.id == room.id)
+        .unwrap()
+        .obstacles
+        .push(Obstacle {
+            id: id.clone(),
+            name: name.into(),
+            kind,
+            x: world.x,
+            y: world.y,
+            z: sill,
+            width: world.width,
+            depth: world.depth,
+            height,
+            clearance: Z,
+        });
+    let candidate = edit_wall_opening(&next, &r.id, row, &id, offset, width, height, sill)?;
+    for run in &room.runs {
+        checked(p, candidate.clone(), &run.id)?;
+    }
+    Ok(candidate)
+}
+/// Edit the actual room obstacle through run coordinates, preserving source identity
+/// and any already measured depth/clearance.
+#[allow(clippy::too_many_arguments)]
+pub fn edit_wall_opening(
+    p: &Project,
+    run_id: &str,
+    row: u8,
+    obstacle_id: &str,
+    offset: Length,
+    width: Length,
+    height: Length,
+    sill: Length,
+) -> Result<Project, String> {
+    let (room, r) = run(p, run_id).ok_or("Select a run")?;
+    let old = room
+        .obstacles
+        .iter()
+        .find(|o| o.id == obstacle_id)
+        .ok_or("Select a wall opening")?;
+    if !matches!(old.kind, ObstacleKind::Door | ObstacleKind::Window) {
+        return Err("Select a room door or window".into());
+    }
+    if width <= Z
+        || height <= Z
+        || sill < Z
+        || offset < Z
+        || offset + width > r.length
+        || sill + height > r.effective_ceiling(room.ceiling)
+        || row > 1
+        || (row == 1 && r.kind != RunKind::Island)
+        || (old.kind == ObstacleKind::Door && sill != Z)
+    {
+        return Err("Wall opening dimensions must fit the measured run and ceiling; a door starts at the floor".into());
+    }
+    let local = crate::placement::room_to_local(
+        r,
+        &Zone {
+            name: old.name.clone(),
+            x: old.x,
+            y: old.y,
+            z: old.z,
+            width: old.width,
+            depth: old.depth,
+            height: old.height,
+        },
+    );
+    let [x, _] = crate::placement::row_origin(p, r, row, offset, width, Z);
+    let world = crate::placement::local_to_room(
+        r,
+        &Zone {
+            name: old.name.clone(),
+            x,
+            y: local.y,
+            z: sill,
+            width,
+            depth: local.depth,
+            height,
+        },
+    );
+    let mut next = p.clone();
+    let obstacle = next
+        .rooms
+        .iter_mut()
+        .find(|v| v.id == room.id)
+        .unwrap()
+        .obstacles
+        .iter_mut()
+        .find(|o| o.id == obstacle_id)
+        .unwrap();
+    obstacle.x = world.x;
+    obstacle.y = world.y;
+    obstacle.z = sill;
+    obstacle.width = world.width;
+    obstacle.depth = world.depth;
+    obstacle.height = height;
+    // The opening can intersect other runs in this room too.
+    for run in &room.runs {
+        checked(p, next.clone(), &run.id)?;
+    }
+    Ok(next)
+}
+pub fn move_wall_opening(
+    p: &Project,
+    run_id: &str,
+    row: u8,
+    obstacle_id: &str,
+    offset: Length,
+) -> Result<Project, String> {
+    let (room, r) = run(p, run_id).ok_or("Select a run")?;
+    let old = room
+        .obstacles
+        .iter()
+        .find(|o| o.id == obstacle_id)
+        .ok_or("Select a wall opening")?;
+    let local = crate::placement::room_to_local(
+        r,
+        &Zone {
+            name: old.name.clone(),
+            x: old.x,
+            y: old.y,
+            z: old.z,
+            width: old.width,
+            depth: old.depth,
+            height: old.height,
+        },
+    );
+    edit_wall_opening(
+        p,
+        run_id,
+        row,
+        obstacle_id,
+        offset,
+        local.width,
+        old.height,
+        old.z,
+    )
+}
+pub fn delete_wall_opening(p: &Project, obstacle_id: &str) -> Result<Project, String> {
+    if !p
+        .rooms
+        .iter()
+        .flat_map(|room| &room.obstacles)
+        .any(|o| o.id == obstacle_id && matches!(o.kind, ObstacleKind::Door | ObstacleKind::Window))
+    {
+        return Err("Select a room door or window".into());
+    }
+    let mut next = p.clone();
+    for room in &mut next.rooms {
+        room.obstacles.retain(|o| o.id != obstacle_id);
+    }
+    for reserve in &mut next.operating_clearances {
+        if reserve.adjacent_object_id.as_deref() == Some(obstacle_id) {
+            reserve.adjacent_object_id = None;
+            reserve.verified_input_basis = None;
+        }
+    }
+    Ok(next)
 }
 pub fn align_cabinet(
     p: &Project,
@@ -597,7 +992,7 @@ pub fn snap_offset(
     targets.sort_by_key(|x| (*x - candidate).abs());
     match targets
         .into_iter()
-        .find(|x| (*x - candidate).abs() <= tolerance && move_cabinet(p, id, *x).is_ok())
+        .find(|x| (*x - candidate).abs() <= tolerance && move_or_reorder_cabinet(p, id, *x).is_ok())
     {
         Some(x) => (x, Some("Aligned edge or center".into())),
         None => (candidate, None),
@@ -1035,7 +1430,7 @@ pub fn add_fridge_upper(p: &Project, opening_id: &str) -> Result<Project, String
     c.offset = o.offset;
     c.width = o.width;
     c.mount_height = o.mount_height + o.height;
-    c.height = room.ceiling - r.ceiling_allowance - c.mount_height;
+    c.height = r.effective_ceiling(room.ceiling) - r.ceiling_allowance - c.mount_height;
     if c.height <= Z {
         return Err(
             "The refrigerator opening leaves no upper-cabinet height below the ceiling allowance"
@@ -1065,7 +1460,8 @@ pub fn update_linked_uppers(p: &mut Project, run_id: &str) -> Result<(), String>
             .find(|o| o.id == link.opening_id && o.kind == ApplianceKind::Refrigerator)
             .ok_or("Linked refrigerator opening is missing")?;
         let mount = o.mount_height + o.height;
-        let top = link.top_height.unwrap_or(room.ceiling) - link.ceiling_allowance;
+        let top =
+            link.top_height.unwrap_or(r.effective_ceiling(room.ceiling)) - link.ceiling_allowance;
         let offset = match link.alignment {
             Alignment::Left => o.offset,
             Alignment::Center => o.offset + (o.width - old.width) / 2,
@@ -1129,7 +1525,7 @@ fn group<'a>(p: &'a Project, id: &str) -> Option<(&'a Room, &'a Run, &'a BuiltIn
 }
 pub fn add_built_in(p: &Project, run_id: &str) -> Result<Project, String> {
     let (room, r) = run(p, run_id).ok_or("Select a run for the built-in")?;
-    let gap = gaps(p, run_id, 0, Z, room.ceiling)
+    let gap = gaps(p, run_id, 0, Z, r.effective_ceiling(room.ceiling))
         .into_iter()
         .find(|g| g.end - g.start >= Length::whole(12))
         .ok_or("No floor-to-ceiling gap fits a built-in")?;
@@ -1153,7 +1549,7 @@ pub fn add_built_in(p: &Project, run_id: &str) -> Result<Project, String> {
         offset: gap.start,
         width,
         depth: lower.depth,
-        height: room.ceiling,
+        height: r.effective_ceiling(room.ceiling),
         base_height: if r.platform.enabled {
             r.platform.height
         } else {
@@ -1182,7 +1578,7 @@ pub fn resize_built_in(p: &Project, id: &str) -> Result<Project, String> {
     let mut next = p.clone();
     materialize_platforms(&mut next);
     let height = if g.auto_height {
-        room.ceiling
+        r.effective_ceiling(room.ceiling)
     } else {
         g.height
     };
@@ -1195,7 +1591,7 @@ pub fn resize_built_in(p: &Project, id: &str) -> Result<Project, String> {
         || g.depth <= Z
         || clear_height <= Z
         || clear_width <= Z
-        || height > room.ceiling
+        || height > r.effective_ceiling(room.ceiling)
         || g.base_height < Z
         || g.top_trim < Z
         || g.ceiling_allowance < Z

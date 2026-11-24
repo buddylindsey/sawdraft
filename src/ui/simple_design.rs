@@ -1,0 +1,779 @@
+//! The everyday homeowner workflow. Domain changes still use the project operations.
+use super::*;
+use crate::{layout, project_work};
+
+pub(super) struct WallDraft {
+    kind: ObstacleKind,
+    name: String,
+    offset: Length,
+    width: Length,
+    height: Length,
+    sill: Length,
+}
+impl DesignerApp {
+    pub(super) fn simple_run_toolbar(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        ui.horizontal_wrapped(|ui| {
+            let rooms = project.rooms.clone();
+            let room_name = rooms
+                .iter()
+                .find(|r| r.id == self.room_id)
+                .map(|r| r.name.as_str())
+                .unwrap_or("Choose room");
+            let r = egui::ComboBox::from_id_salt("design_room")
+                .width(135.)
+                .selected_text(room_name)
+                .show_ui(ui, |ui| {
+                    for room in &rooms {
+                        let r = ui.selectable_label(room.id == self.room_id, &room.name);
+                        self.remember(format!("room.{}", room.id), &r);
+                        if r.clicked() {
+                            self.select(room.id.clone());
+                            self.workspace = Workspace::Elevation;
+                            self.show_details = Some(false);
+                        }
+                    }
+                    ui.separator();
+                    if self.button(ui, "space.add_room", "+ New room") {
+                        self.status = "add-room-request".into();
+                    }
+                });
+            self.remember("design.room", &r.response);
+            if let Some(room) = rooms.iter().find(|r| r.id == self.room_id) {
+                let run_name = room
+                    .runs
+                    .iter()
+                    .find(|r| r.id == self.run_id)
+                    .map(|r| r.name.as_str())
+                    .unwrap_or("Choose run");
+                let r = egui::ComboBox::from_id_salt("design_run")
+                    .width(140.)
+                    .selected_text(run_name)
+                    .show_ui(ui, |ui| {
+                        for run in &room.runs {
+                            let r = ui.selectable_label(run.id == self.run_id, &run.name);
+                            self.remember(format!("run.{}", run.id), &r);
+                            if r.clicked() {
+                                self.select(run.id.clone());
+                                self.workspace = Workspace::Elevation;
+                                self.show_details = Some(false);
+                            }
+                        }
+                        ui.separator();
+                        if self.button(ui, "space.add_run", "+ Straight run") {
+                            self.status = "add-run-request".into();
+                        }
+                        if self.button(ui, "space.add_island", "+ Island") {
+                            self.status = "add-island-request".into();
+                        }
+                    });
+                self.remember("design.run", &r.response);
+            }
+            if let Some((room, run)) = layout::run(project, &self.run_id) {
+                let inherited = room.ceiling;
+                let run_id = run.id.clone();
+                let mut length = run.length;
+                let mut ceiling = run.effective_ceiling(inherited);
+                self.length(ui, "design.run_length", "Run length", &mut length);
+                if ceiling.inches() % 12. == 0. {
+                    self.buffers
+                        .entry("design.ceiling".into())
+                        .or_insert_with(|| format!("{:.0} ft", ceiling.inches() / 12.));
+                }
+                self.length(ui, "design.ceiling", "Ceiling height", &mut ceiling);
+                if let Some(run) = project
+                    .rooms
+                    .iter_mut()
+                    .flat_map(|r| &mut r.runs)
+                    .find(|r| r.id == run_id)
+                {
+                    run.length = length;
+                    if ceiling != run.effective_ceiling(inherited) {
+                        run.ceiling_override = Some(ceiling);
+                    }
+                }
+                if self.button(ui, "design.add", "+ Add cabinet") {
+                    self.begin_add(project);
+                }
+                let add = ui.menu_button("+ Add opening", |ui| {
+                    for (key, label, kind) in [
+                        ("door", "Room door", ObstacleKind::Door),
+                        ("window", "Window", ObstacleKind::Window),
+                    ] {
+                        if self.button(ui, &format!("opening.add.{key}"), label) {
+                            self.start_wall_opening(kind);
+                            ui.close();
+                        }
+                    }
+                    ui.separator();
+                    if self.button(ui, "opening.add.appliance", "Appliance / reserved space") {
+                        self.begin_add(project);
+                        ui.close();
+                    }
+                });
+                self.remember("opening.menu", &add.response);
+                let more = ui.menu_button("…", |ui| {
+                    if self.button(ui, "space.run_details", "Run name & fitting") {
+                        self.select(self.run_id.clone());
+                        self.show_details = Some(true);
+                        ui.close();
+                    }
+                    if self.button(ui, "space.room_details", "Room name & dimensions") {
+                        self.select(self.room_id.clone());
+                        self.show_details = Some(true);
+                        ui.close();
+                    }
+                    let r = ui.checkbox(&mut self.snap_enabled, "Snap to edges");
+                    self.remember("layout.snap", &r);
+                    let mut details = self.show_details.unwrap_or(false);
+                    let r = ui.checkbox(&mut details, "Show editor");
+                    self.remember("panels.details", &r);
+                    if r.changed() {
+                        self.show_details = Some(details);
+                    }
+                });
+                self.remember("space.menu", &more.response);
+            } else if self.button(ui, "guide.run", "+ Add your first run") {
+                self.add_run(project, RunKind::Wall);
+                self.show_details = Some(false);
+            }
+        });
+    }
+
+    pub(super) fn simple_inspector(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        self.widget_rects
+            .insert("details.viewport".into(), ui.clip_rect());
+        if self.wall_inspector(ui, project) || self.simple_appliance_inspector(ui, project) {
+            return;
+        }
+        if self.cabinet_id.is_none() {
+            self.inspector_contents(ui, project);
+            return;
+        }
+        let id = self.cabinet_id.clone().unwrap();
+        if self.selected != id {
+            // Component editing is intentional, reached from Drawer sizes or detailed inspection.
+            if self.button(ui, "details.parent", "← Whole cabinet") {
+                self.select(id.clone());
+            }
+            self.drawer_properties(ui, project);
+            return;
+        }
+        let Some((_, run, cabinet)) = project.cabinet(&id) else {
+            return;
+        };
+        let automatic = cabinet.kind == CabinetKind::Upper
+            && run.auto_upper_height
+            && cabinet.above_appliance.is_none();
+        let linked = cabinet.above_appliance.is_some();
+        let mut cabinet = cabinet.clone();
+        ui.heading(&cabinet.name);
+        ui.add_space(8.);
+        self.cabinet_preview(
+            ui,
+            project,
+            &id,
+            if ui.ctx().content_rect().height() < 800. {
+                100.
+            } else {
+                145.
+            },
+        );
+        ui.add_space(10.);
+        let r = ui
+            .add(egui::TextEdit::singleline(&mut cabinet.name).desired_width(ui.available_width()));
+        self.remember("cabinet.name", &r);
+        self.length(ui, "cabinet.width", "Width", &mut cabinet.width);
+        if automatic {
+            ui.horizontal(|ui| {
+                ui.label("Height");
+                ui.strong(self.dimension(cabinet.height));
+            });
+            if self.button(ui, "cabinet.manual_height", "Edit height manually")
+                && let Some(run) = project
+                    .rooms
+                    .iter_mut()
+                    .flat_map(|r| &mut r.runs)
+                    .find(|r| r.id == self.run_id)
+            {
+                run.auto_upper_height = false;
+            }
+        } else if !linked {
+            self.length(ui, "cabinet.height", "Height", &mut cabinet.height);
+        } else {
+            ui.label(format!(
+                "Height {} · follows refrigerator",
+                self.dimension(cabinet.height)
+            ));
+        }
+        self.length(ui, "cabinet.depth", "Depth", &mut cabinet.depth);
+        if cabinet.kind == CabinetKind::Upper {
+            self.length(
+                ui,
+                "cabinet.mount",
+                "Above floor",
+                &mut cabinet.mount_height,
+            );
+        }
+        ui.add_space(8.);
+        if cabinet.sections.len() == 1 && cabinet.kind != CabinetKind::Sink {
+            let fronts = &cabinet.sections[0].fronts;
+            let current = if fronts.len() == 3 && fronts.iter().all(|f| f.kind == FrontKind::Drawer)
+            {
+                0
+            } else if fronts.len() == 2
+                && fronts[0].kind == FrontKind::Drawer
+                && fronts[1].kind == FrontKind::DoorPair
+            {
+                1
+            } else if fronts.len() == 1 && fronts[0].kind == FrontKind::DoorPair {
+                2
+            } else {
+                3
+            };
+            let mut choice = current;
+            let response = egui::ComboBox::from_id_salt("cabinet.fronts")
+                .width(ui.available_width())
+                .selected_text(
+                    [
+                        "Fronts: 3 drawers",
+                        "Fronts: drawer above doors",
+                        "Fronts: doors",
+                        "Fronts: custom",
+                    ][current],
+                )
+                .show_ui(ui, |ui| {
+                    for (index, label) in ["3 drawers", "Drawer above doors", "Doors"]
+                        .iter()
+                        .enumerate()
+                    {
+                        let r = ui.selectable_value(&mut choice, index, *label);
+                        self.remember(format!("cabinet.fronts.{index}"), &r);
+                    }
+                });
+            self.remember("cabinet.fronts", &response.response);
+            if choice != current {
+                cabinet.sections[0].fronts = match choice {
+                    0 => (0..3).map(|_| Front::new(FrontKind::Drawer)).collect(),
+                    1 => {
+                        let mut drawer = Front::new(FrontKind::Drawer);
+                        drawer.height = Some(l("6"));
+                        vec![drawer, Front::new(FrontKind::DoorPair)]
+                    }
+                    _ => vec![Front::new(FrontKind::DoorPair)],
+                };
+            }
+        }
+        if let Some(target) = project.cabinet_mut(&id) {
+            *target = cabinet.clone();
+        }
+        let drawers = ui.collapsing("Drawer sizes", |ui| {
+            for (index, front) in cabinet
+                .sections
+                .iter_mut()
+                .flat_map(|s| &mut s.fronts)
+                .enumerate()
+                .filter(|(_, f)| f.kind == FrontKind::Drawer)
+            {
+                ui.strong(format!("Drawer {}", index + 1));
+                self.optional_length(
+                    ui,
+                    &format!("front.{}.height", front.id),
+                    "Front height (auto)",
+                    &mut front.height,
+                );
+                self.optional_length(
+                    ui,
+                    &format!("front.{}.box_height", front.id),
+                    "Box height (auto)",
+                    &mut front.drawer_height,
+                );
+                self.optional_length(
+                    ui,
+                    &format!("front.{}.depth", front.id),
+                    "Box depth (auto)",
+                    &mut front.drawer_depth,
+                );
+                if self.button(
+                    ui,
+                    &format!("cabinet.drawer.{}", front.id),
+                    "More drawer details",
+                ) {
+                    self.select(front.id.clone());
+                }
+            }
+        });
+        self.remember("cabinet.drawer_sizes", &drawers.header_response);
+        if let Some(target) = project.cabinet_mut(&id) {
+            *target = cabinet;
+        }
+        let details = ui.collapsing("Position & construction", |ui| {
+            if let Some(c) = project.cabinet_mut(&id) {
+                self.length(ui, "cabinet.offset", "From run start", &mut c.offset);
+            }
+            if self.button(ui, "cabinet.inspect", "All sides & parts") {
+                self.open_detail(id.clone());
+            }
+            let advanced = ui.collapsing("Advanced cabinet settings", |ui| {
+                ui.push_id("advanced_cabinet", |ui| {
+                    self.properties(ui, project);
+                    self.operating_clearance_editor(ui, project);
+                });
+            });
+            self.remember("cabinet.advanced", &advanced.header_response);
+        });
+        self.remember("cabinet.more", &details.header_response);
+    }
+
+    pub(super) fn simple_cabinet_actions(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        let Some(id) = self.cabinet_id.clone() else {
+            return;
+        };
+        let mut duplicate = false;
+        let mut delete = false;
+        ui.horizontal(|ui| {
+            duplicate = self.button(ui, "cabinet.duplicate", "Duplicate");
+            delete = self.button(ui, "cabinet.delete", "Delete");
+        });
+        if duplicate {
+            self.simple_duplicate(project, &id);
+        }
+        if delete || self.status == "remove-request" {
+            match layout::delete_cabinet(project, &id) {
+                Ok(next) => {
+                    *project = next;
+                    self.cabinet_id = None;
+                    self.selected = self.run_id.clone();
+                    self.show_details = Some(false);
+                    self.status =
+                        "Cabinet deleted. Click the empty space to add something else.".into();
+                }
+                Err(error) => self.status = error,
+            }
+        }
+    }
+
+    fn simple_duplicate(&mut self, project: &mut Project, id: &str) {
+        let Some((_, run, c)) = project.cabinet(id) else {
+            return;
+        };
+        let run_id = run.id.clone();
+        let mut c = c.clone();
+        renew_cabinet(&mut c);
+        c.stack_group = None;
+        c.above_appliance = None;
+        c.name.push_str(" copy");
+        let gaps = layout::gaps(project, &run_id, c.row, c.mount_height, c.height);
+        for gap in gaps {
+            if let Ok(fit) = layout::fit_cabinet_to_gap(project, &gap, &c)
+                && fit.width >= c.width
+            {
+                c.offset = fit.offset;
+                let id = c.id.clone();
+                if let Ok(next) =
+                    layout::place_in_gap(project, &gap, &layout::GapItem::cabinet(c.clone()))
+                {
+                    *project = next;
+                    self.selected = id.clone();
+                    self.cabinet_id = Some(id);
+                    self.status = "Cabinet duplicated.".into();
+                    return;
+                }
+            }
+        }
+        self.status =
+            "No empty opening fits this duplicate. Make space or add a longer run first.".into();
+    }
+
+    pub(super) fn start_wall_opening(&mut self, kind: ObstacleKind) {
+        self.clear_input_drafts();
+        self.wall_dialog = Some(WallDraft {
+            kind,
+            name: if kind == ObstacleKind::Door {
+                "Room door"
+            } else {
+                "Window"
+            }
+            .into(),
+            offset: self.selected_gap.as_ref().map_or(Length::ZERO, |g| g.start),
+            width: l(if kind == ObstacleKind::Door {
+                "36"
+            } else {
+                "48"
+            }),
+            height: l(if kind == ObstacleKind::Door {
+                "80"
+            } else {
+                "36"
+            }),
+            sill: l(if kind == ObstacleKind::Door {
+                "0"
+            } else {
+                "42"
+            }),
+        });
+    }
+
+    pub(super) fn wall_opening_dialog(&mut self, ctx: &egui::Context, project: &mut Project) {
+        let Some(mut draft) = self.wall_dialog.take() else {
+            return;
+        };
+        let mut close = false;
+        egui::Window::new(if draft.kind == ObstacleKind::Door {
+            "Add room door"
+        } else {
+            "Add window"
+        })
+        .collapsible(false)
+        .resizable(false)
+        .default_width(350.)
+        .show(ctx, |ui| {
+            let r = ui.text_edit_singleline(&mut draft.name);
+            self.remember("wall.name", &r);
+            self.length(ui, "wall.offset", "From run start", &mut draft.offset);
+            self.length(ui, "wall.width", "Width", &mut draft.width);
+            self.length(ui, "wall.height", "Height", &mut draft.height);
+            if draft.kind == ObstacleKind::Window {
+                self.length(ui, "wall.sill", "Above floor", &mut draft.sill);
+            }
+            ui.add_space(8.);
+            if self.button(ui, "wall.add", "Add opening") {
+                match layout::add_wall_opening(
+                    project,
+                    &self.run_id,
+                    self.face,
+                    draft.kind,
+                    &draft.name,
+                    draft.offset,
+                    draft.width,
+                    draft.height,
+                    draft.sill,
+                ) {
+                    Ok(next) => {
+                        let id = next
+                            .rooms
+                            .iter()
+                            .flat_map(|r| &r.obstacles)
+                            .find(|o| {
+                                !project
+                                    .rooms
+                                    .iter()
+                                    .flat_map(|r| &r.obstacles)
+                                    .any(|old| old.id == o.id)
+                            })
+                            .map(|o| o.id.clone());
+                        *project = next;
+                        if let Some(id) = id {
+                            self.selected = id;
+                            self.cabinet_id = None;
+                            self.show_details = Some(true);
+                        }
+                        close = true;
+                        self.status = "Wall opening added.".into();
+                    }
+                    Err(error) => {
+                        self.status = error;
+                    }
+                }
+            }
+            if !self.status.is_empty() {
+                ui.small(&self.status);
+            }
+            close |= self.button(ui, "wall.cancel", "Cancel");
+        });
+        close |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if !close {
+            self.wall_dialog = Some(draft);
+        }
+    }
+
+    fn simple_appliance_inspector(&mut self, ui: &mut egui::Ui, project: &mut Project) -> bool {
+        let Some((run_id, opening)) = project.rooms.iter().flat_map(|r| &r.runs).find_map(|run| {
+            run.appliance_openings
+                .iter()
+                .find(|o| o.id == self.selected && !o.reserved_space)
+                .map(|o| (run.id.clone(), o.clone()))
+        }) else {
+            return false;
+        };
+        ui.heading(&opening.name);
+        let id = opening.id.clone();
+        if let Some(item) = project
+            .rooms
+            .iter_mut()
+            .flat_map(|r| &mut r.runs)
+            .find(|r| r.id == run_id)
+            .and_then(|r| r.appliance_openings.iter_mut().find(|o| o.id == id))
+        {
+            let r = ui.text_edit_singleline(&mut item.name);
+            self.remember("layout.opening.name", &r);
+            self.length(ui, "layout.opening.width", "Opening width", &mut item.width);
+            self.length(ui, "layout.opening.height", "Height", &mut item.height);
+            self.length(ui, "layout.opening.depth", "Depth", &mut item.depth);
+            self.length(
+                ui,
+                "layout.opening.offset",
+                "From run start",
+                &mut item.offset,
+            );
+        }
+        let linked = project
+            .rooms
+            .iter()
+            .flat_map(|r| &r.runs)
+            .flat_map(|r| &r.cabinets)
+            .find(|c| {
+                c.above_appliance
+                    .as_ref()
+                    .is_some_and(|link| link.opening_id == id)
+            })
+            .map(|c| (c.id.clone(), c.name.clone()));
+        if opening.kind == ApplianceKind::Refrigerator {
+            if let Some((cabinet_id, name)) = &linked {
+                if self.button(
+                    ui,
+                    "layout.opening.inspect_fridge_upper",
+                    &format!("Edit {name}"),
+                ) {
+                    self.select(cabinet_id.clone());
+                }
+            } else if self.button(
+                ui,
+                "layout.opening.add_fridge_upper",
+                "Add cabinet above refrigerator",
+            ) {
+                match layout::add_fridge_upper(project, &id) {
+                    Ok(next) => self.proposal(next, true),
+                    Err(error) => self.status = error,
+                }
+            }
+        }
+        let advanced = ui.collapsing("Appliance details & clearances", |ui| {
+            ui.push_id("advanced_appliance", |ui| {
+                self.layout_properties(ui, project);
+            });
+        });
+        self.remember("opening.advanced", &advanced.header_response);
+        if linked.is_none() && self.button(ui, "layout.opening.delete", "Delete opening") {
+            for run in project.rooms.iter_mut().flat_map(|r| &mut r.runs) {
+                run.appliance_openings.retain(|o| o.id != id);
+            }
+            self.selected = run_id;
+            self.show_details = Some(false);
+        }
+        true
+    }
+
+    fn wall_inspector(&mut self, ui: &mut egui::Ui, project: &mut Project) -> bool {
+        let Some((_, run)) = layout::run(project, &self.run_id) else {
+            return false;
+        };
+        let Some(obstacle) = project
+            .rooms
+            .iter()
+            .flat_map(|r| &r.obstacles)
+            .find(|o| o.id == self.selected)
+            .cloned()
+        else {
+            return false;
+        };
+        let Some(zone) = crate::placement::raw_obstacle_in_run(project, run, self.face, &obstacle)
+        else {
+            return false;
+        };
+        if !matches!(obstacle.kind, ObstacleKind::Door | ObstacleKind::Window) {
+            return false;
+        }
+        let title = if obstacle.kind == ObstacleKind::Door {
+            "Room door"
+        } else {
+            "Window"
+        };
+        ui.heading(title);
+        let mut name = obstacle.name.clone();
+        let response = ui.text_edit_singleline(&mut name);
+        self.remember("wall.name", &response);
+        let mut offset = zone.x;
+        let mut width = zone.width;
+        let mut height = obstacle.height;
+        let mut sill = obstacle.z;
+        self.length(ui, "wall.offset", "From run start", &mut offset);
+        self.length(ui, "wall.width", "Width", &mut width);
+        self.length(ui, "wall.height", "Height", &mut height);
+        if obstacle.kind == ObstacleKind::Window {
+            self.length(ui, "wall.sill", "Above floor", &mut sill);
+        }
+        if (offset, width, height, sill) != (zone.x, zone.width, obstacle.height, obstacle.z) {
+            match layout::edit_wall_opening(
+                project,
+                &self.run_id,
+                self.face,
+                &obstacle.id,
+                offset,
+                width,
+                height,
+                sill,
+            ) {
+                Ok(next) => *project = next,
+                Err(error) => self.reject_edit(&error),
+            }
+        }
+        if name != obstacle.name
+            && let Some(o) = project
+                .rooms
+                .iter_mut()
+                .flat_map(|r| &mut r.obstacles)
+                .find(|o| o.id == obstacle.id)
+        {
+            o.name = name;
+        }
+        ui.add_space(16.);
+        if self.button(ui, "wall.delete", "Delete opening") {
+            match layout::delete_wall_opening(project, &obstacle.id) {
+                Ok(next) => {
+                    *project = next;
+                    self.selected = self.run_id.clone();
+                    self.show_details = Some(false);
+                }
+                Err(error) => self.status = error,
+            }
+        }
+        true
+    }
+
+    pub(super) fn cabinet_preview(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Project,
+        id: &str,
+        height: f32,
+    ) {
+        let Some((_, _, c)) = project.cabinet(id) else {
+            return;
+        };
+        let (area, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
+        let scale = ((area.width() - 20.) / c.width.inches() as f32)
+            .min((height - 10.) / c.height.inches() as f32);
+        let size = Vec2::new(
+            c.width.inches() as f32 * scale,
+            c.height.inches() as f32 * scale,
+        );
+        let rect = Rect::from_center_size(area.center(), size);
+        let painter = ui.painter_at(area);
+        super::elevation_view::paint_cabinet_face(
+            &painter,
+            rect,
+            c,
+            project,
+            &self.session.design,
+            false,
+            self.walnut_texture.as_ref(),
+        );
+    }
+
+    pub(super) fn simple_shopping(&mut self, ui: &mut egui::Ui) {
+        if self.advanced_shopping {
+            if self.button(ui, "shopping.back", "← Simple shopping list") {
+                self.advanced_shopping = false;
+            }
+            self.shopping_purchases(ui);
+            return;
+        }
+
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("Shopping list");
+            if self.button(ui, "shopping.print", "Print / export shopping list") {
+                self.export();
+            }
+            if self.button(ui, "project.catalog", "Materials & prices…") {
+                self.selected = self.session.project.id.clone();
+                self.cabinet_id = None;
+                self.show_details = Some(true);
+            }
+        });
+        let report = match self.cached_reports(false) {
+            Ok(r) => r,
+            Err(error) => {
+                ui.label(error);
+                return;
+            }
+        };
+        let buying = project_work::procurement(
+            &report.project,
+            &report.design,
+            &report.cuts,
+            &report.estimate,
+            &self.output_target,
+        );
+        let money = |amount: Option<i64>| {
+            amount
+                .map(|c| format!("{} {:.2}", report.project.currency, c as f64 / 100.))
+                .unwrap_or_else(|| "Price needed".into())
+        };
+        ui.label(format!("{} · {}", self.scope_kind(), self.scope_name()));
+        ui.add_space(8.);
+        let sheets = buying
+            .rows
+            .iter()
+            .filter(|r| matches!(r.basis, SupplyBasis::Sheet { .. }))
+            .map(|r| r.purchase_coverage)
+            .sum::<f64>();
+        let bf = buying
+            .rows
+            .iter()
+            .map(|r| r.purchase_board_feet)
+            .sum::<f64>();
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(format!("{sheets:.0} sheets"));
+            ui.separator();
+            ui.strong(format!("{bf:.2} board ft"));
+            ui.separator();
+            ui.strong(format!(
+                "Estimated cost: {}",
+                money(buying.total_cost_cents)
+            ));
+        });
+        if buying.total_cost_cents.is_none() {
+            ui.colored_label(
+                Color32::from_rgb(149, 83, 34),
+                format!(
+                    "{} known. Some prices or construction details still need attention.",
+                    money(Some(buying.known_cost_cents))
+                ),
+            );
+        }
+        ui.add_space(12.);
+        egui::ScrollArea::vertical().id_salt("shopping_scroll").show(ui,|ui| {
+            self.widget_rects.insert("shopping.viewport".into(),ui.clip_rect());
+            for (group,title) in [(0,"Plywood & sheet goods"),(1,"Hardwood"),(2,"Hardware")] {
+                let rows:Vec<_>=buying.rows.iter().filter(|r|match group {0=>matches!(r.basis,SupplyBasis::Sheet{..}),1=>matches!(r.basis,SupplyBasis::BulkBoardFeet{..}|SupplyBasis::Board{..}),_=>matches!(r.basis,SupplyBasis::Hardware{..})}).collect();
+                if rows.is_empty(){continue;}
+                ui.heading(title);ui.add_space(6.);
+                for row in rows {
+                    ui.push_id(&row.id,|ui| {egui::Frame::group(ui.style()).inner_margin(14.).show(ui,|ui| {
+                        ui.set_min_width((ui.available_width()-4.).max(100.));
+                        ui.horizontal_wrapped(|ui|{ui.label(egui::RichText::new(project_work::purchase_instruction(row)).strong().size(18.));ui.label(money(row.net_cost_cents));});
+                        ui.label(&row.name);
+                        let spec=match &row.basis {
+                            SupplyBasis::Sheet{thickness,width,length,..}=>format!("{} thick · {} × {} sheets",self.dimension(*thickness),self.dimension(*width),self.dimension(*length)),
+                            SupplyBasis::BulkBoardFeet{rough_thickness,..}=>format!("{} rough · allowance included",self.dimension(*rough_thickness)),
+                            SupplyBasis::Board{rough_thickness,width,length,..}=>format!("{} rough · measured {} × {}",self.dimension(*rough_thickness),self.dimension(*width),self.dimension(*length)),
+                            SupplyBasis::Hardware{package_quantity,..}=>format!("{} · {} per priced package",project_work::supply_unit(&row.basis),package_quantity),
+                        };ui.small(spec);
+                        if row.recorded{ui.small(format!("Required {:.2} · available {:.2} · pending {:.2} · still to order {:.2} {}",row.required,row.confirmed_available,row.pending,row.to_order,project_work::supply_unit(&row.basis)));}
+                        let details=ui.collapsing("Details",|ui| {
+                            ui.label(format!("Required {:.2} {}",row.required,project_work::supply_unit(&row.basis)));
+                            if row.minimum_blank_length>Length::ZERO{ui.label(format!("Select usable stock at least {} wide × {} long for the largest blanks. Volume is an estimate, not an exact board layout.",self.dimension(row.minimum_blank_width),self.dimension(row.minimum_blank_length)));}
+                            if row.unfulfilled_order>0.{ui.colored_label(Color32::from_rgb(149,83,34),"Known supplier offers do not cover all required material.");}
+                            for offer in &row.offers{ui.label(format!("{} · {} packages · {}",offer.name,offer.purchase_quantity,money(offer.cost_cents)));}
+                        });self.remember(format!("shopping.details.{}",row.id),&details.header_response);
+                    });});ui.add_space(8.);
+                }
+                ui.add_space(12.);
+            }
+            if buying.rows.is_empty(){ui.label("Add cabinets in Design to calculate your shopping list.");}
+            if !buying.issues.is_empty(){ui.collapsing(format!("Items to check ({})",buying.issues.len()),|ui|{for issue in &buying.issues{ui.label(issue);}});}
+            if self.button(ui,"shopping.advanced","Advanced purchasing & recorded supply…") {self.advanced_shopping=true;}
+        });
+    }
+}

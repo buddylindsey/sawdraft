@@ -217,6 +217,9 @@ pub struct Run {
     pub x: Length,
     pub y: Length,
     pub rotation: i32,
+    /// Local measured ceiling; absent values inherit the room measurement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ceiling_override: Option<Length>,
     pub length: Length,
     pub row_gap: Length,
     #[serde(default)]
@@ -862,7 +865,7 @@ impl Project {
             std::sync::LazyLock::new(HardwoodPurchasing::default);
         self.hardwood_purchasing
             .get(material_id)
-            .or_else(|| (self.format_version == 3).then_some(&*DEFAULT_BULK))
+            .or_else(|| (self.format_version >= 3).then_some(&*DEFAULT_BULK))
             .filter(|p| p.mode == HardwoodMode::BulkBoardFeet)
     }
     pub fn effective_hardware_id<'a>(
@@ -1023,6 +1026,7 @@ impl Run {
             x: Length::whole(12),
             y: Length::whole(12),
             rotation: 0,
+            ceiling_override: None,
             length: Length::whole(144),
             row_gap: Length::ZERO,
             auto_upper_height: true,
@@ -1046,7 +1050,13 @@ impl Run {
         }
     }
     pub fn upper_height(&self, ceiling: Length) -> Length {
-        ceiling - self.counter_height - self.upper_gap - self.ceiling_allowance
+        self.effective_ceiling(ceiling)
+            - self.counter_height
+            - self.upper_gap
+            - self.ceiling_allowance
+    }
+    pub fn effective_ceiling(&self, room_ceiling: Length) -> Length {
+        self.ceiling_override.unwrap_or(room_ceiling)
     }
 }
 impl Room {

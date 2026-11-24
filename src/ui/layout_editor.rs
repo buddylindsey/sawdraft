@@ -16,7 +16,7 @@ impl DesignerApp {
             Length::ZERO
         };
         let height = if self.layout_band_upper {
-            room.ceiling - z - run.ceiling_allowance
+            run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
         } else {
             run.counter_height
         };
