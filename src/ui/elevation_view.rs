@@ -6,6 +6,13 @@ struct DimensionLabel {
     key: String,
 }
 impl DesignerApp {
+    pub(super) fn clean_elevation_preview(&self) -> bool {
+        self.elevation_preview
+            && self.destination == Destination::Design
+            && self.workspace == Workspace::Elevation
+            && crate::layout::run(&self.session.project, &self.run_id).is_some()
+    }
+
     fn elevation_dimension_label(
         &mut self,
         ui: &mut egui::Ui,
@@ -72,7 +79,9 @@ impl DesignerApp {
             if let Some((_, run)) = crate::layout::run(project, &self.run_id) {
                 ui.horizontal(|ui| {
                     let title = format!("{} · Elevation", run.name);
-                    let width = (ui.available_width() - 400.).max(80.);
+                    let width = (ui.available_width()
+                        - if self.elevation_preview { 330. } else { 510. })
+                    .max(80.);
                     let heading = ui.allocate_ui_with_layout(
                         Vec2::new(width, 34.),
                         egui::Layout::left_to_right(egui::Align::Center),
@@ -86,6 +95,20 @@ impl DesignerApp {
                     self.widget_rects
                         .insert("drawing.title".into(), heading.response.rect);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let label = if self.elevation_preview {
+                            "Back to design"
+                        } else {
+                            "Preview"
+                        };
+                        let r = ui.add(
+                            egui::Button::new(egui::RichText::new(label).color(Color32::WHITE))
+                                .fill(appearance::GREEN),
+                        );
+                        self.remember("drawing.preview", &r);
+                        if r.clicked() {
+                            self.elevation_preview = !self.elevation_preview;
+                            self.drag_start = None;
+                        }
                         if self.button(ui, "drawing.fit", "Fit") {
                             self.zoom = 1.;
                             self.pan = Vec2::ZERO;
@@ -96,26 +119,29 @@ impl DesignerApp {
                         if self.button(ui, "drawing.zoom_out", "−") {
                             self.zoom = (self.zoom / 1.2).max(0.15);
                         }
-                        let checks = ui.selectable_label(
-                            self.show_checks,
-                            format!("Checks ({})", self.session.design.issues.len()),
-                        );
-                        self.remember("checks.toggle", &checks);
-                        if checks.clicked() {
-                            self.show_checks = !self.show_checks;
-                        }
-                        let details = ui.selectable_label(self.show_fit_details, "Fit details");
-                        self.remember("layout.fit_details", &details);
-                        if details.clicked() {
-                            self.show_fit_details = !self.show_fit_details;
+                        if !self.elevation_preview {
+                            let checks = ui.selectable_label(
+                                self.show_checks,
+                                format!("Checks ({})", self.session.design.issues.len()),
+                            );
+                            self.remember("checks.toggle", &checks);
+                            if checks.clicked() {
+                                self.show_checks = !self.show_checks;
+                            }
+                            let details = ui.selectable_label(self.show_fit_details, "Fit details");
+                            self.remember("layout.fit_details", &details);
+                            if details.clicked() {
+                                self.show_fit_details = !self.show_fit_details;
+                            }
                         }
                     });
                 });
-                if self.show_fit_details {
+                if self.show_fit_details && !self.elevation_preview {
                     self.run_width_chain(ui, project);
                     self.layout_tools(ui, project);
                 }
             } else {
+                self.elevation_preview = false;
                 self.setup_guidance(ui, project);
             }
         }
@@ -168,14 +194,15 @@ impl DesignerApp {
             ui.label("Select a cabinet in the project tree, or add a preset.");
             return;
         }
-        let scene = if self.workspace == Workspace::Elevation {
+        let preview = self.clean_elevation_preview();
+        let mut scene = if self.workspace == Workspace::Elevation {
             drawing::elevation_scene_band(
                 &self.session.project,
                 &self.session.design,
                 &self.run_id,
                 self.face,
-                Some(&self.selected),
-                self.dimensions,
+                if preview { None } else { Some(&self.selected) },
+                self.dimensions && !preview,
                 self.layout_band_upper,
             )
         } else if self.part_view {
@@ -195,6 +222,25 @@ impl DesignerApp {
                 self.dimensions,
             )
         };
+        if preview {
+            scene.shapes.retain(|shape| match shape {
+                Shape::Text { .. } => false,
+                Shape::Rect { id, label, .. } => {
+                    label != drawing::APPLIANCE_CAPTION
+                        && !label.starts_with("Reserved ")
+                        && !id.as_deref().is_some_and(|id| {
+                            id.starts_with("gap:")
+                                || project.rooms.iter().flat_map(|r| &r.runs).any(|r| {
+                                    r.built_ins.iter().any(|g| g.id == id)
+                                        || r.appliance_openings
+                                            .iter()
+                                            .any(|o| o.id == id && o.reserved_space)
+                                })
+                        })
+                }
+                _ => true,
+            });
+        }
         if self.workspace == Workspace::Elevation {
             let available = ui.available_size();
             ui.allocate_ui_with_layout(
@@ -202,7 +248,9 @@ impl DesignerApp {
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| self.paint_scene(ui, scene, project),
             );
-            let hint = if self.status.is_empty() || self.status.ends_with("-request") {
+            let hint = if preview {
+                "Preview · scroll to zoom, middle-drag to pan. Back to design restores the editing tools."
+            } else if self.status.is_empty() || self.status.ends_with("-request") {
                 "Drag cabinets to arrange. Click a cabinet to edit. Click empty space to add."
             } else {
                 self.status.as_str()
@@ -238,6 +286,7 @@ impl DesignerApp {
         project: &mut Project,
         interactive: bool,
     ) {
+        let preview = interactive && self.clean_elevation_preview();
         let scene = scene.present(self.units);
         let (rect, response) = ui.allocate_exact_size(
             ui.available_size().max(Vec2::new(100., 100.)),
@@ -350,8 +399,8 @@ impl DesignerApp {
                         paint_window_face(
                             &painter,
                             r,
-                            &window.name,
-                            id.as_deref() == Some(&self.selected),
+                            if preview { "" } else { &window.name },
+                            !preview && id.as_deref() == Some(&self.selected),
                         );
                         styled_windows.push((r, window.name.clone()));
                     } else if self.workspace == Workspace::Elevation
@@ -364,7 +413,7 @@ impl DesignerApp {
                         })
                     {
                         painter.rect_filled(r, 0., appearance::PAPER);
-                        let selected = id.as_deref() == Some(self.selected.as_str());
+                        let selected = !preview && id.as_deref() == Some(self.selected.as_str());
                         painter.rect_stroke(
                             r,
                             0.,
@@ -393,7 +442,7 @@ impl DesignerApp {
                             cabinet,
                             project,
                             &self.session.design,
-                            id.as_deref() == Some(&self.selected),
+                            !preview && id.as_deref() == Some(&self.selected),
                             self.walnut_texture.as_ref(),
                         );
                     } else if self.workspace == Workspace::Elevation
@@ -418,9 +467,9 @@ impl DesignerApp {
                             &painter,
                             r,
                             name,
-                            id.as_deref() == Some(self.selected.as_str()),
+                            !preview && id.as_deref() == Some(self.selected.as_str()),
                         );
-                        if name.mount_height == Length::ZERO {
+                        if !preview && name.mount_height == Length::ZERO {
                             let y = r.bottom() + 4. * scale;
                             painter.line_segment(
                                 [Pos2::new(r.left(), y), Pos2::new(r.right(), y)],
@@ -467,7 +516,7 @@ impl DesignerApp {
                             r,
                             1.,
                             Stroke::new(
-                                if id.as_deref() == Some(&self.selected) {
+                                if !preview && id.as_deref() == Some(&self.selected) {
                                     2.5
                                 } else {
                                     1.
@@ -769,8 +818,10 @@ impl DesignerApp {
                 }
             }
         }
-        for (bounds, opening) in styled_appliances {
-            appliance_face::label(&painter, bounds, opening, opening.id == self.selected);
+        if !preview {
+            for (bounds, opening) in styled_appliances {
+                appliance_face::label(&painter, bounds, opening, opening.id == self.selected);
+            }
         }
         if let Some((mut pos, text)) = selected_caption {
             if let Some(bottom) = dimension_bounds
@@ -807,7 +858,7 @@ impl DesignerApp {
                 Color32::from_rgb(42, 58, 51),
             );
         }
-        if !interactive {
+        if !interactive || preview {
             return;
         }
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -1080,7 +1131,7 @@ fn paint_window_face(painter: &egui::Painter, rect: Rect, name: &str, selected: 
     job.wrap.max_rows = 1;
     job.wrap.overflow_character = Some('…');
     let label = painter.layout_job(job);
-    if glass.width() > 50. && glass.height() > 35. {
+    if !name.is_empty() && glass.width() > 50. && glass.height() > 35. {
         let pos = Pos2::new(glass.center().x - label.size().x / 2., glass.top() + frame);
         let bounds = Rect::from_min_size(pos, label.size()).expand2(Vec2::new(5., 3.));
         painter.rect_filled(bounds, 3., appearance::CONTROL);

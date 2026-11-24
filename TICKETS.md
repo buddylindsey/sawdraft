@@ -1754,3 +1754,15 @@ Add Pass-through doorway beside Room door and Window, including the clicked-empt
 ### Completion notes
 
 Implemented the separate doorless pass-through option, shared measured opening controls/fit operations, floor rule, source identity/history, native and printed open-frame appearance. Existing Room door and Window options remain available. Project v7/frozen-v6 migration retains old data; cabinet v4 is unchanged. All 231 tests, strict lint, formatting, headless and release checks pass. Actual add/drag/edit/delete/undo workflows ran at both native sizes and the printed example was inspected. The focused architect cleared the bounded change. Evidence is recorded in `docs/SIMPLE_DESIGN_QA.md` and compatibility in `docs/FORMAT.md`.
+
+## TICKET-017: Clean elevation preview
+
+**Status:** done
+**Created:** 2026-11-24
+
+Add a visible Preview toggle and Back to design action on the ordinary elevation. Preview hides dimensions/guide ticks, object captions, empty-space add markers, selection outlines, fitting/check overlays and measurement editors, leaving the actual cabinet, appliance, countertop and room-opening artwork. Keep room/run choice and fit/zoom/pan available. Canvas clicks, dragging and Delete must not edit the design while previewing. Return with accepted project, selection, settings and view context retained. This is transient native presentation state: no schema, saved project, parts, purchases or printed-plan changes. Verify the clean canvas and return-to-edit behavior at both supported native sizes.
+
+
+### Completion notes
+
+Implemented Preview / Back to design with a clean, larger elevation, retained view tools and safe return to editing. Project data, selection, measurements preferences and stored editor/check settings remain intact; preview is not serialized. All 232 tests pass; final UI checks, strict lint, formatting, headless build and rebuilt release pass. Native round trips at both supported sizes verified clean visuals, unchanged source after attempted dragging and restored editing. Evidence is recorded in `docs/SIMPLE_DESIGN_QA.md`.

@@ -39,6 +39,8 @@ Use `DRAWING_STROKE` for strong object contours and `SELECTED_STROKE` for select
 
 Retain readable names, dimensions and selection cues when the window is small. Shorten long labels visually and preserve access to full values. Printed fabrication drawings remain clean, dimensioned and readable in monochrome; walnut texture and glass shading are Design presentation.
 
+Preview is a quiet presentation state of the same elevation: no dimensions, captions, add-space markers, selection highlights or editing panels. Keep Fit/zoom/pan and one clear green Back to design action available. Preserve the underlying design, selection and editing preferences; printed plans retain their measurement detail.
+
 ## Checking a change
 
 Compare the actual native application with the approved reference and the current Design baseline. Inspect both 1600×1000 and 1000×700, including long names, selected/unselected objects and open editors. Primary actions must fit, details must scroll deliberately, and labels must not collide. Exercise any affected selection/editing workflow; rendering alone must leave the project, revision and quantities unchanged. Record actual screenshots and checks in [SIMPLE_DESIGN_QA.md](SIMPLE_DESIGN_QA.md).

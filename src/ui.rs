@@ -91,6 +91,7 @@ pub struct DesignerApp {
     view: View,
     part_view: bool,
     dimensions: bool,
+    elevation_preview: bool,
     face: u8,
     output_scope: OutputScope,
     output_target: String,
@@ -182,6 +183,7 @@ impl DesignerApp {
             view: View::Front,
             part_view: false,
             dimensions: true,
+            elevation_preview: false,
             face: 0,
             output_scope: OutputScope::Project,
             output_target,
@@ -563,6 +565,7 @@ impl DesignerApp {
             && self.wall_dialog.is_none()
             && self.appliance_dialog.is_none();
         if editing_enabled
+            && !self.clean_elevation_preview()
             && !ctx.wants_keyboard_input()
             && self.cabinet_id.as_deref() == Some(self.selected.as_str())
             && ctx.input(|i| i.key_pressed(egui::Key::Delete))
@@ -592,11 +595,13 @@ impl DesignerApp {
         let mut draft = self.session.project.clone();
         let source_revision = draft.revision;
         self.toolbar(ctx, editing_enabled, &mut draft);
-        if self.destination != Destination::Design || self.show_checks {
+        if (self.destination != Destination::Design || self.show_checks)
+            && !self.clean_elevation_preview()
+        {
             self.issues_panel(ctx, editing_enabled);
         }
         let compact = ctx.content_rect().width() < 1200.;
-        let house_visible = self.show_house.unwrap_or(false);
+        let house_visible = self.show_house.unwrap_or(false) && !self.clean_elevation_preview();
         let shopping = self.destination != Destination::Design;
         if !shopping && house_visible {
             egui::SidePanel::left("hierarchy")
@@ -745,7 +750,7 @@ impl DesignerApp {
                         .iter()
                         .any(|run| run.appliance_openings.iter().any(|o| o.id == self.selected))
             });
-        if self.show_details.unwrap_or(!shopping && has_object) {
+        if self.show_details.unwrap_or(!shopping && has_object) && !self.clean_elevation_preview() {
             egui::SidePanel::right("properties")
                 .resizable(true)
                 .default_width(if compact { 280. } else { 320. })
@@ -857,7 +862,9 @@ impl DesignerApp {
         self.cabinet_width_dialog(ctx, &mut draft);
         self.appliance_dialog(ctx, &mut draft);
         self.wall_opening_dialog(ctx, &mut draft);
-        self.countertop_dialog(ctx, &mut draft);
+        if !self.clean_elevation_preview() {
+            self.countertop_dialog(ctx, &mut draft);
+        }
         if source_revision != self.session.project.revision {
             draft.progress = self.session.project.progress.clone();
             draft.build_history = self.session.project.build_history.clone();

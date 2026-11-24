@@ -920,3 +920,91 @@ fn pass_through_add_select_edit_delete_and_undo_work_beside_the_existing_door_op
     click(&ctx, &mut app, "undo");
     assert_eq!(app.session.project.rooms[0].obstacles[0].width, l("40"));
 }
+
+#[test]
+fn clean_preview_hides_measurements_captions_and_editors_without_changing_the_design() {
+    let ctx = egui::Context::default();
+    let p = cabinet_designer::persistence::load_project(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("examples/planning-additions.cabinet.json"),
+    )
+    .unwrap();
+    let mut app = isolated_appliance_app(p);
+    app.set_view_for_capture("elevation");
+    step(&ctx, &mut app, vec![]);
+    let before = app.session.project.clone();
+    let selection = app.selected.clone();
+    let dirty = app.session.dirty;
+    assert!(app.widget_rects.contains_key("dimension.run"));
+    click(&ctx, &mut app, "drawing.preview");
+    let text = frame(&ctx, &mut app, vec![], Vec2::new(1600., 1000.));
+    assert!(text.contains("Back to design"));
+    assert!(!app.widget_rects.keys().any(|k| k.starts_with("dimension.")));
+    for key in [
+        "details.viewport",
+        "design.run_length",
+        "design.ceiling",
+        "design.add",
+        "checks.toggle",
+        "layout.fit_details",
+    ] {
+        assert!(!app.widget_rects.contains_key(key), "{key}");
+    }
+    for label in [
+        "Kitchen window",
+        "Dishwasher",
+        "Empty space",
+        "48 in",
+        "9 ft",
+    ] {
+        assert!(
+            !text.contains(label),
+            "Unexpected preview label {label}: {text}"
+        );
+    }
+    let cab = app.widget_rects["drawing.left"];
+    let start = cab.center();
+    let end = start + Vec2::new(80., 0.);
+    step(
+        &ctx,
+        &mut app,
+        vec![
+            Event::PointerMoved(start),
+            Event::PointerButton {
+                pos: start,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    step(&ctx, &mut app, vec![Event::PointerMoved(end)]);
+    step(
+        &ctx,
+        &mut app,
+        vec![
+            Event::PointerButton {
+                pos: end,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            },
+            Event::Key {
+                key: Key::Delete,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    assert_eq!(app.session.project, before);
+    assert_eq!(app.selected, selection);
+    assert_eq!(app.session.dirty, dirty);
+    click(&ctx, &mut app, "drawing.preview");
+    assert!(app.widget_rects.contains_key("dimension.run"));
+    assert!(app.widget_rects.contains_key("design.run_length"));
+    assert!(app.widget_rects.contains_key("details.viewport"));
+    assert_eq!(app.selected, selection);
+    assert_eq!(app.session.project, before);
+}

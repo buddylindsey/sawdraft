@@ -36,6 +36,9 @@ impl DesignerApp {
                             self.show_details = Some(false);
                         }
                     }
+                    if self.clean_elevation_preview() {
+                        return;
+                    }
                     ui.separator();
                     if self.button(ui, "space.add_room", "+ New room") {
                         self.status = "add-room-request".into();
@@ -66,6 +69,9 @@ impl DesignerApp {
                                 self.show_details = Some(false);
                             }
                         }
+                        if self.clean_elevation_preview() {
+                            return;
+                        }
                         ui.separator();
                         if self.button(ui, "space.add_run", "+ Straight run") {
                             self.status = "add-run-request".into();
@@ -75,6 +81,9 @@ impl DesignerApp {
                         }
                     });
                 self.remember("design.run", &r.response);
+            }
+            if self.clean_elevation_preview() {
+                return;
             }
             if let Some((room, run)) = layout::run(project, &self.run_id) {
                 let inherited = room.ceiling;
