@@ -1,0 +1,60 @@
+# Simple cabinet planning verification
+
+Developer verification for TICKET-013, 2026-11-24. These are developer-created sample layouts and developer-operated input checks, not the user's measured house, a physical cabinet build or an independent usability study.
+
+## Result
+
+The ordinary application has Design, Plans and Shopping tabs. A fresh room/run reaches its first cabinet without opening the old navigator or requiring production setup. The elevation uses dimension-driven Shaker fronts and an embedded walnut material texture; the compact editor has fixed, visible Duplicate/Delete actions. Plans and Shopping reuse the existing build/cutting/procurement calculations. Saved production/supply facts remain compatible through secondary tools.
+
+New project documents are v4, with an optional inherited/local run ceiling. Cabinet templates remain v3. The retained v3 schema validates old projects before migration. Existing identities, material assumptions, source handoff, partial work and original parts are covered by migration/history regressions.
+
+## Automated verification
+
+The complete all-features run passes **198 tests**. This retains the previous 176 cases and adds 12 core-operation and 10 GUI-interaction regressions. Strict all-feature/all-target Clippy, formatting, headless compilation and GUI builds pass. A portable optimized release executable is built. The final identifying Plans thumbnail was simplified to avoid overlaid opening labels; its 38 affected GUI cases and strict lint/build checks were rerun afterward. Full dimensions remain in the neighboring header, detailed inspection and paper output.
+
+Checks cover:
+
+- Exact free dragging, unequal reorder, affected-neighbor previews/drop agreement, Escape/invalid cancellation, fixed appliance interruption, undo/redo, stable cabinet/front identities and independent bases.
+- Deleting a middle cabinet leaves its actual opening and neighbors intact; selected-gap insertion, partial fills and multiple gaps stay correctly targeted.
+- Upper/lower free intervals have distinct band identities. New lower targets use actual cabinet height, excluding externally supplied countertop thickness.
+- A 35-inch window sill leaves a clickable insertion target for a 34½-inch base. Actual pointer input completes adding that base below the window.
+- Room door/window creation, editing and coordinate transforms, all quarter turns and opposing faces, true vertical/depth intersection, applied front/back-panel projections and remote-obstacle filtering.
+- Selecting a wall opening from an empty-area chooser closes the insertion modal. It leaves one usable wall-opening editor.
+- A local 96-inch ceiling is independent of neighboring 108-inch runs, including automatic upper sizing and save/reopen. Invalid input preserves accepted geometry.
+- Pure navigation/rendering, Shaker/source dimensions, exact measurements, explicit deeper inspection and stable target/return behavior.
+- Existing supply, partial work, removed original parts, handoff/source changes, legacy import defaults and monetary/cut-plan contracts.
+
+The controlled 144-inch illustration uses zero fitting reserve and 30 + 48 + 24 + 30 inches of installed items, leaving 12 inches. Ordinary defaults retain their real fitting allowances. No universal clearance or sink/mounting certification was added.
+
+## Native application walkthroughs
+
+Actual PNG dimensions were checked at **1600×1000** and **1000×700**. Native eframe interactions used isolated X11 virtual displays and temporary project/state locations. The example has two drawer bases, a sink base, two uppers, a dishwasher opening and a window. No source project is changed by rendering a preview.
+
+The walkthrough visited Design, Drawer sizes, Cabinet plans, Cut list, Shopping and the opening menu at both sizes. The minimum-size editor retains Delete without scrolling. Shopping has no duplicate egui control-ID diagnostics; width-sensitive plan columns were checked after correcting their initial narrow layout. Detailed controls remain deliberate secondary actions.
+
+Separate native flows exercised:
+
+1. Empty project → add room → first measured run → 8-foot ceiling → first drawer cabinet, with no Fit action, handoff or purchasing setup.
+2. Delete → click the freed opening → choose three drawers → reject a 40-inch width → accept a 30-inch replacement.
+3. Drag the 30-inch drawer base past the 48-inch sink base; verify resulting offsets 48 and 0 inches, then Undo. Fixed dishwasher geometry remains untouched.
+4. Select/edit a window's sill; remove the left base/upper and add a 30-inch floor-level room door through the opening editor.
+
+Raw evidence/logs are under `/tmp/cabinet-reset-qa` and `/tmp/cabinet-reset-*.log`. Selected native captures are also retained in `output/ui/simple-planning`. The native harness and calculations assert resulting project facts rather than only taking screenshots.
+
+## Paper output
+
+The final optimized release executable exported the same five-cabinet sample to `output/pdf/simple-planning/workshop-revision-1.pdf`. It is **42 pages**, including named Design/elevation and width context, Buy, grouped cuts/maps, shared methods and cabinet build chunks. The ordinary B01 drawer base uses three Build pages (27–29); the extra two uppers and sink account for a larger project packet than the earlier three-cabinet 29-page fixture. This is a sample count, not a promised universal limit.
+
+Rendered inspection covered the actual wall/window and Shaker elevation, purchase scope/quantities/unknown-price state, B01 cabinet/part tables and the rabbet/back-groove/drawer sections. The illustrated 30-inch drawer base retains its 34½-inch installed height, independent kick plate, ¾-inch side thickness, ½-inch bottom-rabbet depth, ¼-inch back-groove dimensions, 643.8 mm drawer inside width and selected metric slide dimensions. Source dimensions and physical aliases remain in technical CSVs. Walnut texture is absent from printed fabrication drawings; unresolved support/operating/hardware facts stay explicit.
+
+## Independent review
+
+### Standards
+
+One actionable finding was raised: coarse obstacle filtering omitted applied-panel/front depth, allowing layout/drawing and calculation to disagree. It was fixed using complete installed envelopes and regression-tested at both front and applied-back projections. Focused re-review of `8160371` cleared it; no remaining actionable Standards findings.
+
+### Spec
+
+Review found the 36-inch lower insertion band could hide space beneath a 35-inch sill even though the 34½-inch base fits, and that switching from gap insertion to wall-opening editing retained a second dialog. Both fixes have real-input regressions. Focused re-review of `8160371` cleared both; no remaining actionable Spec findings.
+
+Final review outcome: **Standards 0 outstanding; Spec 0 outstanding**. The later Plans-thumbnail adjustment changes only identifying-sketch annotation density, retaining detailed dimensions and the reviewed calculation contracts.

@@ -355,7 +355,7 @@ impl DesignerApp {
                 }
             }
         }
-        if hidden_labels {
+        if hidden_labels && interactive {
             painter.text(
                 rect.left_bottom() + Vec2::new(8., -16.),
                 egui::Align2::LEFT_TOP,

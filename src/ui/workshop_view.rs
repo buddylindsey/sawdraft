@@ -106,7 +106,7 @@ impl DesignerApp {
                 if self.button(ui,&format!("workshop.assembly.cabinet.{}",cabinet.id),"All sides & details"){self.open_detail(cabinet.id.clone());}
                 if self.button(ui,"plans.edit","Edit in Design"){self.select(cabinet.id.clone());self.destination=Destination::Design;self.workspace=Workspace::Elevation;self.show_details=Some(true);}
             });
-            let mut front=drawing::cabinet_scene(&scoped.project,&scoped.design,&cabinet.id,View::Front,None,true);
+            let mut front=drawing::cabinet_scene(&scoped.project,&scoped.design,&cabinet.id,View::Front,None,false);
             let elevation=egui::CollapsingHeader::new("Cabinet drawing").default_open(true).show(ui,|ui|{self.thumbnail(ui,&mut front,&scoped.project,"workshop.build.front");});self.remember("plans.elevation",&elevation.header_response);
             if !sheet.local_checks.is_empty(){let checks=ui.collapsing(format!("Construction / installation checks ({})",sheet.local_checks.len()),|ui|{for issue in &sheet.local_checks{ui.label(issue);}});self.remember("plans.checks",&checks.header_response);}
             if let Some(assembly)=sheet.assembly {ui.collapsing("How to build this cabinet",|ui|{for (index,step) in assembly.steps.iter().enumerate().filter(|(_,s)|!s.trim().is_empty()){ui.label(format!("{}. {}",index+1,step));}});}

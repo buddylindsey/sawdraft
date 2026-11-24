@@ -1589,7 +1589,8 @@ The exact responsive widget arrangement, visual tokens and persisted clearance r
 
 ## TICKET-013: Reset Cabinet Designer around a simple walnut Shaker elevation, plans and shopping workflow
 
-**Status:** in-progress
+**Status:** done
+**Completed:** 2026-11-24
 **Created:** 2026-11-24
 
 ### Problem Statement
@@ -1677,6 +1678,14 @@ Use the project-operation seam already approved by the user: load a design, edit
 ### Out of Scope
 
 A new repository or a from-scratch calculation engine; CNC or 3D; interactive top-down Plan or exploded views; competing with full industrial cabinet suites; new production dashboards, warehouse inventory, order/receipt workflows or employee management; automatic room scanning or arbitrary door-swing simulation; universal wall gaps or invented installation certification; new unsupported joinery; a theme/asset marketplace; automatic material/species substitutions; another application framework or a mandatory linear setup wizard. Existing saved management facts remain compatible, but expanding their interface is outside this reset.
+
+### Completion Notes
+
+Implemented the three-tab Design, Plans and Shopping reset over the existing calculation/persistence engine. Design now leads with an actual walnut-textured, dimension-driven Shaker elevation, concise run/ceiling controls and a compact cabinet editor with visible Duplicate/Delete actions. Direct drag/reorder uses one pure candidate for preview and drop, preserves physical identities and independent bases, and keeps fixed openings in place. Deleting leaves clickable space; upper/lower targets are distinct, partial fills remain usable, and room doors/windows can be added, selected, moved and edited. A local 8-foot ceiling inherits/preserves neighboring 9-foot heights through the v4 compatibility contract.
+
+Plans exposes the shared illustrated cabinet chunks and grouped cuts; Shopping leads with named-scope sheet/board-foot/hardware totals and costs. Production administration is secondary. Existing exact dimensions, material choices, legacy files, receipts and physical history remain intact. The embedded walnut swatch supplies appearance without changing purchasing materials; ordinary printed plans retain clear outlines and actual fabrication data.
+
+Verification: 198 all-features tests pass (176 retained cases plus 22 new core/GUI regressions). Strict all-target Clippy, formatting, headless compilation, optimized release build and native release smoke check pass. Real native input was exercised at 1600×1000 and 1000×700, including fresh setup with an 8-foot ceiling, rearrange/undo, delete/overflow/refill and door/window editing. The same sample's 42-page ordinary packet and its three-page B01 build breakout were rendered and inspected. Independent Standards and Spec reviews cleared all findings through review-fix commit `8160371`; the final identifying-thumbnail annotation cleanup received targeted GUI/lint/build checks. Implementation began at `7414eab`. Evidence and limits are recorded in `docs/SIMPLE_DESIGN_QA.md`. No physical cabinet build or independent user study is claimed.
 
 ### Further Notes
 
