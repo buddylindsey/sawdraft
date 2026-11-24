@@ -372,6 +372,9 @@ pub fn procurement(
             }
             _ => {}
         }
+        if row.purchase_coverage == 0. {
+            row.purchase_coverage = 0.;
+        }
         row.purchase_board_feet = match &row.basis {
             SupplyBasis::BulkBoardFeet { .. } => row.purchase_coverage,
             SupplyBasis::Board {

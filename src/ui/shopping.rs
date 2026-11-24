@@ -192,21 +192,18 @@ impl DesignerApp {
                 .iter()
                 .filter(|r| matches!(r.basis, SupplyBasis::Sheet { .. }))
                 .map(|r| r.purchase_coverage)
-                .sum::<f64>()
-                .max(0.),
+                .fold(0., |total, value| total + value),
             buying
                 .rows
                 .iter()
                 .map(|r| r.purchase_board_feet)
-                .sum::<f64>()
-                .max(0.),
+                .fold(0., |total, value| total + value),
             buying
                 .rows
                 .iter()
                 .filter(|r| matches!(r.basis, SupplyBasis::Board { .. }))
                 .map(|r| r.purchase_coverage)
-                .sum::<f64>()
-                .max(0.)
+                .fold(0., |total, value| total + value)
         ));
         ui.small("Available = checked existing supply + received. Pending = ordered, not received. Still to order also deducts pending orders; it does not mean material is on hand.");
         self.shopping_readiness(ui, &report);

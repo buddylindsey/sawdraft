@@ -212,7 +212,7 @@ impl DesignerApp {
                         let part=item.part;
                                 ui.label(format!("{} | {} instance(s) | material {} | thickness {} | raw {} × {} | finished {} × {} | {}",item.aliases.join(", "),item.aliases.len(),part.material_id,format_measurement(part.thickness,MeasurementKind::Ordinary),format_measurement(part.width,MeasurementKind::Ordinary),format_measurement(part.length,MeasurementKind::Ordinary),format_measurement(part.finished_width,MeasurementKind::Ordinary),format_measurement(part.finished_length,MeasurementKind::Ordinary),crate::workshop::grain_label(part.grain,part.allow_rotation)));
                         for machining in &part.machining {
-                            ui.small(format!("{} · reference {} · x {} y {} · {} × {} · depth {} · {}",machining.kind,machining.face,format_measurement(machining.x,MeasurementKind::Ordinary),format_measurement(machining.y,MeasurementKind::Ordinary),format_measurement(machining.width,MeasurementKind::Ordinary),format_measurement(machining.length,MeasurementKind::Ordinary),format_measurement(machining.depth,MeasurementKind::Ordinary),machining.note));
+                            ui.small(format!("{} · {}",crate::build_packet::format_machining(part,machining),machining.note));
                             if part.role.to_ascii_lowercase().contains("case-side") && (machining.kind.to_ascii_lowercase().contains("rabbet") || machining.kind.to_ascii_lowercase().contains("groove")) {
                                 let mut joint=crate::build_packet::joint_scene(part,machining);
                                 self.thumbnail(ui,&mut joint,project,&format!("workshop.build.joint.{}.{}",item.aliases.first().map(String::as_str).unwrap_or("part"),machining.kind));

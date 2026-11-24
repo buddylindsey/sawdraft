@@ -58,3 +58,27 @@ fn zero_quantity_does_not_invent_a_physical_label() {
     let aliases = AliasMap::new(&p, &d);
     assert_eq!(aliases.part_rows().count(), 0);
 }
+#[test]
+fn pocket_joint_recipe_never_tells_a_builder_to_drill_zero_depth() {
+    let p = defaults::demo_project();
+    let d = engine::calculate(&p);
+    let part = d
+        .parts
+        .iter()
+        .find(|p| {
+            p.machining.iter().any(|m| {
+                m.kind == "pocket_holes" && m.depth == cabinet_designer::measure::Length::ZERO
+            })
+        })
+        .unwrap();
+    let operation = part
+        .machining
+        .iter()
+        .find(|m| m.kind == "pocket_holes")
+        .unwrap();
+    let text = cabinet_designer::build_packet::format_machining(part, operation);
+    assert!(text.contains("jig"));
+    assert!(text.contains("Bore depth follows"));
+    assert!(!text.contains("x 0"));
+    assert_eq!(operation.depth, cabinet_designer::measure::Length::ZERO);
+}

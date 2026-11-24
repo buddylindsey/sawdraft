@@ -757,17 +757,7 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
                                 .position(|note| note == &m.note)
                                 .map(|n| format!(" [N{}]", n + 1))
                                 .unwrap_or_default();
-                            format!(
-                                "{} / {}: {}, {}; {} x {} x {}{}",
-                                m.kind,
-                                m.face,
-                                measure(m.x),
-                                measure(m.y),
-                                measure(m.width),
-                                measure(m.length),
-                                measure(m.depth),
-                                note
-                            )
+                            format!("{}{}", crate::build_packet::format_machining(part, m), note)
                         })
                         .collect::<Vec<_>>()
                         .join("\n");
