@@ -1205,7 +1205,7 @@ This supersedes earlier screen organization and permanent-toolbar/sidebar requir
 
 ## TICKET-009: Buy hardwood by board feet without specifying board shapes
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-23
 
 ### Problem Statement
@@ -1279,6 +1279,12 @@ Use the existing project-operation/calculation/export seam, as previously approv
 
 Predicting actual widths/lengths supplied by a lumber yard, exact nesting without board geometry, live supplier ordering/prices, grading/defect scanning, arbitrary yield guarantees, automatic glue-ups/resawing, CNC and 3D. A volume purchasing estimate does not certify that an arbitrary purchased board selection fits every part.
 
+### Completion Notes
+
+Implemented bulk board-foot purchasing as the default for new hardwood, with rough-thickness/allowance/price calculations, checked project supply, minimum usable blanks and a complete grouped hardwood schedule without invented boards. Optional measured boards and legacy identities/settings remain supported; native v3 migration, AI/template imports and GUI/export totals reconcile. The independently worked 3.125/3.75 BF and USD 30 example passes. Shared supply operations are completed with TICKET-011.
+
+Verification: 176 all-features tests pass; strict all-target Clippy, formatting, GUI build and headless compilation pass. Native workflows and rendered ordinary/scoped packets were inspected. Independent Standards and Spec reviews have no remaining actionable findings through implementation commit `8c5a5fc`. See `docs/WORKSHOP_QA.md` for evidence and limits; no physical cabinet build or independent shop-floor study is claimed.
+
 ### Further Notes
 
 This explicitly supersedes the older default that hardwood purchasing and cut-list inclusion depend on shape-specific board allocation. It does not remove exact-board capabilities for users with measured stock. The user does not require board count as a primary buying quantity. Procurement can make a project-specific usable-volume confirmation without creating warehouse inventory; TICKET-011 owns those records and their handoff to Progress. The architectural representation/migration and shop-friendly measurement precision policy require a focused implementation decision; the required external behavior above is settled.
@@ -1287,7 +1293,7 @@ This explicitly supersedes the older default that hardwood purchasing and cut-li
 
 ## TICKET-010: Produce compact, illustrated Design, Buy, Cut and Build packets
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-23
 
 ### Problem Statement
@@ -1371,6 +1377,12 @@ Use the previously approved project-operation seam to load/edit/calculate/save/r
 
 CNC, 3D, exploded-view restoration, executable cutting sequences, a content-creation presentation package, automatic structural approval, new arbitrary joinery, live supplier pricing, universal board nesting guarantees or a second source of project/build dimensions. Existing optional technical exports and useful side-view inspection are retained.
 
+### Completion Notes
+
+Implemented the shared BuildPacket presentation, whole-project/per-instance aliases and ordinary Design → Buy → Cut → Build packet. Grouped grain-aware cuts, complete maps/paired keys, applicable ordered methods, actual joint sections and individual drawer/hardware dimensions are available in Workshop and print. The representative three-cabinet packet is 29 pages rather than the former 70-page artifact, including three Build pages per cabinet, three Cut-schedule pages and two shared-method pages. Detailed technical output remains optional. Full purchasing scope and revision context survive long names.
+
+Verification: 176 all-features tests pass; strict all-target Clippy, formatting, GUI build and headless compilation pass. Native workflows and rendered ordinary/scoped packets were inspected. Independent Standards and Spec reviews have no remaining actionable findings through implementation commit `8c5a5fc`. See `docs/WORKSHOP_QA.md` for evidence and limits; no physical cabinet build or independent shop-floor study is claimed.
+
 ### Further Notes
 
 The intended handoff is Design the spot by elevation -> Confirm project materials and remaining purchases -> Use grain-aware cuts and compact cabinet-specific instructions in Workshop -> Review recorded progress and blockers. Personas can overlap and work can proceed in parallel; the printed four-section packet is not an enforced linear production state. TICKET-008 owns persona navigation; TICKET-009 owns bulk hardwood economics and demand inclusion; this ticket owns the cohesive handoff and illustrated Workshop assembly experience; TICKET-011 owns project confirmations, handoff basis and management summaries. Earlier ticket completion records remain historical evidence and are not edited to imply these new refinements already exist.
@@ -1388,7 +1400,7 @@ The local original reference is the Standard Cabinet Plans PDF found in Download
 
 ## TICKET-011: Track project material availability, workshop handoffs and production progress
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-23
 
 ### Problem Statement
@@ -1463,6 +1475,12 @@ Use the already approved project-operation seam: load/create a design, change so
 
 Warehouse inventory management, multi-project stock reservation, purchase-order or supplier APIs, accounting/payment tracking, employee accounts/permissions, time clocks, machine scheduling, capacity planning, payroll, automated shop-floor sensing, CNC, 3D and installed/finished/shipped workflow expansion. Purchased/available/cut/assembled states are explicit lightweight project facts, not a full manufacturing ERP.
 
+### Completion Notes
+
+Implemented exact-scope project material confirmations, cumulative orders/partial receipts, separate compatible supply and supplier offers, package-aware net purchases/costs and honest shortages. Partial cutting/assembly, explicit corrections, original/removed physical work and undo-safe history persist in v3. Workshop handoff records its source snapshot and unresolved checks; Progress separates design, materials and production without exporting or navigation recording work. Native input exercises covered material entry/receipt, handoff, recorded cutting, a started-cabinet resize and changed instructions with original work retained.
+
+Verification: 176 all-features tests pass; strict all-target Clippy, formatting, GUI build and headless compilation pass. Native workflows and rendered ordinary/scoped packets were inspected. Independent Standards and Spec reviews have no remaining actionable findings through implementation commit `8c5a5fc`. See `docs/WORKSHOP_QA.md` for evidence and limits; no physical cabinet build or independent shop-floor study is claimed.
+
 ### Further Notes
 
 The user approved the four personas after reviewing industry workflow examples. Personas simplify information hierarchy and can be performed by one person; they do not imply four applications or strict sequential gates. Designer visual work, procurement reconciliation, builder execution and management visibility should share the same project source and task-specific views.
@@ -1475,7 +1493,7 @@ These requirements add purchasing/availability and management behavior beyond th
 
 ## TICKET-012: Apply the visual-design and cabinet-builder review refinements
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-23
 
 ### Problem Statement
@@ -1551,6 +1569,12 @@ Reuse the project-operation seam and GUI/PDF checks already approved by the user
 ### Out of Scope
 
 CNC, 3D, restoring Plan/exploded views, arbitrary door-swing simulation, universal wall-gap defaults, automatic structural/load certification, new unsupported joinery, a new UI framework, a second project/status database, warehouse inventory, employee accounts and unrelated cosmetic feature expansion. Manual supported clearance verification is sufficient initially; complete arbitrary kinematics is not required.
+
+### Completion Notes
+
+Implemented the responsive four-destination refinement, preserved inspection/selection/drawing context and named interval-based width reconciliation. Manual sourced operating reserves participate in insertion/fit and remain separate from closed fit and installation facts; selected front/hardware/site changes invalidate evidence while receipts/progress do not. Shared reservations count once, row/band scope is respected, cross-run obstacles are considered, and deleting an adjacent object preserves explanatory context without blocking the edit. The 120-inch run example leaves 118 inches for cabinet bodies. Actual 1600×1000 and 1000×700 native captures and the developer paper exercise verified the applicable joint/drawer dimensions and local unresolved checks.
+
+Verification: 176 all-features tests pass; strict all-target Clippy, formatting, GUI build and headless compilation pass. Native workflows and rendered ordinary/scoped packets were inspected. Independent Standards and Spec reviews have no remaining actionable findings through implementation commit `8c5a5fc`. See `docs/WORKSHOP_QA.md` for evidence and limits; no physical cabinet build or independent shop-floor study is claimed.
 
 ### Further Notes
 
