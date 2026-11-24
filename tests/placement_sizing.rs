@@ -295,3 +295,42 @@ fn failed_vanity_preserves_selected_space_for_the_next_individual_cabinet() {
     assert_eq!(c.width, l("36"));
     assert_eq!(c.offset, Length::ZERO);
 }
+
+#[test]
+fn changing_bands_never_falls_back_to_an_unrelated_interval() {
+    let mut p = project("120");
+    let mut lower = Cabinet::preset(CabinetKind::Base, "Existing lower");
+    lower.width = l("60");
+    let mut upper = Cabinet::preset(CabinetKind::Upper, "Upper obstruction");
+    upper.offset = l("60");
+    upper.width = l("30");
+    upper.mount_height = l("54");
+    upper.height = l("54");
+    p.rooms[0].runs[0].cabinets = vec![lower, upper];
+    let gap = layout::gaps(&p, &p.rooms[0].runs[0].id, 0, Length::ZERO, l("36"))[0].clone();
+    assert_eq!(gap.start, l("60"));
+    let mut a = app(p);
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut a, vec![]);
+    click(
+        &ctx,
+        &mut a,
+        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+    );
+    choose_preset(&ctx, &mut a, false);
+    let before = a.session.project.clone();
+    let selected = a.selected.clone();
+    click(&ctx, &mut a, "insert.band.upper");
+    assert_eq!(
+        a.selected, selected,
+        "A different band's first free gap is not the selected location"
+    );
+    assert_eq!(a.session.project, before);
+    click(&ctx, &mut a, "insert.add");
+    assert_eq!(
+        a.session.project, before,
+        "An unavailable band cannot commit the previous draft"
+    );
+    click(&ctx, &mut a, "insert.cancel");
+    assert_eq!(a.session.project, before);
+}

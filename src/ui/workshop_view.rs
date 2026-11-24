@@ -82,8 +82,13 @@ impl DesignerApp {
                                     .iter()
                                     .find(|assembly| assembly.cabinet_id == cabinet.id)
                                 {
-                                    for (index, step) in assembly.steps.iter().enumerate() {
-                                        ui.label(format!("Step {} · {}", index + 1, step));
+                                    for (index, step) in assembly
+                                        .steps
+                                        .iter()
+                                        .enumerate()
+                                        .filter(|(_, s)| !s.is_empty())
+                                    {
+                                        ui.label(format!("Stage {} · {}", index + 1, step));
                                     }
                                 }
                                 let parts: Vec<_> = report

@@ -43,6 +43,7 @@ pub(super) struct InsertDraft {
     item: Option<GapItem>,
     requested_width: Option<Length>,
     just_opened: bool,
+    target_error: Option<String>,
 }
 impl InsertDraft {
     pub(super) fn sized_cabinet(
@@ -58,6 +59,7 @@ impl InsertDraft {
             item: Some(GapItem::cabinet(cabinet)),
             requested_width: Some(requested_width),
             just_opened: true,
+            target_error: None,
         }
     }
 }
@@ -98,6 +100,7 @@ impl DesignerApp {
             item: None,
             requested_width: None,
             just_opened: true,
+            target_error: None,
         });
     }
     pub(super) fn gap_properties(&mut self, ui: &mut egui::Ui, project: &mut Project) -> bool {
@@ -141,16 +144,18 @@ impl DesignerApp {
                 .max_height(height - 45.)
                 .show(ui, |ui| {
                     let prior_upper = self.layout_band_upper;
+                    let mut band_clicked=false;
                     ui.horizontal(|ui| {
                         let r = ui.selectable_value(
                             &mut self.layout_band_upper,
                             false,
                             "Bases & appliances",
                         );
-                        self.remember("insert.band.lower", &r);
+                        band_clicked|=r.clicked();self.remember("insert.band.lower", &r);
                         let r = ui.selectable_value(&mut self.layout_band_upper, true, "Uppers");
-                        self.remember("insert.band.upper", &r);
+                        band_clicked|=r.clicked();self.remember("insert.band.upper", &r);
                     });
+                    if band_clicked && prior_upper==self.layout_band_upper {draft.target_error=None;}
                     if prior_upper != self.layout_band_upper
                         && let Some((room, run)) = crate::layout::run(project, &self.run_id)
                     {
@@ -168,8 +173,9 @@ impl DesignerApp {
                         if let Some(gap) = gaps
                             .iter()
                             .find(|g| g.start <= draft.target.start && g.end > draft.target.start)
-                            .or(gaps.first())
+
                         {
+                            draft.target_error=None;
                             draft.target = gap.clone();
                             draft.choice = None;
                             draft.item = None;
@@ -179,8 +185,10 @@ impl DesignerApp {
                             self.clear_insertion_fields();
                         } else {
                             self.layout_band_upper = prior_upper;
+                            draft.target_error=Some("No empty space in that band at this location. Choose the original band, or cancel and select another empty area.".into());
                         }
                     }
+                    if let Some(error)=&draft.target_error {ui.colored_label(Color32::from_rgb(170,45,25),error);}
                     self.insertion_target(ui, &draft.target);
                     let gaps = crate::layout::gaps(
                         project,
@@ -202,6 +210,7 @@ impl DesignerApp {
                                         ))
                                         .clicked()
                                     {
+                                        draft.target_error=None;
                                         draft.target = gap.clone();
                                         draft.choice = None;
                                         draft.item = None;
@@ -253,6 +262,7 @@ impl DesignerApp {
                         });
                     self.remember("insert.choice", &response.response);
                     if prior != draft.choice {
+                        draft.target_error=None;
                         draft.item = draft
                             .choice
                             .map(|choice| make_item(project, &draft.target, choice));
@@ -540,7 +550,9 @@ impl DesignerApp {
                 }
             }
         }
-        let proposed = if draft.revision != self.session.project.revision {
+        let proposed = if let Some(error) = &draft.target_error {
+            Err(error.clone())
+        } else if draft.revision != self.session.project.revision {
             Err("The design changed. Reselect empty space before adding.".into())
         } else if matches!(item,GapItem::Opening(o) if o.name.trim().is_empty()) {
             Err("Enter a label for this opening.".into())

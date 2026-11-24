@@ -322,3 +322,35 @@ fn later_map_link_brings_its_heading_into_view_after_first_layout() {
     }
     assert_eq!(app.session.project, before);
 }
+
+#[test]
+fn a_material_contributor_map_opens_the_same_target_in_workshop() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    for _ in 0..5 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    let stock = app.session.project.stocks[0].id.clone();
+    let before = app.session.project.clone();
+    click(&ctx, &mut app, &format!("purchase.details.{stock}"));
+    let key = app
+        .widget_rects
+        .keys()
+        .find(|k| k.starts_with(&format!("purchase.map.{stock}.")))
+        .unwrap()
+        .clone();
+    let map = key
+        .strip_prefix(&format!("purchase.map.{stock}."))
+        .unwrap()
+        .to_owned();
+    click(&ctx, &mut app, &key);
+    for _ in 0..20 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert_eq!(app.destination, Destination::Workshop);
+    assert_eq!(app.workshop_tab, cabinet_designer::ui::WorkshopTab::Cutting);
+    assert!(app.widget_rects.contains_key(&format!("cutting.map.{map}")));
+    let text = frame(&ctx, &mut app, vec![]);
+    assert!(text.contains("Cutting for") && text.contains("Our house"));
+    assert_eq!(app.session.project, before);
+}

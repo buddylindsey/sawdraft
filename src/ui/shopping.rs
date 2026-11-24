@@ -264,7 +264,7 @@ impl DesignerApp {
                             if let Some(id)=c.part_id
                                 && self.button(ui,&format!("purchase.part.{}.{}",line.id,id),&format!("Part {id}")){self.open_detail(id);}
                             if let Some(id)=c.stock_plan_id
-                                && self.button(ui,&format!("purchase.map.{}.{}",line.id,id),&format!("Cutting map {id}")){self.selected=id;self.workspace=Workspace::Cutting;self.cutting_tab=super::cutting_view::Tab::Maps;}
+                                && self.button(ui,&format!("purchase.map.{}.{}",line.id,id),&format!("Cutting map {id}")){self.selected=id;self.destination=Destination::Workshop;self.workshop_tab=WorkshopTab::Cutting;self.workspace=Workspace::Cutting;self.show_details=Some(false);self.cutting_tab=super::cutting_view::Tab::Maps;}
                             });
                         }
                     });self.remember(format!("purchase.details.{}",line.id),&header.header_response);

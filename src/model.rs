@@ -731,6 +731,7 @@ pub struct Assembly {
     pub carcass_height: Length,
     pub depth: Length,
     pub elevation: Length,
+    /// Indexed by stable physical construction stage minus one; empty stages are inapplicable.
     pub steps: Vec<String>,
 }
 

@@ -1619,7 +1619,7 @@ impl DesignerApp {
                     ));
                     ui.small("Installed base height includes its separate platform; the carcass excludes it.");
                     ui.collapsing("Assembly sequence", |ui| {
-                        for (i, step) in a.steps.iter().enumerate() {
+                        for (i, step) in a.steps.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
                             ui.label(format!("{}. {step}", i + 1));
                         }
                     });

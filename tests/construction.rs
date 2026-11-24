@@ -194,3 +194,22 @@ fn assembly_reference_only_includes_the_cabinets_actual_work() {
             .contains("kick plate")
     );
 }
+
+#[test]
+fn mixed_front_instructions_keep_the_same_stages_as_their_physical_parts() {
+    let mut p = fixture(CabinetKind::Base);
+    p.rooms[0].runs[0].cabinets[0].sections[0].fronts = vec![
+        Front::new(FrontKind::Drawer),
+        Front::new(FrontKind::DoorPair),
+    ];
+    let d = calculate(&p);
+    let assembly = &d.assemblies[0];
+    assert!(assembly.steps[4].contains("Drawer boxes"));
+    assert!(assembly.steps[5].contains("Fronts") && assembly.steps[5].contains("hinges"));
+    for part in &d.parts {
+        assert!((part.assembly_step as usize) <= assembly.steps.len());
+        if part.assembly_step == 6 {
+            assert!(assembly.steps[part.assembly_step as usize - 1].contains("Fronts"));
+        }
+    }
+}

@@ -972,33 +972,27 @@ impl Builder<'_> {
         }
         self.interior_conflicts(c, start);
         self.sinks(room, run, c, p, h, inner_back, start);
-        let mut steps=vec![
-            "Measure actual stock; cut labeled blanks and machine the specified joints.".into(),
-            "Dry-fit, glue and assemble the carcass square; install its partitions, shelves, braces and back.".into(),
-            "Assemble face-frame rails between stiles and attach the square frame to the case.".into(),
+        // Part assembly_step is a stable construction stage, not a variable recipe index.
+        // Keep an empty slot when a stage is inapplicable; presentations omit that slot.
+        let fronts: Vec<_> = c.sections.iter().flat_map(|s| &s.fronts).collect();
+        let has_drawers = fronts.iter().any(|f| f.kind == FrontKind::Drawer);
+        let has_doors = fronts
+            .iter()
+            .any(|f| matches!(f.kind, FrontKind::Door | FrontKind::DoorPair));
+        let steps=vec![
+            "Carcass sides: measure actual stock, cut labeled blanks and machine the specified joints.".into(),
+            "Carcass bottom: dry-fit the bottom to the sides and assemble the case square.".into(),
+            "Braces and back: install the specified braces and coordinated back panel.".into(),
+            "Face frame: assemble rails between stiles and attach the square frame to the case.".into(),
+            if has_drawers {"Drawer boxes: machine drawer bottoms/hooks with the selected slide template; install runners, locks and boxes.".into()} else {String::new()},
+            if fronts.iter().any(|f|f.kind!=FrontKind::Open) {
+                if has_doors {"Fronts: assemble the specified fronts and bore/install hinges using the selected verified product dimensions. Fit overlays, reveals and hardware; check movement before finishing.".into()}
+                else {"Fronts: assemble and fit the specified fronts, overlays, reveals and hardware. Check movement before finishing.".into()}
+            } else {String::new()},
+            if c.kind!=CabinetKind::Upper && elevation>Z {"Kick plate and installation: level this cabinet's independent kick plate; verify site mounting before fastening through structural rails into suitable framing.".into()}
+            else {"Installation: verify the specified mounting supports, site substrate and fasteners before installation.".into()},
+            if self.d.parts[start..].iter().any(|part|part.assembly_step==8) {"Shelves, panels and supports: install the specified components using their machining and site details; verify sink and other supports where applicable.".into()}else{String::new()},
         ];
-        if c.kind != CabinetKind::Upper && elevation > Z {
-            steps.push("Level this cabinet's independent kick plate; verify site mounting before fastening through structural rails into suitable framing.".into());
-        } else {
-            steps.push("Verify the specified mounting supports, site substrate and fasteners before installation.".into());
-        }
-        if c.sections
-            .iter()
-            .flat_map(|s| &s.fronts)
-            .any(|f| f.kind == FrontKind::Drawer)
-        {
-            steps.push("Machine drawer bottoms/hooks with the selected slide template; install runners, locks and boxes.".into());
-        }
-        if c.sections
-            .iter()
-            .flat_map(|s| &s.fronts)
-            .any(|f| matches!(f.kind, FrontKind::Door | FrontKind::DoorPair))
-        {
-            steps.push(
-                "Bore and install hinges using the selected product's verified dimensions.".into(),
-            );
-        }
-        steps.push("Assemble and fit the specified fronts, overlays, reveals and hardware. Check movement before finishing.".into());
         self.d.assemblies.push(Assembly {
             cabinet_id: c.id.clone(),
             width: w,

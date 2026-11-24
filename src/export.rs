@@ -886,6 +886,7 @@ pub fn export_all_with_options(
                         a.steps
                             .iter()
                             .enumerate()
+                            .filter(|(_, s)| !s.is_empty())
                             .map(|(i, s)| format!("{}. {s}", i + 1)),
                     );
                 }
