@@ -222,6 +222,9 @@ impl DesignerApp {
                 self.dimensions,
             )
         };
+        if self.workspace == Workspace::Elevation && !preview {
+            refrigerator_upper_targets(&mut scene, &self.session.project, &self.run_id, self.face);
+        }
         if preview {
             scene.shapes.retain(|shape| match shape {
                 Shape::Text { .. } => false,
@@ -364,7 +367,11 @@ impl DesignerApp {
                             .flat_map(|s| &s.fronts)
                             .any(|f| f.id == id)
                     });
-                    let gap = id.as_deref().is_some_and(|id| id.starts_with("gap:"));
+                    let fridge_upper = id
+                        .as_deref()
+                        .is_some_and(|id| id.starts_with("fridge-upper:"));
+                    let gap =
+                        id.as_deref().is_some_and(|id| id.starts_with("gap:")) || fridge_upper;
                     let platform = id.as_deref().is_some_and(|id| {
                         self.session
                             .design
@@ -374,7 +381,7 @@ impl DesignerApp {
                     });
                     if self.workspace == Workspace::Elevation && gap {
                         let hover = response.hover_pos().is_some_and(|p| r.contains(p));
-                        if hover {
+                        if hover || fridge_upper {
                             painter.rect_filled(r, 3., Color32::from_rgb(241, 244, 234));
                             painter.rect_stroke(
                                 r,
@@ -383,7 +390,25 @@ impl DesignerApp {
                                 egui::StrokeKind::Inside,
                             );
                         }
-                        if r.width() > 32. {
+                        if fridge_upper {
+                            let mut job = egui::text::LayoutJob::simple(
+                                "+\nCabinet above fridge".into(),
+                                appearance::bold(
+                                    ui.ctx(),
+                                    if r.width() < 120. { 12. } else { 14. },
+                                ),
+                                appearance::GREEN,
+                                (r.width() - 12.).max(1.),
+                            );
+                            job.wrap.max_rows = 3;
+                            job.wrap.overflow_character = Some('…');
+                            let caption = painter.layout_job(job);
+                            painter.galley(
+                                r.center() - caption.size() / 2.,
+                                caption,
+                                appearance::GREEN,
+                            );
+                        } else if r.width() > 32. {
                             let width = label.strip_prefix("Empty space ").unwrap_or("");
                             painter.text(
                                 r.center(),
@@ -876,6 +901,10 @@ impl DesignerApp {
             if response.clicked()
                 && let Some(hit_id) = hit.clone()
             {
+                if let Some(opening_id) = hit_id.strip_prefix("fridge-upper:") {
+                    self.add_refrigerator_upper(project, opening_id);
+                    return;
+                }
                 let prior_workspace = self.workspace;
                 let selection = if prior_workspace == Workspace::Elevation {
                     hit_owner
@@ -1405,4 +1434,133 @@ fn paint_shaker(
         Color32::from_black_alpha(70),
     );
     painter.rect_filled(handle, 1., Color32::from_rgb(38, 37, 32));
+}
+
+fn refrigerator_upper_targets(scene: &mut Scene, project: &Project, run_id: &str, row: u8) {
+    let Some((_, run)) = crate::layout::run(project, run_id) else {
+        return;
+    };
+    for opening in run
+        .appliance_openings
+        .iter()
+        .filter(|o| o.row == row && o.kind == ApplianceKind::Refrigerator && !o.reserved_space)
+    {
+        let Ok(candidate) = crate::layout::add_fridge_upper(project, &opening.id) else {
+            continue;
+        };
+        let Some(upper) = crate::layout::run(&candidate, run_id).and_then(|(_, run)| {
+            run.cabinets.iter().find(|c| {
+                c.above_appliance
+                    .as_ref()
+                    .is_some_and(|link| link.opening_id == opening.id)
+            })
+        }) else {
+            continue;
+        };
+        let rect = scene.shapes.iter().find_map(|shape| match shape {
+            Shape::Rect {
+                x,
+                y,
+                id: Some(id),
+                label,
+                ..
+            } if id == &opening.id && label == &opening.name => Some((*x, *y)),
+            _ => None,
+        });
+        if let Some((x, y)) = rect {
+            scene.rect(
+                x + (upper.offset - opening.offset).inches(),
+                y - (upper.mount_height + upper.height - opening.mount_height - opening.height)
+                    .inches(),
+                upper.width.inches(),
+                upper.height.inches(),
+                "Cabinet above fridge".into(),
+                Some(format!("fridge-upper:{}", opening.id)),
+                "none",
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod refrigerator_target_tests {
+    use super::*;
+    #[test]
+    fn targets_follow_actual_fridge_height_allowance_face_and_rotation_without_source_mutation() {
+        for rotation in [0, 90, 180, 270] {
+            for row in [0, 1] {
+                let mut p = defaults::empty_project();
+                let mut run = Run::new("Fridge wall", RunKind::Island);
+                run.id = "wall".into();
+                run.length = l("120");
+                run.ceiling_override = Some(l("96"));
+                run.ceiling_allowance = l("2");
+                run.fitting_allowance = Length::ZERO;
+                run.rotation = rotation;
+                run.x = l("120");
+                run.y = l("120");
+                let mut o =
+                    crate::appliances::preset(ApplianceKind::Refrigerator, &run, row, l("30"));
+                o.id = "fridge".into();
+                run.appliance_openings.push(o);
+                p.rooms[0].runs = vec![run];
+                let before = p.clone();
+                let d = crate::engine::calculate(&p);
+                let mut scene = drawing::elevation_scene(&p, &d, "wall", row, None, true);
+                refrigerator_upper_targets(&mut scene, &p, "wall", row);
+                let target = scene
+                    .shapes
+                    .iter()
+                    .find_map(|s| match s {
+                        Shape::Rect {
+                            x,
+                            y,
+                            w,
+                            h,
+                            id: Some(id),
+                            ..
+                        } if id == "fridge-upper:fridge" => Some((*x, *y, *w, *h)),
+                        _ => None,
+                    })
+                    .unwrap();
+                assert_eq!(target, (38., 10., 36., 22.));
+                assert_eq!(p, before);
+                let mut other = drawing::elevation_scene(&p, &d, "wall", 1 - row, None, true);
+                refrigerator_upper_targets(&mut other, &p, "wall", 1 - row);
+                assert!(!other.shapes.iter().any(
+                    |s| matches!(s,Shape::Rect{id:Some(id),..}if id.starts_with("fridge-upper:"))
+                ));
+            }
+        }
+    }
+    #[test]
+    fn occupied_linked_or_ceiling_height_space_does_not_offer_an_add_target() {
+        let mut p = defaults::empty_project();
+        let mut run = Run::new("Wall", RunKind::Wall);
+        run.id = "wall".into();
+        run.length = l("120");
+        run.fitting_allowance = Length::ZERO;
+        let mut o = crate::appliances::preset(ApplianceKind::Refrigerator, &run, 0, l("30"));
+        o.id = "fridge".into();
+        run.appliance_openings.push(o);
+        p.rooms[0].runs = vec![run];
+        let linked = crate::layout::add_fridge_upper(&p, "fridge").unwrap();
+        let mut occupied = p.clone();
+        let mut c = Cabinet::preset(CabinetKind::Upper, "Existing upper");
+        c.offset = l("30");
+        c.width = l("36");
+        c.mount_height = l("72");
+        c.height = l("36");
+        occupied.rooms[0].runs[0].cabinets.push(c);
+        let mut no_height = p;
+        no_height.rooms[0].runs[0].ceiling_override = Some(l("72"));
+        for p in [linked, occupied, no_height] {
+            let mut scene =
+                drawing::elevation_scene(&p, &crate::engine::calculate(&p), "wall", 0, None, true);
+            refrigerator_upper_targets(&mut scene, &p, "wall", 0);
+            assert!(!scene.shapes.iter().any(
+                |s| matches!(s,Shape::Rect{id:Some(id),..}if id.starts_with("fridge-upper:"))
+            ));
+        }
+    }
 }

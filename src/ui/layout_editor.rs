@@ -213,6 +213,7 @@ impl DesignerApp {
                 .map(|c| (c.id.clone(), c.name.clone()));
             ui.heading(&opening.name);
             ui.label(format!("{:?} · run {}", opening.kind, run.name));
+            let mut add_fridge_upper = false;
             let mut next = project.clone();
             let changed = if let Some(item) = next
                 .rooms
@@ -317,10 +318,7 @@ impl DesignerApp {
                         "layout.opening.add_fridge_upper",
                         "Add cabinet above refrigerator",
                     ) {
-                        match crate::layout::add_fridge_upper(project, &opening_id) {
-                            Ok(p) => self.proposal(p, true),
-                            Err(e) => self.status = e,
-                        }
+                        add_fridge_upper = true;
                     }
                 }
                 if linked_upper.is_some() {
@@ -338,6 +336,9 @@ impl DesignerApp {
             };
             if changed {
                 *project = next;
+            }
+            if add_fridge_upper {
+                self.add_refrigerator_upper(project, &opening_id);
             }
             return true;
         }

@@ -1766,3 +1766,15 @@ Add a visible Preview toggle and Back to design action on the ordinary elevation
 ### Completion notes
 
 Implemented Preview / Back to design with a clean, larger elevation, retained view tools and safe return to editing. Project data, selection, measurements preferences and stored editor/check settings remain intact; preview is not serialized. All 232 tests pass; final UI checks, strict lint, formatting, headless build and rebuilt release pass. Native round trips at both supported sizes verified clean visuals, unchanged source after attempted dragging and restored editing. Evidence is recorded in `docs/SIMPLE_DESIGN_QA.md`.
+
+## TICKET-018: Clickable space above a refrigerator
+
+**Status:** done
+**Created:** 2026-11-24
+
+Fix adding an upper by clicking the empty area above a refrigerator. The ordinary upper gap band starts below a tall refrigerator's top and currently suppresses this usable space. Add a native elevation affordance derived from the existing checked refrigerator-upper operation, using the actual opening top, ceiling/allowance, run and face. Click adds the linked, correctly sized upper through ordinary project preview/apply/history and selects its editor. Reuse this action from refrigerator inspector buttons; do not require the generic advanced review for an otherwise ordinary addition. Hide the target after linking and in Preview; reject occupied/no-height cases. Preserve exact opening data, linked width/depth rules, Undo, physical-work protections, saved format and printed output. Verify the literal above-fridge click, restored targets on Undo, invalid space and native screens at both sizes.
+
+
+### Completion notes
+
+Reproduced the literal white-space click failure, then added a native above-fridge target derived from the existing checked linked-upper operation. Direct clicks and both inspector routes add/select through ordinary project apply/history; Preview, existing links and occupied/no-height space suppress the target. All 236 tests, strict lint, formatting, headless and release builds pass. Real native input at both sizes verified dimensions, selection, Undo, inspector flow and Preview. The focused architect cleared the bounded fix. Evidence is recorded in `docs/SIMPLE_DESIGN_QA.md`.

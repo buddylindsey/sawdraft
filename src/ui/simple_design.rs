@@ -630,6 +630,45 @@ impl DesignerApp {
         }
     }
 
+    pub(super) fn add_refrigerator_upper(&mut self, project: &mut Project, opening_id: &str) {
+        match layout::add_fridge_upper(project, opening_id) {
+            Ok(next) => {
+                let (room, run, cabinet) = next
+                    .rooms
+                    .iter()
+                    .find_map(|room| {
+                        room.runs.iter().find_map(|run| {
+                            run.cabinets
+                                .iter()
+                                .find(|c| {
+                                    c.above_appliance
+                                        .as_ref()
+                                        .is_some_and(|link| link.opening_id == opening_id)
+                                })
+                                .map(|cabinet| (room, run, cabinet))
+                        })
+                    })
+                    .expect("added refrigerator upper");
+                self.room_id = room.id.clone();
+                self.run_id = run.id.clone();
+                self.face = cabinet.row;
+                self.selected = cabinet.id.clone();
+                self.cabinet_id = Some(cabinet.id.clone());
+                self.layout_band_upper = true;
+                self.selected_gap = None;
+                self.part_view = false;
+                self.show_details = Some(true);
+                self.drag_start = None;
+                self.width_dialog = None;
+                self.clear_input_drafts();
+                *project = next;
+                self.status =
+                    "Cabinet added above refrigerator. Edit its width or depth in Details.".into();
+            }
+            Err(error) => self.status = error,
+        }
+    }
+
     fn simple_appliance_inspector(&mut self, ui: &mut egui::Ui, project: &mut Project) -> bool {
         let Some((run_id, opening)) = project.rooms.iter().flat_map(|r| &r.runs).find_map(|run| {
             run.appliance_openings
@@ -696,10 +735,7 @@ impl DesignerApp {
                 "layout.opening.add_fridge_upper",
                 "Add cabinet above refrigerator",
             ) {
-                match layout::add_fridge_upper(project, &id) {
-                    Ok(next) => self.proposal(next, true),
-                    Err(error) => self.status = error,
-                }
+                self.add_refrigerator_upper(project, &id);
             }
         }
         let advanced = ui.collapsing("Appliance details & clearances", |ui| {

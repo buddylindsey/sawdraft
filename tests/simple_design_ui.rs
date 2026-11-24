@@ -1008,3 +1008,81 @@ fn clean_preview_hides_measurements_captions_and_editors_without_changing_the_de
     assert_eq!(app.selected, selection);
     assert_eq!(app.session.project, before);
 }
+
+#[test]
+fn clicking_the_actual_empty_space_above_a_fridge_adds_its_linked_upper_and_selects_it() {
+    let ctx = egui::Context::default();
+    let mut p = defaults::empty_project();
+    let mut run = Run::new("Fridge wall", RunKind::Wall);
+    run.id = "fridge-wall".into();
+    run.length = l("120");
+    run.fitting_allowance = Length::ZERO;
+    let mut fridge =
+        cabinet_designer::appliances::preset(ApplianceKind::Refrigerator, &run, 0, l("30"));
+    fridge.id = "fridge".into();
+    run.appliance_openings.push(fridge);
+    p.rooms[0].runs = vec![run];
+    let mut app = isolated_appliance_app(p);
+    app.set_view_for_capture("elevation");
+    step(&ctx, &mut app, vec![]);
+    let before = app.session.project.clone();
+    let fridge = app.widget_rects["drawing.fridge"];
+    let above = Pos2::new(fridge.center().x, fridge.top() - fridge.height() / 4.);
+    click_at(&ctx, &mut app, above);
+    let upper = app.session.project.rooms[0].runs[0]
+        .cabinets
+        .iter()
+        .find(|c| {
+            c.above_appliance
+                .as_ref()
+                .is_some_and(|f| f.opening_id == "fridge")
+        })
+        .expect("The white space above the fridge must be clickable");
+    assert_eq!(
+        (upper.offset, upper.width, upper.mount_height, upper.height),
+        (l("30"), l("36"), l("72"), l("36"))
+    );
+    assert_eq!(app.selected, upper.id);
+    assert!(app.widget_rects.contains_key("cabinet.width"));
+    assert_eq!(
+        app.session.project.rooms[0].runs[0].appliance_openings,
+        before.rooms[0].runs[0].appliance_openings
+    );
+    click(&ctx, &mut app, "undo");
+    assert!(app.session.project.rooms[0].runs[0].cabinets.is_empty());
+}
+
+#[test]
+fn refrigerator_target_hides_in_preview_returns_after_undo_and_inspector_add_selects_the_upper() {
+    let ctx = egui::Context::default();
+    let mut p = defaults::empty_project();
+    let mut run = Run::new("Fridge wall", RunKind::Wall);
+    run.id = "fridge-wall".into();
+    run.length = l("120");
+    run.fitting_allowance = Length::ZERO;
+    let mut fridge =
+        cabinet_designer::appliances::preset(ApplianceKind::Refrigerator, &run, 0, l("30"));
+    fridge.id = "fridge".into();
+    run.appliance_openings.push(fridge);
+    p.rooms[0].runs = vec![run];
+    let mut app = isolated_appliance_app(p);
+    app.set_view_for_capture("elevation");
+    step(&ctx, &mut app, vec![]);
+    let before = app.session.project.clone();
+    assert!(app.widget_rects.contains_key("drawing.fridge-upper:fridge"));
+    click(&ctx, &mut app, "drawing.preview");
+    assert!(!app.widget_rects.contains_key("drawing.fridge-upper:fridge"));
+    assert_eq!(app.session.project, before);
+    click(&ctx, &mut app, "drawing.preview");
+    click(&ctx, &mut app, "drawing.fridge-upper:fridge");
+    assert!(!app.widget_rects.contains_key("drawing.fridge-upper:fridge"));
+    assert!(app.widget_rects.contains_key("cabinet.width"));
+    click(&ctx, &mut app, "undo");
+    assert!(app.widget_rects.contains_key("drawing.fridge-upper:fridge"));
+    click(&ctx, &mut app, "drawing.fridge");
+    visible_click(&ctx, &mut app, "layout.opening.add_fridge_upper");
+    let cabinet = &app.session.project.rooms[0].runs[0].cabinets[0];
+    assert_eq!(app.selected, cabinet.id);
+    assert!(cabinet.above_appliance.is_some());
+    assert!(app.widget_rects.contains_key("cabinet.width"));
+}
