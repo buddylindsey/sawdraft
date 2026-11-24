@@ -171,7 +171,7 @@ impl DesignerApp {
             self.remember("drawing.canvas", &response);
         }
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 6., Color32::from_rgb(253, 252, 249));
+        painter.rect_filled(rect, 6., appearance::PAPER);
         let scale = ((rect.width() - 32.) / scene.width.max(1.) as f32)
             .min((rect.height() - 32.) / scene.height.max(1.) as f32)
             * self.zoom;
@@ -190,6 +190,7 @@ impl DesignerApp {
         let point = |x: f64, y: f64| origin + Vec2::new(x as f32 * scale, y as f32 * scale);
         let mut hits: Vec<(Rect, Vec<Pos2>, String)> = Vec::new();
         let mut text_bounds: Vec<Rect> = vec![];
+        let mut styled_windows: Vec<(Rect, String)> = vec![];
         let mut hidden_labels = false;
         for shape in scene.shapes {
             match shape {
@@ -210,6 +211,13 @@ impl DesignerApp {
                     let cabinet = id
                         .as_deref()
                         .and_then(|id| project.cabinet(id).map(|(_, _, c)| c));
+                    let window = id.as_deref().and_then(|id| {
+                        project
+                            .rooms
+                            .iter()
+                            .flat_map(|room| &room.obstacles)
+                            .find(|o| o.id == id && o.kind == ObstacleKind::Window)
+                    });
                     let front = id.as_deref().is_some_and(|id| {
                         project
                             .rooms
@@ -249,6 +257,16 @@ impl DesignerApp {
                                 Color32::from_rgb(110, 120, 106),
                             );
                         }
+                    } else if self.workspace == Workspace::Elevation
+                        && let Some(window) = window
+                    {
+                        paint_window_face(
+                            &painter,
+                            r,
+                            &window.name,
+                            id.as_deref() == Some(&self.selected),
+                        );
+                        styled_windows.push((r, window.name.clone()));
                     } else if self.workspace == Workspace::Elevation && platform {
                         painter.rect_filled(r, 0., Color32::from_rgb(67, 48, 35));
                     } else if self.workspace == Workspace::Elevation
@@ -357,7 +375,12 @@ impl DesignerApp {
                             && hits.iter().any(|(bounds, _, owner)| {
                                 project.cabinet(owner).is_some() && bounds.contains_rect(r)
                             });
-                        if cabinet_detail {
+                        let window_detail = id.is_none()
+                            && fill == "none"
+                            && styled_windows
+                                .iter()
+                                .any(|(bounds, _)| bounds.contains_rect(r));
+                        if cabinet_detail || window_detail {
                             continue;
                         }
 
@@ -452,8 +475,21 @@ impl DesignerApp {
                     y2,
                     stroke,
                 } => {
+                    let a = point(x1, y1);
+                    let b = point(x2, y2);
+                    // The native frame supplies the same schematic crossbars as the shared scene.
+                    let window_crossbar = styled_windows.iter().any(|(bounds, _)| {
+                        let center = bounds.center();
+                        bounds.expand(0.1).contains(a)
+                            && bounds.expand(0.1).contains(b)
+                            && ((a.x - b.x).abs() < 0.1 && (a.x - center.x).abs() < 0.1
+                                || (a.y - b.y).abs() < 0.1 && (a.y - center.y).abs() < 0.1)
+                    });
+                    if window_crossbar {
+                        continue;
+                    }
                     painter.line_segment(
-                        [point(x1, y1), point(x2, y2)],
+                        [a, b],
                         Stroke::new(
                             if self.workspace == Workspace::Elevation {
                                 1.7
@@ -502,6 +538,33 @@ impl DesignerApp {
                         })
                     };
                     let pos = point(x, y);
+                    if measurement.is_some()
+                        && let Some((bounds, _)) = styled_windows
+                            .iter()
+                            .find(|(bounds, _)| bounds.contains(pos))
+                    {
+                        let mut job = egui::text::LayoutJob::simple(
+                            text,
+                            appearance::bold(ui.ctx(), 12.),
+                            appearance::INK,
+                            (bounds.width() - 16.).max(1.),
+                        );
+                        job.wrap.max_rows = 1;
+                        job.wrap.overflow_character = Some('…');
+                        let label = painter.layout_job(job);
+                        let pos = Pos2::new(
+                            bounds.center().x - label.size().x / 2.,
+                            bounds.bottom() - 12. - label.size().y,
+                        );
+                        painter.galley(pos, label, appearance::INK);
+                        continue;
+                    }
+                    if styled_windows
+                        .iter()
+                        .any(|(bounds, name)| *name == text && bounds.contains(pos))
+                    {
+                        continue;
+                    }
                     if self.workspace == Workspace::Elevation
                         && hits.iter().any(|(r, _, id)| {
                             r.contains(pos)
@@ -762,6 +825,80 @@ fn hit_cabinet_owner(id: &str, project: &Project, design: &Design) -> Option<(St
         .map(|part| (part.cabinet_id.clone(), false))
 }
 
+/// A schematic window finish contained entirely within the measured opening.
+fn paint_window_face(painter: &egui::Painter, rect: Rect, name: &str, selected: bool) {
+    let frame = (rect.width().min(rect.height()) * 0.055).clamp(2., 9.);
+    let glass = rect.shrink(frame);
+    painter.rect_filled(rect, 0., appearance::WINDOW_FRAME);
+    painter.rect_filled(glass, 0., appearance::GLASS);
+    // Quiet reflected light, rather than a separate scene or a material specification.
+    let light = Color32::from_rgb(239, 247, 243);
+    painter.line_segment(
+        [glass.left_top(), glass.right_bottom()],
+        Stroke::new(2., light),
+    );
+    painter.rect_stroke(
+        glass,
+        0.,
+        Stroke::new(1., appearance::BORDER),
+        egui::StrokeKind::Inside,
+    );
+    for (a, b) in [
+        (
+            Pos2::new(rect.center().x, glass.top()),
+            Pos2::new(rect.center().x, glass.bottom()),
+        ),
+        (
+            Pos2::new(glass.left(), rect.center().y),
+            Pos2::new(glass.right(), rect.center().y),
+        ),
+    ] {
+        painter.line_segment([a, b], Stroke::new(frame * 0.8 + 2., appearance::BORDER));
+        painter.line_segment([a, b], Stroke::new(frame * 0.8, appearance::WINDOW_FRAME));
+    }
+    let sill = Rect::from_min_max(
+        Pos2::new(rect.left(), rect.bottom() - frame),
+        rect.right_bottom(),
+    );
+    painter.rect_filled(sill, 0., appearance::WINDOW_FRAME);
+    painter.line_segment(
+        [sill.left_top(), sill.right_top()],
+        Stroke::new(1., appearance::BORDER),
+    );
+    painter.rect_stroke(
+        rect,
+        0.,
+        Stroke::new(
+            if selected {
+                appearance::SELECTED_STROKE
+            } else {
+                appearance::DRAWING_STROKE
+            },
+            if selected {
+                appearance::GREEN
+            } else {
+                appearance::INK
+            },
+        ),
+        egui::StrokeKind::Inside,
+    );
+    let mut job = egui::text::LayoutJob::simple(
+        name.into(),
+        appearance::bold(painter.ctx(), if rect.width() < 180. { 12. } else { 14. }),
+        appearance::INK,
+        (glass.width() - 16.).max(1.),
+    );
+    job.wrap.max_rows = 1;
+    job.wrap.overflow_character = Some('…');
+    let label = painter.layout_job(job);
+    if glass.width() > 50. && glass.height() > 35. {
+        let pos = Pos2::new(glass.center().x - label.size().x / 2., glass.top() + frame);
+        let bounds = Rect::from_min_size(pos, label.size()).expand2(Vec2::new(5., 3.));
+        painter.rect_filled(bounds, 3., appearance::CONTROL);
+        painter.galley(pos, label, appearance::INK);
+    }
+}
+
 /// Appearance is layered over exact opening/front geometry; it never edits the project.
 pub(super) fn paint_cabinet_face(
     painter: &egui::Painter,
@@ -862,7 +999,11 @@ pub(super) fn paint_cabinet_face(
         rect,
         0.,
         Stroke::new(
-            if selected { 4.5 } else { 1.8 },
+            if selected {
+                appearance::SELECTED_STROKE
+            } else {
+                appearance::DRAWING_STROKE
+            },
             if selected {
                 Color32::from_rgb(36, 112, 56)
             } else {

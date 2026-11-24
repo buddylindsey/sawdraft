@@ -1,8 +1,16 @@
-//! Shared native appearance; all measurements and cabinet geometry remain authoritative.
+//! Shared native appearance. See docs/VISUAL_STYLE.md before changing or extending the UI.
+//! Measurements and cabinet geometry remain authoritative.
 use super::*;
 
 pub(super) const GREEN: Color32 = Color32::from_rgb(32, 103, 49);
 pub(super) const INK: Color32 = Color32::from_rgb(25, 29, 26);
+pub(super) const PAPER: Color32 = Color32::from_rgb(253, 252, 249);
+pub(super) const CONTROL: Color32 = Color32::from_rgb(255, 254, 251);
+pub(super) const BORDER: Color32 = Color32::from_rgb(150, 158, 148);
+pub(super) const GLASS: Color32 = Color32::from_rgb(219, 234, 231);
+pub(super) const WINDOW_FRAME: Color32 = Color32::from_rgb(247, 245, 236);
+pub(super) const DRAWING_STROKE: f32 = 1.8;
+pub(super) const SELECTED_STROKE: f32 = 4.5;
 pub(super) const RED: Color32 = Color32::from_rgb(178, 45, 34);
 pub(super) fn bold(ctx: &egui::Context, size: f32) -> egui::FontId {
     let family = egui::FontFamily::Name("cabinet-bold".into());
@@ -38,21 +46,21 @@ pub(super) fn install_fonts(ctx: &egui::Context) {
 }
 pub(super) fn apply(ctx: &egui::Context, design: bool) {
     let mut v = egui::Visuals::light();
-    v.panel_fill = Color32::from_rgb(253, 252, 249);
-    v.window_fill = Color32::from_rgb(255, 254, 251);
+    v.panel_fill = PAPER;
+    v.window_fill = CONTROL;
     v.override_text_color = Some(INK);
     v.selection.bg_fill = GREEN;
     v.selection.stroke = Stroke::new(1., Color32::WHITE);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.4, INK);
     v.widgets.noninteractive.bg_stroke = Stroke::new(1., Color32::from_rgb(194, 196, 187));
     for (state, fill) in [
-        (&mut v.widgets.inactive, Color32::from_rgb(255, 254, 251)),
+        (&mut v.widgets.inactive, CONTROL),
         (&mut v.widgets.hovered, Color32::from_rgb(239, 245, 234)),
         (&mut v.widgets.active, Color32::from_rgb(219, 235, 214)),
     ] {
         state.bg_fill = fill;
         state.weak_bg_fill = fill;
-        state.bg_stroke = Stroke::new(1.2, Color32::from_rgb(150, 158, 148));
+        state.bg_stroke = Stroke::new(1.2, BORDER);
         state.fg_stroke = Stroke::new(1.5, INK);
         state.corner_radius = egui::CornerRadius::same(6);
     }

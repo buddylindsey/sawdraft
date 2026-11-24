@@ -1,0 +1,41 @@
+# Cabinet Designer visual style
+
+The approved walnut Shaker concept in [the reference image](design/simple-cabinet-designer-walnut-shaker.png) sets the direction. The implemented Design screen is the baseline for new elements: warm surfaces, tactile cabinet fronts, strong readable outlines and clear green actions. Preserve the simple Design → Plans → Shopping journey.
+
+## Shared appearance
+
+[src/ui/appearance.rs](../src/ui/appearance.rs) owns the native palette, text families and density. Reuse its tokens and helpers when adding controls or drawing elements; extend that module when a shared role is missing. Keep a new element consistent with its neighbors before introducing a new visual treatment.
+
+| Role | Treatment |
+| --- | --- |
+| Canvas and panels | Warm `PAPER`; quiet whitespace and restrained dividers |
+| Fields and buttons | Light `CONTROL`, `BORDER` outline, gently rounded corners |
+| Headings and dimensions | Dark `INK`, actual bundled bold type |
+| Main action and active tab | Solid `GREEN`, white text |
+| Selection | Strong green outline plus the selected object's name and editor |
+| Secondary action | Light surface and outline; green when related to creation/duplication |
+| Destructive action | `RED` text/border with a pale red surface and a direct label |
+| Cabinet faces | Restrained walnut texture and dimensional Shaker rails/panels |
+| Window | Warm light frame, soft `GLASS`, dark outer contour; green when selected |
+
+Green communicates action/selection. Construction readiness uses the existing explicit issue messages; a pretty cabinet does not indicate verified fabrication or installation.
+
+## Hierarchy and density
+
+Design gives most space to the elevation. Keep room/run, run length, ceiling and Add actions above it. Use prominent bold titles and dimensions, ordinary readable labels, and smaller muted helper text. Primary actions and tabs have generous click targets; secondary settings belong in the contextual editor or a disclosure.
+
+The inspector shows a cabinet preview beside its main measurements, then fronts and optional detail disclosures. Keep Duplicate/Delete visible at its bottom. Use the same control shapes, typography and color roles for windows, appliances and future objects.
+
+Plans, Shopping, dialogs and detailed forms use the compact variant of the same appearance. Favor named sections and useful totals over decorative cards. Keep the three main destinations stable.
+
+## Elevation drawings
+
+Render actual editable geometry. Cabinet width, front proportions, window location and free openings come from the accepted project. Texture, highlights and schematic frame widths are visual finishes; they must not create parts, change material selections or imply a measured casing/clearance.
+
+Use `DRAWING_STROKE` for strong object contours and `SELECTED_STROKE` for selection. Window frame, sill and reflected light stay inside the measured opening. Its existing four-pane schematic is illustrative; the software does not yet specify window products or frame construction. Keep free space, appliances, wall openings and cabinets visually distinct.
+
+Retain readable names, dimensions and selection cues when the window is small. Shorten long labels visually and preserve access to full values. Printed fabrication drawings remain clean, dimensioned and readable in monochrome; walnut texture and glass shading are Design presentation.
+
+## Checking a change
+
+Compare the actual native application with the approved reference and the current Design baseline. Inspect both 1600×1000 and 1000×700, including long names, selected/unselected objects and open editors. Primary actions must fit, details must scroll deliberately, and labels must not collide. Exercise any affected selection/editing workflow; rendering alone must leave the project, revision and quantities unchanged. Record actual screenshots and checks in [SIMPLE_DESIGN_QA.md](SIMPLE_DESIGN_QA.md).

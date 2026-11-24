@@ -30,6 +30,7 @@ Native rendering can be captured with `cargo run -- --demo --snapshot /tmp/cabin
 ## Design and data
 
 - [User guide](docs/USER_GUIDE.md)
+- [Visual style and UI conventions](docs/VISUAL_STYLE.md)
 - [AI/specification format](docs/FORMAT.md)
 - [Construction and hardware evidence](docs/CONSTRUCTION.md)
 - [Cutting and purchasing conventions](docs/CUTTING.md)

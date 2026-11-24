@@ -4,6 +4,10 @@
 
 Read the applicable ticket in TICKETS.md before project work. TICKET-002 refines TICKET-001 where their requirements overlap; follow later explicit user decisions. Read relevant construction, format, cutting, and user documentation when that branch of the task needs it. Report conflicts rather than silently reducing required behavior.
 
+## Visual consistency
+
+For UI controls, elevation artwork or layout changes, read [docs/VISUAL_STYLE.md](docs/VISUAL_STYLE.md). Reuse the shared appearance tokens and verify the actual native screen at both documented window sizes.
+
 ## Project operations and evidence
 
 Keep drawings, parts, hardware, cutting plans, purchases, costs, and saved JSON derived from one coherent project model. Preserve exact measurement semantics, stable physical identities, embedded profile revisions, and cut/assembled progress.

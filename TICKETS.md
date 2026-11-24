@@ -1698,3 +1698,5 @@ Concrete widget composition, the move/reorder algorithm, optional ceiling overri
 ---
 
 **Visual follow-up (2026-11-24):** Strengthened the ordinary Design screen toward the approved proposal with bundled real bold fonts, larger colored actions, darker dimensions/cabinet outlines, a preview beside the measurements and disclosed checks/fitting tools. Plans and Shopping stay compact. The 198-test suite, strict Clippy, native wide/minimum-window walkthroughs and rebuilt release snapshot verify this presentation refinement; see `docs/SIMPLE_DESIGN_QA.md`.
+
+**Style continuity (2026-11-24):** Window elevations adopt the same bold contour, warm frame, soft glass and green selection treatment. The measured opening remains authoritative. `docs/VISUAL_STYLE.md`, shared appearance tokens and the project instructions establish the visual baseline for future UI work.
