@@ -29,7 +29,8 @@ pub struct Session {
     redo: Vec<Project>,
 }
 impl Session {
-    pub fn new(project: Project) -> Self {
+    pub fn new(mut project: Project) -> Self {
+        crate::planning::ensure_glass_catalog(&mut project);
         let design = calculate_safely(&project);
         Self {
             project,
@@ -42,6 +43,9 @@ impl Session {
     }
     pub fn preview_project(&self, mut project: Project) -> ChangePreview {
         let mut operation_errors = vec![];
+        if let Err(error) = crate::planning::sync_stacks(&mut project, Some(&self.project)) {
+            operation_errors.push(error);
+        }
         // Deleting a cabinet removes its own base only; neighbors retain their geometry and IDs.
         for run in project.rooms.iter_mut().flat_map(|r| &mut r.runs) {
             let ids: std::collections::BTreeSet<_> =
@@ -221,6 +225,7 @@ impl Session {
                 }
             }
         }
+        crate::planning::ensure_glass_catalog(&mut project);
         let design = calculate_safely(&project);
         let mut impacts = vec![];
         for (id, record) in &self.project.progress {
@@ -996,10 +1001,9 @@ fn cabinets(p: &Project) -> Vec<&Cabinet> {
         .collect()
 }
 pub fn calculate_safely(p: &Project) -> Design {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(||engine::calculate(p))).unwrap_or_else(|_|Design{
-        issues:vec![Issue{severity:Severity::Error,entity_id:p.id.clone(),field:"construction".into(),message:"Calculation could not represent this design. Check measurement precision, dimensions and construction parameters; no parts are ready to cut.".into()}],..Design::default()
-    })
+    engine::calculate_safely(p)
 }
+
 pub fn part_fingerprint(part: &Part) -> String {
     let physical = (
         &part.material_id,

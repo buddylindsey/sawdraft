@@ -12,6 +12,8 @@ fn hash(value: &impl serde::Serialize) -> String {
 pub fn verification_basis(p: &Project, reserve: &OperatingClearance) -> String {
     let mut input = reserve.clone();
     input.verified_input_basis = None;
+    let source = fabrication_source(p);
+    let p = &source;
     let context = p.cabinet(&reserve.cabinet_id);
     hash(&(
         &input,

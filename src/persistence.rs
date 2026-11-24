@@ -38,7 +38,25 @@ pub fn parse_project(input: &str) -> Result<Project, String> {
     }
     // Local ceilings are optional; migration inherits each saved room measurement.
     // No physical facts or accepted geometry change during this format upgrade.
-    project.format_version = 4;
+    if project.format_version < 5 {
+        for room in &mut project.rooms {
+            let kitchen = room.name.to_lowercase().contains("kitchen");
+            for sink in room
+                .runs
+                .iter_mut()
+                .flat_map(|r| &mut r.cabinets)
+                .flat_map(|c| &mut c.sinks)
+            {
+                sink.faucet_style = if kitchen {
+                    FaucetStyle::Gooseneck
+                } else {
+                    FaucetStyle::Compact
+                };
+            }
+        }
+    }
+    project.format_version = 5;
+    crate::planning::ensure_glass_catalog(&mut project);
     validate_references(&project)?;
     Ok(project)
 }
@@ -74,7 +92,7 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
             .entry(material.id.clone())
             .or_default();
     }
-    doc.format_version = 3;
+    doc.format_version = 4;
     let mut wrapper = crate::defaults::empty_project();
     wrapper.profiles = doc.profiles.clone();
     wrapper.materials = doc.materials.clone();
@@ -88,20 +106,25 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
     run.cabinets.push(doc.cabinet.clone());
     room.runs.push(run);
     wrapper.rooms = vec![room];
+    crate::planning::ensure_glass_catalog(&mut wrapper);
     validate_references(&wrapper)?;
+    doc.hardware = wrapper.hardware;
     Ok(doc)
 }
 fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     let version = value.get("format_version").and_then(Value::as_u64);
-    if !matches!(version, Some(1) | Some(2) | Some(3) | Some(4)) || (cabinet && version == Some(4))
+    if !matches!(version, Some(1) | Some(2) | Some(3) | Some(4) | Some(5))
+        || (cabinet && version == Some(5))
     {
-        return Err("Unsupported format_version. This application reads project versions 1 through 4 and cabinet versions 1 through 3; keep the original file and use a compatible application.".into());
+        return Err("Unsupported format_version. This application reads project versions 1 through 5 and cabinet versions 1 through 4; keep the original file and use a compatible application.".into());
     }
     static PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V2_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V2_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V3_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V4_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V3_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static LEGACY_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static LEGACY_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     let (slot, schema) = match (cabinet, version) {
@@ -125,6 +148,14 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             &V3_PROJECT,
             include_str!("../schema/project-v3.schema.json"),
         ),
+        (false, Some(4)) => (
+            &V4_PROJECT,
+            include_str!("../schema/project-v4.schema.json"),
+        ),
+        (true, Some(3)) => (
+            &V3_CABINET,
+            include_str!("../schema/cabinet-v3.schema.json"),
+        ),
         (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
         (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),
     };
@@ -144,6 +175,7 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     }
 }
 pub fn validate_references(p: &Project) -> Result<(), String> {
+    crate::upper_layout::validate_square_stacks(p)?;
     let mut ids = BTreeSet::new();
     let mut add = |id: &str| -> Result<(), String> {
         if id.trim().is_empty() {
@@ -311,6 +343,15 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
                 }
             }
             for cabinet in &run.cabinets {
+                if cabinet.square_top_doors
+                    && (cabinet.kind != CabinetKind::Upper
+                        || cabinet.stack_group.is_none()
+                        || cabinet.stack_order == 0)
+                {
+                    return Err(
+                        "Square top doors must belong to the top box of an upper stack.".into(),
+                    );
+                }
                 if let Some(link) = &cabinet.above_appliance
                     && (cabinet.kind != CabinetKind::Upper
                         || !run.appliance_openings.iter().any(|o| {
@@ -351,6 +392,11 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
                     add(&section.id)?;
                     for front in &section.fronts {
                         add(&front.id)?;
+                        if front.infill == DoorInfill::Glass
+                            && !matches!(front.kind, FrontKind::Door | FrontKind::DoorPair)
+                        {
+                            return Err("Glass infill is supported only on doors.".into());
+                        }
                         for id in [&front.slide_id, &front.hinge_id, &front.pull_id]
                             .into_iter()
                             .flatten()
@@ -366,6 +412,11 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
                 }
                 for sink in &cabinet.sinks {
                     add(&sink.id)?;
+                    if !(1..=2).contains(&sink.faucet_count)
+                        || sink.shape == SinkShape::Round && sink.width != sink.depth
+                    {
+                        return Err("Round sinks need equal width/depth, and faucet count must be one or two.".into());
+                    }
                     if let Some(s) = &sink.support {
                         need_material(p, &s.material_id)?;
                     }
@@ -766,6 +817,10 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     }
     c.stack_group = None;
     c.stack_order = 0;
+    if c.square_top_doors {
+        c.height_locked = false;
+    }
+    c.square_top_doors = false;
     c.shelf_pin_id = Some(
         p.effective_hardware_id(&c, HardwareKind::ShelfPin)
             .unwrap_or("")
@@ -773,7 +828,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     );
     Ok(CabinetDocument {
         format: "cabinet-designer-cabinet".into(),
-        format_version: 3,
+        format_version: 4,
         hardwood_purchasing: p.materials.iter().filter(|m|m.kind==MaterialKind::Hardwood).map(|m|{let offer=p.hardwood_purchasing.get(&m.id).or_else(||p.bulk_hardwood(&m.id)).cloned().unwrap_or(HardwoodPurchasing{mode:HardwoodMode::MeasuredBoards,..Default::default()});(m.id.clone(),offer)}).collect(),
         operating_clearances: p
             .operating_clearances

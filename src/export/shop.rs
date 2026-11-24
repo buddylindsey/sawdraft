@@ -613,13 +613,22 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
                 hardware
                     .values()
                     .map(|(usage, quantity)| format!(
-                        "{} x{}",
+                        "{} x{}{}",
                         p.hardware
                             .iter()
                             .find(|h| h.id == usage.hardware_id)
                             .map(|h| h.name.as_str())
                             .unwrap_or("Selected hardware"),
-                        quantity
+                        quantity,
+                        if sheet
+                            .hardware
+                            .iter()
+                            .any(|h| h.hardware_id == usage.hardware_id && !h.ready)
+                        {
+                            " (provisional; see checks)"
+                        } else {
+                            ""
+                        }
                     ))
                     .collect::<Vec<_>>()
                     .join("; ")
@@ -633,7 +642,12 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
             }
             if let Some(profile) = selected.and_then(|h| h.hinge.as_ref()) {
                 let metric = |v| format_measurement(v, MeasurementKind::MetricCritical);
-                w.paragraph(&format!("Hinge: overlay {}; cup diameter {} / depth {}; cup center from edge {}; screw spacing {} / offset {}; opening {} degrees.", measure(profile.overlay), metric(profile.cup_diameter), metric(profile.cup_depth), metric(profile.cup_center_from_edge), metric(profile.screw_spacing), metric(profile.screw_offset), profile.opening_degrees));
+                let prefix = if usage.ready {
+                    "Hinge"
+                } else {
+                    "Hinge reference only - not released for this cabinet"
+                };
+                w.paragraph(&format!("{prefix}: overlay {}; cup diameter {} / depth {}; cup center from edge {}; screw spacing {} / offset {}; opening {} degrees.", measure(profile.overlay), metric(profile.cup_diameter), metric(profile.cup_depth), metric(profile.cup_center_from_edge), metric(profile.screw_spacing), metric(profile.screw_offset), profile.opening_degrees));
             }
         }
         if !sheet.openings.is_empty() {

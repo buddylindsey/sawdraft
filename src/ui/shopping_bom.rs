@@ -64,6 +64,9 @@ fn used_for(row: &ProcurementRow, report: &ReportCache) -> String {
                     .hardware_item(hardware_id)
                     .map(|item| item.kind)
                 {
+                    Some(HardwareKind::GlassInsert) => {
+                        "Glass door inserts · supplier sizing/retention required".into()
+                    }
                     Some(HardwareKind::Hinge) => "Door hinges".into(),
                     Some(HardwareKind::Slide) => "Drawer runners".into(),
                     Some(HardwareKind::Pull | HardwareKind::Knob) => "Door & drawer handles".into(),
@@ -204,11 +207,14 @@ impl DesignerApp {
         egui::ScrollArea::vertical().id_salt("shopping_scroll").show(ui, |ui| {
             self.widget_rects.insert("shopping.viewport".into(), ui.clip_rect());
             ui.small("To buy includes package rounding. Used for describes the cabinet parts these purchases support.");
-            for (group, title) in [(0, "Plywood & sheet goods"), (1, "Hardwood"), (2, "Hardware")] {
+            for (group, title) in [(0, "Plywood & sheet goods"), (1, "Hardwood"), (2, "Hardware"), (3, "Purchased glass inserts")] {
                 let rows: Vec<_> = buying.rows.iter().filter(|r| match group {
                     0 => matches!(r.basis, SupplyBasis::Sheet { .. }),
                     1 => matches!(r.basis, SupplyBasis::BulkBoardFeet { .. } | SupplyBasis::Board { .. }),
-                    _ => matches!(r.basis, SupplyBasis::Hardware { .. }),
+                    _ => match &r.basis { SupplyBasis::Hardware { hardware_id, .. } => {
+                        let glass=report.project.hardware_item(hardware_id).is_some_and(|h|h.kind==HardwareKind::GlassInsert);
+                        if group==3 {glass}else{!glass}
+                    }, _=>false },
                 }).collect();
                 if rows.is_empty() { continue; }
                 ui.add_space(12.);

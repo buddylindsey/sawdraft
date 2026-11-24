@@ -1,5 +1,6 @@
 //! Native desktop interface. Editable values always change the authoritative project.
 mod appearance;
+mod appliance_face;
 mod base_editor;
 mod clearance_editor;
 mod cutting_view;
@@ -10,6 +11,7 @@ mod insert;
 mod layout_editor;
 mod layout_extras;
 mod navigation;
+mod planning_controls;
 mod progress_view;
 mod shopping;
 mod shopping_bom;
@@ -103,6 +105,7 @@ pub struct DesignerApp {
     selected_gap: Option<crate::layout::Gap>,
     width_dialog: Option<insert::InsertDraft>,
     wall_dialog: Option<simple_design::WallDraft>,
+    show_countertop_options: bool,
     walnut_texture: Option<egui::TextureHandle>,
     appearance_initialized: bool,
     layout_gaps: Vec<crate::layout::Gap>,
@@ -192,6 +195,7 @@ impl DesignerApp {
             selected_gap: None,
             width_dialog: None,
             wall_dialog: None,
+            show_countertop_options: false,
             walnut_texture: None,
             appearance_initialized: false,
             layout_gaps: vec![],
@@ -848,6 +852,7 @@ impl DesignerApp {
         }
         self.cabinet_width_dialog(ctx, &mut draft);
         self.wall_opening_dialog(ctx, &mut draft);
+        self.countertop_dialog(ctx, &mut draft);
         if source_revision != self.session.project.revision {
             draft.progress = self.session.project.progress.clone();
             draft.build_history = self.session.project.build_history.clone();
@@ -2775,6 +2780,9 @@ fn default_sink(width: Length) -> Sink {
         id: new_id("sink"),
         name: "Enter sink model".into(),
         mount: SinkMount::Undermount,
+        shape: SinkShape::Rectangular,
+        faucet_count: 1,
+        faucet_style: FaucetStyle::Compact,
         width: l("30"),
         depth: l("20"),
         bowl_width: None,
@@ -2792,6 +2800,12 @@ fn default_sink(width: Length) -> Sink {
     }
 }
 fn renew_cabinet(c: &mut Cabinet) {
+    if c.square_top_doors {
+        c.height_locked = false;
+    }
+    c.square_top_doors = false;
+    c.stack_group = None;
+    c.stack_order = 0;
     c.id = new_id("cab");
     for s in &mut c.sections {
         s.id = new_id("section");

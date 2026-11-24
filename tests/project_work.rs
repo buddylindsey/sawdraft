@@ -1,3 +1,4 @@
+mod support;
 use cabinet_designer::{
     application::{Session, part_fingerprint},
     cutting, defaults, estimate,
@@ -392,6 +393,7 @@ fn version_two_progress_migrates_without_fabricating_material_records() {
     });
     let mut value = serde_json::to_value(&s.project).unwrap();
     value["format_version"] = 2.into();
+    support::pre_v5(&mut value);
     let obj = value.as_object_mut().unwrap();
     for key in [
         "hardwood_purchasing",
@@ -414,7 +416,7 @@ fn version_two_progress_migrates_without_fabricating_material_records() {
     let p = persistence::parse_project(&value.to_string()).unwrap();
     assert_eq!(p.build_history[0].before, part);
     assert_eq!(p.build_history[0].state, BuildState::Cut);
-    assert_eq!(p.format_version, 4);
+    assert_eq!(p.format_version, 5);
     assert!(p.material_records.is_empty());
     assert!(p.workshop_handoff.is_none());
     assert_eq!(
@@ -501,7 +503,7 @@ fn package_pricing_does_not_turn_logical_confirmed_supply_into_package_counts() 
     };
     let a = summary(&s);
     let row = &a.rows[0];
-    assert_eq!(project_work::supply_unit(&row.basis), "configured units");
+    assert_eq!(project_work::supply_unit(&row.basis), "each");
     assert_eq!(row.required, 26.);
     assert_eq!(row.purchase_quantity, 3);
     s.record_material(record(&s, row.basis.clone(), 6., 10., 0.))

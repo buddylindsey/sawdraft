@@ -1702,3 +1702,25 @@ Concrete widget composition, the move/reorder algorithm, optional ceiling overri
 **Style continuity (2026-11-24):** Window elevations adopt the same bold contour, warm frame, soft glass and green selection treatment. The measured opening remains authoritative. `docs/VISUAL_STYLE.md`, shared appearance tokens and the project instructions establish the visual baseline for future UI work.
 
 **Usability follow-up (2026-11-24):** Corrected upper-door pull placement and native width/run/ceiling guide labels, including the 120-inch/15-inch/21-inch example. Shopping now uses named grouped BOM tables with explicit units, package rounding, part-use notes, SKUs and optional details. Calculations and saved contracts are preserved. All 200 tests, focused GUI reruns, strict lint and native/release checks pass; evidence is in `docs/SIMPLE_DESIGN_QA.md`.
+
+## TICKET-014: Practical planning additions for drawers, stacked uppers, counters and sinks
+
+**Status:** done
+**Created:** 2026-11-24
+
+Keep the approved simple visual workflow and shared fabrication calculations. Add one- and two-drawer presets; the one-drawer trash variant is a shallow self-built tray with one tall attached front (user confirmed). Existing independent front/box dimensions remain configurable. Tall-front load/retention assumptions must stay explicit.
+
+Add a two-piece upper option: two real cabinet boxes, with the small top having approximately square individual door leaves above a normal lower upper (user confirmed). Offer wood or glass top fronts. Keep stack widths/depth/position aligned during edits and preserve exact leaf geometry when width/profile/ceiling changes. Invalid envelopes reject without partial edits. Glass removes wood center panels and is a separately purchased supplier-sized insert; unsupported retention/joinery stays provisional, with no invented glass cutting dimensions or false readiness.
+
+Give appliances recognizable restrained schematic fronts within their real opening envelopes. Add a visual countertop using the existing external-top thickness, gray by default, one inch for new runs, with configurable color/thickness and visibility. Preserve old saved thicknesses and accepted cabinet geometry. Draw on actual cabinet tops; countertop fabrication, purchasing, machining and costs remain outside scope.
+
+Expose sink dimensions in the ordinary add/edit flow: rectangular/square or round, width/depth or diameter, one/two faucets (default one), and explicit tall-neck kitchen versus compact other faucet style. Preserve existing bowl/minimum-cabinet/plumbing/support data and manufacturer validation. Round geometry uses a consistent square bounding envelope. Offer a clearly provisional cabinet-width suggestion and keep invalid/stale insertion safe. Faucet graphics are illustrative and do not add unverified holes or plumbing dimensions.
+
+Version native contracts for persisted infill, top/color and sink presentation choices; validate old files against frozen schemas before migrating. Preserve accepted old dimensions, IDs, physical work, prices and quantity semantics. Reuse project preview/apply/history, existing construction/cutting/purchasing and native theme. Verify worked drawer/leaf/sink examples, glass panel removal and insert quantities/identity, save/reopen and legacy projects/templates; exercise the actual UI at both supported sizes and inspect changed printed elevations/build output. Record research sources and practical QA; avoid new production-management scope.
+
+
+### Completion notes
+
+Implemented all TICKET-014 planning additions, including the confirmed tall-front pullout and square individual upper door leaves. Shared stack/sink/glass calculations, persisted contracts, ordinary native controls, elevation graphics and purchasing/build exports agree. Original accepted geometry and historical facts remain compatible. Default COMPACT hinges do not approve square doors; affected fronts/hinges and unsourced glass retention remain explicit provisional work rather than invented manufacturing approval.
+
+Verification: 217 all-features tests, strict all-target Clippy, formatting, headless compilation and optimized release build pass. Actual native input was exercised at both supported window sizes; the saved kitchen/bath demo and representative PDF pages were inspected. The focused architect cleared shared-contract and subsequent implementation findings. Evidence, worked examples, sources and limits are recorded in `docs/PLANNING_ADDITIONS_QA.md`.

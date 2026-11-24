@@ -10,6 +10,11 @@ fn inch(n: i64, d: i64) -> Length {
     Length::inch(n, d)
 }
 
+pub fn calculate_safely(p: &Project) -> Design {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(||calculate(p))).unwrap_or_else(|_|Design{
+        issues:vec![Issue{severity:Severity::Error,entity_id:p.id.clone(),field:"construction".into(),message:"Calculation could not represent this design. Check measurement precision, dimensions and construction parameters; no parts are ready to cut.".into()}],..Design::default()
+    })
+}
 pub fn calculate(project: &Project) -> Design {
     let mut b = Builder {
         p: project,
@@ -269,6 +274,14 @@ impl Builder<'_> {
         }
     }
     fn run(&mut self, room: &Room, run: &Run) {
+        if run.external_top_thickness < Z {
+            self.issue(
+                Severity::Error,
+                &run.id,
+                "external_top_thickness",
+                "Countertop thickness cannot be negative.",
+            );
+        }
         if run.effective_ceiling(room.ceiling) <= Z {
             self.issue(
                 Severity::Error,
@@ -453,6 +466,10 @@ impl Builder<'_> {
             || c.scribe_right < Z
         {
             self.issue(Severity::Error,&c.id,"case_inset","Case insets and scribe blanks must be nonnegative, leave a usable carcass and keep each side behind its frame stile.");
+        }
+        if c.square_top_doors && (crate::upper_layout::square_top_height(self.p, c) != Ok(c.height))
+        {
+            self.issue(Severity::Error,&c.id,"square_top_doors","The small upper's actual door leaves must remain square; resize the stack through its shared sizing operation.");
         }
         let d = c.depth - ft;
         let f = p.frame_width;
@@ -988,14 +1005,26 @@ impl Builder<'_> {
         let has_doors = fronts
             .iter()
             .any(|f| matches!(f.kind, FrontKind::Door | FrontKind::DoorPair));
+        let has_glass = fronts.iter().any(|f| f.infill == DoorInfill::Glass);
+        let tall_tray = fronts.len() == 1
+            && fronts[0].kind == FrontKind::Drawer
+            && fronts[0].drawer_height.is_some_and(|h| {
+                self.d.openings.iter().any(|o| {
+                    o.front_id == fronts[0].id
+                        && o.front_height > Length::whole(18)
+                        && h < o.front_height / 3
+                })
+            });
         let steps=vec![
             "Carcass sides: measure actual stock, cut labeled blanks and machine the specified joints.".into(),
             "Carcass bottom: dry-fit the bottom to the sides and assemble the case square.".into(),
             "Braces and back: install the specified braces and coordinated back panel.".into(),
             "Face frame: assemble rails between stiles and attach the square frame to the case.".into(),
-            if has_drawers {"Drawer boxes: machine drawer bottoms/hooks with the selected slide template; install runners, locks and boxes.".into()} else {String::new()},
+            if tall_tray {"Trash pullout: build the shallow tray to its box dimensions and use the selected slide template. Confirm container fit, load and anti-racking attachment of the tall front; no commercial kit is assumed.".into()}
+            else if has_drawers {"Drawer boxes: machine drawer bottoms/hooks with the selected slide template; install runners, locks and boxes.".into()} else {String::new()},
             if fronts.iter().any(|f|f.kind!=FrontKind::Open) {
-                if has_doors {"Fronts: assemble the specified fronts and bore/install hinges using the selected verified product dimensions. Fit overlays, reveals and hardware; check movement before finishing.".into()}
+                if has_glass {"Glass fronts: frame allowances are provisional. Confirm final insert sizing, glass retention and frame joinery before machining these frames; wood center panels are omitted. Use supplier-approved retention and confirm hinges for actual door weight.".into()}
+                else if has_doors {"Fronts: assemble the specified fronts and bore/install hinges using the selected verified product dimensions. Fit overlays, reveals and hardware; check movement before finishing.".into()}
                 else {"Fronts: assemble and fit the specified fronts, overlays, reveals and hardware. Check movement before finishing.".into()}
             } else {String::new()},
             if c.kind!=CabinetKind::Upper && elevation>Z {"Kick plate and installation: level this cabinet's independent kick plate; verify site mounting before fastening through structural rails into suitable framing.".into()}
@@ -1066,6 +1095,16 @@ impl Builder<'_> {
         // Front list is top-to-bottom.
         let mut top = if apron.is_some() { h } else { h - f };
         for (fi, front) in s.fronts.iter().enumerate() {
+            if front.infill == DoorInfill::Glass
+                && !matches!(front.kind, FrontKind::Door | FrontKind::DoorPair)
+            {
+                self.issue(
+                    Severity::Error,
+                    &c.id,
+                    "infill",
+                    "Glass infill is supported only for doors, not drawers or false fronts.",
+                );
+            }
             if front.height.is_some() && front.opening_height.is_some() {
                 self.issue(
                     Severity::Error,
@@ -1161,6 +1200,7 @@ impl Builder<'_> {
                         front_h,
                         [x - p.overlay, c.depth, oz - p.overlay],
                         true,
+                        DoorInfill::Wood,
                     );
                     self.pull(c, front, 1);
                 }
@@ -1190,10 +1230,21 @@ impl Builder<'_> {
                             front_h,
                             [dx, c.depth, oz - p.overlay],
                             false,
+                            front.infill,
                         );
                         self.hinges(c, p, front, &key, start, door == 0, dw, front_h);
                     }
                     self.pull(c, front, count);
+                    if front.infill == DoorInfill::Glass {
+                        let id = glass_insert_id(
+                            &front.id,
+                            dw,
+                            front_h,
+                            p,
+                            self.material_t(&p.frame_material),
+                        );
+                        self.hw(c, &id, count, "Supplier-sized glass door inserts; confirm final cut size, thickness and retention", true);
+                    }
                 }
                 FrontKind::FalseFront => {
                     self.shaker(
@@ -1207,6 +1258,7 @@ impl Builder<'_> {
                         front_h,
                         [x - p.overlay, c.depth, oz - p.overlay],
                         true,
+                        DoorInfill::Wood,
                     );
                 }
                 FrontKind::Apron => {
@@ -1356,10 +1408,56 @@ impl Builder<'_> {
         h: Length,
         origin: [Length; 3],
         drawer: bool,
+        infill: DoorInfill,
     ) {
         let f = p.front_frame_width;
         let ten = p.front_tenon;
         let ft = self.material_t(&p.frame_material);
+        if infill == DoorInfill::Glass {
+            for (name, role, width, height, offset) in [
+                ("stile-left", "front-stile", f, h, [Z, Z, Z]),
+                ("stile-right", "front-stile", f, h, [w - f, Z, Z]),
+                (
+                    "rail-bottom",
+                    "front-rail",
+                    f,
+                    w - f * 2 + ten * 2,
+                    [f - ten, Z, Z],
+                ),
+                (
+                    "rail-top",
+                    "front-rail",
+                    f,
+                    w - f * 2 + ten * 2,
+                    [f - ten, Z, h - f],
+                ),
+            ] {
+                let rail = role == "front-rail";
+                let i = self.part(
+                    room,
+                    run,
+                    c,
+                    p,
+                    &format!("{key}/{name}"),
+                    &format!("glass door {name}"),
+                    role,
+                    &p.frame_material,
+                    width,
+                    height,
+                    [origin[0] + offset[0], origin[1], origin[2] + offset[2]],
+                    if rail {
+                        [Axis::Z, Axis::X]
+                    } else {
+                        [Axis::X, Axis::Z]
+                    },
+                    6,
+                );
+                self.d.parts[i].ready = false;
+                self.d.parts[i].notes.push("Provisional frame allowance: confirm glass thickness, retention/rabbet and frame joinery before cutting. Wood center panel is omitted.".into());
+            }
+            self.issue(Severity::Provisional,&c.id,"glass_infill","Glass front: supplier-sized inserts are counted separately. Confirm final glass size, retention and frame joinery; these frame parts are not released for cutting.");
+            return;
+        }
         let pm = if drawer {
             &p.drawer_panel_material
         } else {
@@ -1559,6 +1657,9 @@ impl Builder<'_> {
         if !ready {
             self.issue(Severity::Provisional,&f.id,"drawer",format!("Drawer {} does not satisfy verified slide width/thickness/depth/height/recess rules. Inside cabinet depth {}, drawer side {}, box height {}. Do not cut its box.",f.id,inside_depth,dt,dh));
         }
+        if dh < o.front_height / 3 && o.front_height > Length::whole(18) {
+            self.issue(Severity::Provisional,&c.id,"drawer_attachment","Tall pullout front on a shallow tray: confirm container fit, slide load rating and anti-racking/front attachment before building. No commercial waste-kit hardware is assumed.");
+        }
         let box_x = o.x + (o.width - ow) / 2;
         let front_y = c.depth - mm(3) / 2;
         let back_y = front_y - dl;
@@ -1690,17 +1791,15 @@ impl Builder<'_> {
         };
         let ft = self.material_t(&p.frame_material);
         let count = f.hinges_per_door;
-        let conservative_count = if h <= Length::whole(40) {
-            2
-        } else if h <= Length::whole(60) {
-            3
-        } else if h <= Length::whole(80) {
-            4
-        } else {
-            5
-        };
+        let conservative_count = conservative_hinge_count(h);
         let minimum_margin = rule.cup_diameter / 2 + mm(3);
-        let margin = inch(3, 1).min((h - w - mm(1)) / 2).max(minimum_margin);
+        let margin = if rule.require_spacing_wider_than_door {
+            inch(3, 1).min((h - w - mm(1)) / 2).max(minimum_margin)
+        } else {
+            inch(3, 1)
+                .min((h - rule.cup_diameter) / 2)
+                .max(minimum_margin)
+        };
         let spacing = h - margin * 2;
         let ready = hardware.is_some_and(|h| h.verified)
             && rule.overlay == p.overlay
@@ -1708,14 +1807,25 @@ impl Builder<'_> {
             && rule.cup_depth < ft
             && count >= conservative_count
             && count <= 8
-            && spacing > w;
+            && spacing > Z
+            && if rule.require_spacing_wider_than_door {
+                spacing > w
+            } else {
+                hardware.is_some_and(|h| !h.source.trim().is_empty())
+                    && spacing / (count.max(2) as i64 - 1) >= rule.cup_diameter
+            };
         if !ready {
-            self.issue(Severity::Provisional,&c.id,"hinges_per_door","Hinge overlay/thickness/count/spacing conflicts: use a supported door, place outer hinges farther apart than door width, and verify door weight.");
+            self.issue(Severity::Provisional,&c.id,"hinges_per_door",if rule.require_spacing_wider_than_door {
+                "Selected hinge requires outer-hinge spacing greater than door width; square top doors need another sourced hinge profile. Front parts/hinges remain excluded until overlay, thickness, count and spacing are supported."
+            } else { "Hinge overlay/thickness/count/spacing or source conflicts: select a verified product profile, keep cup positions distinct and confirm actual door weight." });
             self.block_since(start);
         }
         self.issue(Severity::Warning,&c.id,"door_weight","Confirm actual door weight against Blum's hinge-count guide. Height bands 40/60/80/100 inches are conservative application policy, not a load certification.");
         if !self.hw(c, id, count, "door hinges", ready) {
             self.block_since(start);
+        }
+        if !ready {
+            return;
         }
         let stile_suffix = if left { "/stile-left" } else { "/stile-right" };
         if let Some(i) =
@@ -1780,8 +1890,18 @@ impl Builder<'_> {
             self.issue(Severity::Provisional,&c.id,"sinks","Enter sink manufacturer's minimum cabinet, bowl, mounting and plumbing data; outside width alone cannot establish fit.");
             self.block_since(start);
         }
-        let mut zones: Vec<(&str, Zone)> = vec![];
+        let mut zones: Vec<(Zone, bool)> = vec![];
         for sink in &c.sinks {
+            if !(1..=2).contains(&sink.faucet_count)
+                || sink.shape == SinkShape::Round && sink.width != sink.depth
+            {
+                self.issue(
+                    Severity::Error,
+                    &sink.id,
+                    "sink.shape",
+                    "Round sinks require equal width/depth; faucet count must be one or two.",
+                );
+            }
             if sink.clearance < Z
                 || sink.width <= Z
                 || sink.depth <= Z
@@ -1839,6 +1959,9 @@ impl Builder<'_> {
                 );
                 self.block_since(start);
             }
+            let measured = sink.bowl_width.is_some_and(|v| v > Z)
+                && sink.bowl_front_back.is_some_and(|v| v > Z)
+                && sink.bowl_depth.is_some_and(|v| v > Z);
             let bw = sink.bowl_width.unwrap_or(sink.width);
             let bd = sink.bowl_front_back.unwrap_or(sink.depth);
             let bh = sink.bowl_depth.unwrap_or(Z);
@@ -1859,16 +1982,20 @@ impl Builder<'_> {
                 || zone.z < t
             {
                 self.issue(
-                    Severity::Error,
+                    if measured { Severity::Error } else { Severity::Provisional },
                     &c.id,
                     "sink.position",
-                    "Bowl/mounting clearance exceeds the carcass interior.",
+                    if measured {
+                        "Bowl/mounting clearance exceeds the carcass interior."
+                    } else {
+                        "Outside-size planning envelope exceeds the interior; enter actual bowl dimensions to establish fit."
+                    },
                 );
                 self.block_since(start);
             }
-            zones.push((&sink.id, zone));
+            zones.push((zone, measured));
             for plumbing in &sink.plumbing {
-                zones.push((&sink.id, plumbing.clone()));
+                zones.push((plumbing.clone(), true));
             }
             if let Some(support) = &sink.support {
                 let available = c.width - p.case_inset_left - p.case_inset_right - t * 2;
@@ -1913,7 +2040,7 @@ impl Builder<'_> {
                 self.block_since(start);
             }
         }
-        for (zi, (_, zone)) in zones.iter().enumerate() {
+        for (zi, (zone, measured)) in zones.iter().enumerate() {
             if zone.width <= Z || zone.depth <= Z || zone.height <= Z {
                 continue;
             }
@@ -1928,19 +2055,32 @@ impl Builder<'_> {
                 .map(|part| part.name.clone())
                 .collect();
             if !conflicts.is_empty() {
-                self.issue(Severity::Error,&c.id,"sink.interference",format!("{} interferes with {}. Change supports/front layout/interior or supply the manufacturer's opening detail.",zone.name,conflicts.join(", ")));
+                self.issue(
+                    if *measured { Severity::Error } else { Severity::Provisional },
+                    &c.id,
+                    "sink.interference",
+                    if *measured {
+                        format!("{} interferes with {}. Change supports/front layout/interior or supply the manufacturer's opening detail.", zone.name, conflicts.join(", "))
+                    } else {
+                        format!("{} planning envelope may interfere with {}. Enter actual bowl dimensions to establish fit.", zone.name, conflicts.join(", "))
+                    },
+                );
                 self.block_since(start);
             }
-            for (_, other) in zones.iter().skip(zi + 1) {
+            for (other, other_measured) in zones.iter().skip(zi + 1) {
                 if zone.name.contains("basin clearance")
                     && other.name.contains("basin clearance")
                     && zone_intersects(zone, other)
                 {
                     self.issue(
-                        Severity::Error,
+                        if *measured && *other_measured { Severity::Error } else { Severity::Provisional },
                         &c.id,
                         "sink.spacing",
-                        "Sink basin clearance envelopes overlap.",
+                        if *measured && *other_measured {
+                            "Sink basin clearance envelopes overlap."
+                        } else {
+                            "Sink planning envelopes overlap; enter actual bowl dimensions to establish spacing."
+                        },
                     );
                     self.block_since(start);
                 }

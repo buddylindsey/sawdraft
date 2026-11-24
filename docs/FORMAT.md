@@ -4,8 +4,8 @@
 
 Cabinet Designer uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 4.
-- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 3.
+- A whole-house document has format "cabinet-designer" and format_version 5.
+- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 4.
 
 The public contracts are schema/project.schema.json and schema/cabinet.schema.json. These use JSON Schema Draft 2020-12; the schema dialect, application document version, construction profile revision, hardware profile revision and project edit revision are different concepts.
 
@@ -22,7 +22,7 @@ The GUI, CLI and external tools use the same data. PDF, CSV and SVG previews are
 5. Review the proposed drawing, changed dimensions, issues and cost before applying.
 6. Resolve missing sink/hardware specifications before treating the affected parts as ready to cut.
 
-For example: "Create another 30-inch base with three equal-height drawers, using this example's materials and slides. Keep its construction profile; use null front heights for equal automatic sizing. Return a complete cabinet-designer-cabinet v3 document."
+For example: "Create another 30-inch base with three equal-height drawers, using this example's materials and slides. Keep its construction profile; use null front heights for equal automatic sizing. Return a complete cabinet-designer-cabinet v4 document."
 
 An AI can emit supported parameters, not arbitrary executable formulas or new machining operations. First-release drawers are ordinary self-built rectangular boxes; custom shapes and different drawer construction systems are deferred.
 
@@ -91,7 +91,7 @@ Changing dimensions/profiles after physical work has started shows which cut/ass
 
 Save/Ctrl+S deliberately writes the editable project. Save As writes an alternative file. Atomic replacement and five previous-save backup copies protect the last saved state. A separate recovery file records unsaved work.
 
-Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 4. Unknown newer versions are rejected.
+Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 5. Unknown newer versions are rejected.
 
 Keep native project files in addition to shop reports. Reports carry source project/revision identifiers so old printed cutting plans remain identifiable.
 
@@ -134,13 +134,25 @@ Progress optionally stores cut and assembled counts; assembled is included in cu
 
 Short labels in packets are presentation aliases assigned from the whole project before scope filtering. `aliases.csv` resolves every physical instance to its native identity. Controlling manufacturer dimensions remain metric; any display approximation is marked and exact technical values remain available.
 
-For v3 and v4, an actual hardwood material with no purchasing entry uses BulkBoardFeet with unknown price. Explicit MeasuredBoards entries override that default; legacy migration writes explicit MeasuredBoards entries. Merely inspecting material settings does not insert configuration or change source revision.
+For v3 and later, an actual hardwood material with no purchasing entry uses BulkBoardFeet with unknown price. Explicit MeasuredBoards entries override that default; legacy migration writes explicit MeasuredBoards entries. Merely inspecting material settings does not insert configuration or change source revision.
 
 
 ## Version 4: local ceilings and wall-opening editing
 
-Runs may carry `ceiling_override`, an optional exact length. Missing/null inherits the owning Room.ceiling; new rooms retain the 108-inch default. Effective run height drives layout, upper/built-in and refrigerator-upper calculations, drawing bounds and fit. An explicit 96-inch run does not change its neighboring runs. Original v3 files validate against the retained v3 schema before migration; v3 supply, progress, original parts, handoff and material purchasing semantics remain intact. Format migration alone is normalized out of the handoff source fingerprint. Actual ceiling edits still change that basis. Cabinet templates remain version 3 because they contain no Run.
+Runs may carry `ceiling_override`, an optional exact length. Missing/null inherits the owning Room.ceiling; new rooms retain the 108-inch default. Effective run height drives layout, upper/built-in and refrigerator-upper calculations, drawing bounds and fit. An explicit 96-inch run does not change its neighboring runs. Original v3 files validate against the retained v3 schema before migration; v3 supply, progress, original parts, handoff and material purchasing semantics remain intact. Format migration alone is normalized out of the handoff source fingerprint. Actual ceiling edits still change that basis. At that migration, cabinet templates remained version 3 because they contain no Run; planning additions below advance them to version 4.
 
 Room doors and windows remain `Room.obstacles`, with stable identities and room coordinates. Run-facing operations transform exact quarter-turn rectangles to/from local position; there is no second decorative opening model. New door/window openings use a zero-depth wall plane at the selected face baseline, with no invented casing depth, swing or clearance. A door starts at floor zero. Window z is its sill/bottom height. Existing measured positive depths and explicit clearances retain their meanings; true vertical/depth intersection determines which cabinets and available bands are affected. The raw projection is used for drawing/editing body dimensions; the clearance-expanded footprint is used for reservations.
 
 The three everyday GUI destinations are Design, Plans and Shopping. Their selection, pan/zoom, insertion drafts and free-gap targets are presentation state, not extra inventory or production records. Free gaps derive from accepted geometry, including their vertical band; adding/deleting does not create an artificial placeholder ledger. Pure move/reorder previews preserve physical identities, dimensions and independent bases, and accepted changes continue through project preview/apply and undo. Existing recorded work and supply facts remain separate from design undo.
+
+## Planning additions (project v5 / cabinet v4)
+
+Project v4 and cabinet v3 schemas are frozen alongside earlier versions. Input is checked against its declared version before migration. Older accepted dimensions, external-top thicknesses, IDs, physical progress and supply records are retained. Newly absent front infill is wood; sinks are rectangular with one faucet. Legacy kitchen faucet illustrations are initialized to tall-neck once. Appearance-only defaults are omitted in canonical JSON and excluded from fabrication/operating-evidence fingerprints.
+
+- `Front.infill` is `wood` or `glass` for doors. A glass front has no wood center panel. Its provisional wood-frame allowance and supplier-sized glass requirement are separate. Derived `HardwareKind::GlassInsert` catalog IDs bind the front, current leaf geometry and frame profile/thickness. Resize or frame changes create a new unresolved product identity; previously checked inserts are not automatically interchangeable. Supplier cut size, thickness, retention and pricing must be confirmed. Revisions and product identities remain meaningful.
+- A small upper with `square_top_doors: true` belongs to a two-box upper stack, order 1 above order 0. The actual door leaf dimensions follow frame width, overlay and paired-door gap. Its exterior height is derived, and the lower box absorbs the rest of the upper envelope. Both boxes share width, depth, horizontal position and row. Use the shared stack-width operation to intentionally change both; implicit changes respect partner locks. Loading validates these invariants without repositioning the saved boxes. Standalone export/duplication detaches the policy and preserves accepted dimensions.
+- `Run.external_top_thickness` remains the single top-thickness input. New runs use one inch, with `countertop_color` RGB `[155,158,158]` and `countertop_visible: true`. Old thicknesses remain unchanged. Appearance rests on actual cabinet tops and bridges adjacent undercounter appliances; it does not fabricate countertop material. Editing thickness preserves accepted cabinet heights; newly added bases use the run's existing surface-height reference minus that thickness.
+- `Sink.shape` is `rectangular` or `round`; a round sink has equal width/depth (diameter). Existing bowl, minimum-cabinet, support and plumbing inputs still control construction checks. `faucet_count` accepts 1 or 2; `faucet_style` is `gooseneck` or `compact`. The GUI initializes new kitchen sinks to gooseneck and other rooms to compact. Faucet symbols do not create drilling or plumbing dimensions. AI-authored kitchen sinks should explicitly specify `gooseneck`.
+- One/two drawer layouts reuse ordinary Drawer fronts and exact automatic front-height sharing. A trash pullout is one tall front with a separately specified six-inch tray-side height by default. Container fit, load rating and anti-racking attachment require confirmation; no purchased commercial waste kit is added implicitly.
+
+`HingeRules.require_spacing_wider_than_door` defaults to true, preserving the embedded Blum COMPACT rule. Square doors cannot satisfy that product's rule and remain provisional for that selection. An alternative verified product profile may explicitly set false only with applicable manufacturer evidence; positive, non-overlapping cup placement and ordinary overlay/thickness/count checks still apply. The square-door test profile is synthetic and is not a shipping product approval. Actual door weight and site installation still require checking.

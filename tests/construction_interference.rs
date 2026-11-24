@@ -74,6 +74,9 @@ fn sink_project() -> Project {
         id: "sink".into(),
         name: "Verified fixture".into(),
         mount: SinkMount::DropIn,
+        shape: SinkShape::Rectangular,
+        faucet_count: 1,
+        faucet_style: FaucetStyle::Compact,
         width: l("12"),
         depth: l("8"),
         bowl_width: Some(l("12")),
@@ -167,5 +170,52 @@ fn support_contact_is_allowed_but_penetrating_basin_or_plumbing_is_blocked() {
             .iter()
             .filter(|p| p.role != "platform")
             .all(|p| !p.ready)
+    );
+}
+
+#[test]
+fn unknown_bowl_envelope_is_provisional_but_measured_collision_is_an_error() {
+    let mut p = sink_project();
+    let sink = &mut p.rooms[0].runs[0].cabinets[0].sinks[0];
+    sink.width = l("40");
+    sink.depth = l("24");
+    sink.bowl_width = None;
+    sink.bowl_front_back = None;
+    sink.bowl_depth = None;
+    let d = engine::calculate(&p);
+    assert!(
+        d.issues
+            .iter()
+            .any(|i| i.field == "sink.position" && i.severity == Severity::Provisional)
+    );
+    assert!(
+        !d.issues
+            .iter()
+            .any(|i| i.field.starts_with("sink.") && i.severity == Severity::Error),
+        "{:?}",
+        d.issues
+    );
+    assert!(
+        d.parts
+            .iter()
+            .filter(|part| part.role != "platform")
+            .all(|part| !part.ready)
+    );
+
+    let sink = &mut p.rooms[0].runs[0].cabinets[0].sinks[0];
+    sink.bowl_width = Some(l("40"));
+    sink.bowl_front_back = Some(l("24"));
+    sink.bowl_depth = Some(l("10"));
+    let d = engine::calculate(&p);
+    assert!(
+        d.issues
+            .iter()
+            .any(|i| i.field == "sink.position" && i.severity == Severity::Error)
+    );
+    assert!(
+        d.parts
+            .iter()
+            .filter(|part| part.role != "platform")
+            .all(|part| !part.ready)
     );
 }

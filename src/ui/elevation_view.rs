@@ -360,24 +360,6 @@ impl DesignerApp {
                                 .any(|opening| opening.id == id && opening.name == label)
                         })
                     {
-                        painter.rect_filled(r, 1., Color32::from_rgb(225, 226, 221));
-                        painter.rect_stroke(
-                            r,
-                            1.,
-                            Stroke::new(
-                                if id.as_deref() == Some(self.selected.as_str()) {
-                                    3.5
-                                } else {
-                                    1.8
-                                },
-                                if id.as_deref() == Some(self.selected.as_str()) {
-                                    appearance::GREEN
-                                } else {
-                                    appearance::INK
-                                },
-                            ),
-                            egui::StrokeKind::Inside,
-                        );
                         let name = project
                             .rooms
                             .iter()
@@ -385,34 +367,12 @@ impl DesignerApp {
                             .flat_map(|run| &run.appliance_openings)
                             .find(|o| Some(o.id.as_str()) == id.as_deref())
                             .unwrap();
-                        let mut job = egui::text::LayoutJob::simple(
-                            name.name.clone(),
-                            appearance::bold(
-                                ui.ctx(),
-                                if r.width() < 90. {
-                                    10.
-                                } else if r.width() < 110. {
-                                    12.
-                                } else {
-                                    15.
-                                },
-                            ),
-                            appearance::INK,
-                            (r.width() - 8.).max(24.),
+                        appliance_face::paint(
+                            &painter,
+                            r,
+                            name,
+                            id.as_deref() == Some(self.selected.as_str()),
                         );
-                        job.wrap.max_rows = 2;
-                        job.wrap.overflow_character = Some('…');
-                        let text = painter.layout_job(job);
-                        painter.galley(r.center() - text.size() / 2., text, appearance::INK);
-                        if !name.reserved_space {
-                            painter.line_segment(
-                                [
-                                    Pos2::new(r.center().x - 14., r.top() + 10.),
-                                    Pos2::new(r.center().x + 14., r.top() + 10.),
-                                ],
-                                Stroke::new(2.5, appearance::INK),
-                            );
-                        }
                         if name.mount_height == Length::ZERO {
                             let y = r.bottom() + 4. * scale;
                             painter.line_segment(
@@ -551,8 +511,14 @@ impl DesignerApp {
                         let center = bounds.center();
                         bounds.expand(0.1).contains(a)
                             && bounds.expand(0.1).contains(b)
-                            && ((a.x - b.x).abs() < 0.1 && (a.x - center.x).abs() < 0.1
-                                || (a.y - b.y).abs() < 0.1 && (a.y - center.y).abs() < 0.1)
+                            && ((a.x - b.x).abs() < 0.1
+                                && (a.x - center.x).abs() < 0.1
+                                && (a.y.min(b.y) - bounds.top()).abs() < 0.1
+                                && (a.y.max(b.y) - bounds.bottom()).abs() < 0.1
+                                || (a.y - b.y).abs() < 0.1
+                                    && (a.y - center.y).abs() < 0.1
+                                    && (a.x.min(b.x) - bounds.left()).abs() < 0.1
+                                    && (a.x.max(b.x) - bounds.right()).abs() < 0.1)
                     });
                     if window_crossbar {
                         continue;
@@ -1139,9 +1105,12 @@ pub(super) fn paint_cabinet_face(
                     door,
                     rail,
                     texture,
-                    true,
-                    side == 0,
-                    cabinet.kind == CabinetKind::Upper,
+                    ShakerFace {
+                        door: true,
+                        handle_right: side == 0,
+                        upper: cabinet.kind == CabinetKind::Upper,
+                        glass: front.infill == DoorInfill::Glass,
+                    },
                 );
             }
         } else {
@@ -1150,9 +1119,12 @@ pub(super) fn paint_cabinet_face(
                 bounds,
                 rail,
                 texture,
-                front.kind == FrontKind::Door,
-                false,
-                cabinet.kind == CabinetKind::Upper,
+                ShakerFace {
+                    door: front.kind == FrontKind::Door,
+                    handle_right: false,
+                    upper: cabinet.kind == CabinetKind::Upper,
+                    glass: front.infill == DoorInfill::Glass,
+                },
             );
         }
     }
@@ -1216,15 +1188,25 @@ fn paint_wood(
         painter.add(egui::Shape::mesh(mesh));
     }
 }
+struct ShakerFace {
+    door: bool,
+    handle_right: bool,
+    upper: bool,
+    glass: bool,
+}
 fn paint_shaker(
     painter: &egui::Painter,
     rect: Rect,
     rail: f32,
     texture: Option<&egui::TextureHandle>,
-    door: bool,
-    handle_right: bool,
-    upper: bool,
+    face: ShakerFace,
 ) {
+    let ShakerFace {
+        door,
+        handle_right,
+        upper,
+        glass,
+    } = face;
     let rail = rail.max(1.).min(rect.width() / 2.).min(rect.height() / 2.);
     let center = rect.shrink(rail);
     paint_wood(
@@ -1234,13 +1216,21 @@ fn paint_shaker(
         false,
         Color32::from_rgb(255, 253, 243),
     );
-    paint_wood(
-        painter,
-        center,
-        texture,
-        false,
-        Color32::from_rgb(238, 227, 208),
-    );
+    if glass {
+        painter.rect_filled(center, 0., appearance::GLASS);
+        painter.line_segment(
+            [center.left_top(), center.right_bottom()],
+            Stroke::new(1., Color32::from_rgb(240, 248, 244)),
+        );
+    } else {
+        paint_wood(
+            painter,
+            center,
+            texture,
+            false,
+            Color32::from_rgb(238, 227, 208),
+        );
+    }
     for r in [
         Rect::from_min_max(rect.left_top(), Pos2::new(rect.right(), rect.top() + rail)),
         Rect::from_min_max(

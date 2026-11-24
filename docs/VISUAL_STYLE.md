@@ -34,7 +34,7 @@ Render actual editable geometry. Cabinet width, front proportions, window locati
 
 Upper-door pulls sit near the lower edge; their drawn placement is schematic and does not specify drilling. Center width labels on their guide spans, separate colliding labels into rows and keep the run length/ceiling labels inside the canvas.
 
-Use `DRAWING_STROKE` for strong object contours and `SELECTED_STROKE` for selection. Window frame, sill and reflected light stay inside the measured opening. Its existing four-pane schematic is illustrative; the software does not yet specify window products or frame construction. Keep free space, appliances, wall openings and cabinets visually distinct.
+Use `DRAWING_STROKE` for strong object contours and `SELECTED_STROKE` for selection. Window frame, sill and reflected light stay inside the measured opening. Appliance silhouettes use restrained metal/glass, recognizable controls and their real opening envelopes. Countertops use the selected run color/thickness and actual cabinet tops. Sink/faucet symbols remain schematic; the sink editor provides a small measured top view. Its existing four-pane schematic is illustrative; the software does not yet specify window products or frame construction. Keep free space, appliances, wall openings and cabinets visually distinct.
 
 Retain readable names, dimensions and selection cues when the window is small. Shorten long labels visually and preserve access to full values. Printed fabrication drawings remain clean, dimensioned and readable in monochrome; walnut texture and glass shading are Design presentation.
 

@@ -20,6 +20,16 @@ Use Fit and +/− to frame the elevation. The mouse wheel zooms and middle-drag 
 
 Walnut texture is appearance only; it does not replace your chosen material/species, prices or construction profiles. New fronts use the supported Shaker construction. Existing projects keep their source geometry and profiles.
 
+## New layout choices
+
+**Add cabinet** includes **Two-drawer cabinet** and **One-drawer trash pullout**. The trash version has one tall attached front and a shallow self-built tray; use **Drawer sizes** to change the box height or depth independently of the front. Verify your bins, slide load and front attachment before building.
+
+In the Uppers band choose a **Two-piece upper** with a wood or glass top. You can also select an ordinary upper and choose **Add small top cabinet**. The two boxes are independently built; each top door is square. Select either box to edit the shared stack width, or drag the stack into free space. Use **Glass door fronts** on the top box to switch infill. Deleting one box leaves the other in place. Small square doors need a suitable hinge profile: the current Blum COMPACT selection does not support their hinge spacing, so the affected fronts/hinges remain clearly provisional. Glass final sizing and retention are also supplier-confirmed, and inserts appear separately in Shopping.
+
+For a sink cabinet, enter the sink width/front-to-back dimensions or choose **Round** and enter diameter before adding. **Use … cabinet** applies a provisional sizing suggestion; the manufacturer's minimum cabinet and actual bowl clearance still control. Choose one/two faucets. New kitchen sinks start with a tall-neck symbol; other rooms use the compact symbol. **Placement & sizing** holds the center position, bowl and manufacturer inputs. Changing sink shape clears previous bowl/support details and requires the new sink's data before fabrication.
+
+The run's **… → Countertop look** controls visibility, thickness and color. New runs default to a gray one-inch top; existing saved thicknesses are preserved. The graphic follows actual cabinet tops and adjacent undercounter appliances. Countertop purchasing and fabrication stay with your external supplier. Existing cabinet heights remain fixed when you change this appearance/reference thickness.
+
 ## Plans
 
 Choose the project/run target, then use **Cabinet plans** or **Cut list**. The cabinet chooser identifies each cabinet by name and short label, with its overall dimensions and drawing. Parts are organized into kick plate, carcass, face frame, drawers/fronts and applicable hardware. Joint/machining disclosures carry reference edges and actual measurements. The shared build method and individual cabinet measurements are also in the PDF.

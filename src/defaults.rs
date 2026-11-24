@@ -198,6 +198,7 @@ pub fn empty_project() -> Project {
         screw_offset: Length::mm(19, 2),
         max_door_thickness: l("3/4"),
         opening_degrees: 105,
+        require_spacing_wider_than_door: true,
     });
     for item in hardware.iter_mut().skip(5).take(3) {
         item.verified = true;
@@ -219,7 +220,7 @@ pub fn empty_project() -> Project {
             )
         })
         .collect();
-    Project{hardwood_purchasing,material_records:vec![],workshop_handoff:None,operating_clearances:vec![],format:"cabinet-designer".into(),format_version:4,id:new_id("project"),name:"My cabinet project".into(),revision:1,currency:"USD".into(),
+    Project{hardwood_purchasing,material_records:vec![],workshop_handoff:None,operating_clearances:vec![],format:"cabinet-designer".into(),format_version:5,id:new_id("project"),name:"My cabinet project".into(),revision:1,currency:"USD".into(),
         rooms:vec![Room::new("Kitchen")],profiles:vec![ConstructionProfile{
             id:"house-face-frame-v1".into(),name:"Face frame / self-built Shaker fronts".into(),revision:1,
             source:"Standard Cabinet Plans (local reference), clarified with Blum 2025 hardware; Ana White wall-carcass and Woodshop Diaries pantry construction. See docs/CONSTRUCTION.md; no structural load certification.".into(),
@@ -285,6 +286,9 @@ pub fn example_sink(width: Length, minimum: Length) -> Sink {
         id: new_id("sink"),
         name: "Planning sink - enter actual model/specification".into(),
         mount: SinkMount::Undermount,
+        shape: SinkShape::Rectangular,
+        faucet_count: 1,
+        faucet_style: FaucetStyle::Compact,
         width,
         depth: Length::whole(20),
         bowl_width: Some(width - Length::whole(2)),
@@ -442,6 +446,7 @@ pub fn demo_project() -> Project {
             HardwareKind::Pull | HardwareKind::Knob => 400,
             HardwareKind::ShelfPin => 20,
             HardwareKind::Mounting => 150,
+            HardwareKind::GlassInsert => 0,
         });
         h.supplier = "Example price - replace".into();
     }

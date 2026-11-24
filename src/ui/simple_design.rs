@@ -125,6 +125,10 @@ impl DesignerApp {
                 );
                 self.remember("opening.menu", &add.response);
                 let more = ui.menu_button("…", |ui| {
+                    if self.button(ui, "design.countertop", "Countertop look…") {
+                        self.show_countertop_options = true;
+                        ui.close();
+                    }
                     if self.button(ui, "space.run_details", "Run name & fitting") {
                         self.select(self.run_id.clone());
                         self.show_details = Some(true);
@@ -179,6 +183,15 @@ impl DesignerApp {
             && cabinet.above_appliance.is_none();
         let linked = cabinet.above_appliance.is_some();
         let mut cabinet = cabinet.clone();
+        let original_width = cabinet.width;
+        let square_stack = cabinet.stack_group.as_ref().is_some_and(|group| {
+            project
+                .rooms
+                .iter()
+                .flat_map(|r| &r.runs)
+                .flat_map(|r| &r.cabinets)
+                .any(|c| c.square_top_doors && c.stack_group.as_ref() == Some(group))
+        });
         ui.label(egui::RichText::new(&cabinet.name).font(appearance::bold(
             ui.ctx(),
             if ui.ctx().content_rect().width() < 1200. {
@@ -198,12 +211,13 @@ impl DesignerApp {
             );
             ui.vertical(|ui| {
                 self.length(ui, "cabinet.width", "Width", &mut cabinet.width);
-                if automatic {
+                if automatic || cabinet.square_top_doors {
                     ui.horizontal(|ui| {
                         ui.label("Height");
                         ui.strong(self.dimension(cabinet.height));
                     });
-                    if self.button(ui, "cabinet.manual_height", "Edit height manually")
+                    if !cabinet.square_top_doors
+                        && self.button(ui, "cabinet.manual_height", "Edit height manually")
                         && let Some(run) = project
                             .rooms
                             .iter_mut()
@@ -239,7 +253,9 @@ impl DesignerApp {
         );
         self.remember("cabinet.name", &r);
         ui.add_space(8.);
-        if cabinet.sections.len() == 1 && cabinet.kind != CabinetKind::Sink {
+        if cabinet.sections.len() == 1
+            && !matches!(cabinet.kind, CabinetKind::Sink | CabinetKind::Upper)
+        {
             let fronts = &cabinet.sections[0].fronts;
             let current = if fronts.len() == 3 && fronts.iter().all(|f| f.kind == FrontKind::Drawer)
             {
@@ -251,8 +267,12 @@ impl DesignerApp {
                 1
             } else if fronts.len() == 1 && fronts[0].kind == FrontKind::DoorPair {
                 2
-            } else {
+            } else if fronts.len() == 2 && fronts.iter().all(|f| f.kind == FrontKind::Drawer) {
                 3
+            } else if fronts.len() == 1 && fronts[0].kind == FrontKind::Drawer {
+                4
+            } else {
+                5
             };
             let mut choice = current;
             let response = egui::ComboBox::from_id_salt("cabinet.fronts")
@@ -262,13 +282,21 @@ impl DesignerApp {
                         "Fronts: 3 drawers",
                         "Fronts: drawer above doors",
                         "Fronts: doors",
+                        "Fronts: 2 drawers",
+                        "Fronts: 1 drawer / trash pullout",
                         "Fronts: custom",
                     ][current],
                 )
                 .show_ui(ui, |ui| {
-                    for (index, label) in ["3 drawers", "Drawer above doors", "Doors"]
-                        .iter()
-                        .enumerate()
+                    for (index, label) in [
+                        "3 drawers",
+                        "Drawer above doors",
+                        "Doors",
+                        "2 drawers",
+                        "1 drawer / trash pullout",
+                    ]
+                    .iter()
+                    .enumerate()
                     {
                         let r = ui.selectable_value(&mut choice, index, *label);
                         self.remember(format!("cabinet.fronts.{index}"), &r);
@@ -283,12 +311,102 @@ impl DesignerApp {
                         drawer.height = Some(l("6"));
                         vec![drawer, Front::new(FrontKind::DoorPair)]
                     }
+                    3 => crate::planning::drawer_fronts(2),
+                    4 => crate::planning::drawer_fronts(1),
                     _ => vec![Front::new(FrontKind::DoorPair)],
                 };
             }
         }
+        if square_stack {
+            ui.small("Width edits apply to both boxes in this upper stack.");
+        }
+        if cabinet.kind == CabinetKind::Upper {
+            if cabinet.sections.len() == 1 && cabinet.sections[0].fronts.len() == 1 {
+                let front = &mut cabinet.sections[0].fronts[0];
+                ui.horizontal(|ui| {
+                    ui.label("Doors");
+                    for (kind, label, key) in [
+                        (FrontKind::Door, "1", "one"),
+                        (FrontKind::DoorPair, "2", "two"),
+                    ] {
+                        let r = ui.selectable_value(&mut front.kind, kind, label);
+                        self.remember(format!("cabinet.doors.{key}"), &r);
+                    }
+                });
+            }
+            if cabinet.square_top_doors {
+                ui.small("Square top doors · the lower box fills the remaining upper height.");
+                if self
+                    .session
+                    .design
+                    .issues
+                    .iter()
+                    .any(|i| i.entity_id == id && i.field == "hinges_per_door")
+                {
+                    ui.colored_label(Color32::from_rgb(149,83,34),"Choose a hinge profile approved for square doors before cutting these fronts.");
+                }
+            }
+            let mut glass = cabinet
+                .sections
+                .iter()
+                .flat_map(|s| &s.fronts)
+                .any(|f| f.infill == DoorInfill::Glass);
+            let response = ui.checkbox(&mut glass, "Glass door fronts");
+            self.remember("cabinet.glass", &response);
+            if response.changed() {
+                for front in cabinet
+                    .sections
+                    .iter_mut()
+                    .flat_map(|s| &mut s.fronts)
+                    .filter(|f| matches!(f.kind, FrontKind::Door | FrontKind::DoorPair))
+                {
+                    front.infill = if glass {
+                        DoorInfill::Glass
+                    } else {
+                        DoorInfill::Wood
+                    };
+                }
+            }
+        }
+        if cabinet.kind == CabinetKind::Sink {
+            for (index, sink) in cabinet.sinks.iter_mut().enumerate() {
+                ui.separator();
+                ui.strong(format!("Sink {}", index + 1));
+                self.sink_controls(ui, sink, &format!("cabinet.sink.{index}"));
+            }
+            let suggested = crate::planning::sink_cabinet_width(project, &cabinet);
+            if suggested > cabinet.width {
+                ui.small(format!(
+                    "Planning width: {}. Check the sink manufacturer's minimum cabinet.",
+                    self.dimension(suggested)
+                ));
+            }
+        }
         if let Some(target) = project.cabinet_mut(&id) {
             *target = cabinet.clone();
+        }
+        if square_stack && cabinet.width != original_width {
+            match crate::planning::set_stack_width(project, &id, cabinet.width) {
+                Ok(next) => {
+                    *project = next;
+                    cabinet = project.cabinet(&id).unwrap().2.clone();
+                }
+                Err(error) => self.status = error,
+            }
+        }
+        if cabinet.kind == CabinetKind::Upper
+            && cabinet.stack_group.is_none()
+            && cabinet.above_appliance.is_none()
+            && self.button(ui, "cabinet.stack", "Add small top cabinet")
+        {
+            match crate::planning::stack_upper(project, &id, DoorInfill::Wood) {
+                Ok(next) => {
+                    *project = next;
+                    self.clear_input_drafts();
+                    return;
+                }
+                Err(error) => self.status = error,
+            }
         }
         let drawers = ui.collapsing("Drawer sizes", |ui| {
             for (index, front) in cabinet
@@ -765,6 +883,23 @@ impl DesignerApp {
                     money(Some(buying.known_cost_cents))
                 ),
             );
+        }
+        if report
+            .project
+            .rooms
+            .iter()
+            .flat_map(|r| &r.runs)
+            .flat_map(|r| &r.cabinets)
+            .any(|c| {
+                c.square_top_doors
+                    && report
+                        .design
+                        .issues
+                        .iter()
+                        .any(|i| i.entity_id == c.id && i.field == "hinges_per_door")
+            })
+        {
+            ui.colored_label(Color32::from_rgb(149,83,34),"Square top-door fronts and hinges are still provisional: choose a suitable verified hinge profile. Totals exclude unreleased parts.");
         }
         ui.add_space(12.);
         self.shopping_bom(ui, &report, &buying);

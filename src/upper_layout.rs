@@ -205,3 +205,77 @@ pub fn split_uppers(project: &mut Project, run_id: &str) -> Result<(), String> {
     *project = next;
     Ok(())
 }
+
+/// Real door leaf dimensions determine the small upper's exterior height.
+pub fn square_top_height(p: &Project, c: &Cabinet) -> Result<Length, String> {
+    if c.sections.len() != 1 || c.sections[0].width.is_some() || c.sections[0].fronts.len() != 1 {
+        return Err(
+            "Square top doors need one full-width section with one door or door pair.".into(),
+        );
+    }
+    let front = &c.sections[0].fronts[0];
+    let profile = p
+        .profile(c)
+        .ok_or("Select a construction profile for square upper doors.")?;
+    let visible = c.width - profile.frame_width * 2 + profile.overlay * 2;
+    let leaf = match front.kind {
+        FrontKind::Door => visible,
+        FrontKind::DoorPair => (visible - profile.door_gap) / 2,
+        _ => return Err("Square top fronts must be doors.".into()),
+    };
+    if leaf <= profile.front_frame_width * 2 {
+        return Err("The top door is too narrow for its selected Shaker frame.".into());
+    }
+    Ok(leaf + profile.frame_width * 2 - profile.overlay * 2)
+}
+
+/// Persisted square stacks must already be coherent; loading does not reposition boxes.
+pub fn validate_square_stacks(p: &Project) -> Result<(), String> {
+    for room in &p.rooms {
+        for run in &room.runs {
+            for top in run.cabinets.iter().filter(|c| c.square_top_doors) {
+                let group = top
+                    .stack_group
+                    .as_ref()
+                    .ok_or("Square top doors need an upper-stack group.")?;
+                let mut members: Vec<_> = run
+                    .cabinets
+                    .iter()
+                    .filter(|c| c.stack_group.as_ref() == Some(group))
+                    .collect();
+                members.sort_by_key(|c| c.stack_order);
+                if members.len() != 2
+                    || members[0].square_top_doors
+                    || members[0].stack_order != 0
+                    || top.stack_order != 1
+                    || members[1].id != top.id
+                {
+                    return Err("A square-door stack needs exactly one lower box (order 0) and one top box (order 1).".into());
+                }
+                let lower = members[0];
+                if members.iter().any(|c| {
+                    c.kind != CabinetKind::Upper
+                        || c.width <= Length::ZERO
+                        || c.depth <= Length::ZERO
+                        || c.height <= Length::ZERO
+                        || c.above_appliance.is_some()
+                }) || lower.offset != top.offset
+                    || lower.width != top.width
+                    || lower.depth != top.depth
+                    || lower.row != top.row
+                    || lower.mount_height + lower.height != top.mount_height
+                    || square_top_height(p, top)? != top.height
+                {
+                    return Err("Square upper-stack boxes must share position, width, depth and row, meet vertically and have square top door leaves.".into());
+                }
+                if run.auto_upper_height
+                    && (lower.mount_height != run.counter_height + run.upper_gap
+                        || lower.height + top.height != run.upper_height(room.ceiling))
+                {
+                    return Err("An automatically sized square-door stack must fill its run's upper height envelope.".into());
+                }
+            }
+        }
+    }
+    Ok(())
+}

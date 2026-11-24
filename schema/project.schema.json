@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cabinet Designer v4 project",
+  "title": "Cabinet Designer v5 project",
   "$ref": "#/$defs/Project",
   "$defs": {
     "Length": {
@@ -128,7 +128,8 @@
         "pull",
         "knob",
         "shelf_pin",
-        "mounting"
+        "mounting",
+        "glass_insert"
       ]
     },
     "BuildState": {
@@ -702,7 +703,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 4
+          "const": 5
         },
         "id": {
           "type": "string"
@@ -960,6 +961,25 @@
               "type": "null"
             }
           ]
+        },
+        "countertop_color": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "default": [
+            155,
+            158,
+            158
+          ]
+        },
+        "countertop_visible": {
+          "type": "boolean",
+          "default": true
         }
       },
       "required": [
@@ -1203,6 +1223,10 @@
               "type": "null"
             }
           ]
+        },
+        "square_top_doors": {
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [
@@ -1349,6 +1373,14 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 8
+        },
+        "infill": {
+          "type": "string",
+          "enum": [
+            "wood",
+            "glass"
+          ],
+          "default": "wood"
         }
       },
       "required": [
@@ -1511,6 +1543,28 @@
               "type": "null"
             }
           ]
+        },
+        "shape": {
+          "type": "string",
+          "enum": [
+            "rectangular",
+            "round"
+          ],
+          "default": "rectangular"
+        },
+        "faucet_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2,
+          "default": 1
+        },
+        "faucet_style": {
+          "type": "string",
+          "enum": [
+            "gooseneck",
+            "compact"
+          ],
+          "default": "compact"
         }
       },
       "required": [
@@ -2036,6 +2090,10 @@
         "opening_degrees": {
           "type": "integer",
           "minimum": 0
+        },
+        "require_spacing_wider_than_door": {
+          "type": "boolean",
+          "default": true
         }
       },
       "required": [
@@ -2208,7 +2266,7 @@
           "const": "cabinet-designer-cabinet"
         },
         "format_version": {
-          "const": 3
+          "const": 4
         },
         "cabinet": {
           "$ref": "#/$defs/Cabinet"

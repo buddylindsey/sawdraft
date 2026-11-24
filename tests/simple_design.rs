@@ -1,3 +1,4 @@
+mod support;
 use cabinet_designer::{
     application::Session, defaults, engine, layout, measure::Length, model::*, persistence,
     placement, project_work,
@@ -222,8 +223,9 @@ fn v3_migration_preserves_physical_facts_inherited_ceiling_and_handoff_basis() {
     let basis = project_work::source_basis(&before);
     let mut value = serde_json::to_value(&before).unwrap();
     value["format_version"] = 3.into();
+    support::pre_v5(&mut value);
     let loaded = persistence::parse_project(&value.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 4);
+    assert_eq!(loaded.format_version, 5);
     assert_eq!(
         loaded.rooms[0].runs[0].effective_ceiling(loaded.rooms[0].ceiling),
         inch(101)

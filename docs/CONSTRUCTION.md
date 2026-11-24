@@ -36,7 +36,7 @@ Each slide profile declares its own accessory requirements. Generic/custom profi
 
 [Blum concealed hinges v18, 2025](https://d2.blum.com/services/BEC003/concealedhinges_ep_dok_bus_$sen-us_$aof_$v18.pdf), pp69,90, identifies screw-on wraparound 38N355B.08 for 1/2-inch overlay. Cup diameter is 35 mm, depth 11 mm, edge-to-center distance 20.5 mm and fixing spacing 45 mm with 9.5 mm offset. Maximum door thickness is 3/4 inch.
 
-Hinge count remains explicit per door. The engine's conservative height screening uses 40/60/80/100-inch bands; these are application policy rather than exact load ratings read from a graph. Actual door weight still needs checking against the maker's guide. Outer hinge spacing must exceed door width. The 9/32-inch minimum reveal for a 3/4-inch square-edge door is hinge-side obstruction clearance; it must not automatically replace the paired-door center gap.
+Hinge count remains explicit per door. The engine's conservative height screening uses 40/60/80/100-inch bands; these are application policy rather than exact load ratings read from a graph. Actual door weight still needs checking against the maker's guide. For this selected COMPACT profile, outer hinge spacing must exceed door width. Square top doors therefore remain provisional with this product. `require_spacing_wider_than_door` defaults to true; an alternative verified product may explicitly use another applicability rule only with manufacturer evidence. Positive, non-overlapping cup positions and ordinary overlay/thickness/count checks remain required. No alternative production hinge approval is supplied by the square-door test fixture. The 9/32-inch minimum reveal for a 3/4-inch square-edge door is hinge-side obstruction clearance; it must not automatically replace the paired-door center gap.
 
 ## Upper and tall assemblies
 
@@ -48,10 +48,18 @@ Site substrate, studs, fastener schedule, shelf loads and installation remain to
 
 ## Sinks, placement and readiness
 
-Sink outside size is planning information. Ready fit additionally requires manufacturer minimum cabinet width, bowl envelope/drop, mounting clearance, verified installation source, support where applicable, and plumbing reserve zones. Basin and plumbing zones are checked against partitions, rails, braces, shelves and rectangular drawer parts. Defined sink supports enter the same material list.
+Sink outside size is planning information. Ready fit additionally requires manufacturer minimum cabinet width, bowl envelope/drop, mounting clearance, verified installation source, support where applicable, and plumbing reserve zones. Basin and plumbing zones are checked against partitions, rails, braces, shelves and rectangular drawer parts. When actual bowl width/front-to-back/drop are missing, the outside-size fallback is a planning envelope: possible conflicts remain provisional, not confirmed measured clashes. Explicit measured basin and plumbing conflicts remain errors. Both cases exclude affected cabinet parts until resolved. Defined sink supports enter the same material list.
 
 A front marked apron remains provisional until a sink-specific frame/removable-rail detail is supported; a plausible elevation is not sufficient evidence. Sink supports do not acquire a load rating from their dimensions.
 
 Cabinet, applied-panel and front envelopes are checked against room bounds, obstacles and other runs. Run fit includes end panels, fillers and fitting allowance. Each base/sink/tall cabinet has its own independent kick-plate/plinth assembly, stable parts and settings. Adjacent cabinets never merge their bases; deleting one leaves its gap and neighboring bases unchanged. Cardinal run rotations and two opposing island rows are supported.
 
 Invalid or insufficient hardware information excludes the affected moving assembly while independent cabinets remain calculable. Physical conflicts and incomplete sink construction exclude that cabinet's affected parts. Missing prices remain a purchasing issue, distinct from dimensional readiness. Reports must preserve all exclusions and revision/profile identifiers.
+
+## Tall pullouts and glass top doors
+
+The one-drawer trash preset uses an ordinary self-built drawer box with six-inch tray sides by default, behind one tall attached front. Box height/depth remain separate from front height. Confirm actual containers, loaded weight, slide capacity and anti-racking/front fastening; the application does not infer these from the elevation or add a commercial waste kit.
+
+Two-piece uppers are two real boxes. The small top has square individual door leaves calculated from actual face-frame width, overlay and paired-door gap; its outside box is not necessarily square. The lower upper fills the remaining envelope. Wood infill uses the existing Shaker recipe. Glass infill removes the wooden center panel and counts supplier-sized inserts separately. Frame stock remains provisional until suitable joinery, retention, glass thickness/final cut size and hinge suitability are confirmed. The groove/panel dimensions for a wood panel are not a glass-cutting instruction.
+
+Primary product/workflow sources and the limits of their applicability are recorded in [planning-additions QA](PLANNING_ADDITIONS_QA.md). Countertops and faucet graphics are context only: no unverified countertop parts, faucet holes, purchased faucets or plumbing machining are generated.

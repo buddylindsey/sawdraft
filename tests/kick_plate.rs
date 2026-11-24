@@ -80,7 +80,7 @@ fn base_settings_and_legacy_migration_preserve_neighbor_identity() {
     assert_eq!(p, persistence::parse_project(&saved).unwrap());
     let old = std::fs::read_to_string("examples/three-drawer.cabinet.json").unwrap();
     let legacy = persistence::parse_project(&old).unwrap();
-    assert_eq!(legacy.format_version, 4);
+    assert_eq!(legacy.format_version, 5);
     assert!(
         legacy
             .rooms

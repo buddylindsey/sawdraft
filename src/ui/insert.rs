@@ -3,6 +3,10 @@ use crate::layout::{Gap, GapItem};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum InsertChoice {
     ThreeDrawers,
+    OneDrawer,
+    TwoDrawers,
+    StackedUpperWood,
+    StackedUpperGlass,
     DrawerDoors,
     Doors,
     Sink,
@@ -20,6 +24,10 @@ impl InsertChoice {
     fn label(self) -> &'static str {
         match self {
             Self::ThreeDrawers => "Three-drawer cabinet",
+            Self::OneDrawer => "One-drawer trash pullout",
+            Self::TwoDrawers => "Two-drawer cabinet",
+            Self::StackedUpperWood => "Two-piece upper · wood top",
+            Self::StackedUpperGlass => "Two-piece upper · glass top",
             Self::DrawerDoors => "Drawer above doors",
             Self::Doors => "Doors-only cabinet",
             Self::Sink => "Sink cabinet",
@@ -147,10 +155,12 @@ impl DesignerApp {
                 .max(260.);
             ui.set_height(height);
             ui.heading("Add to this space");
+            let mut candidate = None;
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                .max_height(height - 45.)
+                .max_height(height - 100.)
                 .show(ui, |ui| {
+                    self.widget_rects.insert("insert.viewport".into(),ui.clip_rect());
                     let prior_upper = self.layout_band_upper;
                     let mut band_clicked=false;
                     ui.horizontal(|ui| {
@@ -240,9 +250,9 @@ impl DesignerApp {
                         )
                         .show_ui(ui, |ui| {
                             // Popups inherit the context style rather than this modal's compact style.
-                            ui.style_mut().spacing.interact_size.y = 22.;
-                            ui.style_mut().spacing.button_padding = Vec2::new(10., 4.);
-                            ui.style_mut().spacing.item_spacing.y = 6.;
+                            ui.style_mut().spacing.interact_size.y = 20.;
+                            ui.style_mut().spacing.button_padding = Vec2::new(10., 3.);
+                            ui.style_mut().spacing.item_spacing.y = 4.;
                             ui.style_mut().text_styles.insert(
                                 egui::TextStyle::Button, appearance::bold(ctx, 14.));
                             self.widget_rects
@@ -250,6 +260,8 @@ impl DesignerApp {
                             let choices = if draft.target.z == Length::ZERO {
                                 vec![
                                     InsertChoice::ThreeDrawers,
+                                    InsertChoice::TwoDrawers,
+                                    InsertChoice::OneDrawer,
                                     InsertChoice::DrawerDoors,
                                     InsertChoice::Doors,
                                     InsertChoice::Sink,
@@ -263,7 +275,7 @@ impl DesignerApp {
                                     InsertChoice::Reserved,
                                 ]
                             } else {
-                                vec![InsertChoice::Upper, InsertChoice::Reserved]
+                                vec![InsertChoice::Upper, InsertChoice::StackedUpperWood, InsertChoice::StackedUpperGlass, InsertChoice::Reserved]
                             };
                             for choice in choices {
                                 let r = ui.selectable_value(
@@ -302,7 +314,7 @@ impl DesignerApp {
                     if draft.item.is_some() {
                         self.insertion_preview(ui, project, &draft);
                     }
-                    added = self.insertion_form(ui, project, &mut draft);
+                    candidate = self.insertion_form(ui, project, &mut draft);
                     if draft.item.is_none() {
                         ui.horizontal(|ui| {
                             for (key,label,kind) in [("door","Room door",ObstacleKind::Door),("window","Window",ObstacleKind::Window)] {
@@ -327,8 +339,21 @@ impl DesignerApp {
                         });
                         self.remember("insert.more_layouts", &more.header_response);
                     }
-                    cancel |= self.button(ui, "insert.cancel", "Cancel");
                 });
+            ui.separator();
+            ui.horizontal(|ui| {
+                let has_error = self.field_errors.keys().any(|key|key.starts_with("insert."));
+                let r=ui.add_enabled(candidate.as_ref().is_some_and(Result::is_ok) && !has_error,
+                    egui::Button::new(egui::RichText::new("Add here").color(Color32::WHITE)).fill(appearance::GREEN));
+                self.remember("insert.add",&r);
+                if r.clicked() && let Some(Ok(next))=candidate.take() && let Some(item)=&draft.item {
+                    self.cabinet_id=match item {GapItem::Cabinet(c)=>Some(c.id.clone()),GapItem::Opening(_)=>None};
+                    self.selected=item.id().to_owned();self.selected_gap=None;self.part_view=false;self.show_details=Some(true);
+                    self.clear_insertion_fields();*project=next;added=true;
+                    self.status="Added in the selected empty space. Select the item to edit its details.".into();
+                }
+                cancel |= self.button(ui,"insert.cancel","Cancel");
+            });
         });
         // A ComboBox closes its popup with a UI close command; that must not close this dialog.
         if !opening && !response.any_popup_open && !egui::Popup::is_any_open(ctx) {
@@ -498,10 +523,8 @@ impl DesignerApp {
         ui: &mut egui::Ui,
         project: &mut Project,
         draft: &mut InsertDraft,
-    ) -> bool {
-        let Some(item) = draft.item.as_mut() else {
-            return false;
-        };
+    ) -> Option<Result<Project, String>> {
+        let item = draft.item.as_mut()?;
         match item {
             GapItem::Cabinet(c) => {
                 ui.horizontal_wrapped(|ui| {
@@ -523,6 +546,20 @@ impl DesignerApp {
                 );
                 if let Some(sink) = c.sinks.first_mut() {
                     sink.center_x = c.width / 2;
+                    self.sink_controls(ui, sink, "insert.sink");
+                    let minimum = crate::planning::sink_cabinet_width(project, c);
+                    ui.small(format!("Planning cabinet width: {}. Manufacturer minimum and actual bowl clearance still control.", self.dimension(minimum)));
+                    if minimum > c.width
+                        && self.button(
+                            ui,
+                            "insert.sink_size",
+                            &format!("Use {} cabinet", self.dimension(minimum)),
+                        )
+                    {
+                        c.width = minimum;
+                        c.sinks[0].center_x = minimum / 2;
+                        self.clear_insertion_fields();
+                    }
                 }
                 if let Ok(fit) = crate::layout::fit_cabinet_to_gap(project, &draft.target, c) {
                     ui.label(format!("Suggested maximum cabinet width: {} (includes space for panels and scribes)",self.dimension(fit.width)));
@@ -578,7 +615,24 @@ impl DesignerApp {
         } else if matches!(item,GapItem::Opening(o) if o.name.trim().is_empty()) {
             Err("Enter a label for this opening.".into())
         } else {
-            crate::layout::place_in_gap(project, &draft.target, item)
+            crate::layout::place_in_gap(project, &draft.target, item).and_then(|next| {
+                if let Some(
+                    choice @ (InsertChoice::StackedUpperWood | InsertChoice::StackedUpperGlass),
+                ) = draft.choice
+                {
+                    crate::planning::stack_upper(
+                        &next,
+                        item.id(),
+                        if choice == InsertChoice::StackedUpperGlass {
+                            DoorInfill::Glass
+                        } else {
+                            DoorInfill::Wood
+                        },
+                    )
+                } else {
+                    Ok(next)
+                }
+            })
         };
         match &proposed {
             Ok(_) => {
@@ -588,34 +642,7 @@ impl DesignerApp {
                 ui.colored_label(Color32::from_rgb(170, 45, 25), error);
             }
         }
-        let has_error = self
-            .field_errors
-            .keys()
-            .any(|key| key.starts_with("insert."));
-        let r = ui.add_enabled(
-            proposed.is_ok() && !has_error,
-            egui::Button::new(egui::RichText::new("Add here").color(Color32::WHITE))
-                .fill(appearance::GREEN),
-        );
-        self.remember("insert.add", &r);
-        if r.clicked()
-            && let Ok(next) = proposed
-        {
-            self.cabinet_id = match item {
-                GapItem::Cabinet(c) => Some(c.id.clone()),
-                GapItem::Opening(_) => None,
-            };
-            self.selected = item.id().to_owned();
-            self.selected_gap = None;
-            self.part_view = false;
-            self.show_details = Some(true);
-            self.clear_insertion_fields();
-            *project = next;
-            self.status =
-                "Added in the selected empty space. Select the item to edit its details.".into();
-            return true;
-        }
-        false
+        Some(proposed)
     }
 }
 fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
@@ -623,6 +650,10 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
     if matches!(
         choice,
         InsertChoice::ThreeDrawers
+            | InsertChoice::OneDrawer
+            | InsertChoice::TwoDrawers
+            | InsertChoice::StackedUpperWood
+            | InsertChoice::StackedUpperGlass
             | InsertChoice::DrawerDoors
             | InsertChoice::Doors
             | InsertChoice::Sink
@@ -631,7 +662,9 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
     ) {
         let kind = match choice {
             InsertChoice::Sink => CabinetKind::Sink,
-            InsertChoice::Upper => CabinetKind::Upper,
+            InsertChoice::Upper
+            | InsertChoice::StackedUpperWood
+            | InsertChoice::StackedUpperGlass => CabinetKind::Upper,
             InsertChoice::Tall => CabinetKind::Tall,
             _ => CabinetKind::Base,
         };
@@ -649,6 +682,14 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
             c.mount_height = gap.z;
             c.height = gap.height;
             c.depth = l("12");
+            if let Some(profile) = p.profile(&c) {
+                let count = conservative_hinge_count(
+                    c.height - profile.frame_width * 2 + profile.overlay * 2,
+                );
+                for front in c.sections.iter_mut().flat_map(|s| &mut s.fronts) {
+                    front.hinges_per_door = count;
+                }
+            }
             c.sections[0].shelves.push(Shelf {
                 id: new_id("shelf"),
                 kind: ShelfKind::Adjustable,
@@ -657,6 +698,12 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
             });
         } else if kind != CabinetKind::Tall {
             c.height = run.base_cabinet_height();
+        }
+        if choice == InsertChoice::OneDrawer {
+            c.sections[0].fronts = crate::planning::drawer_fronts(1);
+        }
+        if choice == InsertChoice::TwoDrawers {
+            c.sections[0].fronts = crate::planning::drawer_fronts(2);
         }
         if choice == InsertChoice::DrawerDoors {
             c.sections[0].fronts = vec![
@@ -669,7 +716,15 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
             c.sections[0].fronts = vec![Front::new(FrontKind::DoorPair)];
         }
         if choice == InsertChoice::Sink {
-            c.sinks.push(default_sink(c.width));
+            let mut sink = default_sink(c.width);
+            let kitchen = crate::layout::run(p, &gap.run_id)
+                .is_some_and(|(room, _)| room.name.to_lowercase().contains("kitchen"));
+            sink.faucet_style = if kitchen {
+                FaucetStyle::Gooseneck
+            } else {
+                FaucetStyle::Compact
+            };
+            c.sinks.push(sink);
         }
         GapItem::cabinet(c)
     } else {

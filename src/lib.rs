@@ -10,6 +10,7 @@ pub mod measure;
 pub mod model;
 pub mod persistence;
 pub mod placement;
+pub mod planning;
 pub mod purchasing;
 #[cfg(feature = "gui")]
 pub mod ui;

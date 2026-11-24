@@ -69,7 +69,7 @@ impl DesignerApp {
         let mut commit = None;
         ui.horizontal_wrapped(|ui|{
             let basic=self.destination==Destination::Design && self.workspace==Workspace::Elevation && self.detail_return.is_none() && matches!(key,"cabinet.width"|"cabinet.height"|"cabinet.depth"|"cabinet.mount");
-            if basic {ui.add_sized([52.,30.],egui::Label::new(label).halign(egui::Align::LEFT));}else{ui.label(label);}
+            if basic {ui.add_sized([52.,30.],egui::Label::new(label).wrap().halign(egui::Align::LEFT));}else{ui.label(label);}
             let text=self.buffers.entry(key.into()).or_insert_with(||accepted.clone());
             let width=if key.starts_with("design."){if ui.ctx().content_rect().width()<1200.{72.}else{94.}}else if basic{85.}else{105.};
             let prominent=basic||key.starts_with("design.");

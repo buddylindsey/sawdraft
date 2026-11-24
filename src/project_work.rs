@@ -435,7 +435,7 @@ fn hash(bytes: &[u8]) -> String {
 }
 /// A receipt, recorded cut, or verification refresh must not stale design drawings.
 pub fn source_basis(p: &Project) -> String {
-    let mut value = serde_json::to_value(p).expect("serializable project");
+    let mut value = serde_json::to_value(fabrication_source(p)).expect("serializable project");
     let obj = value.as_object_mut().expect("project object");
     // v4 adds optional local ceilings, but the format number alone changes no
     // construction input. Keep existing v3 handoff fingerprints current on Open.
@@ -648,7 +648,15 @@ pub fn supply_unit(basis: &SupplyBasis) -> &'static str {
             unit: PriceUnit::Set,
             ..
         } => "sets",
-        SupplyBasis::Hardware { .. } => "configured units",
+        SupplyBasis::Hardware {
+            unit: PriceUnit::LinearFoot,
+            ..
+        } => "linear ft",
+        SupplyBasis::Hardware {
+            unit: PriceUnit::BoardFoot,
+            ..
+        } => "board ft",
+        SupplyBasis::Hardware { .. } => "each",
     }
 }
 

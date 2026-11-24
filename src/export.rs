@@ -948,7 +948,17 @@ fn export_with_context(
     );
     buy.push(format!("TOTAL TO BUY: {:.0} sheets | {:.2} hardwood board ft | {:.0} measured boards (whole packages included; see separate material/thickness rows)",procurement.rows.iter().filter(|r|matches!(r.basis,SupplyBasis::Sheet{..})).map(|r|r.purchase_coverage).fold(0.,|total,value|total+value),procurement.rows.iter().map(|r|r.purchase_board_feet).fold(0.,|total,value|total+value),procurement.rows.iter().filter(|r|matches!(r.basis,SupplyBasis::Board{..})).map(|r|r.purchase_coverage).fold(0.,|total,value|total+value)));
     for r in &procurement.rows {
-        buy.push(crate::project_work::purchase_instruction(r));
+        let instruction = crate::project_work::purchase_instruction(r);
+        if let SupplyBasis::Hardware { hardware_id, .. } = &r.basis {
+            buy.push(format!("{instruction} - {}", r.name));
+            if p.hardware_item(hardware_id)
+                .is_some_and(|h| h.kind == HardwareKind::GlassInsert)
+            {
+                buy.push("  Glass door inserts: supplier to confirm final size, thickness and retention. Not a glass cut-size schedule.".into());
+            }
+        } else {
+            buy.push(instruction);
+        }
         match &r.basis {
             SupplyBasis::BulkBoardFeet {
                 rough_thickness, ..

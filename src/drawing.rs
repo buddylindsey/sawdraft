@@ -1,4 +1,5 @@
 //! Shared, headless vector drawings. Native GUI and printed reports consume these scenes.
+mod room_context;
 use crate::{measure::Length, model::*};
 use serde::{Deserialize, Serialize};
 
@@ -410,15 +411,25 @@ pub fn cabinet_scene(
         let bd = sink.bowl_front_back.unwrap_or(sink.depth).inches();
         let bh = sink.bowl_depth.unwrap_or(Length::whole(10)).inches();
         if matches!(view, View::Top | View::Bottom) {
-            scene.rect(
-                margin + sink.center_x.inches() - bw / 2.,
-                margin + 3. + d - sink.center_y.inches() - bd / 2.,
-                bw,
-                bd,
-                "Sink envelope".into(),
-                Some(sink.id.clone()),
-                "#b9d8e4",
-            );
+            if sink.shape == SinkShape::Round {
+                scene.shapes.push(Shape::Circle {
+                    x: margin + sink.center_x.inches(),
+                    y: margin + 3. + d - sink.center_y.inches(),
+                    r: sink.width.inches() / 2.,
+                    fill: "#b9d8e4".into(),
+                    stroke: INK.into(),
+                });
+            } else {
+                scene.rect(
+                    margin + sink.center_x.inches() - bw / 2.,
+                    margin + 3. + d - sink.center_y.inches() - bd / 2.,
+                    bw,
+                    bd,
+                    "Sink envelope".into(),
+                    Some(sink.id.clone()),
+                    "#b9d8e4",
+                );
+            }
         } else if view == View::Section || (view == View::Front && sink.mount == SinkMount::Apron) {
             scene.rect(
                 margin + sink.center_x.inches() - bw / 2.,
@@ -1106,6 +1117,11 @@ pub fn elevation_scene_band(
                 - opening.z.inches()
                 - opening.height.inches()
                 - overlay;
+            let glass = c
+                .sections
+                .iter()
+                .flat_map(|s| &s.fronts)
+                .any(|f| f.id == opening.front_id && f.infill == DoorInfill::Glass);
             let kind = c
                 .sections
                 .iter()
@@ -1146,7 +1162,7 @@ pub fn elevation_scene_band(
                             height - rail * 2.,
                             String::new(),
                             None,
-                            "none",
+                            if glass { "#dbeae7" } else { "none" },
                         );
                     }
                 }
@@ -1180,6 +1196,7 @@ pub fn elevation_scene_band(
             s.hdim(x, margin + h + 4., c.width.inches(), c.width);
         }
     }
+    room_context::add(&mut s, p, run, row, margin, h);
     if dimensions {
         s.hdim(margin, margin - 3., run.length.inches(), run.length);
         s.text(

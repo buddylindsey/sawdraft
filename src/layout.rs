@@ -473,7 +473,8 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
     );
     errors
 }
-fn checked(previous: &Project, next: Project, run_id: &str) -> Result<Project, String> {
+fn checked(previous: &Project, mut next: Project, run_id: &str) -> Result<Project, String> {
+    crate::planning::sync_stacks(&mut next, Some(previous))?;
     let prior = conflicts(previous, run_id);
     let platforms_changed = run(previous, run_id).map(|(_, r)| &r.platform_spans)
         != run(&next, run_id).map(|(_, r)| &r.platform_spans);
@@ -589,6 +590,7 @@ pub fn delete_cabinet(p: &Project, id: &str) -> Result<Project, String> {
             col.modules.retain(|m| m != id);
         }
     }
+    crate::planning::sync_stacks(&mut next, Some(p))?;
     Ok(next)
 }
 pub fn move_cabinet(p: &Project, id: &str, offset: Length) -> Result<Project, String> {
@@ -1727,6 +1729,7 @@ pub fn resize_built_in(p: &Project, id: &str) -> Result<Project, String> {
 fn renewed(mut c: Cabinet) -> Cabinet {
     c.id = new_id("cab");
     c.stack_group = None;
+    c.square_top_doors = false;
     c.above_appliance = None;
     c.width_locked = false;
     c.height_locked = false;

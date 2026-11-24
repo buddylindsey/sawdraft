@@ -478,6 +478,7 @@ fn a_thirty_five_inch_sill_preserves_the_clickable_opening_for_thirty_four_and_a
     let mut p = fixture().session.project.clone();
     p.rooms[0].runs[0].cabinets.clear();
     p.rooms[0].runs[0].length = l("72");
+    p.rooms[0].runs[0].external_top_thickness = l("1 1/2");
     p = layout::add_wall_opening(
         &p,
         "run",
@@ -566,4 +567,197 @@ fn a_120_inch_run_centers_15_and_21_inch_appliance_guides_without_overlapping_or
         assert!((app.widget_rects["dimension.run"].center().x - expected_center).abs() < 0.1);
         assert_eq!(app.session.project, before);
     }
+}
+
+fn measured_empty_app() -> DesignerApp {
+    let mut p = fixture().session.project;
+    p.rooms[0].runs[0].length = l("120");
+    p.rooms[0].runs[0].cabinets.clear();
+    p.rooms[0].runs.truncate(1);
+    let mut app = DesignerApp::new(
+        p,
+        Some(std::env::temp_dir().join(format!("planning-ui-{}.json", uuid::Uuid::new_v4()))),
+    );
+    app.session.path = None;
+    app
+}
+fn visible_click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
+    for _ in 0..12 {
+        for _ in 0..3 {
+            step(ctx, app, vec![]);
+        }
+        let target = app.widget_rects[key];
+        let viewport = app
+            .widget_rects
+            .get("insert.viewport")
+            .or_else(|| app.widget_rects.get("details.viewport"))
+            .copied();
+        let Some(viewport) = viewport else {
+            break;
+        };
+        if viewport.contains(target.center()) {
+            break;
+        }
+        let delta = if target.center().y > viewport.bottom() {
+            -180.
+        } else {
+            180.
+        };
+        step(
+            ctx,
+            app,
+            vec![
+                Event::PointerMoved(viewport.center()),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0., delta),
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    click(ctx, app, key);
+}
+#[test]
+fn the_add_flow_builds_two_drawers_then_a_tall_front_trash_tray_with_undo() {
+    let ctx = egui::Context::default();
+    let mut app = measured_empty_app();
+    step(&ctx, &mut app, vec![]);
+    for (choice, width, count) in [("TwoDrawers", "30", 2), ("OneDrawer", "18", 1)] {
+        click(&ctx, &mut app, "design.add");
+        click(&ctx, &mut app, "insert.choice");
+        click(&ctx, &mut app, &format!("insert.choice.{choice}"));
+        edit(&ctx, &mut app, "insert.width", width);
+        click(&ctx, &mut app, "insert.add");
+        let cab = app
+            .session
+            .project
+            .cabinet(app.cabinet_id.as_ref().unwrap())
+            .unwrap()
+            .2;
+        assert_eq!(cab.sections[0].fronts.len(), count);
+        assert_eq!(cab.width, l(width));
+        if count == 1 {
+            assert_eq!(cab.sections[0].fronts[0].drawer_height, Some(l("6")));
+        }
+        assert_eq!(
+            app.session
+                .design
+                .parts
+                .iter()
+                .filter(|p| p.cabinet_id == cab.id && p.role == "drawer-side")
+                .count(),
+            count * 2
+        );
+    }
+    click(&ctx, &mut app, "undo");
+    assert_eq!(app.session.project.rooms[0].runs[0].cabinets.len(), 1);
+}
+#[test]
+fn ordinary_upper_controls_create_two_boxes_and_keep_glass_top_doors_square_after_width_edits() {
+    let ctx = egui::Context::default();
+    let mut app = measured_empty_app();
+    step(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "design.add");
+    click(&ctx, &mut app, "insert.band.upper");
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.StackedUpperGlass");
+    edit(&ctx, &mut app, "insert.width", "30");
+    click(&ctx, &mut app, "insert.add");
+    assert_eq!(app.session.project.rooms[0].runs[0].cabinets.len(), 2);
+    let top = app.session.project.rooms[0].runs[0]
+        .cabinets
+        .iter()
+        .find(|c| c.square_top_doors)
+        .unwrap();
+    let id = top.id.clone();
+    assert_eq!(top.sections[0].fronts[0].infill, DoorInfill::Glass);
+    click(&ctx, &mut app, &format!("drawing.{id}"));
+    edit(&ctx, &mut app, "cabinet.width", "36");
+    let top = app.session.project.cabinet(&id).unwrap().2;
+    let opening = app
+        .session
+        .design
+        .openings
+        .iter()
+        .find(|o| o.cabinet_id == id)
+        .unwrap();
+    assert_eq!(opening.front_height, (opening.front_width - l("1/8")) / 2);
+    assert_eq!(top.width, l("36"));
+    assert!(
+        app.session.project.rooms[0].runs[0]
+            .cabinets
+            .iter()
+            .all(|c| c.width == l("36"))
+    );
+    click(&ctx, &mut app, "cabinet.glass");
+    assert_eq!(
+        app.session.project.cabinet(&id).unwrap().2.sections[0].fronts[0].infill,
+        DoorInfill::Wood
+    );
+}
+#[test]
+fn sink_measurements_and_two_kitchen_faucets_are_available_before_add_and_counter_edits_keep_boxes()
+{
+    let ctx = egui::Context::default();
+    let mut app = measured_empty_app();
+    step(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "design.add");
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Sink");
+    visible_click(&ctx, &mut app, "insert.sink.width");
+    edit(&ctx, &mut app, "insert.sink.width", "45");
+    visible_click(&ctx, &mut app, "insert.sink_size");
+    visible_click(&ctx, &mut app, "insert.sink.faucets.2");
+    // Add/Cancel remain fixed outside the scrolling measured-sink form.
+    click(&ctx, &mut app, "insert.add");
+    let id = app.cabinet_id.clone().unwrap();
+    let cab = app.session.project.cabinet(&id).unwrap().2;
+    assert_eq!(cab.width, l("48"));
+    assert_eq!(cab.sinks[0].width, l("45"));
+    assert_eq!(cab.sinks[0].faucet_count, 2);
+    assert_eq!(cab.sinks[0].faucet_style, FaucetStyle::Gooseneck);
+    let height = cab.height;
+    click(&ctx, &mut app, "space.menu");
+    click(&ctx, &mut app, "design.countertop");
+    edit(&ctx, &mut app, "countertop.thickness", "2");
+    click(&ctx, &mut app, "countertop.close");
+    assert_eq!(
+        app.session.project.rooms[0].runs[0].external_top_thickness,
+        l("2")
+    );
+    assert_eq!(app.session.project.cabinet(&id).unwrap().2.height, height);
+}
+
+#[test]
+fn a_round_bathroom_sink_uses_its_diameter_and_one_compact_faucet_by_default() {
+    let ctx = egui::Context::default();
+    let mut app = measured_empty_app();
+    app.session.project.rooms[0].name = "Bathroom".into();
+    step(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "design.add");
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Sink");
+    visible_click(&ctx, &mut app, "insert.sink.shape.round");
+    edit(&ctx, &mut app, "insert.sink.width", "18");
+    edit(&ctx, &mut app, "insert.width", "24");
+    click(&ctx, &mut app, "insert.add");
+    let cab = app
+        .session
+        .project
+        .cabinet(app.cabinet_id.as_ref().unwrap())
+        .unwrap()
+        .2;
+    let sink = &cab.sinks[0];
+    assert_eq!(sink.shape, SinkShape::Round);
+    assert_eq!((sink.width, sink.depth), (l("18"), l("18")));
+    assert_eq!(sink.faucet_count, 1);
+    assert_eq!(sink.faucet_style, FaucetStyle::Compact);
+    assert_eq!(
+        cabinet_designer::persistence::parse_project(
+            &serde_json::to_string(&app.session.project).unwrap()
+        )
+        .unwrap(),
+        app.session.project
+    );
 }

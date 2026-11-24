@@ -48,7 +48,8 @@ pub(super) fn apply(ctx: &egui::Context, design: bool) {
     let mut v = egui::Visuals::light();
     v.panel_fill = PAPER;
     v.window_fill = CONTROL;
-    v.override_text_color = Some(INK);
+    // Let selected controls use the white selection foreground; ordinary text uses INK below.
+    v.override_text_color = None;
     v.selection.bg_fill = GREEN;
     v.selection.stroke = Stroke::new(1., Color32::WHITE);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.4, INK);

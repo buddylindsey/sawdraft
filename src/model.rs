@@ -226,6 +226,13 @@ pub struct Run {
     pub auto_upper_height: bool,
     pub counter_height: Length,
     pub external_top_thickness: Length,
+    #[serde(
+        default = "default_countertop_color",
+        skip_serializing_if = "is_default_countertop_color"
+    )]
+    pub countertop_color: [u8; 3],
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub countertop_visible: bool,
     pub upper_gap: Length,
     pub ceiling_allowance: Length,
     pub platform: Platform,
@@ -308,6 +315,8 @@ pub struct Cabinet {
     pub stack_group: Option<String>,
     #[serde(default)]
     pub stack_order: u8,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub square_top_doors: bool,
     pub shelf_pin_id: Option<String>,
     pub mounting_fasteners: Option<u32>,
     #[serde(default)]
@@ -347,6 +356,8 @@ pub struct Front {
     pub hinge_id: Option<String>,
     pub pull_id: Option<String>,
     pub hinges_per_door: u32,
+    #[serde(default, skip_serializing_if = "DoorInfill::is_wood")]
+    pub infill: DoorInfill,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -358,6 +369,75 @@ pub enum FrontKind {
     Apron,
     Open,
 }
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DoorInfill {
+    #[default]
+    Wood,
+    Glass,
+}
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SinkShape {
+    #[default]
+    Rectangular,
+    Round,
+}
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FaucetStyle {
+    Gooseneck,
+    #[default]
+    Compact,
+}
+impl DoorInfill {
+    fn is_wood(&self) -> bool {
+        *self == Self::Wood
+    }
+}
+impl SinkShape {
+    fn is_rectangular(&self) -> bool {
+        *self == Self::Rectangular
+    }
+}
+impl FaucetStyle {
+    fn is_compact(&self) -> bool {
+        *self == Self::Compact
+    }
+}
+fn is_true(value: &bool) -> bool {
+    *value
+}
+fn is_one_faucet(value: &u8) -> bool {
+    *value == 1
+}
+fn is_default_countertop_color(value: &[u8; 3]) -> bool {
+    *value == default_countertop_color()
+}
+/// Appearance-only inputs do not stale fabrication or operating-clearance fingerprints.
+/// Skipped defaults retain the pre-v5 serialization order for legacy evidence.
+pub(crate) fn fabrication_source(p: &Project) -> Project {
+    let mut p = p.clone();
+    for run in p.rooms.iter_mut().flat_map(|r| &mut r.runs) {
+        run.countertop_color = default_countertop_color();
+        run.countertop_visible = true;
+        for sink in run.cabinets.iter_mut().flat_map(|c| &mut c.sinks) {
+            sink.faucet_count = 1;
+            sink.faucet_style = FaucetStyle::Compact;
+        }
+    }
+    p
+}
+fn default_one_faucet() -> u8 {
+    1
+}
+fn default_countertop_color() -> [u8; 3] {
+    [155, 158, 158]
+}
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Shelf {
@@ -394,6 +474,12 @@ pub struct Sink {
     pub id: String,
     pub name: String,
     pub mount: SinkMount,
+    #[serde(default, skip_serializing_if = "SinkShape::is_rectangular")]
+    pub shape: SinkShape,
+    #[serde(default = "default_one_faucet", skip_serializing_if = "is_one_faucet")]
+    pub faucet_count: u8,
+    #[serde(default, skip_serializing_if = "FaucetStyle::is_compact")]
+    pub faucet_style: FaucetStyle,
     pub width: Length,
     pub depth: Length,
     pub bowl_width: Option<Length>,
@@ -559,6 +645,7 @@ pub enum HardwareKind {
     Knob,
     ShelfPin,
     Mounting,
+    GlassInsert,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -590,6 +677,9 @@ pub struct HingeRules {
     pub screw_offset: Length,
     pub max_door_thickness: Length,
     pub opening_degrees: u32,
+    /// Product-specific: COMPACT requires spacing greater than leaf width.
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub require_spacing_wider_than_door: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -930,6 +1020,36 @@ impl Project {
             .or_else(|| self.profiles.iter().find(|p| p.id == c.profile_id))
     }
 }
+/// A supplier insert allowance is specific to one front and its current leaf geometry.
+pub fn glass_insert_id(
+    front_id: &str,
+    width: Length,
+    height: Length,
+    profile: &ConstructionProfile,
+    frame_thickness: Length,
+) -> String {
+    format!(
+        "glass/{front_id}/{width}/{height}/{}/{}/{}/{}/{}",
+        profile.id,
+        profile.revision,
+        profile.front_frame_width,
+        profile.front_tenon,
+        frame_thickness
+    )
+    .replace([' ', '/'], "_")
+}
+/// Default count screening, not a door-weight or mounting certification.
+pub fn conservative_hinge_count(height: Length) -> u32 {
+    if height <= Length::whole(40) {
+        2
+    } else if height <= Length::whole(60) {
+        3
+    } else if height <= Length::whole(80) {
+        4
+    } else {
+        5
+    }
+}
 impl Front {
     pub fn new(kind: FrontKind) -> Self {
         Self {
@@ -943,6 +1063,7 @@ impl Front {
             hinge_id: None,
             pull_id: None,
             hinges_per_door: 2,
+            infill: DoorInfill::Wood,
         }
     }
 }
@@ -1008,6 +1129,7 @@ impl Cabinet {
             scribe_right: Length::ZERO,
             stack_group: None,
             stack_order: 0,
+            square_top_doors: false,
             shelf_pin_id: None,
             mounting_fasteners: None,
             height_locked: false,
@@ -1031,7 +1153,9 @@ impl Run {
             row_gap: Length::ZERO,
             auto_upper_height: true,
             counter_height: Length::whole(36),
-            external_top_thickness: l("1 1/2"),
+            external_top_thickness: l("1"),
+            countertop_color: default_countertop_color(),
+            countertop_visible: true,
             upper_gap: Length::whole(18),
             ceiling_allowance: Length::ZERO,
             platform: Platform {
