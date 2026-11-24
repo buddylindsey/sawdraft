@@ -892,3 +892,31 @@ fn long_elevation_heading_does_not_overlap_fit_controls_at_minimum_window_size()
         "{title:?} / {details:?}"
     );
 }
+
+#[test]
+fn pass_through_add_select_edit_delete_and_undo_work_beside_the_existing_door_option() {
+    let ctx = egui::Context::default();
+    let mut app = measured_empty_app();
+    app.set_view_for_capture("elevation");
+    click(&ctx, &mut app, "opening.menu");
+    assert!(app.widget_rects.contains_key("opening.add.door"));
+    click(&ctx, &mut app, "opening.add.pass_through");
+    edit(&ctx, &mut app, "wall.offset", "36");
+    edit(&ctx, &mut app, "wall.width", "42");
+    click(&ctx, &mut app, "wall.add");
+    let opening = app.session.project.rooms[0].obstacles[0].clone();
+    assert_eq!(opening.kind, ObstacleKind::PassThrough);
+    assert_eq!(opening.z, Length::ZERO);
+    assert_eq!(opening.width, l("42"));
+    click(&ctx, &mut app, &format!("drawing.{}", opening.id));
+    assert!(!app.widget_rects.contains_key("wall.sill"));
+    edit(&ctx, &mut app, "wall.width", "40");
+    assert_eq!(app.session.project.rooms[0].obstacles[0].width, l("40"));
+    let source = serde_json::to_string(&app.session.project).unwrap();
+    let loaded = cabinet_designer::persistence::parse_project(&source).unwrap();
+    assert_eq!(loaded.rooms[0].obstacles[0].id, opening.id);
+    click(&ctx, &mut app, "wall.delete");
+    assert!(app.session.project.rooms[0].obstacles.is_empty());
+    click(&ctx, &mut app, "undo");
+    assert_eq!(app.session.project.rooms[0].obstacles[0].width, l("40"));
+}

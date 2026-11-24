@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cabinet Designer v6 project",
+  "title": "Cabinet Designer v7 project",
   "$ref": "#/$defs/Project",
   "$defs": {
     "Length": {
@@ -45,7 +45,8 @@
         "door",
         "window",
         "appliance",
-        "plumbing"
+        "plumbing",
+        "pass_through"
       ]
     },
     "CabinetKind": {
@@ -709,7 +710,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 6
+          "const": 7
         },
         "id": {
           "type": "string"

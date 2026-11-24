@@ -354,6 +354,34 @@ impl DesignerApp {
                             id.as_deref() == Some(&self.selected),
                         );
                         styled_windows.push((r, window.name.clone()));
+                    } else if self.workspace == Workspace::Elevation
+                        && id.as_deref().is_some_and(|id| {
+                            project
+                                .rooms
+                                .iter()
+                                .flat_map(|r| &r.obstacles)
+                                .any(|o| o.id == id && o.kind == ObstacleKind::PassThrough)
+                        })
+                    {
+                        painter.rect_filled(r, 0., appearance::PAPER);
+                        let selected = id.as_deref() == Some(self.selected.as_str());
+                        painter.rect_stroke(
+                            r,
+                            0.,
+                            Stroke::new(
+                                if selected {
+                                    appearance::SELECTED_STROKE
+                                } else {
+                                    appearance::DRAWING_STROKE
+                                },
+                                if selected {
+                                    appearance::GREEN
+                                } else {
+                                    appearance::INK
+                                },
+                            ),
+                            egui::StrokeKind::Inside,
+                        );
                     } else if self.workspace == Workspace::Elevation && platform {
                         painter.rect_filled(r, 0., Color32::from_rgb(67, 48, 35));
                     } else if self.workspace == Workspace::Elevation
@@ -834,9 +862,11 @@ impl DesignerApp {
                 && self.drag_start.is_none()
                 && let Some(id) = hit.clone()
                 && let Some((_, run)) = crate::layout::run(project, &self.run_id)
-                && let Some(obstacle) = project.rooms.iter().flat_map(|r| &r.obstacles).find(|o| {
-                    o.id == id && matches!(o.kind, ObstacleKind::Door | ObstacleKind::Window)
-                })
+                && let Some(obstacle) = project
+                    .rooms
+                    .iter()
+                    .flat_map(|r| &r.obstacles)
+                    .find(|o| o.id == id && o.kind.is_wall_opening())
                 && let Some(zone) =
                     crate::placement::raw_obstacle_in_run(project, run, self.face, obstacle)
             {

@@ -17,6 +17,7 @@ The approved walnut Shaker concept in [the reference image](design/simple-cabine
 | Destructive action | `RED` text/border with a pale red surface and a direct label |
 | Cabinet faces | Restrained walnut texture and dimensional Shaker rails/panels |
 | Window | Warm light frame, soft `GLASS`, dark outer contour; green when selected |
+| Pass-through doorway | Empty paper interior, jamb/header outlines, strong outer contour; green when selected; no leaf, handle or glazing |
 
 Green communicates action/selection. Construction readiness uses the existing explicit issue messages; a pretty cabinet does not indicate verified fabrication or installation.
 

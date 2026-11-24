@@ -220,7 +220,7 @@ pub fn empty_project() -> Project {
             )
         })
         .collect();
-    Project{hardwood_purchasing,material_records:vec![],workshop_handoff:None,operating_clearances:vec![],format:"cabinet-designer".into(),format_version:6,id:new_id("project"),name:"My cabinet project".into(),revision:1,currency:"USD".into(),
+    Project{hardwood_purchasing,material_records:vec![],workshop_handoff:None,operating_clearances:vec![],format:"cabinet-designer".into(),format_version:7,id:new_id("project"),name:"My cabinet project".into(),revision:1,currency:"USD".into(),
         rooms:vec![Room::new("Kitchen")],profiles:vec![ConstructionProfile{
             id:"house-face-frame-v1".into(),name:"Face frame / self-built Shaker fronts".into(),revision:1,
             source:"Standard Cabinet Plans (local reference), clarified with Blum 2025 hardware; Ana White wall-carcass and Woodshop Diaries pantry construction. See docs/CONSTRUCTION.md; no structural load certification.".into(),

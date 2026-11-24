@@ -109,6 +109,11 @@ impl DesignerApp {
                     |ui| {
                         for (key, label, kind) in [
                             ("door", "Room door", ObstacleKind::Door),
+                            (
+                                "pass_through",
+                                "Pass-through doorway",
+                                ObstacleKind::PassThrough,
+                            ),
                             ("window", "Window", ObstacleKind::Window),
                         ] {
                             if self.button(ui, &format!("opening.add.{key}"), label) {
@@ -539,28 +544,11 @@ impl DesignerApp {
         self.clear_input_drafts();
         self.wall_dialog = Some(WallDraft {
             kind,
-            name: if kind == ObstacleKind::Door {
-                "Room door"
-            } else {
-                "Window"
-            }
-            .into(),
+            name: kind.label().into(),
             offset: self.selected_gap.as_ref().map_or(Length::ZERO, |g| g.start),
-            width: l(if kind == ObstacleKind::Door {
-                "36"
-            } else {
-                "48"
-            }),
-            height: l(if kind == ObstacleKind::Door {
-                "80"
-            } else {
-                "36"
-            }),
-            sill: l(if kind == ObstacleKind::Door {
-                "0"
-            } else {
-                "42"
-            }),
+            width: l(if kind.is_floor_opening() { "36" } else { "48" }),
+            height: l(if kind.is_floor_opening() { "80" } else { "36" }),
+            sill: l(if kind.is_floor_opening() { "0" } else { "42" }),
         });
     }
 
@@ -569,68 +557,64 @@ impl DesignerApp {
             return;
         };
         let mut close = false;
-        egui::Window::new(if draft.kind == ObstacleKind::Door {
-            "Add room door"
-        } else {
-            "Add window"
-        })
-        .collapsible(false)
-        .resizable(false)
-        .default_width(350.)
-        .show(ctx, |ui| {
-            let r = ui.text_edit_singleline(&mut draft.name);
-            self.remember("wall.name", &r);
-            self.length(ui, "wall.offset", "From run start", &mut draft.offset);
-            self.length(ui, "wall.width", "Width", &mut draft.width);
-            self.length(ui, "wall.height", "Height", &mut draft.height);
-            if draft.kind == ObstacleKind::Window {
-                self.length(ui, "wall.sill", "Above floor", &mut draft.sill);
-            }
-            ui.add_space(8.);
-            if self.button(ui, "wall.add", "Add opening") {
-                match layout::add_wall_opening(
-                    project,
-                    &self.run_id,
-                    self.face,
-                    draft.kind,
-                    &draft.name,
-                    draft.offset,
-                    draft.width,
-                    draft.height,
-                    draft.sill,
-                ) {
-                    Ok(next) => {
-                        let id = next
-                            .rooms
-                            .iter()
-                            .flat_map(|r| &r.obstacles)
-                            .find(|o| {
-                                !project
-                                    .rooms
-                                    .iter()
-                                    .flat_map(|r| &r.obstacles)
-                                    .any(|old| old.id == o.id)
-                            })
-                            .map(|o| o.id.clone());
-                        *project = next;
-                        if let Some(id) = id {
-                            self.selected = id;
-                            self.cabinet_id = None;
-                            self.show_details = Some(true);
+        egui::Window::new(format!("Add {}", draft.kind.label().to_lowercase()))
+            .collapsible(false)
+            .resizable(false)
+            .default_width(350.)
+            .show(ctx, |ui| {
+                let r = ui.text_edit_singleline(&mut draft.name);
+                self.remember("wall.name", &r);
+                self.length(ui, "wall.offset", "From run start", &mut draft.offset);
+                self.length(ui, "wall.width", "Width", &mut draft.width);
+                self.length(ui, "wall.height", "Height", &mut draft.height);
+                if draft.kind == ObstacleKind::Window {
+                    self.length(ui, "wall.sill", "Above floor", &mut draft.sill);
+                }
+                ui.add_space(8.);
+                if self.button(ui, "wall.add", "Add opening") {
+                    match layout::add_wall_opening(
+                        project,
+                        &self.run_id,
+                        self.face,
+                        draft.kind,
+                        &draft.name,
+                        draft.offset,
+                        draft.width,
+                        draft.height,
+                        draft.sill,
+                    ) {
+                        Ok(next) => {
+                            let id = next
+                                .rooms
+                                .iter()
+                                .flat_map(|r| &r.obstacles)
+                                .find(|o| {
+                                    !project
+                                        .rooms
+                                        .iter()
+                                        .flat_map(|r| &r.obstacles)
+                                        .any(|old| old.id == o.id)
+                                })
+                                .map(|o| o.id.clone());
+                            *project = next;
+                            if let Some(id) = id {
+                                self.selected = id;
+                                self.cabinet_id = None;
+                                self.show_details = Some(true);
+                            }
+                            close = true;
+                            self.status = "Wall opening added.".into();
                         }
-                        close = true;
-                        self.status = "Wall opening added.".into();
-                    }
-                    Err(error) => {
-                        self.status = error;
+                        Err(error) => {
+                            self.status = error;
+                        }
                     }
                 }
-            }
-            if !self.status.is_empty() {
-                ui.small(&self.status);
-            }
-            close |= self.button(ui, "wall.cancel", "Cancel");
-        });
+                if !self.status.is_empty() {
+                    ui.small(&self.status);
+                }
+                close |= self.button(ui, "wall.cancel", "Cancel");
+            });
         close |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
         if !close {
             self.wall_dialog = Some(draft);
@@ -742,15 +726,10 @@ impl DesignerApp {
         else {
             return false;
         };
-        if !matches!(obstacle.kind, ObstacleKind::Door | ObstacleKind::Window) {
+        if !obstacle.kind.is_wall_opening() {
             return false;
         }
-        let title = if obstacle.kind == ObstacleKind::Door {
-            "Room door"
-        } else {
-            "Window"
-        };
-        ui.heading(title);
+        ui.heading(obstacle.kind.label());
         let mut name = obstacle.name.clone();
         let response = ui.text_edit_singleline(&mut name);
         self.remember("wall.name", &response);

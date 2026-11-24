@@ -1857,6 +1857,7 @@ impl DesignerApp {
             );
             for kind in [
                 ObstacleKind::Door,
+                ObstacleKind::PassThrough,
                 ObstacleKind::Window,
                 ObstacleKind::Plumbing,
             ] {
@@ -1872,7 +1873,11 @@ impl DesignerApp {
                         x: l("0"),
                         y: l("0"),
                         width: l("36"),
-                        depth: l("24"),
+                        depth: if kind == ObstacleKind::PassThrough {
+                            Length::ZERO
+                        } else {
+                            l("24")
+                        },
                         z: l("0"),
                         height: l("84"),
                         clearance: l("0"),

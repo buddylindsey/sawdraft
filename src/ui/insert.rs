@@ -334,7 +334,7 @@ impl DesignerApp {
                     candidate = self.insertion_form(ui, project, &mut draft);
                     if draft.item.is_none() {
                         ui.horizontal(|ui| {
-                            for (key,label,kind) in [("door","Room door",ObstacleKind::Door),("window","Window",ObstacleKind::Window)] {
+                            for (key,label,kind) in [("door","Room door",ObstacleKind::Door),("pass_through","Pass-through doorway",ObstacleKind::PassThrough),("window","Window",ObstacleKind::Window)] {
                                 if self.button(ui,&format!("insert.wall.{key}"),label) { self.start_wall_opening(kind); cancel=true; }
                             }
                         });

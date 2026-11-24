@@ -1742,3 +1742,15 @@ Version the project contract, freeze v5, retain old kinds/measurements/identitie
 Implemented all common-appliance choices, a dedicated appliance-first add flow, editable above-floor placement, base/range contextual shortcuts, and shared screen/print face artwork. Existing cabinet/gap operations, dimensional fit checks, history and purchasing remain authoritative. Project v6 validates prior formats with frozen schemas; cabinet v4 remains compatible. Cooktops are explicitly thin surface planning envelopes, with no invented cutout or cabinet-body collision exemptions.
 
 Verification: 227 all-features tests pass; final caption refinements received focused domain/UI regression checks. Formatting, strict all-target Clippy, headless compilation and release build pass. Real native input created all nine sample appliances at both supported window sizes, and the exported elevation and final release were inspected. The focused architect cleared the island-row finding after correction. Sources, exact checks and limits are recorded in `docs/APPLIANCES_QA.md`.
+
+## TICKET-016: Doorless pass-through doorway
+
+**Status:** done
+**Created:** 2026-11-24
+
+Add Pass-through doorway beside Room door and Window, including the clicked-empty-space add flow. Reuse measured wall-opening width, height, position, selection, drag/edit/delete, history, conflicts and exports. A passage starts at the floor and reserves its actual opening so cabinets cannot block it; leave above-opening space usable. Draw an open jamb/header with no door leaf, handle, glass or inferred swing. Preserve the ordinary door option and all existing opening data. Use the native theme, one authoritative room obstacle and compatible versioned persistence; do not add framing, trim purchase quantities or construction approvals. Verify exact gaps/collisions, editing/history/roundtrip/legacy compatibility, native use at both sizes and a printed elevation.
+
+
+### Completion notes
+
+Implemented the separate doorless pass-through option, shared measured opening controls/fit operations, floor rule, source identity/history, native and printed open-frame appearance. Existing Room door and Window options remain available. Project v7/frozen-v6 migration retains old data; cabinet v4 is unchanged. All 231 tests, strict lint, formatting, headless and release checks pass. Actual add/drag/edit/delete/undo workflows ran at both native sizes and the printed example was inspected. The focused architect cleared the bounded change. Evidence is recorded in `docs/SIMPLE_DESIGN_QA.md` and compatibility in `docs/FORMAT.md`.

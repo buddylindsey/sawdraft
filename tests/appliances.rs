@@ -138,7 +138,7 @@ fn v5_preserves_appliance_labels_and_geometry_and_v6_roundtrips_all_new_kinds() 
     let mut value = serde_json::to_value(&p).unwrap();
     value["format_version"] = 5.into();
     let loaded = persistence::parse_project(&value.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 6);
+    assert_eq!(loaded.format_version, 7);
     assert_eq!(loaded.rooms[0].runs[0].appliance_openings[0], old);
     value["rooms"][0]["runs"][0]["appliance_openings"][0]["kind"] = "freezer".into();
     assert!(persistence::parse_project(&value.to_string()).is_err());

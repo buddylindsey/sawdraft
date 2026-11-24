@@ -55,7 +55,7 @@ pub fn parse_project(input: &str) -> Result<Project, String> {
             }
         }
     }
-    project.format_version = 6;
+    project.format_version = 7;
     crate::planning::ensure_glass_catalog(&mut project);
     validate_references(&project)?;
     Ok(project)
@@ -115,16 +115,17 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     let version = value.get("format_version").and_then(Value::as_u64);
     if !matches!(
         version,
-        Some(1) | Some(2) | Some(3) | Some(4) | Some(5) | Some(6)
+        Some(1) | Some(2) | Some(3) | Some(4) | Some(5) | Some(6) | Some(7)
     ) || (cabinet && version.is_some_and(|v| v > 4))
     {
-        return Err("Unsupported format_version. This application reads project versions 1 through 6 and cabinet versions 1 through 4; keep the original file and use a compatible application.".into());
+        return Err("Unsupported format_version. This application reads project versions 1 through 7 and cabinet versions 1 through 4; keep the original file and use a compatible application.".into());
     }
     static PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V2_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V2_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V3_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V6_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V5_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V4_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V3_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -162,6 +163,10 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
         (false, Some(5)) => (
             &V5_PROJECT,
             include_str!("../schema/project-v5.schema.json"),
+        ),
+        (false, Some(6)) => (
+            &V6_PROJECT,
+            include_str!("../schema/project-v6.schema.json"),
         ),
         (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
         (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),
@@ -265,6 +270,11 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
         add(&room.id)?;
         for obstacle in &room.obstacles {
             add(&obstacle.id)?;
+            if obstacle.kind == ObstacleKind::PassThrough
+                && obstacle.z != crate::measure::Length::ZERO
+            {
+                return Err("A pass-through doorway starts at the floor.".into());
+            }
         }
         for run in &room.runs {
             add(&run.id)?;

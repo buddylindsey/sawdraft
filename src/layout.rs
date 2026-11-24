@@ -792,8 +792,8 @@ pub fn edit_wall_opening(
         .iter()
         .find(|o| o.id == obstacle_id)
         .ok_or("Select a wall opening")?;
-    if !matches!(old.kind, ObstacleKind::Door | ObstacleKind::Window) {
-        return Err("Select a room door or window".into());
+    if !old.kind.is_wall_opening() {
+        return Err("Select a room door, pass-through doorway or window".into());
     }
     if width <= Z
         || height <= Z
@@ -803,9 +803,9 @@ pub fn edit_wall_opening(
         || sill + height > r.effective_ceiling(room.ceiling)
         || row > 1
         || (row == 1 && r.kind != RunKind::Island)
-        || (old.kind == ObstacleKind::Door && sill != Z)
+        || (old.kind.is_floor_opening() && sill != Z)
     {
-        return Err("Wall opening dimensions must fit the measured run and ceiling; a door starts at the floor".into());
+        return Err("Wall opening dimensions must fit the measured run and ceiling; a doorway starts at the floor".into());
     }
     let local = crate::placement::room_to_local(
         r,
@@ -895,9 +895,9 @@ pub fn delete_wall_opening(p: &Project, obstacle_id: &str) -> Result<Project, St
         .rooms
         .iter()
         .flat_map(|room| &room.obstacles)
-        .any(|o| o.id == obstacle_id && matches!(o.kind, ObstacleKind::Door | ObstacleKind::Window))
+        .any(|o| o.id == obstacle_id && o.kind.is_wall_opening())
     {
-        return Err("Select a room door or window".into());
+        return Err("Select a room door, pass-through doorway or window".into());
     }
     let mut next = p.clone();
     for room in &mut next.rooms {

@@ -4,7 +4,7 @@
 
 Cabinet Designer uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 6.
+- A whole-house document has format "cabinet-designer" and format_version 7.
 - A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 4.
 
 The public contracts are schema/project.schema.json and schema/cabinet.schema.json. These use JSON Schema Draft 2020-12; the schema dialect, application document version, construction profile revision, hardware profile revision and project edit revision are different concepts.
@@ -91,7 +91,7 @@ Changing dimensions/profiles after physical work has started shows which cut/ass
 
 Save/Ctrl+S deliberately writes the editable project. Save As writes an alternative file. Atomic replacement and five previous-save backup copies protect the last saved state. A separate recovery file records unsaved work.
 
-Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 6. Unknown newer versions are rejected.
+Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 7. Unknown newer versions are rejected.
 
 Keep native project files in addition to shop reports. Reports carry source project/revision identifiers so old printed cutting plans remain identifiable.
 
@@ -167,3 +167,10 @@ Every appliance is still a measured `ApplianceOpening`: positive width/height/de
 `appliances::target/place` acquire the actual free interval at the draft's stated horizontal position and vertical extent, then use existing transactional gap placement and conflict checks. They never redirect to another gap. The appliance-first GUI works even when floor space is full; contextual actions inherit the selected source's row. The short cooktop envelope sits above the current counter as a surface preview. Supplying an actual body/service envelope that penetrates a cabinet must continue to report a conflict until an explicit supported cabinet integration is supplied; appliance kinds do not exempt overlaps.
 
 Only supported floor-level undercounter openings may bridge a visual countertop. Hoods, cooktops, wall ovens, microwaves and upright refrigeration do not create spans from their raised or short envelopes. New shared vector face details drive native and printed elevation graphics; rendering and selection do not change fabrication or source revisions.
+
+
+## Doorless passage (project v7 / cabinet v4)
+
+`ObstacleKind::PassThrough` serializes as `pass_through`. It is one measured room obstacle, using the same exact run-to-room transforms, positive opening dimensions, collision/gap checks and preserved identities as doors/windows. Its bottom is floor zero; add/edit/move and native-file validation enforce that condition. New measured passages use a zero-depth wall plane, with no invented wall thickness or casing. Imported explicit depth/clearance values remain intact when edited. Passages reserve their vertical opening; space above the header remains available if other fit conditions permit.
+
+An open interior and jamb/header lines distinguish a passage from a door leaf/handle or window glazing. Screen selection and printed output share this geometry. Adding a passage generates no framing, trim, door, hardware or swing requirements. Door and Window retain their existing representation and behavior. Project v6 is frozen and validated before migration to v7; old kinds, measurements, IDs, material/build facts and canonical source-basis behavior are preserved. Cabinet documents remain v4 because room obstacles are outside standalone cabinets.

@@ -114,7 +114,7 @@ pub fn obstacle_depth_intersects(
     origin: Length,
     depth: Length,
 ) -> bool {
-    if local.depth == Z && matches!(obstacle.kind, ObstacleKind::Door | ObstacleKind::Window) {
+    if local.depth == Z && obstacle.kind.is_wall_opening() {
         local.y >= origin && local.y <= origin + depth
     } else {
         local.y < origin + depth && origin < local.y + local.depth

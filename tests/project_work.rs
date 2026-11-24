@@ -416,7 +416,7 @@ fn version_two_progress_migrates_without_fabricating_material_records() {
     let p = persistence::parse_project(&value.to_string()).unwrap();
     assert_eq!(p.build_history[0].before, part);
     assert_eq!(p.build_history[0].state, BuildState::Cut);
-    assert_eq!(p.format_version, 6);
+    assert_eq!(p.format_version, 7);
     assert!(p.material_records.is_empty());
     assert!(p.workshop_handoff.is_none());
     assert_eq!(

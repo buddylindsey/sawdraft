@@ -1075,11 +1075,7 @@ pub fn elevation_scene_band(
             1.2,
         );
     }
-    for obstacle in room
-        .obstacles
-        .iter()
-        .filter(|o| matches!(o.kind, ObstacleKind::Door | ObstacleKind::Window))
-    {
+    for obstacle in room.obstacles.iter().filter(|o| o.kind.is_wall_opening()) {
         let Some(zone) = crate::placement::raw_obstacle_in_run(p, run, row, obstacle) else {
             continue;
         };
@@ -1094,25 +1090,35 @@ pub fn elevation_scene_band(
             oh,
             obstacle.name.clone(),
             Some(obstacle.id.clone()),
-            if obstacle.kind == ObstacleKind::Window {
+            if obstacle.kind == ObstacleKind::PassThrough {
+                "#fcfbf7"
+            } else if obstacle.kind == ObstacleKind::Window {
                 "#e9f0ed"
             } else {
                 "#f6f1e9"
             },
         );
-        s.rect(
-            ox + 0.6,
-            oy + 0.6,
-            (ow - 1.2).max(0.),
-            (oh - 1.2).max(0.),
-            String::new(),
-            None,
-            "none",
-        );
+        if obstacle.kind == ObstacleKind::PassThrough {
+            let inset = 0.6_f64.min(ow / 4.).min(oh / 4.);
+            // Jambs and header only: no leaf, handle, glazing or invented swing.
+            s.line(ox + inset, oy + oh, ox + inset, oy + inset);
+            s.line(ox + inset, oy + inset, ox + ow - inset, oy + inset);
+            s.line(ox + ow - inset, oy + inset, ox + ow - inset, oy + oh);
+        } else {
+            s.rect(
+                ox + 0.6,
+                oy + 0.6,
+                (ow - 1.2).max(0.),
+                (oh - 1.2).max(0.),
+                String::new(),
+                None,
+                "none",
+            );
+        }
         if obstacle.kind == ObstacleKind::Window {
             s.line(ox + ow / 2., oy, ox + ow / 2., oy + oh);
             s.line(ox, oy + oh / 2., ox + ow, oy + oh / 2.);
-        } else {
+        } else if obstacle.kind == ObstacleKind::Door {
             s.line(ox + ow - 2., oy + oh / 2., ox + ow - 4., oy + oh / 2.);
         }
         s.text(ox + 1., oy + 3., obstacle.name.clone(), 1.2);

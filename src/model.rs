@@ -286,10 +286,29 @@ pub struct Obstacle {
 #[serde(rename_all = "snake_case")]
 pub enum ObstacleKind {
     Door,
+    PassThrough,
     Window,
     Appliance,
     Plumbing,
 }
+impl ObstacleKind {
+    pub fn is_wall_opening(self) -> bool {
+        matches!(self, Self::Door | Self::PassThrough | Self::Window)
+    }
+    pub fn is_floor_opening(self) -> bool {
+        matches!(self, Self::Door | Self::PassThrough)
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Door => "Room door",
+            Self::PassThrough => "Pass-through doorway",
+            Self::Window => "Window",
+            Self::Appliance => "Appliance",
+            Self::Plumbing => "Plumbing",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Cabinet {
