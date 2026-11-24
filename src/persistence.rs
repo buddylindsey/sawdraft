@@ -17,6 +17,25 @@ pub fn parse_project(input: &str) -> Result<Project, String> {
         crate::layout::materialize_platforms(&mut project);
         project.format_version = 2;
     }
+    if project.format_version == 2 {
+        project.hardwood_purchasing = project
+            .materials
+            .iter()
+            .filter(|m| m.kind == MaterialKind::Hardwood)
+            .map(|m| {
+                (
+                    m.id.clone(),
+                    HardwoodPurchasing {
+                        mode: HardwoodMode::MeasuredBoards,
+                        price_per_board_foot_cents: None,
+                        supplier: String::new(),
+                        source: String::new(),
+                    },
+                )
+            })
+            .collect();
+        project.format_version = 3;
+    }
     validate_references(&project)?;
     Ok(project)
 }
@@ -25,12 +44,31 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
     validate_document(&value, true)?;
     let mut doc: CabinetDocument =
         serde_json::from_value(value).map_err(|e| format!("Cabinet: {e}"))?;
-    doc.format_version = 2;
+    if doc.format_version < 3 {
+        doc.hardwood_purchasing = doc
+            .materials
+            .iter()
+            .filter(|m| m.kind == MaterialKind::Hardwood)
+            .map(|m| {
+                (
+                    m.id.clone(),
+                    HardwoodPurchasing {
+                        mode: HardwoodMode::MeasuredBoards,
+                        price_per_board_foot_cents: None,
+                        supplier: String::new(),
+                        source: String::new(),
+                    },
+                )
+            })
+            .collect();
+    }
+    doc.format_version = 3;
     let mut wrapper = crate::defaults::empty_project();
     wrapper.profiles = doc.profiles.clone();
     wrapper.materials = doc.materials.clone();
     wrapper.stocks = doc.stocks.clone();
     wrapper.hardware = doc.hardware.clone();
+    wrapper.hardwood_purchasing = doc.hardwood_purchasing.clone();
     wrapper.hardware_defaults = HardwareDefaults::default();
     let mut room = Room::new("Import validation");
     let mut run = Run::new("Import validation", RunKind::Wall);
@@ -42,11 +80,13 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
 }
 fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     let version = value.get("format_version").and_then(Value::as_u64);
-    if !matches!(version, Some(1) | Some(2)) {
-        return Err("Unsupported format_version. This application reads versions 1 and 2; keep the original file and use a compatible application.".into());
+    if !matches!(version, Some(1) | Some(2) | Some(3)) {
+        return Err("Unsupported format_version. This application reads versions 1, 2 and 3; keep the original file and use a compatible application.".into());
     }
     static PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V2_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V2_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static LEGACY_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static LEGACY_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     let (slot, schema) = match (cabinet, version) {
@@ -57,6 +97,14 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
         (true, Some(1)) => (
             &LEGACY_CABINET,
             include_str!("../schema/cabinet-v1.schema.json"),
+        ),
+        (false, Some(2)) => (
+            &V2_PROJECT,
+            include_str!("../schema/project-v2.schema.json"),
+        ),
+        (true, Some(2)) => (
+            &V2_CABINET,
+            include_str!("../schema/cabinet-v2.schema.json"),
         ),
         (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
         (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),
@@ -500,7 +548,8 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     );
     Ok(CabinetDocument {
         format: "cabinet-designer-cabinet".into(),
-        format_version: 2,
+        format_version: 3,
+        hardwood_purchasing: p.hardwood_purchasing.clone(),
         cabinet: c,
         source_platform: Some(source_platform),
         profiles: p.profiles.clone(),

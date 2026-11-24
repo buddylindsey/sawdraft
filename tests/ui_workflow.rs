@@ -198,6 +198,8 @@ fn reviewing_recovery_preserves_physical_progress_and_the_deliberate_save() {
     recovered.progress.insert(
         part.id.clone(),
         ProgressRecord {
+            cut_quantity: None,
+            assembled_quantity: None,
             state: BuildState::Cut,
             fingerprint: part_fingerprint(&part),
             original: Some(part.clone()),

@@ -1205,7 +1205,7 @@ This supersedes earlier screen organization and permanent-toolbar/sidebar requir
 
 ## TICKET-009: Buy hardwood by board feet without specifying board shapes
 
-**Status:** ready-for-agent
+**Status:** in-progress
 **Created:** 2026-11-23
 
 ### Problem Statement
@@ -1287,7 +1287,7 @@ This explicitly supersedes the older default that hardwood purchasing and cut-li
 
 ## TICKET-010: Produce compact, illustrated Design, Buy, Cut and Build packets
 
-**Status:** ready-for-agent
+**Status:** in-progress
 **Created:** 2026-11-23
 
 ### Problem Statement
@@ -1388,7 +1388,7 @@ The local original reference is the Standard Cabinet Plans PDF found in Download
 
 ## TICKET-011: Track project material availability, workshop handoffs and production progress
 
-**Status:** ready-for-agent
+**Status:** in-progress
 **Created:** 2026-11-23
 
 ### Problem Statement
@@ -1475,7 +1475,7 @@ These requirements add purchasing/availability and management behavior beyond th
 
 ## TICKET-012: Apply the visual-design and cabinet-builder review refinements
 
-**Status:** ready-for-agent
+**Status:** in-progress
 **Created:** 2026-11-23
 
 ### Problem Statement

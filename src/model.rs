@@ -188,6 +188,14 @@ pub struct Project {
     pub hardware_defaults: HardwareDefaults,
     pub progress: BTreeMap<String, ProgressRecord>,
     pub build_history: Vec<BuildChange>,
+    #[serde(default)]
+    pub hardwood_purchasing: BTreeMap<String, HardwoodPurchasing>,
+    #[serde(default)]
+    pub material_records: Vec<MaterialRecord>,
+    #[serde(default)]
+    pub workshop_handoff: Option<WorkshopHandoff>,
+    #[serde(default)]
+    pub operating_clearances: Vec<OperatingClearance>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -601,6 +609,10 @@ pub struct CuttingSettings {
 #[serde(deny_unknown_fields)]
 pub struct ProgressRecord {
     pub state: BuildState,
+    #[serde(default)]
+    pub cut_quantity: Option<u32>,
+    #[serde(default)]
+    pub assembled_quantity: Option<u32>,
     pub fingerprint: String,
     pub original: Option<Part>,
 }
@@ -621,9 +633,90 @@ pub struct BuildChange {
     pub state: BuildState,
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum HardwoodMode {
+    BulkBoardFeet,
+    MeasuredBoards,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct HardwoodPurchasing {
+    pub mode: HardwoodMode,
+    pub price_per_board_foot_cents: Option<i64>,
+    pub supplier: String,
+    pub source: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SupplyBasis {
+    BulkBoardFeet {
+        material_id: String,
+        rough_thickness: Length,
+    },
+    Sheet {
+        material_id: String,
+        thickness: Length,
+        width: Length,
+        length: Length,
+    },
+    Hardware {
+        hardware_id: String,
+        revision: u32,
+        unit: PriceUnit,
+        package_quantity: u32,
+    },
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialRecord {
+    pub id: String,
+    pub scope_id: String,
+    pub basis: SupplyBasis,
+    pub available_quantity: f64,
+    pub ordered_quantity: f64,
+    pub received_quantity: f64,
+    pub source: String,
+    pub recorded_revision: u64,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct WorkshopHandoff {
+    pub recorded_revision: u64,
+    pub source_basis: String,
+    pub parts: Vec<Part>,
+    pub requirement_basis: String,
+    pub unresolved_checks: Vec<String>,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ClearanceSide {
+    Left,
+    Right,
+    Front,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct OperatingClearance {
+    pub id: String,
+    pub cabinet_id: String,
+    pub side: ClearanceSide,
+    pub adjacent_object_id: Option<String>,
+    pub reserved_width: Length,
+    pub required_gap: Length,
+    pub opening_degrees: Option<u16>,
+    pub pull_projection: Length,
+    pub source: String,
+    pub applicability: String,
+    pub site_condition: String,
+    pub verified_input_basis: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CabinetDocument {
+    #[serde(default)]
+    pub hardwood_purchasing: BTreeMap<String, HardwoodPurchasing>,
     pub format: String,
     pub format_version: u32,
     pub cabinet: Cabinet,
@@ -736,6 +829,11 @@ pub struct Assembly {
 }
 
 impl Project {
+    pub fn bulk_hardwood(&self, material_id: &str) -> Option<&HardwoodPurchasing> {
+        self.hardwood_purchasing
+            .get(material_id)
+            .filter(|p| p.mode == HardwoodMode::BulkBoardFeet)
+    }
     pub fn effective_hardware_id<'a>(
         &'a self,
         c: &'a Cabinet,
@@ -931,5 +1029,30 @@ impl Room {
             runs: vec![],
             obstacles: vec![],
         }
+    }
+}
+
+impl ProgressRecord {
+    pub fn quantities(&self, quantity: u32) -> (u32, u32) {
+        let quantity = self
+            .original
+            .as_ref()
+            .map(|p| p.quantity)
+            .unwrap_or(quantity);
+        let cut = self
+            .cut_quantity
+            .unwrap_or(if self.state == BuildState::Planned {
+                0
+            } else {
+                quantity
+            });
+        let assembled = self
+            .assembled_quantity
+            .unwrap_or(if self.state == BuildState::Assembled {
+                quantity
+            } else {
+                0
+            });
+        (cut, assembled)
     }
 }

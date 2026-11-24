@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cabinet Designer v2 cabinet",
+  "title": "Cabinet Designer v3 cabinet",
   "$ref": "#/$defs/CabinetDocument",
   "$defs": {
     "Length": {
@@ -702,7 +702,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 2
+          "const": 3
         },
         "id": {
           "type": "string"
@@ -770,6 +770,34 @@
             "$ref": "#/$defs/BuildChange"
           },
           "maxItems": 10000
+        },
+        "hardwood_purchasing": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/HardwoodPurchasing"
+          }
+        },
+        "material_records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MaterialRecord"
+          }
+        },
+        "workshop_handoff": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkshopHandoff"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "operating_clearances": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OperatingClearance"
+          }
         }
       },
       "required": [
@@ -2084,6 +2112,28 @@
               "type": "null"
             }
           ]
+        },
+        "cut_quantity": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "assembled_quantity": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2134,7 +2184,7 @@
           "const": "cabinet-designer-cabinet"
         },
         "format_version": {
-          "const": 2
+          "const": 3
         },
         "cabinet": {
           "$ref": "#/$defs/Cabinet"
@@ -2176,6 +2226,12 @@
             "$ref": "#/$defs/Hardware"
           },
           "maxItems": 10000
+        },
+        "hardwood_purchasing": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/HardwoodPurchasing"
+          }
         }
       },
       "required": [
@@ -2556,6 +2612,282 @@
         "depth",
         "elevation",
         "steps"
+      ],
+      "additionalProperties": false
+    },
+    "HardwoodPurchasing": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "bulk_board_feet",
+            "measured_boards"
+          ]
+        },
+        "price_per_board_foot_cents": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "supplier": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "supplier",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "SupplyBasis": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "bulk_board_feet"
+            },
+            "material_id": {
+              "type": "string"
+            },
+            "rough_thickness": {
+              "$ref": "#/$defs/Length"
+            }
+          },
+          "required": [
+            "kind",
+            "material_id",
+            "rough_thickness"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "sheet"
+            },
+            "material_id": {
+              "type": "string"
+            },
+            "thickness": {
+              "$ref": "#/$defs/Length"
+            },
+            "width": {
+              "$ref": "#/$defs/Length"
+            },
+            "length": {
+              "$ref": "#/$defs/Length"
+            }
+          },
+          "required": [
+            "kind",
+            "material_id",
+            "thickness",
+            "width",
+            "length"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "hardware"
+            },
+            "hardware_id": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unit": {
+              "$ref": "#/$defs/PriceUnit"
+            },
+            "package_quantity": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "kind",
+            "hardware_id",
+            "revision",
+            "unit",
+            "package_quantity"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "MaterialRecord": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "scope_id": {
+          "type": "string"
+        },
+        "basis": {
+          "$ref": "#/$defs/SupplyBasis"
+        },
+        "available_quantity": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ordered_quantity": {
+          "type": "number",
+          "minimum": 0
+        },
+        "received_quantity": {
+          "type": "number",
+          "minimum": 0
+        },
+        "source": {
+          "type": "string"
+        },
+        "recorded_revision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "scope_id",
+        "basis",
+        "available_quantity",
+        "ordered_quantity",
+        "received_quantity",
+        "source",
+        "recorded_revision"
+      ],
+      "additionalProperties": false
+    },
+    "WorkshopHandoff": {
+      "type": "object",
+      "properties": {
+        "recorded_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_basis": {
+          "type": "string"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Part"
+          }
+        },
+        "requirement_basis": {
+          "type": "string"
+        },
+        "unresolved_checks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "recorded_revision",
+        "source_basis",
+        "parts",
+        "requirement_basis",
+        "unresolved_checks"
+      ],
+      "additionalProperties": false
+    },
+    "OperatingClearance": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "cabinet_id": {
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "left",
+            "right",
+            "front"
+          ]
+        },
+        "adjacent_object_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reserved_width": {
+          "$ref": "#/$defs/Length"
+        },
+        "required_gap": {
+          "$ref": "#/$defs/Length"
+        },
+        "opening_degrees": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 180
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pull_projection": {
+          "$ref": "#/$defs/Length"
+        },
+        "source": {
+          "type": "string"
+        },
+        "applicability": {
+          "type": "string"
+        },
+        "site_condition": {
+          "type": "string"
+        },
+        "verified_input_basis": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "cabinet_id",
+        "side",
+        "reserved_width",
+        "required_gap",
+        "pull_projection",
+        "source",
+        "applicability",
+        "site_condition"
       ],
       "additionalProperties": false
     }

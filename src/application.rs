@@ -328,6 +328,8 @@ impl Session {
         // Physical progress cannot be changed by an imported design or profile update.
         preview.project.progress = self.project.progress.clone();
         preview.project.build_history = self.project.build_history.clone();
+        preview.project.material_records = self.project.material_records.clone();
+        preview.project.workshop_handoff = self.project.workshop_handoff.clone();
         for impact in preview.impacts {
             preview.project.build_history.push(BuildChange {
                 revision: preview.project.revision,
@@ -351,6 +353,8 @@ impl Session {
         if let Some(mut previous) = self.undo.pop() {
             previous.progress = self.project.progress.clone();
             previous.build_history = self.project.build_history.clone();
+            previous.material_records = self.project.material_records.clone();
+            previous.workshop_handoff = self.project.workshop_handoff.clone();
             previous.revision = self.project.revision.saturating_add(1);
             self.redo.push(self.project.clone());
             self.project = previous;
@@ -365,6 +369,8 @@ impl Session {
         if let Some(mut next) = self.redo.pop() {
             next.progress = self.project.progress.clone();
             next.build_history = self.project.build_history.clone();
+            next.material_records = self.project.material_records.clone();
+            next.workshop_handoff = self.project.workshop_handoff.clone();
             next.revision = self.project.revision.saturating_add(1);
             self.undo.push(self.project.clone());
             self.project = next;
@@ -434,6 +440,8 @@ impl Session {
             self.project.progress.insert(
                 part.id.clone(),
                 ProgressRecord {
+                    cut_quantity: None,
+                    assembled_quantity: None,
                     state,
                     fingerprint: part_fingerprint(&part),
                     original: Some(part),
@@ -678,6 +686,7 @@ pub fn scoped_export(
         return Err("Select an existing scope before exporting".into());
     }
     let mut p = project.clone();
+    p.material_records.retain(|record| record.scope_id == id);
     p.rooms.retain(|r| rooms.contains(&r.id));
     for room in &mut p.rooms {
         room.runs.retain(|r| runs.contains(&r.id));
