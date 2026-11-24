@@ -398,5 +398,23 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
         String::from_utf8(std::fs::read(target.join("workshop-revision-9.pdf")).unwrap()).unwrap();
     assert!(pdf.contains("B06 Bathroom cabinet 5"));
     assert!(!pdf.contains("B02 Bathroom cabinet 1"));
+    let mut long_project = p.clone();
+    long_project.name = "W".repeat(500);
+    let long_dir = dir.join("long-project");
+    export::export_all_with_options(&long_project, &d, &cuts, &e, &long_dir, false).unwrap();
+    let source =
+        String::from_utf8(std::fs::read(long_dir.join("workshop-revision-9.pdf")).unwrap())
+            .unwrap();
+    let headers: Vec<_> = source
+        .lines()
+        .filter(|line| line.contains("36.00 555.00 Td"))
+        .collect();
+    assert!(!headers.is_empty());
+    assert!(
+        headers
+            .iter()
+            .all(|line| line.contains("revision 9 | snapshot")),
+        "Project name truncation must preserve revision and snapshot context on every page"
+    );
     std::fs::remove_dir_all(dir).unwrap();
 }
