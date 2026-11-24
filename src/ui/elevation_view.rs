@@ -16,13 +16,25 @@ impl DesignerApp {
                         if self.button(ui, "drawing.zoom_out", "−") {
                             self.zoom = (self.zoom / 1.2).max(0.15);
                         }
+                        let checks = ui.selectable_label(
+                            self.show_checks,
+                            format!("Checks ({})", self.session.design.issues.len()),
+                        );
+                        self.remember("checks.toggle", &checks);
+                        if checks.clicked() {
+                            self.show_checks = !self.show_checks;
+                        }
+                        let details = ui.selectable_label(self.show_fit_details, "Fit details");
+                        self.remember("layout.fit_details", &details);
+                        if details.clicked() {
+                            self.show_fit_details = !self.show_fit_details;
+                        }
                     });
                 });
-                let fitting = ui.collapsing("Fit details", |ui| {
+                if self.show_fit_details {
                     self.run_width_chain(ui, project);
                     self.layout_tools(ui, project);
-                });
-                self.remember("layout.fit_details", &fitting.header_response);
+                }
             } else {
                 self.setup_guidance(ui, project);
             }
@@ -103,8 +115,30 @@ impl DesignerApp {
                 self.dimensions,
             )
         };
-        ui.small("Drag cabinets to arrange. Click a cabinet to edit. Click empty space to add.");
-        self.paint_scene(ui, scene, project);
+        if self.workspace == Workspace::Elevation {
+            let available = ui.available_size();
+            ui.allocate_ui_with_layout(
+                Vec2::new(available.x, (available.y - 30.).max(100.)),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| self.paint_scene(ui, scene, project),
+            );
+            let hint = if self.status.is_empty() || self.status.ends_with("-request") {
+                "Drag cabinets to arrange. Click a cabinet to edit. Click empty space to add."
+            } else {
+                self.status.as_str()
+            };
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(hint)
+                        .size(14.)
+                        .color(Color32::from_rgb(83, 91, 82)),
+                )
+                .truncate(),
+            )
+            .on_hover_text(hint);
+        } else {
+            self.paint_scene(ui, scene, project);
+        }
     }
     pub(super) fn paint_scene(&mut self, ui: &mut egui::Ui, scene: Scene, project: &mut Project) {
         self.render_scene(ui, scene, project, true);
@@ -138,8 +172,8 @@ impl DesignerApp {
         }
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 6., Color32::from_rgb(253, 252, 249));
-        let scale = ((rect.width() - 60.) / scene.width.max(1.) as f32)
-            .min((rect.height() - 60.) / scene.height.max(1.) as f32)
+        let scale = ((rect.width() - 32.) / scene.width.max(1.) as f32)
+            .min((rect.height() - 32.) / scene.height.max(1.) as f32)
             * self.zoom;
         let origin = rect.center()
             - Vec2::new(scene.width as f32, scene.height as f32) * scale / 2.
@@ -154,7 +188,7 @@ impl DesignerApp {
             self.pan += response.drag_delta();
         }
         let point = |x: f64, y: f64| origin + Vec2::new(x as f32 * scale, y as f32 * scale);
-        let mut hits = Vec::new();
+        let mut hits: Vec<(Rect, Vec<Pos2>, String)> = Vec::new();
         let mut text_bounds: Vec<Rect> = vec![];
         let mut hidden_labels = false;
         for shape in scene.shapes {
@@ -229,7 +263,104 @@ impl DesignerApp {
                             id.as_deref() == Some(&self.selected),
                             self.walnut_texture.as_ref(),
                         );
+                    } else if self.workspace == Workspace::Elevation
+                        && id.as_deref().is_some_and(|id| {
+                            project
+                                .rooms
+                                .iter()
+                                .flat_map(|room| &room.runs)
+                                .flat_map(|run| &run.appliance_openings)
+                                .any(|opening| opening.id == id && opening.name == label)
+                        })
+                    {
+                        painter.rect_filled(r, 1., Color32::from_rgb(225, 226, 221));
+                        painter.rect_stroke(
+                            r,
+                            1.,
+                            Stroke::new(
+                                if id.as_deref() == Some(self.selected.as_str()) {
+                                    3.5
+                                } else {
+                                    1.8
+                                },
+                                if id.as_deref() == Some(self.selected.as_str()) {
+                                    appearance::GREEN
+                                } else {
+                                    appearance::INK
+                                },
+                            ),
+                            egui::StrokeKind::Inside,
+                        );
+                        let name = project
+                            .rooms
+                            .iter()
+                            .flat_map(|room| &room.runs)
+                            .flat_map(|run| &run.appliance_openings)
+                            .find(|o| Some(o.id.as_str()) == id.as_deref())
+                            .unwrap();
+                        let text = painter.layout_job(egui::text::LayoutJob::simple(
+                            name.name.clone(),
+                            appearance::bold(
+                                ui.ctx(),
+                                if r.width() < 90. {
+                                    10.
+                                } else if r.width() < 110. {
+                                    12.
+                                } else {
+                                    15.
+                                },
+                            ),
+                            appearance::INK,
+                            (r.width() - 8.).max(24.),
+                        ));
+                        painter.galley(r.center() - text.size() / 2., text, appearance::INK);
+                        if !name.reserved_space {
+                            painter.line_segment(
+                                [
+                                    Pos2::new(r.center().x - 14., r.top() + 10.),
+                                    Pos2::new(r.center().x + 14., r.top() + 10.),
+                                ],
+                                Stroke::new(2.5, appearance::INK),
+                            );
+                        }
+                        if name.mount_height == Length::ZERO {
+                            let y = r.bottom() + 4. * scale;
+                            painter.line_segment(
+                                [Pos2::new(r.left(), y), Pos2::new(r.right(), y)],
+                                Stroke::new(1.5, appearance::INK),
+                            );
+                            for x in [r.left(), r.right()] {
+                                painter.line_segment(
+                                    [Pos2::new(x, y - 3.), Pos2::new(x, y + 3.)],
+                                    Stroke::new(1.5, appearance::INK),
+                                );
+                            }
+                            painter.text(
+                                Pos2::new(r.center().x, y + 1.),
+                                egui::Align2::LEFT_TOP,
+                                self.dimension(name.width),
+                                appearance::bold(
+                                    ui.ctx(),
+                                    if ui.ctx().content_rect().width() < 1200. {
+                                        14.
+                                    } else {
+                                        16.
+                                    },
+                                ),
+                                appearance::INK,
+                            );
+                        }
                     } else if !(self.workspace == Workspace::Elevation && front) {
+                        let cabinet_detail = self.workspace == Workspace::Elevation
+                            && id.is_none()
+                            && fill == "none"
+                            && hits.iter().any(|(bounds, _, owner)| {
+                                project.cabinet(owner).is_some() && bounds.contains_rect(r)
+                            });
+                        if cabinet_detail {
+                            continue;
+                        }
+
                         if fill != "none" {
                             painter.rect_filled(r, 1., color(&fill));
                         }
@@ -276,7 +407,14 @@ impl DesignerApp {
                     painter.add(egui::Shape::convex_polygon(
                         points.clone(),
                         color(&fill),
-                        Stroke::new(1., color(&stroke)),
+                        Stroke::new(
+                            if self.workspace == Workspace::Elevation {
+                                1.7
+                            } else {
+                                1.
+                            },
+                            color(&stroke),
+                        ),
                     ));
                     let _ = label; // Number/name text is emitted once by the shared drawing scene.
                     if let Some(id) = id {
@@ -297,7 +435,14 @@ impl DesignerApp {
                         point(x, y),
                         (r as f32 * scale).max(1.5),
                         color(&fill),
-                        Stroke::new(1., color(&stroke)),
+                        Stroke::new(
+                            if self.workspace == Workspace::Elevation {
+                                1.7
+                            } else {
+                                1.
+                            },
+                            color(&stroke),
+                        ),
                     );
                 }
                 Shape::Line {
@@ -309,7 +454,18 @@ impl DesignerApp {
                 } => {
                     painter.line_segment(
                         [point(x1, y1), point(x2, y2)],
-                        Stroke::new(1., color(&stroke)),
+                        Stroke::new(
+                            if self.workspace == Workspace::Elevation {
+                                1.7
+                            } else {
+                                1.
+                            },
+                            if self.workspace == Workspace::Elevation {
+                                appearance::INK
+                            } else {
+                                color(&stroke)
+                            },
+                        ),
                     );
                 }
                 Shape::Text {
@@ -317,14 +473,48 @@ impl DesignerApp {
                     y,
                     text,
                     size: _,
-                    ..
+                    measurement,
                 } => {
                     if self.workspace == Workspace::Elevation
                         && (text.contains("| elevation face") || text.starts_with("Empty space "))
                     {
                         continue;
                     }
+                    let emphasis = self.workspace == Workspace::Elevation
+                        && (measurement.is_some()
+                            || project
+                                .cabinet(&self.selected)
+                                .is_some_and(|(_, _, c)| c.name == text));
+                    let font = if emphasis {
+                        appearance::bold(
+                            ui.ctx(),
+                            if ui.ctx().content_rect().width() < 1200. {
+                                14.
+                            } else {
+                                16.
+                            },
+                        )
+                    } else {
+                        egui::FontId::proportional(if self.workspace == Workspace::Elevation {
+                            14.
+                        } else {
+                            12.
+                        })
+                    };
                     let pos = point(x, y);
+                    if self.workspace == Workspace::Elevation
+                        && hits.iter().any(|(r, _, id)| {
+                            r.contains(pos)
+                                && project
+                                    .rooms
+                                    .iter()
+                                    .flat_map(|room| &room.runs)
+                                    .flat_map(|run| &run.appliance_openings)
+                                    .any(|opening| opening.id == *id)
+                        })
+                    {
+                        continue;
+                    }
                     let available = hits
                         .iter()
                         .rev()
@@ -332,12 +522,8 @@ impl DesignerApp {
                         .map(|(r, _, _)| (r.right() - pos.x - 2.).max(24.))
                         .unwrap_or(rect.right() - pos.x - 4.)
                         .max(24.);
-                    let mut job = egui::text::LayoutJob::simple(
-                        text,
-                        egui::FontId::proportional(12.),
-                        Color32::from_rgb(42, 58, 51),
-                        available,
-                    );
+                    let mut job =
+                        egui::text::LayoutJob::simple(text, font, appearance::INK, available);
                     job.wrap.max_rows = 1;
                     job.wrap.break_anywhere = true;
                     job.wrap.overflow_character = Some('…');
@@ -349,13 +535,20 @@ impl DesignerApp {
                     {
                         hidden_labels = true;
                     } else if rect.intersects(bounds) {
-                        painter.galley(pos, galley, Color32::from_rgb(42, 58, 51));
+                        if emphasis && measurement.is_none() {
+                            painter.rect_filled(
+                                bounds.expand2(Vec2::new(8., 4.)),
+                                4.,
+                                Color32::from_rgb(220, 235, 209),
+                            );
+                        }
+                        painter.galley(pos, galley, appearance::INK);
                         text_bounds.push(bounds);
                     }
                 }
             }
         }
-        if hidden_labels && interactive {
+        if hidden_labels && interactive && self.workspace != Workspace::Elevation {
             painter.text(
                 rect.left_bottom() + Vec2::new(8., -16.),
                 egui::Align2::LEFT_TOP,
@@ -585,7 +778,7 @@ pub(super) fn paint_cabinet_face(
         rect,
         texture,
         false,
-        Color32::from_rgb(230, 218, 202),
+        Color32::from_rgb(255, 251, 242),
     );
     let profile = project.profile(cabinet);
     let rail = profile.map_or(2.0, |p| p.front_frame_width.inches()) as f32 * scale;
@@ -669,7 +862,7 @@ pub(super) fn paint_cabinet_face(
         rect,
         0.,
         Stroke::new(
-            if selected { 3.5 } else { 1. },
+            if selected { 4.5 } else { 1.8 },
             if selected {
                 Color32::from_rgb(36, 112, 56)
             } else {
@@ -736,14 +929,14 @@ fn paint_shaker(
         rect,
         texture,
         false,
-        Color32::from_rgb(245, 234, 219),
+        Color32::from_rgb(255, 253, 243),
     );
     paint_wood(
         painter,
         center,
         texture,
         false,
-        Color32::from_rgb(211, 199, 180),
+        Color32::from_rgb(238, 227, 208),
     );
     for r in [
         Rect::from_min_max(rect.left_top(), Pos2::new(rect.right(), rect.top() + rail)),
@@ -752,12 +945,12 @@ fn paint_shaker(
             rect.right_bottom(),
         ),
     ] {
-        paint_wood(painter, r, texture, true, Color32::from_rgb(244, 232, 214));
+        paint_wood(painter, r, texture, true, Color32::from_rgb(255, 250, 236));
     }
     painter.rect_stroke(
         center,
         0.,
-        Stroke::new(0.8, Color32::from_rgb(65, 43, 28)),
+        Stroke::new(1.5, Color32::from_rgb(65, 43, 28)),
         egui::StrokeKind::Inside,
     );
     painter.line_segment(
@@ -767,7 +960,7 @@ fn paint_shaker(
     painter.rect_stroke(
         rect,
         0.,
-        Stroke::new(1., Color32::from_rgb(60, 43, 29)),
+        Stroke::new(1.8, Color32::from_rgb(60, 43, 29)),
         egui::StrokeKind::Inside,
     );
     let handle = if door {

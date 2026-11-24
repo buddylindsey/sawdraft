@@ -20,7 +20,11 @@ impl DesignerApp {
                 .map(|r| r.name.as_str())
                 .unwrap_or("Choose room");
             let r = egui::ComboBox::from_id_salt("design_room")
-                .width(135.)
+                .width(if ui.ctx().content_rect().width() < 1200. {
+                    120.
+                } else {
+                    165.
+                })
                 .selected_text(room_name)
                 .show_ui(ui, |ui| {
                     for room in &rooms {
@@ -46,7 +50,11 @@ impl DesignerApp {
                     .map(|r| r.name.as_str())
                     .unwrap_or("Choose run");
                 let r = egui::ComboBox::from_id_salt("design_run")
-                    .width(140.)
+                    .width(if ui.ctx().content_rect().width() < 1200. {
+                        130.
+                    } else {
+                        170.
+                    })
                     .selected_text(run_name)
                     .show_ui(ui, |ui| {
                         for run in &room.runs {
@@ -94,22 +102,27 @@ impl DesignerApp {
                 if self.button(ui, "design.add", "+ Add cabinet") {
                     self.begin_add(project);
                 }
-                let add = ui.menu_button("+ Add opening", |ui| {
-                    for (key, label, kind) in [
-                        ("door", "Room door", ObstacleKind::Door),
-                        ("window", "Window", ObstacleKind::Window),
-                    ] {
-                        if self.button(ui, &format!("opening.add.{key}"), label) {
-                            self.start_wall_opening(kind);
+                let add = ui.menu_button(
+                    egui::RichText::new("+ Add opening")
+                        .font(appearance::bold(ui.ctx(), 16.))
+                        .color(appearance::GREEN),
+                    |ui| {
+                        for (key, label, kind) in [
+                            ("door", "Room door", ObstacleKind::Door),
+                            ("window", "Window", ObstacleKind::Window),
+                        ] {
+                            if self.button(ui, &format!("opening.add.{key}"), label) {
+                                self.start_wall_opening(kind);
+                                ui.close();
+                            }
+                        }
+                        ui.separator();
+                        if self.button(ui, "opening.add.appliance", "Appliance / reserved space") {
+                            self.begin_add(project);
                             ui.close();
                         }
-                    }
-                    ui.separator();
-                    if self.button(ui, "opening.add.appliance", "Appliance / reserved space") {
-                        self.begin_add(project);
-                        ui.close();
-                    }
-                });
+                    },
+                );
                 self.remember("opening.menu", &add.response);
                 let more = ui.menu_button("…", |ui| {
                     if self.button(ui, "space.run_details", "Run name & fitting") {
@@ -166,54 +179,65 @@ impl DesignerApp {
             && cabinet.above_appliance.is_none();
         let linked = cabinet.above_appliance.is_some();
         let mut cabinet = cabinet.clone();
-        ui.heading(&cabinet.name);
-        ui.add_space(8.);
-        self.cabinet_preview(
-            ui,
-            project,
-            &id,
-            if ui.ctx().content_rect().height() < 800. {
-                100.
+        ui.label(egui::RichText::new(&cabinet.name).font(appearance::bold(
+            ui.ctx(),
+            if ui.ctx().content_rect().width() < 1200. {
+                24.
             } else {
-                145.
+                28.
             },
-        );
-        ui.add_space(10.);
-        let r = ui
-            .add(egui::TextEdit::singleline(&mut cabinet.name).desired_width(ui.available_width()));
-        self.remember("cabinet.name", &r);
-        self.length(ui, "cabinet.width", "Width", &mut cabinet.width);
-        if automatic {
-            ui.horizontal(|ui| {
-                ui.label("Height");
-                ui.strong(self.dimension(cabinet.height));
-            });
-            if self.button(ui, "cabinet.manual_height", "Edit height manually")
-                && let Some(run) = project
-                    .rooms
-                    .iter_mut()
-                    .flat_map(|r| &mut r.runs)
-                    .find(|r| r.id == self.run_id)
-            {
-                run.auto_upper_height = false;
-            }
-        } else if !linked {
-            self.length(ui, "cabinet.height", "Height", &mut cabinet.height);
-        } else {
-            ui.label(format!(
-                "Height {} · follows refrigerator",
-                self.dimension(cabinet.height)
-            ));
-        }
-        self.length(ui, "cabinet.depth", "Depth", &mut cabinet.depth);
-        if cabinet.kind == CabinetKind::Upper {
-            self.length(
-                ui,
-                "cabinet.mount",
-                "Above floor",
-                &mut cabinet.mount_height,
+        )));
+        ui.add_space(8.);
+        let narrow = ui.ctx().content_rect().width() < 1200.;
+        ui.horizontal_top(|ui| {
+            let preview_width = if narrow { 55. } else { 90. };
+            ui.allocate_ui_with_layout(
+                Vec2::new(preview_width, if narrow { 120. } else { 145. }),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| self.cabinet_preview(ui, project, &id, if narrow { 120. } else { 145. }),
             );
-        }
+            ui.vertical(|ui| {
+                self.length(ui, "cabinet.width", "Width", &mut cabinet.width);
+                if automatic {
+                    ui.horizontal(|ui| {
+                        ui.label("Height");
+                        ui.strong(self.dimension(cabinet.height));
+                    });
+                    if self.button(ui, "cabinet.manual_height", "Edit height manually")
+                        && let Some(run) = project
+                            .rooms
+                            .iter_mut()
+                            .flat_map(|r| &mut r.runs)
+                            .find(|r| r.id == self.run_id)
+                    {
+                        run.auto_upper_height = false;
+                    }
+                } else if !linked {
+                    self.length(ui, "cabinet.height", "Height", &mut cabinet.height);
+                } else {
+                    ui.label(format!(
+                        "Height {} · follows refrigerator",
+                        self.dimension(cabinet.height)
+                    ));
+                }
+                self.length(ui, "cabinet.depth", "Depth", &mut cabinet.depth);
+                if cabinet.kind == CabinetKind::Upper {
+                    self.length(
+                        ui,
+                        "cabinet.mount",
+                        "Above floor",
+                        &mut cabinet.mount_height,
+                    );
+                }
+            });
+        });
+        ui.add_space(10.);
+        let r = ui.add(
+            egui::TextEdit::singleline(&mut cabinet.name)
+                .desired_width(ui.available_width())
+                .margin(egui::Margin::symmetric(10, 7)),
+        );
+        self.remember("cabinet.name", &r);
         ui.add_space(8.);
         if cabinet.sections.len() == 1 && cabinet.kind != CabinetKind::Sink {
             let fronts = &cabinet.sections[0].fronts;

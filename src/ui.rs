@@ -1,4 +1,5 @@
 //! Native desktop interface. Editable values always change the authoritative project.
+mod appearance;
 mod base_editor;
 mod clearance_editor;
 mod cutting_view;
@@ -80,6 +81,7 @@ pub struct DesignerApp {
     pub workshop_tab: WorkshopTab,
     workshop_cabinet_id: Option<String>,
     show_checks: bool,
+    show_fit_details: bool,
     detail_return: Option<DetailReturn>,
     pub widget_rects: BTreeMap<String, Rect>,
     view: View,
@@ -100,7 +102,7 @@ pub struct DesignerApp {
     width_dialog: Option<insert::InsertDraft>,
     wall_dialog: Option<simple_design::WallDraft>,
     walnut_texture: Option<egui::TextureHandle>,
-    texture_attempted: bool,
+    appearance_initialized: bool,
     layout_gaps: Vec<crate::layout::Gap>,
     alignment_target: String,
     buffers: BTreeMap<String, String>,
@@ -167,6 +169,7 @@ impl DesignerApp {
             workshop_tab: WorkshopTab::Assembly,
             workshop_cabinet_id: None,
             show_checks: false,
+            show_fit_details: false,
             detail_return: None,
             widget_rects: BTreeMap::new(),
             view: View::Front,
@@ -187,7 +190,7 @@ impl DesignerApp {
             width_dialog: None,
             wall_dialog: None,
             walnut_texture: None,
-            texture_attempted: false,
+            appearance_initialized: false,
             layout_gaps: vec![],
             alignment_target: String::new(),
             buffers: BTreeMap::new(),
@@ -275,21 +278,42 @@ impl DesignerApp {
         self.widget_rects.insert(key.into(), response.rect);
     }
     fn button(&mut self, ui: &mut egui::Ui, key: &str, label: &str) -> bool {
-        let primary = matches!(key, "save" | "design.add" | "insert.add");
+        let primary = matches!(key, "save" | "design.add" | "insert.add" | "wall.add");
         let destructive = key.contains("delete") || key.ends_with("remove");
+        let duplicate = key == "cabinet.duplicate";
         let mut button = egui::Button::new(egui::RichText::new(label).color(if primary {
             Color32::WHITE
         } else if destructive {
-            Color32::from_rgb(150, 45, 35)
+            appearance::RED
+        } else if duplicate {
+            appearance::GREEN
         } else {
-            Color32::from_rgb(35, 52, 48)
+            appearance::INK
         }));
         if primary {
-            button = button.fill(Color32::from_rgb(33, 101, 54));
+            button = button
+                .fill(appearance::GREEN)
+                .stroke(Stroke::new(1., appearance::GREEN));
         }
-        let r = ui.add(button);
-        self.remember(key, &r);
-        r.clicked()
+        if destructive {
+            button = button
+                .fill(Color32::from_rgb(255, 247, 244))
+                .stroke(Stroke::new(1.2, appearance::RED));
+        }
+        if duplicate {
+            button = button
+                .fill(Color32::from_rgb(242, 247, 238))
+                .stroke(Stroke::new(1.2, appearance::GREEN));
+        }
+        if key == "design.add" {
+            button = button.min_size(Vec2::new(156., 40.));
+        }
+        if matches!(key, "cabinet.delete" | "cabinet.duplicate") {
+            button = button.min_size(Vec2::new(112., 40.));
+        }
+        let response = ui.add(button);
+        self.remember(key, &response);
+        response.clicked()
     }
     fn select(&mut self, id: String) {
         if self.selected != id {
@@ -496,8 +520,9 @@ impl DesignerApp {
                 self.close_detail();
             }
         }
-        if !self.texture_attempted {
-            self.texture_attempted = true;
+        if !self.appearance_initialized {
+            self.appearance_initialized = true;
+            appearance::install_fonts(ctx);
             if let Ok(image) = image::load_from_memory(include_bytes!("../assets/walnut.png")) {
                 let rgba = image.to_rgba8();
                 let color = egui::ColorImage::from_rgba_unmultiplied(
@@ -533,28 +558,15 @@ impl DesignerApp {
         {
             self.status = "remove-request".into();
         }
-        let mut visuals = egui::Visuals::light();
-        visuals.panel_fill = Color32::from_rgb(251, 250, 247);
-        visuals.window_fill = Color32::from_rgb(252, 252, 249);
-        visuals.selection.bg_fill = Color32::from_rgb(32, 101, 55);
-        visuals.selection.stroke = Stroke::new(1., Color32::WHITE);
-        visuals.widgets.inactive.bg_fill = Color32::from_rgb(253, 252, 249);
-        visuals.widgets.inactive.bg_stroke = Stroke::new(1., Color32::from_rgb(190, 191, 183));
-        visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(5);
-        visuals.text_edit_bg_color = Some(Color32::WHITE);
-        visuals.widgets.active.bg_fill = Color32::from_rgb(222, 234, 222);
-        visuals.widgets.hovered.bg_fill = Color32::from_rgb(235, 239, 230);
-        ctx.set_visuals(visuals);
-        ctx.style_mut(|s| {
-            s.spacing.item_spacing = Vec2::new(8., 8.);
-            s.text_styles
-                .insert(egui::TextStyle::Body, egui::FontId::proportional(14.));
-            s.text_styles
-                .insert(egui::TextStyle::Button, egui::FontId::proportional(14.));
-            s.text_styles
-                .insert(egui::TextStyle::Small, egui::FontId::proportional(12.));
-            s.spacing.button_padding = Vec2::new(10., 6.);
-        });
+        appearance::apply(
+            ctx,
+            self.destination == Destination::Design
+                && self.workspace == Workspace::Elevation
+                && self.detail_return.is_none()
+                && !self.import_open
+                && !self.advanced_open
+                && self.pending.is_none(),
+        );
         if editing_enabled && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S)) {
             self.save_requested = Some(false);
         }
@@ -569,7 +581,9 @@ impl DesignerApp {
         let mut draft = self.session.project.clone();
         let source_revision = draft.revision;
         self.toolbar(ctx, editing_enabled, &mut draft);
-        self.issues_panel(ctx, editing_enabled);
+        if self.destination != Destination::Design || self.show_checks {
+            self.issues_panel(ctx, editing_enabled);
+        }
         let compact = ctx.content_rect().width() < 1200.;
         let house_visible = self.show_house.unwrap_or(false);
         let shopping = self.destination != Destination::Design;
@@ -724,13 +738,36 @@ impl DesignerApp {
             egui::SidePanel::right("properties")
                 .resizable(true)
                 .default_width(if compact { 280. } else { 320. })
-                .width_range(260.0..=400.0)
+                .width_range(280.0..=420.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(Color32::from_rgb(253, 252, 249))
+                        .inner_margin(
+                            if self.destination == Destination::Design
+                                && self.workspace == Workspace::Elevation
+                                && self.detail_return.is_none()
+                            {
+                                egui::Margin::symmetric(22, 16)
+                            } else {
+                                egui::Margin::symmetric(8, 8)
+                            },
+                        )
+                        .stroke(Stroke::new(1., Color32::from_rgb(183, 190, 179))),
+                )
                 .show(ctx, |ui| {
                     if !editing_enabled {
                         ui.disable();
                     }
                     ui.horizontal(|ui| {
-                        ui.strong("Selected item");
+                        ui.label(
+                            egui::RichText::new(if self.cabinet_id.is_some() {
+                                "CABINET DETAILS"
+                            } else {
+                                "DETAILS"
+                            })
+                            .size(11.)
+                            .color(Color32::from_rgb(105, 116, 103)),
+                        );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if self.button(ui, "details.close", "Close") {
                                 self.show_details = Some(false);

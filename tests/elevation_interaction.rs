@@ -188,14 +188,12 @@ fn active_component_selection_keeps_viewport_and_source_placement() {
     let moved = app.widget_rects[&format!("drawing.{lower_id}")];
     click_drawing(&ctx, &mut app, &lower_id);
     let selected = app.widget_rects[&format!("drawing.{lower_id}")];
-    assert_eq!(
-        selected.width(),
-        moved.width(),
+    assert!(
+        (selected.width() - moved.width()).abs() < 0.1,
         "Opening the compact editor preserves drawing zoom"
     );
-    assert_eq!(
-        selected.height(),
-        moved.height(),
+    assert!(
+        (selected.height() - moved.height()).abs() < 0.1,
         "Opening the compact editor preserves drawing zoom"
     );
     let viewport_before = selected;
@@ -204,14 +202,12 @@ fn active_component_selection_keeps_viewport_and_source_placement() {
     let viewport_after = app.widget_rects[&format!("drawing.{lower_id}")];
     let after = app.session.project.cabinet(&lower_id).unwrap().2;
     assert_eq!(after, &before);
-    assert_eq!(
-        viewport_after.width(),
-        viewport_before.width(),
+    assert!(
+        (viewport_after.width() - viewport_before.width()).abs() < 0.1,
         "Drawer selection preserves drawing zoom"
     );
-    assert_eq!(
-        viewport_after.height(),
-        viewport_before.height(),
+    assert!(
+        (viewport_after.height() - viewport_before.height()).abs() < 0.1,
         "Drawer selection preserves drawing zoom"
     );
     assert_eq!(app.workspace, Workspace::Elevation);

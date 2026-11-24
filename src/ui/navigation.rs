@@ -149,13 +149,36 @@ impl DesignerApp {
                     ui.disable();
                 }
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Cabinet Designer").size(21.).strong());
+                    ui.label(
+                        egui::RichText::new("Cabinet Designer").font(appearance::bold(
+                            ui.ctx(),
+                            if ctx.content_rect().width() < 1200. {
+                                22.
+                            } else {
+                                28.
+                            },
+                        )),
+                    );
                     ui.separator();
-                    let project_label = if project.name.chars().count() > 25 {
-                        format!("{}…", project.name.chars().take(24).collect::<String>())
+                    let mut project_label = project.name.clone();
+                    let mut short: String = project.name.chars().take(32).collect();
+                    let max_name_width = if ctx.content_rect().width() < 1200. {
+                        75.
                     } else {
-                        project.name.clone()
+                        210.
                     };
+                    let font = egui::TextStyle::Button.resolve(ui.style());
+                    ui.fonts_mut(|fonts| {
+                        while fonts
+                            .layout_no_wrap(project_label.clone(), font.clone(), appearance::INK)
+                            .size()
+                            .x
+                            > max_name_width
+                        {
+                            short.pop();
+                            project_label = format!("{short}…");
+                        }
+                    });
                     let (menu, _) = egui::containers::menu::MenuButton::new(project_label)
                         .config(
                             egui::containers::menu::MenuConfig::new()
@@ -234,24 +257,47 @@ impl DesignerApp {
                             self.remember("tools.advanced", &tools.header_response);
                         });
                     self.remember("file.menu", &menu);
-                    ui.add_space(12.);
+                    menu.on_hover_text(&project.name);
+                    let tabs_width = if ctx.content_rect().width() < 1200. {
+                        300.
+                    } else {
+                        450.
+                    };
+                    let right_width = if ctx.content_rect().width() < 1200. {
+                        245.
+                    } else {
+                        290.
+                    };
+                    ui.add_space(if ctx.content_rect().width() < 1200. {
+                        12.
+                    } else {
+                        ((ui.available_width() - tabs_width - right_width) / 2.).max(12.)
+                    });
                     for (destination, label) in [
                         (Destination::Design, "Design"),
                         (Destination::Plans, "Plans"),
                         (Destination::Shopping, "Shopping"),
                     ] {
                         let active = self.destination == destination;
-                        let mut button =
-                            egui::Button::new(egui::RichText::new(label).size(16.).strong().color(
-                                if active {
+                        let mut button = egui::Button::new(
+                            egui::RichText::new(label)
+                                .font(appearance::bold(ui.ctx(), 17.))
+                                .color(if active {
                                     Color32::WHITE
                                 } else {
                                     Color32::from_rgb(35, 45, 35)
-                                },
-                            ))
-                            .min_size(Vec2::new(100., 34.));
+                                }),
+                        )
+                        .min_size(Vec2::new(
+                            if ctx.content_rect().width() < 1200. {
+                                90.
+                            } else {
+                                140.
+                            },
+                            42.,
+                        ));
                         if active {
-                            button = button.fill(Color32::from_rgb(33, 101, 54));
+                            button = button.fill(appearance::GREEN);
                         }
 
                         let r = ui.add(button);
@@ -278,10 +324,12 @@ impl DesignerApp {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let r = ui.add(
                             egui::Button::new(
-                                egui::RichText::new("Save").color(Color32::WHITE).strong(),
+                                egui::RichText::new("Save")
+                                    .font(appearance::bold(ui.ctx(), 17.))
+                                    .color(Color32::WHITE),
                             )
-                            .fill(Color32::from_rgb(33, 101, 54))
-                            .min_size(Vec2::new(74., 34.)),
+                            .fill(appearance::GREEN)
+                            .min_size(Vec2::new(90., 42.)),
                         );
                         self.remember("save", &r);
                         if r.clicked() {

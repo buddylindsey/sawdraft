@@ -1696,3 +1696,5 @@ This ticket is ready for a separate implementation workflow. Publication itself 
 Concrete widget composition, the move/reorder algorithm, optional ceiling override field names/schema revision, texture assets and any necessary opening association are implementation choices. Use the existing architecture and a focused architect consultation where required. Do not turn these bounded choices into a renewed requirements interview or unrelated platform expansion. The user-approved visual and simple interaction loop are the acceptance target.
 
 ---
+
+**Visual follow-up (2026-11-24):** Strengthened the ordinary Design screen toward the approved proposal with bundled real bold fonts, larger colored actions, darker dimensions/cabinet outlines, a preview beside the measurements and disclosed checks/fitting tools. Plans and Shopping stay compact. The 198-test suite, strict Clippy, native wide/minimum-window walkthroughs and rebuilt release snapshot verify this presentation refinement; see `docs/SIMPLE_DESIGN_QA.md`.

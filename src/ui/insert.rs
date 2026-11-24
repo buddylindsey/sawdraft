@@ -127,6 +127,14 @@ impl DesignerApp {
         let mut added = false;
         let mut cancel = false;
         let response = egui::Modal::new(egui::Id::new("cabinet_width_dialog")).show(ctx, |ui| {
+            // Keep detailed insertion forms compact while Design uses the larger visual hierarchy.
+            ui.style_mut().spacing.item_spacing=Vec2::new(8.,8.);
+            ui.style_mut().spacing.button_padding=Vec2::new(10.,6.);
+            ui.style_mut().spacing.interact_size=Vec2::new(40.,18.);
+            ui.style_mut().text_styles.insert(egui::TextStyle::Body,egui::FontId::proportional(14.));
+            ui.style_mut().text_styles.insert(egui::TextStyle::Button,appearance::bold(ctx,14.));
+            ui.style_mut().text_styles.insert(egui::TextStyle::Heading,appearance::bold(ctx,20.));
+            ui.style_mut().text_styles.insert(egui::TextStyle::Small,egui::FontId::proportional(12.));
             ui.set_width(470.);
             let height = (ctx.content_rect().height() - 120.)
                 .min(if matches!(draft.item, Some(GapItem::Cabinet(_))) {
@@ -231,6 +239,12 @@ impl DesignerApp {
                                 .unwrap_or("Choose a cabinet or appliance"),
                         )
                         .show_ui(ui, |ui| {
+                            // Popups inherit the context style rather than this modal's compact style.
+                            ui.style_mut().spacing.interact_size.y = 22.;
+                            ui.style_mut().spacing.button_padding = Vec2::new(10., 4.);
+                            ui.style_mut().spacing.item_spacing.y = 6.;
+                            ui.style_mut().text_styles.insert(
+                                egui::TextStyle::Button, appearance::bold(ctx, 14.));
                             self.widget_rects
                                 .insert("insert.choices_viewport".into(), ui.clip_rect());
                             let choices = if draft.target.z == Length::ZERO {
@@ -581,7 +595,7 @@ impl DesignerApp {
         let r = ui.add_enabled(
             proposed.is_ok() && !has_error,
             egui::Button::new(egui::RichText::new("Add here").color(Color32::WHITE))
-                .fill(Color32::from_rgb(30, 111, 106)),
+                .fill(appearance::GREEN),
         );
         self.remember("insert.add", &r);
         if r.clicked()

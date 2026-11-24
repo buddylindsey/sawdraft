@@ -68,9 +68,12 @@ impl DesignerApp {
         };
         let mut commit = None;
         ui.horizontal_wrapped(|ui|{
-            ui.label(label);
+            let basic=self.destination==Destination::Design && self.workspace==Workspace::Elevation && self.detail_return.is_none() && matches!(key,"cabinet.width"|"cabinet.height"|"cabinet.depth"|"cabinet.mount");
+            if basic {ui.add_sized([52.,30.],egui::Label::new(label).halign(egui::Align::LEFT));}else{ui.label(label);}
             let text=self.buffers.entry(key.into()).or_insert_with(||accepted.clone());
-            let r=ui.add(egui::TextEdit::singleline(text).id_salt(key).hint_text(hint).desired_width(105.));
+            let width=if key.starts_with("design."){if ui.ctx().content_rect().width()<1200.{72.}else{94.}}else if basic{85.}else{105.};
+            let prominent=basic||key.starts_with("design.");
+            let r=ui.add(egui::TextEdit::singleline(text).id_salt(key).hint_text(hint).desired_width(width).font(egui::FontId::proportional(if basic{18.}else if prominent{16.}else{14.})).margin(if prominent{egui::Margin::symmetric(8,7)}else{egui::Margin::symmetric(6,3)}));
             if r.changed(){self.dirty_fields.insert(key.into());}
             if (r.lost_focus()||r.has_focus()&&ui.input(|i|i.key_pressed(egui::Key::Enter))) && self.dirty_fields.remove(key){commit=Some(text.clone());}
             self.remember(key,&r);
