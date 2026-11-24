@@ -626,6 +626,10 @@ pub enum BuildState {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct BuildChange {
+    #[serde(default)]
+    pub cut_quantity: Option<u32>,
+    #[serde(default)]
+    pub assembled_quantity: Option<u32>,
     pub revision: u64,
     pub part_id: String,
     pub before: Part,
@@ -653,6 +657,12 @@ pub enum SupplyBasis {
     BulkBoardFeet {
         material_id: String,
         rough_thickness: Length,
+    },
+    Board {
+        material_id: String,
+        rough_thickness: Length,
+        width: Length,
+        length: Length,
     },
     Sheet {
         material_id: String,
@@ -715,6 +725,8 @@ pub struct OperatingClearance {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CabinetDocument {
+    #[serde(default)]
+    pub operating_clearances: Vec<OperatingClearance>,
     #[serde(default)]
     pub hardwood_purchasing: BTreeMap<String, HardwoodPurchasing>,
     pub format: String,

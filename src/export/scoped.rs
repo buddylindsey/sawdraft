@@ -237,3 +237,44 @@ pub fn export_allocation(
     out.push(path);
     Ok(out)
 }
+
+/// Build a scoped packet from the whole project so labels and handoff identity never renumber.
+pub fn export_project_scope(
+    project: &Project,
+    design: &Design,
+    scope: &ReportScope<'_>,
+    dir: &Path,
+    detailed_parts: bool,
+) -> Result<Vec<PathBuf>, String> {
+    let aliases = crate::build_packet::AliasMap::new(project, design);
+    let (mut p, d) = crate::application::scoped_export(project, design, scope.kind, scope.id)?;
+    let cuts = crate::cutting::optimize(&p, &d);
+    let estimate = crate::estimate::estimate(&p, &d, &cuts);
+    p.name = format!(
+        "{} / {} · independent buying scope",
+        project.name, scope.name
+    );
+    let mut out = export_with_context(
+        &p,
+        &d,
+        &cuts,
+        &estimate,
+        dir,
+        detailed_parts,
+        &aliases,
+        scope.id,
+        &crate::project_work::source_basis(project),
+    )?;
+    write_provenance(
+        &p,
+        provenance(&p, &d, &cuts, &estimate, scope),
+        dir,
+        &mut out,
+    )?;
+    for path in &out {
+        if path.extension().is_some_and(|e| e == "csv") {
+            contextualize(path, scope, "standalone_scope_plan")?;
+        }
+    }
+    Ok(out)
+}

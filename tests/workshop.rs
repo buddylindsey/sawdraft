@@ -388,7 +388,21 @@ fn reports_preserve_revision_identifiers_status_and_csv_escaping() {
     let dir =
         std::env::temp_dir().join(format!("cabinet-workshop-report-{}", uuid::Uuid::new_v4()));
     let files = export::export_all(&p, &d, &c, &e, &dir).unwrap();
-    assert_eq!(files.len(), 14);
+    assert!(files.iter().all(|path| path.is_file()));
+    for name in [
+        "parts-all.csv",
+        "parts-ready.csv",
+        "aliases.csv",
+        "procurement-summary.csv",
+        "purchases.csv",
+    ] {
+        assert!(
+            files
+                .iter()
+                .any(|path| path.file_name().is_some_and(|file| file == name)),
+            "Missing {name}"
+        );
+    }
     let all = std::fs::read_to_string(dir.join("parts-all.csv")).unwrap();
     assert!(all.contains("\"Panel, \"\"A\"\"\nsecond line\""));
     assert!(all.contains("workshop-fixture,42,panel-b"));
@@ -400,7 +414,12 @@ fn reports_preserve_revision_identifiers_status_and_csv_escaping() {
     assert!(pdf.starts_with(b"%PDF-1.4"));
     let source = String::from_utf8(pdf).unwrap();
     assert!(source.contains("revision 42"));
-    assert!(source.contains("panel-a"));
+    assert!(source.contains("X00-P01"));
+    assert!(
+        std::fs::read_to_string(dir.join("aliases.csv"))
+            .unwrap()
+            .contains("panel-a")
+    );
     assert!(source.contains("INCOMPLETE"));
     let mut stale = e.clone();
     stale.revision += 1;

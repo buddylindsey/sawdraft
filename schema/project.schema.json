@@ -2167,6 +2167,20 @@
         },
         "state": {
           "$ref": "#/$defs/BuildState"
+        },
+        "cut_quantity": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "assembled_quantity": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
         }
       },
       "required": [
@@ -2727,6 +2741,34 @@
             "revision",
             "unit",
             "package_quantity"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "board"
+            },
+            "material_id": {
+              "type": "string"
+            },
+            "width": {
+              "$ref": "#/$defs/Length"
+            },
+            "length": {
+              "$ref": "#/$defs/Length"
+            },
+            "rough_thickness": {
+              "$ref": "#/$defs/Length"
+            }
+          },
+          "required": [
+            "kind",
+            "material_id",
+            "rough_thickness",
+            "width",
+            "length"
           ],
           "additionalProperties": false
         }

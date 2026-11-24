@@ -2,10 +2,10 @@
 
 ## Two document kinds
 
-Cabinet Designer v2 uses readable JSON:
+Cabinet Designer v3 uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 2.
-- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 2.
+- A whole-house document has format "cabinet-designer" and format_version 3.
+- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 3.
 
 The public contracts are schema/project.schema.json and schema/cabinet.schema.json. These use JSON Schema Draft 2020-12; the schema dialect, application document version, construction profile revision, hardware profile revision and project edit revision are different concepts.
 
@@ -22,7 +22,7 @@ The GUI, CLI and external tools use the same data. PDF, CSV and SVG previews are
 5. Review the proposed drawing, changed dimensions, issues and cost before applying.
 6. Resolve missing sink/hardware specifications before treating the affected parts as ready to cut.
 
-For example: "Create another 30-inch base with three equal-height drawers, using this example's materials and slides. Keep its construction profile; use null front heights for equal automatic sizing. Return a complete cabinet-designer-cabinet v2 document."
+For example: "Create another 30-inch base with three equal-height drawers, using this example's materials and slides. Keep its construction profile; use null front heights for equal automatic sizing. Return a complete cabinet-designer-cabinet v3 document."
 
 An AI can emit supported parameters, not arbitrary executable formulas or new machining operations. First-release drawers are ordinary self-built rectangular boxes; custom shapes and different drawer construction systems are deferred.
 
@@ -117,3 +117,19 @@ This additive v2 field does not change exact dimensions or physical cabinet iden
 
 
 Undercounter refrigerator and custom undercounter-appliance presets reuse an ordinary `Other` appliance opening with an editable name and `reserved_space: false`. Width, height and depth are clear opening geometry; the label does not imply manufacturer-verified clearance or introduce a refrigerator-upper link. No format version or schema change is involved. Interactive cabinet-sizing drafts, elevation selection stages and viewport choices are not persisted project data.
+
+## Version 3 project-work records
+
+The reader validates original v1/v2/v3 documents against their respective schemas, then migrates older projects. Legacy hardwood explicitly keeps measured-board purchasing; new projects default to bulk board feet. Unknown future versions are rejected. Physical identities, original progress parts, prices and stock sizes survive migration.
+
+`hardwood_purchasing` selects bulk board feet or measured boards per hardwood material, with optional cents per board foot and supplier/source. Material rough thickness and allowance remain authoritative. Bulk offers do not create board geometry.
+
+`material_records` are cumulative snapshots for one exact named scope and compatible `SupplyBasis`: material/thickness/shape for sheets and measured boards, material/rough thickness for bulk volume, or product/revision/logical unit/package coverage for hardware. Existing checked quantity excludes receipts; available equals checked plus received, pending equals ordered minus received. Received cannot exceed ordered. A scope confirmation never automatically becomes supply for every room or cabinet. Changed/incompatible historical supply remains inspectable without reducing current requirements.
+
+Progress optionally stores cut and assembled counts; assembled is included in cut, and neither may exceed the original part quantity. Legacy whole-row states retain their meaning. Started work keeps its original fingerprint; corrections and superseding are explicit, with old quantities retained in build history. Design undo never undoes a physical cut or receipt.
+
+`workshop_handoff` snapshots parts, source/requirement fingerprints and unresolved checks. Receipts or recorded work do not invalidate source geometry merely by advancing edit revision. Exporting never records a handoff.
+
+`operating_clearances` record a cabinet end/front, reserve width, required opening gap, pull projection, intended opening angle, adjacent object and manufacturer/site evidence. Verification is valid only for its current source inputs and passing geometry checks. Installed reserves participate in fit/insertion; overlaps with existing filler/fitting space count once. Raw scribe/milling stock remains distinct. Cabinet templates carry evidence but new installation identities require renewed site verification; they never carry procurement or production facts.
+
+Short labels in packets are presentation aliases assigned from the whole project before scope filtering. `aliases.csv` resolves every physical instance to its native identity. Controlling manufacturer dimensions remain metric; any display approximation is marked and exact technical values remain available.

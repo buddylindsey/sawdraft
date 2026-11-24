@@ -1,5 +1,6 @@
 //! Native desktop interface. Editable values always change the authoritative project.
 mod base_editor;
+mod clearance_editor;
 mod cutting_view;
 mod drawer_inspection;
 mod elevation_view;
@@ -76,6 +77,7 @@ pub struct DesignerApp {
     pub workspace: Workspace,
     pub destination: Destination,
     pub workshop_tab: WorkshopTab,
+    workshop_cabinet_id: Option<String>,
     show_checks: bool,
     detail_return: Option<DetailReturn>,
     pub widget_rects: BTreeMap<String, Rect>,
@@ -158,6 +160,7 @@ impl DesignerApp {
             workspace: Workspace::Elevation,
             destination: Destination::Design,
             workshop_tab: WorkshopTab::Cutting,
+            workshop_cabinet_id: None,
             show_checks: false,
             detail_return: None,
             widget_rects: BTreeMap::new(),
@@ -769,6 +772,8 @@ impl DesignerApp {
         if source_revision != self.session.project.revision {
             draft.progress = self.session.project.progress.clone();
             draft.build_history = self.session.project.build_history.clone();
+            draft.material_records = self.session.project.material_records.clone();
+            draft.workshop_handoff = self.session.project.workshop_handoff.clone();
             draft.revision = self.session.project.revision;
         }
         if draft != self.session.project && self.pending.is_none() {
@@ -793,6 +798,8 @@ impl DesignerApp {
         }
     }
     fn inspector_contents(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        self.widget_rects
+            .insert("details.viewport".into(), ui.clip_rect());
         if let Some(parent) = self.cabinet_id.clone()
             && self.selected != parent
         {
@@ -806,6 +813,7 @@ impl DesignerApp {
             }
         }
         self.properties(ui, project);
+        self.operating_clearance_editor(ui, project);
         ui.separator();
         if self.button(ui, "advanced", "Source specification…") {
             self.advanced_text = serde_json::to_string_pretty(project).unwrap_or_default();
@@ -1836,7 +1844,7 @@ impl DesignerApp {
             self.length(
                 ui,
                 "run.allowance",
-                "Fitting allowance",
+                "Total right-end fitting reserve",
                 &mut run.fitting_allowance,
             );
             if run.kind == RunKind::Island {
@@ -2025,6 +2033,20 @@ impl DesignerApp {
                 ui.group(|ui| {
                     ui.strong(&m.name);
                     ui.label(&m.nominal);
+                    if m.kind == MaterialKind::Hardwood {
+                        let offer=project.hardwood_purchasing.entry(m.id.clone()).or_insert(HardwoodPurchasing{mode:HardwoodMode::BulkBoardFeet,price_per_board_foot_cents:None,supplier:String::new(),source:String::new()});
+                        egui::ComboBox::from_id_salt(("hardwood_mode",&m.id)).selected_text(match offer.mode{HardwoodMode::BulkBoardFeet=>"Buy board feet",HardwoodMode::MeasuredBoards=>"Measured boards"}).show_ui(ui,|ui|{
+                            ui.selectable_value(&mut offer.mode,HardwoodMode::BulkBoardFeet,"Buy board feet (no board shapes)");
+                            ui.selectable_value(&mut offer.mode,HardwoodMode::MeasuredBoards,"Measured boards / exact maps");
+                        });
+                        if offer.mode==HardwoodMode::BulkBoardFeet {
+                            let mut known=offer.price_per_board_foot_cents.is_some();
+                            if ui.checkbox(&mut known,"Price per board foot known").changed(){offer.price_per_board_foot_cents=known.then_some(0);}
+                            if let Some(price)=&mut offer.price_per_board_foot_cents {ui.horizontal(|ui|{ui.label(format!("{} / board ft",project.currency));let mut amount=*price as f64/100.;if ui.add(egui::DragValue::new(&mut amount).speed(0.1).range(0.0..=10_000_000.0).fixed_decimals(2)).changed(){*price=(amount*100.).round() as i64;}});}
+                            ui.label("Supplier / price source");ui.text_edit_singleline(&mut offer.supplier);ui.text_edit_singleline(&mut offer.source);
+                            ui.small("Usable volume estimate. Minimum blank dimensions remain required; no exact board layout is implied.");
+                        }
+                    }
                     self.length(
                         ui,
                         &format!("material.{}.thickness", m.id),
@@ -2170,18 +2192,41 @@ impl DesignerApp {
             );
         });
     }
-    fn progress_buttons(&mut self, ui: &mut egui::Ui, id: &str) {
+    pub(super) fn progress_buttons(&mut self, ui: &mut egui::Ui, id: &str) {
+        let parts: Vec<_> = self
+            .session
+            .design
+            .parts
+            .iter()
+            .filter(|p| {
+                p.id == id
+                    || p.cabinet_id == id
+                    || p.run_id == id
+                    || p.shared_with.iter().any(|c| c == id)
+            })
+            .collect();
+        let quantity = parts.iter().map(|p| u64::from(p.quantity)).sum::<u64>();
+        let name = self
+            .session
+            .project
+            .cabinet(id)
+            .map(|(_, _, c)| c.name.clone())
+            .or_else(|| crate::layout::run(&self.session.project, id).map(|(_, r)| r.name.clone()))
+            .unwrap_or_else(|| "selected part".into());
+        ui.label(format!(
+            "Record ALL {quantity} physical pieces · {name}. Assembled includes cut."
+        ));
         ui.horizontal_wrapped(|ui| {
-            ui.label("Physical progress:");
-            for state in [BuildState::Planned, BuildState::Cut, BuildState::Assembled] {
-                if self.button(ui, &format!("progress.{state:?}"), &format!("{state:?}")) {
+            for (state,label) in [(BuildState::Cut,"Record all cut"),(BuildState::Assembled,"Record all assembled")] {
+                if self.button(ui, &format!("progress.{state:?}.{id}"), label) {
                     self.status = match self.session.mark_progress(id, state) {
-                        Ok(()) => format!("Recorded {state:?}. Physical-work history is retained."),
+                        Ok(()) => format!("Recorded {state:?} for {quantity} pieces in {name}. Physical-work history is retained."),
                         Err(e) => e,
                     };
                 }
             }
         });
+        ui.small("Use Workshop part quantities for partial work or explicit corrections.");
     }
     fn part_properties(&mut self, ui: &mut egui::Ui, p: &Part) {
         ui.heading(&p.name);
@@ -2307,10 +2352,11 @@ impl DesignerApp {
             self.progress_buttons(ui, &p.id);
         }
         if let Some(record) = self.session.project.progress.get(&p.id) {
-            ui.label(format!("Recorded physical state: {:?}", record.state));
+            let (cut, assembled) = record.quantities(p.quantity);
+            ui.label(format!("Recorded physical work: {cut} cut (including {assembled} assembled), of {} on the recorded basis",record.original.as_ref().map_or(p.quantity,|p|p.quantity)));
             if let Some(old) = &record.original {
                 ui.label(format!(
-                    "Previously cut: {} × {} × {}",
+                    "Recorded dimensions: {} × {} × {}",
                     self.dimension(old.width),
                     self.dimension(old.length),
                     self.dimension(old.thickness)
@@ -2349,7 +2395,8 @@ impl DesignerApp {
                     for summary in &preview.summary{ui.label(summary);}
                     for impact in &preview.impacts{
                         ui.group(|ui|{
-                            ui.strong(format!("{} · physically {:?}",impact.name,impact.state));
+                            let(cut,assembled)=self.session.project.progress.get(&impact.part_id).map_or((0,0),|r|r.quantities(impact.before.quantity));
+                            ui.strong(format!("{} · recorded {cut} cut / {assembled} assembled",impact.name));
                             let before=&impact.before;ui.label(format!("Before: {} × {} × {} · {}",before.width,before.length,before.thickness,before.material_id));
                             match &impact.after{Some(after)=>{ui.label(format!("After: {} × {} × {} · {}",after.width,after.length,after.thickness,after.material_id));if before.machining!=after.machining{ui.label("Machining changes — inspect the new part drawing before rework.");}},None=>{ui.label("After: removed from this design.");}}
                             ui.collapsing("Full old/new part details",|ui|{ui.monospace(serde_json::to_string_pretty(&(before,&impact.after)).unwrap_or_default());});

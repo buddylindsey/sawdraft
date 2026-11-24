@@ -147,7 +147,7 @@ fn buying_rows_show_physical_stock_and_hardware_package_contents_then_reveal_det
     assert!(text.contains("Purchase scope and cost allocation"));
     assert!(!text.contains("Share of house purchases"));
     assert!(text.contains("Our house"));
-    assert!(text.contains("2 sheets to buy"));
+    assert!(text.contains("To buy: 2 sheets"));
     assert!(text.contains("Sheet goods"));
     assert!(!text.contains("whole stock pieces/packages"));
     assert!(!text.contains("Captured scope shopping-home"));
@@ -220,6 +220,12 @@ fn allocations_hide_buy_rows_and_missing_prices_stay_explicit() {
 fn board_foot_pricing_still_displays_a_whole_board_to_buy() {
     let ctx = egui::Context::default();
     let mut app = fixture();
+    app.session
+        .project
+        .hardwood_purchasing
+        .get_mut("poplar")
+        .unwrap()
+        .mode = HardwoodMode::MeasuredBoards;
     let mut board = defaults::empty_project()
         .stocks
         .into_iter()
@@ -244,8 +250,8 @@ fn board_foot_pricing_still_displays_a_whole_board_to_buy() {
     assert!(text.contains("Buy 1 board"), "{text}");
     assert!(!text.contains("Buy 100 boards"));
     assert!(text.contains("Poplar"));
-    assert!(text.contains("Hardwood: "));
-    assert!(text.contains("board ft · 1 boards"));
+    assert!(text.contains("Measured boards"));
+    assert!(text.contains("1 measured boards"));
 }
 
 #[test]
@@ -263,7 +269,7 @@ fn cutting_view_groups_raw_blanks_before_stock_layouts() {
     assert!(!text.contains("Stock layouts by stock size"), "{text}");
     click(&ctx, &mut app, "blank.labels.panel");
     let text = frame(&ctx, &mut app, vec![]);
-    assert!(text.contains("Label panel"), "{text}");
+    assert!(text.contains("B01-P01"), "{text}");
     let map = app
         .widget_rects
         .keys()
@@ -279,10 +285,7 @@ fn cutting_view_groups_raw_blanks_before_stock_layouts() {
     assert!(text.contains("Blank labels on this map"), "{text}");
     click(&ctx, &mut app, "cutting.tab.unreleased");
     let text = frame(&ctx, &mut app, vec![]);
-    assert!(
-        text.contains("All requested blanks have a stock allocation"),
-        "{text}"
-    );
+    assert!(text.contains("No unresolved blanks"), "{text}");
 }
 
 #[test]

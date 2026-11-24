@@ -1,18 +1,71 @@
 //! Bench-readable pages and grouped, exact-value schedules.
 use super::*;
+use crate::build_packet::{AliasMap, BuildPacket, MeasurementKind, format_measurement};
+use crate::measure::Length;
 use crate::workshop::{self, WorkshopSummary};
 
-fn money(p: &Project, value: Option<i64>) -> String {
-    value
-        .map(|v| format!("{} {:.2}", p.currency, v as f64 / 100.))
-        .unwrap_or_else(|| "Price missing".into())
-}
 fn bold_at(c: &mut String, x: f64, y: f64, size: f64, text: &str) {
     c.push_str(&format!(
         "0.12 0.18 0.20 rg BT /F2 {size:.2} Tf {x:.2} {y:.2} Td ({}) Tj ET\n",
         pdf_escape(text)
     ));
 }
+fn flow_text(c: &mut String, x: f64, y: f64, size: f64, text: &str, columns: usize) -> f64 {
+    let leading = size + 2.;
+    let mut next_y = y;
+    for line in wrap(&plain(text), columns.max(1)) {
+        text_at(c, x, next_y, size, &line);
+        next_y -= leading;
+    }
+    next_y
+}
+// Conservative Helvetica widths keep wide names inside their cells without shrinking type.
+fn glyph_width(c: char) -> f64 {
+    match c {
+        'W' | 'M' | '%' => 0.95,
+        '@' => 1.02,
+        'A'..='Z' | 'm' | 'w' => 0.85,
+        'i' | 'l' | '!' | '|' | '\'' | '`' => 0.30,
+        'f' | 'r' | 't' | 'j' => 0.40,
+        '0'..='9' => 0.56,
+        ' ' => 0.28,
+        '&' => 0.75,
+        _ => 0.60,
+    }
+}
+fn table_lines(text: &str, width: f64, size: f64) -> Vec<String> {
+    let text = plain(text);
+    let mut result = Vec::new();
+    for paragraph in text.lines() {
+        let mut line = String::new();
+        let mut used = 0.;
+        for word in paragraph.split_whitespace() {
+            let word_width = word.chars().map(glyph_width).sum::<f64>() * size;
+            if !line.is_empty() && used + size * 0.28 + word_width > width {
+                result.push(std::mem::take(&mut line));
+                used = 0.;
+            }
+            if !line.is_empty() {
+                line.push(' ');
+                used += size * 0.28;
+            }
+            for c in word.chars() {
+                let advance = glyph_width(c) * size;
+                if !line.is_empty() && used + advance > width {
+                    result.push(std::mem::take(&mut line));
+                    used = 0.;
+                }
+                line.push(c);
+                used += advance;
+            }
+        }
+        if !line.is_empty() {
+            result.push(line);
+        }
+    }
+    result
+}
+
 struct Writer<'a> {
     p: &'a Project,
     pages: &'a mut Vec<String>,
@@ -102,9 +155,12 @@ impl<'a> Writer<'a> {
             let cells: Vec<_> = row
                 .iter()
                 .zip(widths)
-                .map(|(text, width)| wrap(&plain(text), ((width - 12.) / 5.6) as usize))
+                .map(|(text, width)| table_lines(text, width - 12., 9.))
                 .collect();
             let height = cells.iter().map(Vec::len).max().unwrap_or(1);
+            if height as f64 * 12. + 6. <= 410. && self.ensure(height as f64 * 12. + 6.) {
+                self.table_header(headers, widths);
+            }
             let mut offset = 0;
             while offset < height {
                 if self.y < 68. {
@@ -126,11 +182,11 @@ impl<'a> Writer<'a> {
                     }
                     x += width;
                 }
-                self.y -= take as f64 * 12. + 10.;
+                self.y -= take as f64 * 12. + 6.;
                 self.content.push_str(&format!(
                     "0.78 0.82 0.81 RG 0.3 w 36 {:.2} m 756 {:.2} l S\n",
-                    self.y + 13.,
-                    self.y + 13.
+                    self.y + 9.,
+                    self.y + 9.
                 ));
                 offset += take;
             }
@@ -141,313 +197,739 @@ impl<'a> Writer<'a> {
         self.pages.push(self.content);
     }
 }
-pub(super) fn shopping_pages(
+/// Compact grouped blank schedule using whole-project physical aliases.
+pub(super) fn blank_pages_with_aliases(
     p: &Project,
-    e: &Estimate,
     s: &WorkshopSummary<'_>,
+    aliases: &AliasMap,
     pages: &mut Vec<String>,
 ) {
-    let mut w = Writer::new(p, "Shopping summary - quantities to buy", pages);
-    w.section(&format!(
-        "{} sheets to buy  |  {:.2} board ft in {} new boards",
-        s.total_new_sheets, s.new_hardwood_board_feet, s.total_new_boards
-    ));
-    if s.total_existing_sheets > 0 || s.existing_hardwood_board_feet > 0. {
-        w.paragraph(&format!(
-            "Already owned and allocated: {} sheet pieces and {:.2} board ft of lumber.",
-            s.total_existing_sheets, s.existing_hardwood_board_feet
+    let mut w = Writer::new(p, "Cut - grouped raw blank schedule", pages);
+    w.context = "Bare values are inches; mm is explicit. L = lengthwise grain; fixed = no rotation. Each key names one physical blank.".into();
+    w.paragraph(&format!("{} blanks have measured-stock map placements; {} are scheduled without an exact measured-board map; {} are not released. Bare values are inches; mm is explicit. Raw dimensions are before machining. Identical blanks are batched; every physical key is listed. Grain L/W = along length/width; fixed = no rotation, turn = rotation allowed. Build rows distinguish machining variants.", s.allocated_blanks, s.schedule_only_blanks, s.unallocated_blanks));
+    for group in &s.blank_groups {
+        w.section(&format!(
+            "{} | required thickness {}",
+            group.material.name,
+            format_measurement(group.thickness, MeasurementKind::Ordinary)
         ));
-    }
-    if s.reserve_board_feet > 0. {
-        w.paragraph(&format!("Additional estimated milling reserve: {:.2} board ft (confirm physical board sizes before ordering).", s.reserve_board_feet));
-    }
-    w.paragraph(&match e.purchase_total_cents {
-        Some(value) => format!("Estimated purchase total: {}. Scope: {}. Revision {}.", money(p, Some(value)), p.name, p.revision),
-        None => format!("INCOMPLETE ESTIMATE - {} blanks not released; {} known purchase subtotal; {} missing prices. The full job total is unavailable. Quantities cover allocated work. Scope: {}.", s.unallocated_blanks, money(p, Some(e.known_purchase_cents)), e.missing_prices.len(), p.name),
-    });
-    w.paragraph("Buy totals include package contents. Do not add cutting waste again. Lengths are inches; ~ means display rounding. The grouped cut CSV retains exact fabrication sizes.");
-    for (title, groups) in [
-        ("Sheet goods", &s.sheet_goods),
-        ("Solid wood / lumber", &s.hardwood),
-    ] {
-        w.section(title);
-        if groups.is_empty() {
-            w.paragraph("No allocated stock in this section. Check unreleased work before treating this as the whole job.");
-            continue;
-        }
-        let rows = groups
+        let rows = group
+            .batches
             .iter()
-            .flat_map(|group| {
-                group.purchases.iter().map(move |buy| {
-                    let pack_note = if buy.stock.package_quantity > 1
-                        && matches!(
-                            buy.stock.price_unit,
-                            PriceUnit::Each | PriceUnit::Pair | PriceUnit::Set | PriceUnit::Package
-                        ) {
-                        format!(
-                            "\n{} packs of {}; {} spare pieces",
-                            buy.line.purchase_quantity,
-                            buy.stock.package_quantity,
-                            buy.purchased_pieces - buy.allocated_new_pieces
-                        )
-                    } else {
-                        String::new()
-                    };
-                    let volume = if group.material.kind == MaterialKind::Hardwood {
-                        format!(
-                            "\n{:.2} board ft",
-                            buy.purchased_pieces as f64
-                                * group.width.inches()
-                                * group.length.inches()
-                                * group.thickness.inches()
-                                / 144.
-                        )
-                    } else {
-                        String::new()
-                    };
-                    vec![
-                        format!("{}{}", buy.purchased_pieces, volume),
-                        format!("{}{}", group.material.name, pack_note),
-                        group.thickness.display(),
-                        format!("{} x {}", group.width.display(), group.length.display()),
-                        buy.existing_pieces.to_string(),
-                        if buy.stock.supplier.is_empty() {
-                            buy.stock.name.clone()
-                        } else {
-                            buy.stock.supplier.clone()
-                        },
-                        money(p, buy.line.purchase_cost_cents),
-                    ]
-                })
+            .map(|batch| {
+                let mut names = std::collections::BTreeMap::<String, Vec<String>>::new();
+                for member in &batch.members {
+                    let keys = (1..=member.quantity).map(|i| {
+                        aliases
+                            .part(&member.part.id, i)
+                            .unwrap_or("unlabeled")
+                            .to_string()
+                    });
+                    names
+                        .entry(member.part.name.clone())
+                        .or_default()
+                        .extend(keys);
+                }
+                let labels = names
+                    .into_iter()
+                    .map(|(name, keys)| format!("{}: {}", name, keys.join(", ")))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let allocated: u64 = batch
+                    .members
+                    .iter()
+                    .map(|m| m.allocated_quantity as u64)
+                    .sum();
+                let scheduled: u64 = batch
+                    .members
+                    .iter()
+                    .map(|m| m.schedule_only_quantity as u64)
+                    .sum();
+                let raw = format!("{} x {}", measure(batch.width), measure(batch.length));
+                let sizes = if batch.width == batch.finished_width
+                    && batch.length == batch.finished_length
+                {
+                    format!("{} raw = finished", raw)
+                } else {
+                    format!(
+                        "{} raw\n{} x {} finished",
+                        raw,
+                        measure(batch.finished_width),
+                        measure(batch.finished_length)
+                    )
+                };
+                vec![
+                    format!("{} / {}", allocated, scheduled),
+                    sizes,
+                    grain_key(batch.grain, batch.allow_rotation).into(),
+                    labels,
+                ]
             })
             .collect();
         w.table(
             &[
-                "BUY pieces",
-                "Material",
-                "Thickness",
-                "Stock W x L",
-                "Owned",
-                "Supplier / stock",
-                "Line cost",
+                "Map / sched.",
+                "Raw / finished W x L",
+                "Grain",
+                "Part names and physical keys",
             ],
-            &[100., 178., 68., 105., 45., 122., 102.],
+            &[65., 170., 65., 420.],
             rows,
         );
     }
-    if !s.reserves.is_empty() {
-        w.section("Additional milling reserve - estimate only");
-        for line in &s.reserves {
-            w.paragraph(&format!(
-                "Allow +{:.2} board ft - {}. {}. Confirm board sizes before ordering.",
-                line.billed_quantity,
-                line.name,
-                money(p, line.purchase_cost_cents)
-            ));
-        }
-    }
-    w.section("Hardware");
-    if s.hardware.is_empty() {
-        w.paragraph("No released hardware purchases.");
-    }
-    w.table(
-        &["What to buy", "Installed / spare", "Line cost"],
-        &[400., 208., 112.],
-        s.hardware
-            .iter()
-            .map(|line| {
-                vec![
-                    workshop::buy_label(p, line),
-                    workshop::line_detail(p, line),
-                    money(p, line.purchase_cost_cents),
-                ]
-            })
-            .collect(),
-    );
-    w.finish();
-}
-pub(super) fn blank_pages(p: &Project, s: &WorkshopSummary<'_>, pages: &mut Vec<String>) {
-    let mut w = Writer::new(p, "Shop cut list - grouped raw blanks", pages);
-    w.paragraph(&format!("{} allocated blanks | {} unreleased blanks. Work one material and thickness at a time; matching rip widths are together. Qty is the number allocated to cutting maps, not the whole requested design when work is excluded.", s.allocated_blanks, s.unallocated_blanks));
-    w.paragraph("Raw W x L are cut-blank sizes before machining. Finished sizes are listed only when different. Grain runs along the stated raw length unless marked any grain. Stable labels link every blank to its cabinet and map. ~ marks rounded display; use the exact grouped CSV when precision matters.");
-    for group in &s.blank_groups {
-        w.context = format!(
-            "| {} thick | {}",
-            group.thickness.display(),
-            group.material.name
-        );
-        w.section(&format!(
-            "{} | {} required blank thickness",
-            group.material.name,
-            group.thickness.display()
-        ));
-        let mut start = 0;
-        while start < group.batches.len() {
-            let width = group.batches[start].width;
-            let end = group.batches[start..]
-                .iter()
-                .position(|b| b.width != width)
-                .map(|n| start + n)
-                .unwrap_or(group.batches.len());
-            let batches = &group.batches[start..end];
-            w.section(&format!(
-                "Rip width {} - {} blanks",
-                width.display(),
-                batches.iter().map(|b| b.quantity).sum::<u64>()
-            ));
-            let rows = batches
-                .iter()
-                .map(|batch| {
-                    let finished = if batch.width == batch.finished_width
-                        && batch.length == batch.finished_length
-                    {
-                        "Same as raw".into()
-                    } else {
-                        format!(
-                            "{} x {}",
-                            batch.finished_width.display(),
-                            batch.finished_length.display()
-                        )
-                    };
-                    let labels = batch
-                        .members
-                        .iter()
-                        .map(|m| {
-                            format!(
-                                "{} x{} / {} / Label {} / Maps {}",
-                                m.part.name,
-                                m.quantity,
-                                workshop::cabinet_name(p, m.part),
-                                m.part.id,
-                                m.plan_ids.join(", ")
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    vec![
-                        batch.quantity.to_string(),
-                        format!("{} x {}", batch.width.display(), batch.length.display()),
-                        finished,
-                        workshop::grain_label(batch.grain, batch.allow_rotation).into(),
-                        labels,
-                    ]
-                })
-                .collect();
-            w.table(
-                &[
-                    "Qty",
-                    "Raw W x L",
-                    "Finished W x L",
-                    "Grain / orientation",
-                    "Parts / cabinet / labels",
-                ],
-                &[42., 120., 110., 140., 308.],
-                rows,
-            );
-            start = end;
-        }
-    }
-    if s.blank_groups.is_empty() {
-        w.paragraph("No blanks have a feasible stock allocation. Resolve the unreleased work below before cutting.");
-    }
-    w.finish();
+
     if !s.uncut.is_empty() {
-        let mut w = Writer::new(
-            p,
-            "Not released for cutting - resolve before building",
-            pages,
-        );
-        w.paragraph("These quantities have no stock allocation. Resolve their design and stock requirements before adding them to the cut batch above.");
+        w.section("Not released");
         w.table(
-            &[
-                "Qty",
-                "Material / raw size",
-                "Part / cabinet / label",
-                "Reason",
-            ],
-            &[42., 160., 230., 288.],
+            &["Qty", "Part", "Reason"],
+            &[45., 300., 375.],
             s.uncut
                 .iter()
                 .map(|u| {
                     vec![
                         u.quantity.to_string(),
                         format!(
-                            "{} / {} x {} x {}",
-                            p.material(&u.part.material_id)
-                                .map(|m| m.name.as_str())
-                                .unwrap_or("Unknown material"),
-                            u.part.width.display(),
-                            u.part.length.display(),
-                            u.part.thickness.display()
-                        ),
-                        format!(
-                            "{} / {} / {}",
+                            "{}: {}",
                             u.part.name,
-                            workshop::cabinet_name(p, u.part),
-                            u.part.id
+                            (1..=u.part.quantity)
+                                .filter(|instance| !s
+                                    .stock_batches
+                                    .iter()
+                                    .flat_map(|b| &b.plans)
+                                    .flat_map(|plan| &plan.placements)
+                                    .any(|placed| placed.part_id == u.part.id
+                                        && placed.instance == *instance))
+                                .take(u.quantity as usize)
+                                .filter_map(|n| aliases.part(&u.part.id, n))
+                                .collect::<Vec<_>>()
+                                .join(", ")
                         ),
                         u.reason.clone(),
                     ]
                 })
                 .collect(),
         );
-        w.finish();
     }
+    w.finish();
 }
-pub(super) fn stock_section(
+
+/// Map and instance key share each page so a builder can resolve every placed blank locally.
+pub(super) fn map_pages(
     p: &Project,
-    batch: &workshop::StockBatch<'_>,
+    cuts: &crate::cutting::CutPlan,
+    aliases: &AliasMap,
     pages: &mut Vec<String>,
 ) {
-    let mut w = Writer::new(
-        p,
-        &format!("Cutting batch - {}", batch.material.name),
-        pages,
-    );
-    w.section(&format!(
-        "{} thick | {} x {} stock | {} layouts",
-        batch.thickness.display(),
-        batch.width.display(),
-        batch.length.display(),
-        batch.plans.len()
-    ));
-    w.paragraph("The following maps belong to this material and stock size. Match each numbered blank to its part-label legend. The chosen layout is a bounded guillotine heuristic, not a guaranteed global optimum.");
-    w.table(
-        &[
-            "Map / physical stock",
-            "Source",
-            "Blanks",
-            "Blank yield",
-            "Unused area",
-        ],
-        &[280., 120., 70., 110., 140.],
-        batch
-            .plans
-            .iter()
-            .map(|plan| {
-                let used = plan
-                    .placements
+    for plan in cuts.sheets.iter().chain(&cuts.boards) {
+        let material = p
+            .material(&plan.material_id)
+            .map(|m| m.name.as_str())
+            .unwrap_or("Unknown material");
+        let mut c = page(
+            p,
+            &format!("Cut map - {} / {} x {}", material, plan.width, plan.length),
+        );
+        text_at(
+            &mut c,
+            36.,
+            528.,
+            10.,
+            &format!(
+                "Stock {} x {} x {}; map {}. Grain direction follows stock length.",
+                plan.width, plan.length, plan.thickness, plan.id
+            ),
+        );
+        let area = [42., 270., 430., 240.];
+        let scale =
+            (area[2] / plan.width.inches().max(0.01)).min(area[3] / plan.length.inches().max(0.01));
+        c.push_str(&format!(
+            "0.1 0.1 0.1 RG 1 w {:.2} {:.2} {:.2} {:.2} re S\n",
+            area[0],
+            area[1],
+            plan.width.inches() * scale,
+            plan.length.inches() * scale
+        ));
+        let mut y = 520.;
+        text_at(&mut c, 490., y, 10., "Placed blanks / instance key");
+        y -= 17.;
+        let mut shown_keys = 0usize;
+        let mut key_full = false;
+        for placement in &plan.placements {
+            let id = aliases
+                .part_label(&placement.part_id, placement.instance)
+                .unwrap_or_else(|| "unlabeled".into());
+            let (x0, y0) = (
+                area[0] + placement.x.inches() * scale,
+                area[1] + placement.y.inches() * scale,
+            );
+            let (ww, hh) = (
+                placement.width.inches() * scale,
+                placement.length.inches() * scale,
+            );
+            c.push_str(&format!(
+                "0.15 0.15 0.15 RG 0.5 w {x0:.2} {y0:.2} {ww:.2} {hh:.2} re S\n"
+            ));
+            if ww >= 32. && hh >= 12. {
+                text_at(
+                    &mut c,
+                    x0 + 2.,
+                    y0 + hh / 2.,
+                    6.,
+                    aliases
+                        .part(&placement.part_id, placement.instance)
+                        .unwrap_or("?"),
+                );
+            }
+            let key_height = wrap(&plain(&id), 48).len() as f64 * 11. + 28.;
+            if !key_full && y - key_height > 100. {
+                y = flow_text(&mut c, 490., y, 9., &id, 48);
+                text_at(
+                    &mut c,
+                    500.,
+                    y - 1.,
+                    9.,
+                    &format!(
+                        "{} x {} raw",
+                        format_measurement(placement.width, MeasurementKind::Ordinary),
+                        format_measurement(placement.length, MeasurementKind::Ordinary)
+                    ),
+                );
+                text_at(
+                    &mut c,
+                    500.,
+                    y - 12.,
+                    9.,
+                    &format!(
+                        "X {}, Y {}",
+                        format_measurement(placement.x, MeasurementKind::Ordinary),
+                        format_measurement(placement.y, MeasurementKind::Ordinary)
+                    ),
+                );
+                y -= 28.;
+                shown_keys += 1;
+            } else {
+                key_full = true;
+            }
+        }
+        for leftover in &plan.leftovers {
+            let x = area[0] + leftover.x.inches() * scale;
+            let y0 = area[1] + leftover.y.inches() * scale;
+            let w = leftover.width.inches() * scale;
+            let h = leftover.length.inches() * scale;
+            c.push_str(&format!("0.38 0.38 0.38 RG 0.45 w [{:.1} {:.1}] 0 d {x:.2} {y0:.2} {w:.2} {h:.2} re S [] 0 d\n", 2., 2.));
+            if w > 25. && h > 10. {
+                text_at(&mut c, x + 2., y0 + h / 2., 5., "reusable offcut");
+            }
+        }
+        flow_text(
+            &mut c,
+            490.,
+            78.,
+            9.,
+            "Map origin is lower-left: X across width, Y along length. Verify physical stock before cutting.",
+            48,
+        );
+        pages.push(c);
+        if shown_keys < plan.placements.len() {
+            let mut key = Writer::new(p, &format!("Cut map key - {}", plan.id), pages);
+            key.context = format!(
+                "Paired with map {}: {} / {} x {} x {} stock",
+                plan.id, material, plan.width, plan.length, plan.thickness
+            );
+            key.paragraph(&key.context.clone());
+            key.table(
+                &["Physical key and part name", "Raw W x L / map X, Y"],
+                &[450., 270.],
+                plan.placements[shown_keys..]
                     .iter()
-                    .map(|p| p.width.inches() * p.length.inches())
-                    .sum::<f64>();
-                let area = plan.width.inches() * plan.length.inches();
-                vec![
-                    plan.id.clone(),
-                    if plan.existing {
-                        "Already owned"
-                    } else {
-                        "New purchase"
-                    }
-                    .into(),
-                    plan.placements.len().to_string(),
-                    format!("{:.1}%", used / area * 100.),
-                    format!("{:.2} sq ft", plan.waste_area / 144.),
-                ]
-            })
+                    .map(|placement| {
+                        vec![
+                            aliases
+                                .part_label(&placement.part_id, placement.instance)
+                                .unwrap_or_else(|| "unlabeled".into()),
+                            format!(
+                                "{} x {}\nX {}, Y {}",
+                                format_measurement(placement.width, MeasurementKind::Ordinary),
+                                format_measurement(placement.length, MeasurementKind::Ordinary),
+                                format_measurement(placement.x, MeasurementKind::Ordinary),
+                                format_measurement(placement.y, MeasurementKind::Ordinary)
+                            ),
+                        ]
+                    })
+                    .collect(),
+            );
+            key.finish();
+        }
+    }
+}
+
+fn measure(value: Length) -> String {
+    format_measurement(value, MeasurementKind::Ordinary).replace(" in", "")
+}
+fn grain_key(grain: Grain, rotation: bool) -> &'static str {
+    match (grain, rotation) {
+        (Grain::AlongLength, false) => "L; fixed",
+        (Grain::Any, true) => "Any; turn",
+        (Grain::Any, false) => "Any; fixed",
+        (Grain::AlongLength, true) => "L; turn",
+    }
+}
+
+fn shop_note(note: &str) -> String {
+    if let Some((prefix, instruction)) = note.split_once(": ")
+        && prefix.contains('/')
+    {
+        return instruction.into();
+    }
+    note.into()
+}
+
+/// Shared recipes are printed once; cabinet rows retain every measured operation and instance.
+pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &mut Vec<String>) {
+    let packet = BuildPacket::new(p, d, aliases);
+    let mut notes = Vec::<String>::new();
+    for part in &d.parts {
+        for operation in &part.machining {
+            if !operation.note.is_empty() && !notes.contains(&operation.note) {
+                notes.push(operation.note.clone());
+            }
+        }
+    }
+    let mut steps = Vec::<String>::new();
+    for sheet in &packet.cabinet_sheets {
+        if let Some(assembly) = sheet.assembly {
+            for step in assembly.steps.iter().filter(|s| !s.trim().is_empty()) {
+                if !steps.contains(step) {
+                    steps.push(step.clone());
+                }
+            }
+        }
+    }
+    let mut method = Writer::new(p, "Build - shared method and measurement key", pages);
+    method.paragraph("Match physical keys to the Cut schedule and maps. Raw W x L is before machining; finished dimensions are after machining. Grain: L = along length, W = along width; fixed = no rotation. T = actual part thickness. Dimensions marked ~ are display approximations; exact rational source dimensions remain in the technical CSV. Bare numbers are inches; mm values control metric hardware fits. Raw equals finished unless a finished size is stated.");
+    method.paragraph("Follow the cabinet's ordered assembly steps. Machine from each operation's named reference face/edge: x/y are offsets from its datum; W x L x D are operation width, length and depth. The numbered recipe notes below apply wherever N1, N2, etc. appear. Make only specified operations. Confirm flagged site and hardware details before releasing affected work.");
+    method.paragraph(&format!(
+        "Materials: {}.",
+        p.materials
+            .iter()
+            .enumerate()
+            .map(|(i, material)| format!("M{} {}", i + 1, material.name))
+            .collect::<Vec<_>>()
+            .join("; ")
+    ));
+    method.table(
+        &[
+            "Step",
+            "Shared calculated assembly instruction (cabinet order follows on its sheet)",
+        ],
+        &[45., 675.],
+        steps
+            .iter()
+            .enumerate()
+            .map(|(i, step)| vec![format!("S{}", i + 1), step.clone()])
             .collect(),
     );
-    w.paragraph("Unused area includes reusable remnants, trim and saw kerf; it is not all scrap. Yield measures raw blanks divided by the entire stock area.");
-    w.finish();
+    method.table(
+        &["Note", "Shared machining / assembly instruction"],
+        &[45., 675.],
+        notes
+            .iter()
+            .enumerate()
+            .map(|(i, note)| vec![format!("N{}", i + 1), shop_note(note)])
+            .collect(),
+    );
+    method.finish();
+    for sheet in &packet.cabinet_sheets {
+        let cab = sheet.cabinet;
+        let label = aliases.cabinet(&cab.id).unwrap_or("X00");
+        let mut w = Writer::new(p, &format!("Build - {} {}", label, cab.name), pages);
+        w.context = format!(
+            "{} {} | {} / {} / face {}",
+            label,
+            cab.name,
+            sheet.room.name,
+            sheet.run.name,
+            cab.row + 1
+        );
+        w.paragraph(&format!(
+            "{} / {} / face {} | W {} x H {} x D {}",
+            sheet.room.name,
+            sheet.run.name,
+            cab.row + 1,
+            measure(cab.width),
+            measure(cab.height),
+            measure(cab.depth)
+        ));
+        let top = w.y;
+        let mut scene = drawing::cabinet_scene(p, d, &cab.id, View::Front, None, false);
+        scene
+            .shapes
+            .retain(|shape| !matches!(shape, Shape::Text { .. }));
+        scene_in(&mut w.content, &scene, [42., top, 180., 75.]);
+        let mut step_y = top - 5.;
+        if let Some(assembly) = sheet.assembly {
+            step_y = flow_text(
+                &mut w.content,
+                245.,
+                step_y,
+                9.,
+                &format!(
+                    "Assembled carcass: {} x {} x {}",
+                    measure(assembly.width),
+                    measure(assembly.carcass_height),
+                    measure(assembly.depth)
+                ),
+                99,
+            );
+            let order = assembly
+                .steps
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| !s.trim().is_empty())
+                .filter_map(|(stage, step)| {
+                    steps
+                        .iter()
+                        .position(|s| s == step)
+                        .map(|i| format!("{}:S{}", stage + 1, i + 1))
+                })
+                .collect::<Vec<_>>()
+                .join(" > ");
+            flow_text(
+                &mut w.content,
+                245.,
+                step_y - 8.,
+                10.,
+                &format!(
+                    "Assembly order: {}. Use the shared step instructions.",
+                    order
+                ),
+                88,
+            );
+        }
+        w.y = top - 85.;
+        let mut hardware = std::collections::BTreeMap::<&str, (&HardwareUse, u32)>::new();
+        for usage in &sheet.hardware {
+            let entry = hardware.entry(&usage.hardware_id).or_insert((usage, 0));
+            entry.1 += usage.quantity;
+        }
+        if !hardware.is_empty() {
+            w.paragraph(&format!(
+                "Hardware: {}.",
+                hardware
+                    .values()
+                    .map(|(usage, quantity)| format!(
+                        "{} x{}",
+                        p.hardware
+                            .iter()
+                            .find(|h| h.id == usage.hardware_id)
+                            .map(|h| h.name.as_str())
+                            .unwrap_or("Selected hardware"),
+                        quantity
+                    ))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ));
+        }
+        for (usage, _) in hardware.values() {
+            let selected = p.hardware.iter().find(|h| h.id == usage.hardware_id);
+            if let Some(profile) = selected.and_then(|h| h.slide.as_ref()) {
+                let metric = |v| format_measurement(v, MeasurementKind::MetricCritical);
+                w.paragraph(&format!("Slide: inside-width deduction {}; drawer length {}; minimum depth {}; side thickness {} to {}; rear notch {} x {}; hook bore diameter {} / depth {}. Use the selected maker template.", metric(profile.inside_width_deduction), metric(profile.drawer_length), metric(profile.minimum_depth), metric(profile.min_side_thickness), metric(profile.max_side_thickness), metric(profile.notch_width), metric(profile.notch_height), metric(profile.hook_diameter), metric(profile.hook_depth)));
+            }
+            if let Some(profile) = selected.and_then(|h| h.hinge.as_ref()) {
+                let metric = |v| format_measurement(v, MeasurementKind::MetricCritical);
+                w.paragraph(&format!("Hinge: overlay {}; cup diameter {} / depth {}; cup center from edge {}; screw spacing {} / offset {}; opening {} degrees.", measure(profile.overlay), metric(profile.cup_diameter), metric(profile.cup_depth), metric(profile.cup_center_from_edge), metric(profile.screw_spacing), metric(profile.screw_offset), profile.opening_degrees));
+            }
+        }
+        if !sheet.openings.is_empty() {
+            w.table(
+                &[
+                    "Opening / P keys (cabinet prefix applies)",
+                    "Clear W x H / visible front W x H",
+                    "Drawer inside / outside W / box H",
+                ],
+                &[280., 235., 205.],
+                sheet
+                    .openings
+                    .iter()
+                    .enumerate()
+                    .map(|(i, opening)| {
+                        let keys = d
+                            .parts
+                            .iter()
+                            .filter(|part| {
+                                part.cabinet_id == cab.id && part.id.contains(&opening.front_id)
+                            })
+                            .flat_map(|part| {
+                                (1..=part.quantity.max(1)).filter_map(|n| aliases.part(&part.id, n))
+                            })
+                            .map(|key| key.strip_prefix(&format!("{}-", label)).unwrap_or(key))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        let metric = |v: Option<Length>| {
+                            v.map(|v| format_measurement(v, MeasurementKind::MetricCritical))
+                                .unwrap_or_else(|| "n/a".into())
+                        };
+                        vec![
+                            format!("{}: {}", i + 1, keys),
+                            format!(
+                                "{} x {} clear\n{} x {} front",
+                                measure(opening.width),
+                                measure(opening.height),
+                                measure(opening.front_width),
+                                measure(opening.front_height)
+                            ),
+                            format!(
+                                "{} / {} / {}",
+                                metric(opening.drawer_inside_width),
+                                metric(opening.drawer_outside_width),
+                                metric(opening.drawer_box_height)
+                            ),
+                        ]
+                    })
+                    .collect(),
+            );
+        }
+        let materials = &p.materials;
+        w.paragraph(&format!("Part keys below carry the {}- prefix. Material M keys, grain, machining N notes and assembly S steps use the shared guide. Sizes are raw = finished unless stated; T = thickness.", label));
+        let mut part_rows = Vec::new();
+        for chunk in &sheet.chunks {
+            let rows: Vec<_> = chunk
+                .grouped_parts()
+                .into_iter()
+                .enumerate()
+                .map(|(index, item)| {
+                    let part = item.part;
+                    let mut members = std::collections::BTreeMap::<String, Vec<String>>::new();
+                    for source in &item.sources {
+                        members
+                            .entry(
+                                source
+                                    .name
+                                    .replace("independent kick plate ", "")
+                                    .replace("drawer front ", "front "),
+                            )
+                            .or_default()
+                            .extend((1..=source.quantity.max(1)).filter_map(|n| {
+                                aliases.part(&source.id, n).map(|key| {
+                                    key.strip_prefix(&format!("{}-", label))
+                                        .unwrap_or(key)
+                                        .to_owned()
+                                })
+                            }));
+                    }
+                    let members = members
+                        .into_iter()
+                        .map(|(name, keys)| format!("{}: {}", name, keys.join(", ")))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    let members = if index == 0 {
+                        format!("{}\n{}", chunk.title.to_uppercase(), members)
+                    } else {
+                        members
+                    };
+                    let material = materials
+                        .iter()
+                        .position(|m| m.id == part.material_id)
+                        .map(|i| format!("M{}", i + 1))
+                        .unwrap_or_else(|| "Unknown material".into());
+                    let mut dimensions = format!(
+                        "{}; T {}; {}\n{} x {}",
+                        material,
+                        measure(part.thickness),
+                        grain_key(part.grain, part.allow_rotation),
+                        measure(part.width),
+                        measure(part.length)
+                    );
+                    if part.width != part.finished_width || part.length != part.finished_length {
+                        dimensions.push_str(&format!(
+                            " raw\n{} x {} finished",
+                            measure(part.finished_width),
+                            measure(part.finished_length)
+                        ));
+                    }
+                    let machining = part
+                        .machining
+                        .iter()
+                        .map(|m| {
+                            let note = notes
+                                .iter()
+                                .position(|note| note == &m.note)
+                                .map(|n| format!(" [N{}]", n + 1))
+                                .unwrap_or_default();
+                            format!(
+                                "{} / {}: {}, {}; {} x {} x {}{}",
+                                m.kind,
+                                m.face,
+                                measure(m.x),
+                                measure(m.y),
+                                measure(m.width),
+                                measure(m.length),
+                                measure(m.depth),
+                                note
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    vec![
+                        members,
+                        dimensions,
+                        if machining.is_empty() {
+                            "No machining specified".into()
+                        } else {
+                            machining
+                        },
+                    ]
+                })
+                .collect();
+            part_rows.extend(rows);
+        }
+        w.table(
+            &[
+                "Chunk / part / physical keys",
+                "Material; T; grain / W x L",
+                "Machining: reference face; x/y; W x L x D",
+            ],
+            &[190., 160., 370.],
+            part_rows,
+        );
+        let mut checks = std::collections::BTreeMap::<String, Vec<String>>::new();
+        for check in &sheet.local_checks {
+            if let Some((context, message)) = check.rsplit_once(": ") {
+                checks
+                    .entry(message.into())
+                    .or_default()
+                    .push(context.replace(&format!("{} ", cab.name), ""));
+            } else {
+                checks.entry(check.clone()).or_default();
+            }
+        }
+        for (message, contexts) in checks {
+            w.paragraph(&format!(
+                "LOCAL CHECK - {}{}{}",
+                contexts.join("; "),
+                if contexts.is_empty() { "" } else { ": " },
+                message
+            ));
+        }
+        // Keep drawings together with their cabinet dimensions, rather than spending a mostly blank page per detail.
+        w.ensure(175.);
+        w.section("Joint and drawer details");
+        let top = w.y;
+        for (index, (title, selector)) in [
+            ("Bottom rabbet", "rabbet"),
+            ("Back groove", "groove"),
+            ("Drawer detail", "drawer"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let x = 36. + index as f64 * 240.;
+            bold_at(&mut w.content, x + 4., top, 10., title);
+            let found = sheet
+                .chunks
+                .iter()
+                .flat_map(|chunk| &chunk.parts)
+                .find_map(|item| {
+                    let part = item.part;
+                    match selector {
+                        "rabbet" | "groove"
+                            if part.role.to_ascii_lowercase().contains("case-side") =>
+                        {
+                            part.machining
+                                .iter()
+                                .find(|m| m.kind.to_ascii_lowercase().contains(selector))
+                                .map(|m| (part, Some(m)))
+                        }
+                        "drawer" if part.role == "drawer-side" => Some((part, None)),
+                        _ => None,
+                    }
+                });
+            if let Some((part, machining)) = found {
+                text_at(
+                    &mut w.content,
+                    x + 4.,
+                    top - 14.,
+                    9.,
+                    aliases.part(&part.id, 1).unwrap_or("part"),
+                );
+                let mut scene = machining
+                    .map(|m| crate::build_packet::joint_scene(part, m))
+                    .unwrap_or_else(|| {
+                        let mut scene = drawing::Scene::new(220., 130.);
+                        if let Some(groove) = part.machining.iter().find(|m| m.kind == "groove") {
+                            let span = groove.x + groove.width + part.thickness * 2;
+                            let scale = (180. / span.inches().max(0.01))
+                                .min(72. / part.thickness.inches().max(0.01));
+                            scene.rect(
+                                20.,
+                                45.,
+                                span.inches() * scale,
+                                part.thickness.inches() * scale,
+                                "Drawer side section".into(),
+                                None,
+                                "#d5d9d8",
+                            );
+                            scene.rect(
+                                20. + groove.x.inches() * scale,
+                                45.,
+                                groove.width.inches() * scale,
+                                groove.depth.inches() * scale,
+                                "Recorded bottom groove".into(),
+                                None,
+                                "#ffffff",
+                            );
+                        }
+                        scene
+                    });
+                scene
+                    .shapes
+                    .retain(|shape| !matches!(shape, Shape::Text { .. }));
+                scene.width = 220.;
+                scene.height = 130.;
+                scene_in(&mut w.content, &scene, [x + 4., top - 22., 228., 80.]);
+                let dimensions = if let Some(m) = machining {
+                    format!(
+                        "T {}; cut depth {}\n{} edge offset {}; cut {}\nRuns {} along part; inside face",
+                        measure(part.thickness),
+                        measure(m.depth),
+                        if selector == "rabbet" {
+                            "Bottom"
+                        } else {
+                            "Rear"
+                        },
+                        measure(if selector == "rabbet" { m.y } else { m.x }),
+                        measure(if selector == "rabbet" {
+                            m.length
+                        } else {
+                            m.width
+                        }),
+                        measure(if selector == "rabbet" {
+                            m.width
+                        } else {
+                            m.length
+                        })
+                    )
+                } else if let Some(groove) = part.machining.iter().find(|m| m.kind == "groove") {
+                    format!(
+                        "Side T {}; groove W {} / depth {}\nBottom edge offset {}; runs {}\nInside face; see box and hook datums above",
+                        measure(part.thickness),
+                        measure(groove.width),
+                        measure(groove.depth),
+                        measure(groove.x),
+                        measure(groove.length)
+                    )
+                } else {
+                    "No groove specified".into()
+                };
+                flow_text(&mut w.content, x + 4., top - 112., 9., &dimensions, 44);
+            } else {
+                text_at(&mut w.content, x + 4., top - 20., 9., "Not applicable");
+            }
+        }
+        w.y = top - 160.;
+        w.finish();
+    }
 }
 pub(super) fn csv_summaries(
     p: &Project,
@@ -544,7 +1026,7 @@ pub(super) fn csv_summaries(
     }
     write_csv(
         dir,
-        "shop-summary.csv",
+        "stock-allocation-reference.csv",
         vec![
             "section",
             "material_id",
@@ -573,23 +1055,40 @@ pub(super) fn csv_summaries(
         for batch in &group.batches {
             for member in &batch.members {
                 let part = member.part;
-                rows.push(vec![
-                    "allocated".into(),
-                    group.material.id.clone(),
-                    group.material.name.clone(),
-                    group.thickness.to_string(),
-                    batch.width.to_string(),
-                    batch.length.to_string(),
-                    batch.finished_width.to_string(),
-                    batch.finished_length.to_string(),
-                    member.quantity.to_string(),
-                    workshop::grain_label(batch.grain, batch.allow_rotation).into(),
-                    part.id.clone(),
-                    part.name.clone(),
-                    workshop::cabinet_name(p, part).into(),
+                let mut append_row = |status: &str, quantity: u32, maps: String, reason: String| {
+                    if quantity == 0 {
+                        return;
+                    }
+                    rows.push(vec![
+                        status.into(),
+                        group.material.id.clone(),
+                        group.material.name.clone(),
+                        group.thickness.to_string(),
+                        batch.width.to_string(),
+                        batch.length.to_string(),
+                        batch.finished_width.to_string(),
+                        batch.finished_length.to_string(),
+                        quantity.to_string(),
+                        workshop::grain_label(batch.grain, batch.allow_rotation).into(),
+                        part.id.clone(),
+                        part.name.clone(),
+                        workshop::cabinet_name(p, part).into(),
+                        maps,
+                        reason,
+                    ]);
+                };
+                append_row(
+                    "allocated",
+                    member.allocated_quantity,
                     member.plan_ids.join("; "),
                     String::new(),
-                ]);
+                );
+                append_row(
+                    "scheduled",
+                    member.schedule_only_quantity,
+                    String::new(),
+                    "Scheduled without exact measured-stock placement geometry".into(),
+                );
             }
         }
     }
@@ -681,97 +1180,62 @@ pub(super) fn hardwood_reference(p: &Project, s: &WorkshopSummary<'_>, pages: &m
     w.finish();
 }
 
-/// A compact, named front view index before the manufacturing lists.
-pub(super) fn cabinet_overview(p: &Project, d: &Design, pages: &mut Vec<String>) {
-    let cabinets: Vec<_> = p
-        .rooms
-        .iter()
-        .flat_map(|room| {
-            room.runs
-                .iter()
-                .flat_map(move |run| run.cabinets.iter().map(move |cabinet| (room, run, cabinet)))
-        })
-        .collect();
-    for (sheet, chunk) in cabinets.chunks(4).enumerate() {
-        let mut c = page(
-            p,
-            &format!("Cabinet names and front elevations - {}", sheet + 1),
-        );
-        text_at(
-            &mut c,
-            36.,
-            532.,
-            9.,
-            "Match these names and cabinet labels to the grouped cut list. Front views show the planned drawers and doors.",
-        );
-        for (index, (room, run, cabinet)) in chunk.iter().enumerate() {
-            let x = 36. + (index % 2) as f64 * 366.;
-            let top = 513. - (index / 2) as f64 * 232.;
-            c.push_str(&format!(
-                "0.95 0.96 0.95 rg 0.77 0.82 0.80 RG {x:.2} {:.2} 354 222 re B\n",
-                top - 222.
-            ));
-            overview_text(&mut c, x + 8., top - 17., 12., &cabinet.name, 52, 2);
-            overview_text(
-                &mut c,
-                x + 8.,
-                top - 47.,
-                8.,
-                &format!("{} / {} / face {}", room.name, run.name, cabinet.row + 1),
-                78,
-                1,
-            );
-            overview_text(
-                &mut c,
-                x + 8.,
-                top - 61.,
-                9.,
-                &format!(
-                    "W {} x H {} x D {}",
-                    cabinet.width.display(),
-                    cabinet.height.display(),
-                    cabinet.depth.display()
-                ),
-                68,
-                1,
-            );
-            let mut scene = drawing::cabinet_scene(p, d, &cabinet.id, View::Front, None, false);
-            scene
-                .shapes
-                .retain(|shape| !matches!(shape, Shape::Text { .. }));
-            scene_in(&mut c, &scene, [x + 8., top - 69., 338., 130.]);
-            overview_text(
-                &mut c,
-                x + 8.,
-                top - 213.,
-                7.,
-                &format!("Cabinet label: {}", cabinet.id),
-                90,
-                1,
-            );
-        }
-        pages.push(c);
-    }
-}
-fn overview_text(
-    c: &mut String,
-    x: f64,
-    y: f64,
-    size: f64,
-    text: &str,
-    width: usize,
-    limit: usize,
-) {
-    // An ASCII Helvetica glyph can be slightly wider than one em (@).
-    // Use a conservative width bound so wide names cannot enter the next card.
-    let width = width.min((338. / (size * 1.02)).floor().max(4.) as usize);
-    let lines = wrap(&plain(text), width);
-    for (i, line) in lines.iter().take(limit).enumerate() {
-        let shown = if i + 1 == limit && lines.len() > limit {
-            format!("{}...", &line[..line.len().min(width.saturating_sub(3))])
-        } else {
-            line.clone()
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dense_map_draws_every_placement_after_its_key_column_fills() {
+        use crate::cutting::{CutPlan, Placement, StockPlan};
+        let project = crate::defaults::demo_project();
+        let mut design = crate::application::calculate_safely(&project);
+        design.parts.truncate(1);
+        design.parts[0].quantity = 40;
+        let aliases = AliasMap::new(&project, &design);
+        let part = &design.parts[0];
+        let placements = (0..40)
+            .map(|i| Placement {
+                part_id: part.id.clone(),
+                instance: i + 1,
+                x: Length::inch(i64::from(i % 8) * 6, 1),
+                y: Length::inch(i64::from(i / 8) * 8, 1),
+                width: Length::inch(6, 1),
+                length: Length::inch(8, 1),
+                rotated: false,
+            })
+            .collect();
+        let cuts = CutPlan {
+            project_id: project.id.clone(),
+            revision: project.revision,
+            sheets: vec![StockPlan {
+                id: "dense-map".into(),
+                stock_id: "stock".into(),
+                material_id: part.material_id.clone(),
+                width: Length::inch(48, 1),
+                length: Length::inch(96, 1),
+                thickness: part.thickness,
+                existing: false,
+                placements,
+                cuts: vec![],
+                leftovers: vec![],
+                waste_area: 0.,
+            }],
+            boards: vec![],
+            schedule_only: vec![],
+            exclusions: vec![],
+            issues: vec![],
         };
-        text_at(c, x, y - i as f64 * (size + 2.), size, &shown);
+        let mut pages = vec![];
+        map_pages(&project, &cuts, &aliases, &mut pages);
+        assert!(pages.len() > 1, "Dense map needs paired key pages");
+        assert_eq!(
+            pages[0].matches(" re S\n").count(),
+            41,
+            "All forty placement rectangles plus the stock border must be drawn"
+        );
+        let text = pages.concat();
+        for (_, _, alias) in aliases.part_rows() {
+            assert!(text.contains(alias), "Missing physical key {alias}");
+        }
     }
 }

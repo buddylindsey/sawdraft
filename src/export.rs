@@ -1,5 +1,5 @@
 use crate::{
-    cutting::{CutAxis, CutPlan},
+    cutting::CutPlan,
     drawing::{self, Scene, Shape, View},
     estimate::Estimate,
     model::*,
@@ -130,8 +130,8 @@ fn page(p: &Project, title: &str) -> String {
     let title_size = (720. / (shown_title.len().max(1) as f64 * 0.54)).min(17.);
     text_at(&mut c, 36., 575., title_size, &shown_title);
     let metadata = format!(
-        "{} | project {} | revision {} | inches | verify scale: drawings are not templates",
-        p.name, p.id, p.revision
+        "{} | revision {} | snapshot | drawings are not full-size templates",
+        p.name, p.revision
     );
     let meta_size = (720. / (plain(&metadata).len().max(1) as f64 * 0.51)).min(9.);
     text_at(&mut c, 36., 555., meta_size, &metadata);
@@ -340,7 +340,7 @@ fn retire_cut_sequence(dir: &Path) -> Result<(), String> {
 }
 mod scoped;
 mod shop;
-pub use scoped::{ReportScope, export_allocation, export_scoped_plan};
+pub use scoped::{ReportScope, export_allocation, export_project_scope, export_scoped_plan};
 /// Full shop output remains available to CLI and existing callers.
 pub fn export_all(
     p: &Project,
@@ -349,7 +349,7 @@ pub fn export_all(
     e: &Estimate,
     dir: &Path,
 ) -> Result<Vec<PathBuf>, String> {
-    export_all_with_options(p, d, cuts, e, dir, true)
+    export_all_with_options(p, d, cuts, e, dir, false)
 }
 /// Export current shared calculations; detailed part/machining pages are an explicit choice.
 pub fn export_all_with_options(
@@ -359,6 +359,31 @@ pub fn export_all_with_options(
     e: &Estimate,
     dir: &Path,
     detailed_parts: bool,
+) -> Result<Vec<PathBuf>, String> {
+    let aliases = crate::build_packet::AliasMap::new(p, d);
+    export_with_context(
+        p,
+        d,
+        cuts,
+        e,
+        dir,
+        detailed_parts,
+        &aliases,
+        &p.id,
+        &crate::project_work::source_basis(p),
+    )
+}
+#[allow(clippy::too_many_arguments)]
+fn export_with_context(
+    p: &Project,
+    d: &Design,
+    cuts: &CutPlan,
+    e: &Estimate,
+    dir: &Path,
+    detailed_parts: bool,
+    aliases: &crate::build_packet::AliasMap,
+    scope_id: &str,
+    current_basis: &str,
 ) -> Result<Vec<PathBuf>, String> {
     if cuts.project_id != p.id
         || e.project_id != p.id
@@ -436,7 +461,7 @@ pub fn export_all_with_options(
     )?;
     write_csv(
         dir,
-        "purchases.csv",
+        "purchase-plan-reference.csv",
         vec![
             "item_id",
             "kind",
@@ -708,247 +733,246 @@ pub fn export_all_with_options(
         p,
         &mut out,
     )?;
+    write_csv(
+        dir,
+        "aliases.csv",
+        vec!["kind", "native_id", "instance", "label"],
+        aliases
+            .cabinet_rows()
+            .filter(|(id, _)| p.cabinet(id).is_some())
+            .map(|(id, label)| vec!["cabinet".into(), id.into(), String::new(), label.into()])
+            .chain(
+                aliases
+                    .part_rows()
+                    .filter(|(id, _, _)| d.parts.iter().any(|part| part.id == *id))
+                    .map(|(id, n, label)| {
+                        vec!["part".into(), id.into(), n.to_string(), label.into()]
+                    }),
+            )
+            .collect(),
+        p,
+        &mut out,
+    )?;
+    let procurement = crate::project_work::procurement(p, d, cuts, e, scope_id);
+    write_csv(
+        dir,
+        "procurement-summary.csv",
+        vec![
+            "name",
+            "unit",
+            "required",
+            "confirmed_available",
+            "pending",
+            "physical_shortage",
+            "still_to_order",
+            "surplus",
+            "packages_to_purchase",
+            "remaining_cost_cents",
+            "confirmed",
+        ],
+        procurement
+            .rows
+            .iter()
+            .map(|r| {
+                vec![
+                    r.name.clone(),
+                    crate::project_work::supply_unit(&r.basis).into(),
+                    r.required.to_string(),
+                    r.confirmed_available.to_string(),
+                    r.pending.to_string(),
+                    r.physical_shortage.to_string(),
+                    r.to_order.to_string(),
+                    r.surplus.to_string(),
+                    r.purchase_quantity.to_string(),
+                    optional(r.net_cost_cents),
+                    r.recorded.to_string(),
+                ]
+            })
+            .collect(),
+        p,
+        &mut out,
+    )?;
+    let purchase_path = dir.join("purchases.csv");
+    fs::copy(dir.join("procurement-summary.csv"), &purchase_path).map_err(|e| e.to_string())?;
+    out.push(purchase_path);
     let mut pages = vec![];
-    shop::shopping_pages(p, e, &workshop, &mut pages);
-    shop::cabinet_overview(p, d, &mut pages);
+    let mut intro=vec![format!("{} cabinets | source basis {} | revision {}",p.rooms.iter().flat_map(|r|&r.runs).map(|r|r.cabinets.len()).sum::<usize>(),current_basis,p.revision),"Design / Buy / Cut / Build. This packet is a dated design and status snapshot; exporting does not record an order, receipt, cut or assembly.".into()];
+    match &p.workshop_handoff {
+        Some(h) => intro.push(format!(
+            "Workshop basis recorded at revision {}: {}. {} unresolved checks at handoff.",
+            h.recorded_revision,
+            if h.source_basis == current_basis {
+                "source current"
+            } else {
+                "SOURCE CHANGED - inspect changed instructions and started work"
+            },
+            h.unresolved_checks.len()
+        )),
+        None => intro.push("Workshop basis NOT RECORDED - current design preview.".into()),
+    }
+    intro.extend(p.rooms.iter().flat_map(|room| {
+        room.runs.iter().flat_map(move |run| {
+            run.cabinets.iter().map(move |c| {
+                format!(
+                    "{} {} | {} / {} | W {} x H {} x D {}",
+                    aliases.cabinet(&c.id).unwrap_or("X00"),
+                    c.name,
+                    room.name,
+                    run.name,
+                    c.width.display(),
+                    c.height.display(),
+                    c.depth.display()
+                )
+            })
+        })
+    }));
+    table_pages(
+        p,
+        "Design - cabinet schedule and instruction basis",
+        intro,
+        &mut pages,
+    );
     for room in &p.rooms {
         for run in &room.runs {
-            for row in 0..=if run.kind == RunKind::Island { 1 } else { 0 } {
+            for face in 0..=if run.kind == RunKind::Island { 1 } else { 0 } {
                 scene_page(
                     p,
-                    &format!("Elevation: {} / {} / face {}", room.name, run.name, row + 1),
-                    &drawing::elevation_scene(p, d, &run.id, row, None, true),
+                    &format!("Design - {} / {} / face {}", room.name, run.name, face + 1),
+                    &drawing::elevation_scene(p, d, &run.id, face, None, true),
                     &mut pages,
                 );
-            }
-        }
-    }
-    shop::blank_pages(p, &workshop, &mut pages);
-    let mut summary = vec![format!("{} - revision {}. {} allocated blanks; {} unreleased blanks.", p.name, p.revision, workshop.allocated_blanks, workshop.unallocated_blanks), "Review these checks before buying or cutting. The preceding summary covers allocated work only when the plan is incomplete. Printed diagrams are explanatory, not full-size machining templates.".into()];
-    summary.extend(
-        e.missing_prices
-            .iter()
-            .map(|s| format!("MISSING PRICE: {s}")),
-    );
-    summary.extend(e.issues.iter().map(|s| format!("ISSUE: {s}")));
-    summary.extend(
-        d.issues
-            .iter()
-            .map(|i| format!("{:?} {}: {}", i.severity, i.entity_id, i.message)),
-    );
-    summary.extend(
-        cuts.exclusions
-            .iter()
-            .map(|x| format!("EXCLUDED {} x{}: {}", x.part_id, x.quantity, x.reason)),
-    );
-    table_pages(p, "Pricing and construction checks", summary, &mut pages);
-    let mut batch_index = 0;
-    for stock in plans {
-        if let Some(batch) = workshop.stock_batches.get(batch_index)
-            && batch
-                .plans
-                .first()
-                .is_some_and(|first| first.id == stock.id)
-        {
-            shop::stock_section(p, batch, &mut pages);
-            batch_index += 1;
-        }
-        let mut scene = Scene::new(stock.width.inches() + 10., stock.length.inches() + 10.);
-        scene.rect(
-            5.,
-            5.,
-            stock.width.inches(),
-            stock.length.inches(),
-            String::new(),
-            None,
-            "#f3efe7",
-        );
-        for (index, part) in stock.placements.iter().enumerate() {
-            scene.rect(
-                5. + part.x.inches(),
-                5. + stock.length.inches() - part.y.inches() - part.length.inches(),
-                part.width.inches(),
-                part.length.inches(),
-                format!("{}", index + 1),
-                Some(part.part_id.clone()),
-                "#e2d2b4",
-            );
-            scene.text(
-                5. + part.x.inches() + part.width.inches() / 2.,
-                5. + stock.length.inches() - part.y.inches() - part.length.inches() / 2.,
-                format!("{}", index + 1),
-                (part.width.inches().min(part.length.inches()) * 0.7).clamp(0.7, 2.5),
-            );
-        }
-        scene.text(
-            5.,
-            stock.length.inches() + 8.,
-            "(0,0) reference at lower left; numbered blanks match the part-label legend",
-            1.0,
-        );
-        for cut in &stock.cuts {
-            match cut.axis {
-                CutAxis::Rip => scene.line(
-                    5. + cut.position.inches(),
-                    5. + stock.length.inches() - cut.start.inches(),
-                    5. + cut.position.inches(),
-                    5. + stock.length.inches() - cut.end.inches(),
-                ),
-                CutAxis::Crosscut => scene.line(
-                    5. + cut.start.inches(),
-                    5. + stock.length.inches() - cut.position.inches(),
-                    5. + cut.end.inches(),
-                    5. + stock.length.inches() - cut.position.inches(),
-                ),
-            }
-        }
-        scene_page(
-            p,
-            &format!(
-                "Cut layout {} | {} | {} x {} x {} | {}",
-                stock.id,
-                stock.material_id,
-                stock.width,
-                stock.length,
-                stock.thickness,
-                if stock.existing {
-                    "existing stock"
-                } else {
-                    "new purchase"
-                }
-            ),
-            &scene,
-            &mut pages,
-        );
-        let mut lines = vec![format!(
-            "Stock map {} / {}. Match each drawing number to its part name and label below. Raw blank dimensions are width x length; reference coordinates start at the stock's lower-left corner.",
-            stock.id, stock.stock_id
-        )];
-        lines.extend(stock.placements.iter().enumerate().map(|(i, part)| {
-            format!(
-                "Layout {} = {} / {} / LABEL {} #{}: {} x {} at ({}, {}); rotation {}",
-                i + 1,
-                d.parts
-                    .iter()
-                    .find(|p| p.id == part.part_id)
-                    .map(|p| p.name.as_str())
-                    .unwrap_or("Blank"),
-                d.parts
-                    .iter()
-                    .find(|part_def| part_def.id == part.part_id)
-                    .map(|part_def| crate::workshop::cabinet_name(p, part_def))
-                    .unwrap_or("Run component"),
-                part.part_id,
-                part.instance,
-                part.width,
-                part.length,
-                part.x,
-                part.y,
-                part.rotated
-            )
-        }));
-        lines.extend(stock.leftovers.iter().map(|r|format!("Planned reusable remainder {} x {} at ({}, {}); do not add to physical stock until cut.",r.width,r.length,r.x,r.y)));
-        table_pages(
-            p,
-            &format!("Map labels and remnants: {}", stock.id),
-            lines,
-            &mut pages,
-        );
-    }
-    for room in &p.rooms {
-        scene_page(
-            p,
-            &format!("Room plan: {}", room.name),
-            &drawing::plan_scene(p, d, &room.id, None, true),
-            &mut pages,
-        );
-        for run in &room.runs {
-            for cabinet in &run.cabinets {
-                let views = if detailed_parts {
-                    View::ALL.to_vec()
-                } else {
-                    vec![View::Front, View::Section]
-                };
-                for view in views {
-                    scene_page(
+                if let Some(chain) = crate::clearance::width_chain(
+                    p,
+                    &run.id,
+                    face,
+                    crate::measure::Length::ZERO,
+                    room.ceiling,
+                ) {
+                    let mut lines=vec![format!("Measured {} | union occupied {} | unallocated {}",chain.measured.display(),chain.occupied.display(),chain.remaining.display()),"Fitting allowance is a TOTAL RIGHT-END reserve. Shared filler/operating space is counted once. Raw stile scribe/milling stock is extra cut stock; preserve recorded installed reservations.".into()];
+                    lines.extend(chain.terms.iter().map(|t| {
+                        format!(
+                            "{} | {} to {} | {}",
+                            t.name,
+                            t.start.display(),
+                            t.end.display(),
+                            (t.end - t.start).display()
+                        )
+                    }));
+                    lines.extend(chain.conflicts);
+                    table_pages(
                         p,
-                        &format!("{} | {} | {}", cabinet.name, cabinet.id, view.label()),
-                        &drawing::cabinet_scene(p, d, &cabinet.id, view, None, true),
+                        &format!(
+                            "Design - width reconciliation / {} / face {}",
+                            run.name,
+                            face + 1
+                        ),
+                        lines,
                         &mut pages,
                     );
                 }
-                let mut notes = vec![format!(
-                    "Cabinet {}: {} wide x {} high x {} deep to frame plane",
-                    cabinet.id, cabinet.width, cabinet.height, cabinet.depth
-                )];
-                if let Some(a) = d.assemblies.iter().find(|a| a.cabinet_id == cabinet.id) {
-                    notes.extend(
-                        a.steps
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, s)| !s.is_empty())
-                            .map(|(i, s)| format!("{}. {s}", i + 1)),
-                    );
-                }
-                for part in d.parts.iter().filter(|part| {
-                    part.cabinet_id == cabinet.id || part.shared_with.contains(&cabinet.id)
-                }) {
-                    notes.push(format!(
-                        "Step {} | {} x{} {} | {} | raw {} x {} x {} | finished {} x {} | {}",
-                        part.assembly_step,
-                        part.id,
-                        part.quantity,
-                        part.name,
-                        status(part, cuts),
-                        part.width,
-                        part.length,
-                        part.thickness,
-                        part.finished_width,
-                        part.finished_length,
-                        if detailed_parts {
-                            part.notes.join("; ")
-                        } else {
-                            String::new()
-                        }
-                    ));
-                }
-                table_pages(
-                    p,
-                    &format!("Assembly and parts: {}", cabinet.name),
-                    notes,
-                    &mut pages,
-                );
             }
         }
     }
+    let mut buy=vec![format!("Estimated REMAINING purchase cost: {} {}. Requirements and confirmations belong to this named scope.",p.currency,procurement.total_cost_cents.map(|c|format!("{:.2}",c as f64/100.)).unwrap_or_else(||format!("{:.2} known; INCOMPLETE",procurement.known_cost_cents as f64/100.))),"Required is gross demand. Available is checked existing supply plus receipts. Pending is ordered but not received. Still to order deducts both. Catalog stock alone is not confirmed on hand.".into()];
+    buy.push(format!("TOTAL TO BUY: {:.0} sheets | {:.2} hardwood board ft | {:.0} measured boards (whole packages included; see separate material/thickness rows)",procurement.rows.iter().filter(|r|matches!(r.basis,SupplyBasis::Sheet{..})).map(|r|r.purchase_coverage).sum::<f64>().max(0.),procurement.rows.iter().map(|r|r.purchase_board_feet).sum::<f64>().max(0.),procurement.rows.iter().filter(|r|matches!(r.basis,SupplyBasis::Board{..})).map(|r|r.purchase_coverage).sum::<f64>().max(0.)));
+    for r in &procurement.rows {
+        buy.push(crate::project_work::purchase_instruction(r));
+        match &r.basis {
+            SupplyBasis::BulkBoardFeet {
+                rough_thickness, ..
+            } => buy.push(format!(
+                "  Rough thickness {} | price per board ft {} {}",
+                rough_thickness.display(),
+                p.currency,
+                r.unit_price_cents
+                    .map(|c| format!("{:.2}", c as f64 / 100.))
+                    .unwrap_or_else(|| "UNKNOWN".into())
+            )),
+            SupplyBasis::Sheet {
+                thickness,
+                width,
+                length,
+                ..
+            } => buy.push(format!(
+                "  {} thick | {} x {} sheet",
+                thickness.display(),
+                width.display(),
+                length.display()
+            )),
+            SupplyBasis::Board {
+                rough_thickness,
+                width,
+                length,
+                ..
+            } => buy.push(format!(
+                "  {} rough | {} x {} board | {:.2} board ft to buy",
+                rough_thickness.display(),
+                width.display(),
+                length.display(),
+                r.purchase_board_feet
+            )),
+            SupplyBasis::Hardware { .. } => {}
+        }
+
+        buy.push(format!(
+            "{} | {} | required {:.2} | available {:.2} | pending {:.2} | STILL TO ORDER {:.2}",
+            r.name,
+            crate::project_work::supply_unit(&r.basis),
+            r.required,
+            r.confirmed_available,
+            r.pending,
+            r.to_order
+        ));
+        buy.push(format!("  Not yet available {:.2} | surplus incl. orders {:.2} | estimated remaining {} {} | {}",r.physical_shortage,r.surplus,p.currency,r.net_cost_cents.map(|c|format!("{:.2}",c as f64/100.)).unwrap_or_else(||"unknown".into()),if r.recorded{"confirmation recorded"}else{"supply UNCONFIRMED"}));
+        if r.minimum_blank_length > crate::measure::Length::ZERO {
+            buy.push(format!("  Usable blanks up to {} wide x {} long. Board-foot coverage is estimated; not an exact board layout.",r.minimum_blank_width.display(),r.minimum_blank_length.display()));
+        }
+    }
+    for record in p.material_records.iter().filter(|r| r.scope_id == scope_id) {
+        buy.push(format!(
+            "Confirmation at revision {}: {}",
+            record.recorded_revision, record.source
+        ));
+    }
+    buy.extend(procurement.issues.iter().cloned());
+    table_pages(
+        p,
+        "Buy - requirements, available supply and remaining orders",
+        buy,
+        &mut pages,
+    );
+    shop::blank_pages_with_aliases(p, &workshop, aliases, &mut pages);
+    shop::map_pages(p, cuts, aliases, &mut pages);
+    shop::build_pages(p, d, aliases, &mut pages);
     if detailed_parts {
+        shop::hardwood_reference(p, &workshop, &mut pages);
         for part in &d.parts {
             scene_page(
                 p,
-                &format!("Part {} | {} | {}", part.id, part.name, status(part, cuts)),
+                &format!(
+                    "Technical - {} / {}",
+                    aliases.part(&part.id, 1).unwrap_or("unlabeled"),
+                    part.name
+                ),
                 &drawing::part_scene(p, d, &part.id, true),
                 &mut pages,
             );
-            if !part.machining.is_empty() {
-                table_pages(
-                    p,
-                    &format!("Machining: {}", part.id),
-                    part.machining
-                        .iter()
-                        .map(|m| {
-                            format!(
-                                "{} | face {} | x {} y {} | width {} length {} depth {} | {}",
-                                m.kind, m.face, m.x, m.y, m.width, m.length, m.depth, m.note
-                            )
-                        })
-                        .collect(),
-                    &mut pages,
-                );
-            }
         }
+        table_pages(
+            p,
+            "Technical - full checks",
+            d.issues
+                .iter()
+                .map(|i| {
+                    format!(
+                        "{:?} {} / {}: {}",
+                        i.severity, i.entity_id, i.field, i.message
+                    )
+                })
+                .collect(),
+            &mut pages,
+        );
     }
-    shop::hardwood_reference(p, &workshop, &mut pages);
-    table_pages(p, "Cost allocation reference - not separate orders", e.scopes.iter().map(|scope| format!("{} / {}: {}. Shared project stock and package allocation only; do not buy again.", scope.scope, scope.name, scope.purchase_total_cents.map(|value| format!("{} {:.2}", p.currency, value as f64 / 100.)).unwrap_or_else(|| format!("{} {:.2} known share; incomplete", p.currency, scope.known_purchase_cents as f64 / 100.)))).collect(), &mut pages);
     let path = dir.join(format!("workshop-revision-{}.pdf", p.revision));
     fs::write(&path, pdf(&pages)).map_err(|e| format!("{}: {e}", path.display()))?;
     out.push(path);

@@ -1,5 +1,5 @@
 //! Exact, transactional run-layout operations shared by the GUI and headless clients.
-use crate::{measure::Length, model::*, placement::panel_thickness};
+use crate::{measure::Length, model::*};
 const Z: Length = Length::ZERO;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gap {
@@ -32,11 +32,11 @@ fn vertical(c: &Cabinet) -> (Length, Length) {
         (Z, c.height)
     }
 }
+fn installed_horizontal(p: &Project, c: &Cabinet) -> (Length, Length) {
+    crate::clearance::installed_interval(p, c)
+}
 fn horizontal(p: &Project, c: &Cabinet) -> (Length, Length) {
-    (
-        c.offset - panel_thickness(p, c, c.surfaces.left) - c.scribe_left,
-        c.offset + c.width + panel_thickness(p, c, c.surfaces.right) + c.scribe_right,
-    )
+    crate::clearance::reserved_interval(p, c)
 }
 /// Full run-elevation footprint, including reserves above or below the opening body.
 fn opening_footprints(p: &Project, o: &ApplianceOpening) -> Vec<(Length, Length, Length, Length)> {
@@ -164,7 +164,7 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
     let lo = r.filler_left;
     let hi = r.length - r.filler_right - r.fitting_allowance;
     for (i, c) in r.cabinets.iter().enumerate() {
-        let (a, b) = horizontal(p, c);
+        let (a, b) = installed_horizontal(p, c);
         let (z, top) = vertical(c);
         if c.width <= Z
             || c.height <= Z
@@ -185,7 +185,7 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
             ));
         }
         for other in r.cabinets.iter().skip(i + 1).filter(|o| o.row == c.row) {
-            let (x, y) = horizontal(p, other);
+            let (x, y) = installed_horizontal(p, other);
             let (v, w) = vertical(other);
             if intersects(a, b, x, y) && intersects(z, top, v, w) {
                 errors.push(issue(&c.id, format!("{} overlaps {}", c.name, other.name)));
@@ -359,7 +359,7 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
                 .filter(|c| c.row == span.row && c.id != owner)
             {
                 let body = crate::placement::envelope(p, r, c);
-                let (x, y) = horizontal(p, c);
+                let (x, y) = installed_horizontal(p, c);
                 if intersects(Z, top, body.z, body.z + body.height) && intersects(a, b, x, y) {
                     errors.push(issue(
                         owner,
@@ -374,6 +374,14 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
             errors.push(Issue{severity:Severity::Provisional,entity_id:g.id.clone(),field:"built_in".into(),message:format!("{} is a planning group; verify module limits, joints, wall mounting and installation from a documented construction source",g.name)});
         }
     }
+    errors.extend(
+        crate::clearance::geometry_issues(p)
+            .into_iter()
+            .filter(|i| {
+                r.cabinets.iter().any(|c| c.id == i.entity_id)
+                    || r.appliance_openings.iter().any(|o| o.id == i.entity_id)
+            }),
+    );
     errors
 }
 fn checked(previous: &Project, next: Project, run_id: &str) -> Result<Project, String> {
@@ -910,18 +918,78 @@ pub fn fit_run(p: &Project, run_id: &str) -> Result<Project, String> {
             if cabinets.is_empty() {
                 continue;
             }
-            let extra = cabinets
+            let (_, current_run) = run(&next, run_id).unwrap();
+            let shapes: Vec<_> = cabinets
                 .iter()
                 .map(|c| {
                     let (a, b) = horizontal(&next, c);
-                    b - a - c.width
+                    let (ia, ib) = installed_horizontal(&next, c);
+                    (c.offset - ia, ib - c.offset - c.width, ia - a, b - ib)
                 })
-                .fold(Z, |a, b| a + b);
+                .collect();
+            let left_shared = if start == current_run.filler_left {
+                start
+            } else {
+                current_run
+                    .cabinets
+                    .iter()
+                    .filter(|c| {
+                        c.row == row
+                            && {
+                                let (a, b) = vertical(c);
+                                intersects(z, top, a, b)
+                            }
+                            && horizontal(&next, c).1 == start
+                    })
+                    .map(|c| horizontal(&next, c).1 - installed_horizontal(&next, c).1)
+                    .max()
+                    .unwrap_or(Z)
+            };
+            let right_shared = if end
+                == current_run.length - current_run.filler_right - current_run.fitting_allowance
+            {
+                current_run.length - end
+            } else {
+                current_run
+                    .cabinets
+                    .iter()
+                    .filter(|c| {
+                        c.row == row
+                            && {
+                                let (a, b) = vertical(c);
+                                intersects(z, top, a, b)
+                            }
+                            && horizontal(&next, c).0 == end
+                    })
+                    .map(|c| installed_horizontal(&next, c).0 - horizontal(&next, c).0)
+                    .max()
+                    .unwrap_or(Z)
+            };
+            let allowances: Vec<_> = shapes
+                .iter()
+                .enumerate()
+                .map(|(i, (li, ri, lr, rr))| {
+                    let left = *li
+                        + if i == 0 {
+                            (*lr - left_shared).max(Z)
+                        } else {
+                            (*lr).max(shapes[i - 1].3)
+                        };
+                    let right = *ri
+                        + if i + 1 == shapes.len() {
+                            (*rr - right_shared).max(Z)
+                        } else {
+                            Z
+                        };
+                    (left, right)
+                })
+                .collect();
+            let extra = allowances
+                .iter()
+                .fold(Z, |sum, (left, right)| sum + *left + *right);
             let widths = distribute(&cabinets, end - start - extra)?;
             let mut x = start;
-            for (old, width) in cabinets.iter().zip(widths) {
-                let left = old.offset - horizontal(&next, old).0;
-                let right = horizontal(&next, old).1 - old.offset - old.width;
+            for ((old, width), (left, right)) in cabinets.iter().zip(widths).zip(allowances) {
                 let c = next.cabinet_mut(&old.id).unwrap();
                 c.offset = x + left;
                 c.width = width;

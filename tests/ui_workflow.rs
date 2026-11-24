@@ -1384,7 +1384,7 @@ fn persona_destinations_are_pure_and_keep_tools_in_their_task() {
         if destination == Destination::Progress {
             let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
             assert!(
-                text.contains("Availability and orders are not recorded"),
+                text.contains("unconfirmed") && text.contains("Pending orders are unavailable"),
                 "{text}"
             );
         }
@@ -1485,4 +1485,43 @@ fn deleting_a_report_target_requires_an_explicit_new_target() {
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
     assert!(!text.contains("Target no longer exists"));
     assert_eq!(app.session.project, after);
+}
+
+#[test]
+fn changed_handoff_rows_have_unique_controls_and_keep_started_quantities() {
+    let p = cabinet_designer::persistence::parse_project(include_str!(
+        "../examples/layout-refinements.cabinet.json"
+    ))
+    .unwrap();
+    let mut app = isolated_app(p);
+    let id = app.session.project.rooms[0].runs[0].cabinets[0].id.clone();
+    let part = app
+        .session
+        .design
+        .parts
+        .iter()
+        .find(|p| p.cabinet_id == id && p.id.ends_with("-front") && p.role == "platform")
+        .unwrap()
+        .id
+        .clone();
+    app.session.record_part_quantities(&part, 1, 0).unwrap();
+    app.session.record_handoff().unwrap();
+    let mut changed = app.session.project.clone();
+    let c = changed.cabinet_mut(&id).unwrap();
+    c.width = c.width - Length::whole(1);
+    let preview = app.session.preview_project(changed);
+    app.session.apply(preview).unwrap();
+    let ctx = egui::Context::default();
+    frame(&ctx, &mut app, vec![]);
+    click(&ctx, &mut app, "destination.Progress");
+    click(&ctx, &mut app, "progress.changed_parts");
+    let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
+    assert!(!text.contains("First use of widget ID"), "{text}");
+    assert!(text.contains("SOURCE CHANGED"));
+    assert!(text.contains("already started"));
+    assert_eq!(app.session.project.progress[&part].quantities(1), (1, 0));
+    assert!(!cabinet_designer::project_work::handoff_is_current(
+        &app.session.project,
+        &app.session.design
+    ));
 }

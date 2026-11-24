@@ -50,6 +50,11 @@ impl Session {
                 spans.retain(|s| s.members.iter().any(|id| ids.contains(id)));
             }
         }
+        let live: std::collections::BTreeSet<_> =
+            cabinets(&project).iter().map(|c| c.id.clone()).collect();
+        project
+            .operating_clearances
+            .retain(|c| live.contains(&c.cabinet_id));
         let added: Vec<_> = cabinets(&project)
             .iter()
             .filter(|c| self.project.cabinet(&c.id).is_none() && c.kind != CabinetKind::Upper)
@@ -333,6 +338,16 @@ impl Session {
         for impact in preview.impacts {
             preview.project.build_history.push(BuildChange {
                 revision: preview.project.revision,
+                cut_quantity: self
+                    .project
+                    .progress
+                    .get(&impact.part_id)
+                    .map(|r| r.quantities(impact.before.quantity).0),
+                assembled_quantity: self
+                    .project
+                    .progress
+                    .get(&impact.part_id)
+                    .map(|r| r.quantities(impact.before.quantity).1),
                 part_id: impact.part_id,
                 before: impact.before,
                 after: impact.after,
@@ -419,35 +434,313 @@ impl Session {
         };
         persistence::save_recovery(&self.project, &path).map(Some)
     }
+    /// Record cumulative instance counts against the original physical dimensions.
+    pub fn record_part_quantities(
+        &mut self,
+        id: &str,
+        cut: u32,
+        assembled: u32,
+    ) -> Result<(), String> {
+        self.write_part_quantities(id, cut, assembled, false)
+    }
+    /// Explicit factual correction; retains the original basis even after a design edit.
+    pub fn correct_part_quantities(
+        &mut self,
+        id: &str,
+        cut: u32,
+        assembled: u32,
+    ) -> Result<(), String> {
+        self.write_part_quantities(id, cut, assembled, true)
+    }
+    fn write_part_quantities(
+        &mut self,
+        id: &str,
+        cut: u32,
+        assembled: u32,
+        correction: bool,
+    ) -> Result<(), String> {
+        let live = self.design.parts.iter().find(|p| p.id == id);
+        let old = self.project.progress.get(id);
+        let part = if correction {
+            old.and_then(|r| r.original.as_ref()).or(live)
+        } else {
+            live
+        }
+        .ok_or("Select a current part or an original recorded part for correction")?
+        .clone();
+        if assembled > cut || cut > part.quantity {
+            return Err(
+                "Assembled quantity must be at most cut quantity, within the original part count"
+                    .into(),
+            );
+        }
+        if cut > 0 && !part.ready {
+            return Err("Resolve provisional construction before recording work".into());
+        }
+        if let Some(old) = old {
+            let (prior_cut, prior_assembled) = old.quantities(part.quantity);
+            if !correction && prior_cut > 0 && old.fingerprint != part_fingerprint(&part) {
+                return Err("Started part dimensions changed. Correct work on its original basis or explicitly supersede it before recording the new design".into());
+            }
+            if !correction && (cut < prior_cut || assembled < prior_assembled) {
+                return Err(
+                    "Reducing recorded work requires an explicit quantity correction".into(),
+                );
+            }
+        }
+        let state = if assembled > 0 {
+            BuildState::Assembled
+        } else if cut > 0 {
+            BuildState::Cut
+        } else {
+            BuildState::Planned
+        };
+        if correction && let Some(previous) = old {
+            let (prior_cut, prior_assembled) = previous.quantities(part.quantity);
+            if (prior_cut, prior_assembled) != (cut, assembled) {
+                self.project.build_history.push(BuildChange {
+                    revision: self.project.revision.saturating_add(1),
+                    part_id: id.into(),
+                    before: part.clone(),
+                    after: Some(part.clone()),
+                    state: previous.state,
+                    cut_quantity: Some(prior_cut),
+                    assembled_quantity: Some(prior_assembled),
+                });
+            }
+        }
+        self.project.progress.insert(
+            id.into(),
+            ProgressRecord {
+                state,
+                cut_quantity: Some(cut),
+                assembled_quantity: Some(assembled),
+                fingerprint: part_fingerprint(&part),
+                original: Some(part),
+            },
+        );
+        self.project.revision = self.project.revision.saturating_add(1);
+        self.dirty = true;
+        Ok(())
+    }
+    /// Archive the prior physical basis before starting a replacement part design.
+    pub fn supersede_part_progress(&mut self, id: &str) -> Result<(), String> {
+        let current = self
+            .design
+            .parts
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or("Select a current replacement part")?
+            .clone();
+        let old = self
+            .project
+            .progress
+            .get(id)
+            .ok_or("No prior recorded work to supersede")?
+            .clone();
+        let original = old
+            .original
+            .ok_or("Prior record has no original snapshot")?;
+        self.project.revision = self.project.revision.saturating_add(1);
+        self.project.build_history.push(BuildChange {
+            revision: self.project.revision,
+            part_id: id.into(),
+            before: original.clone(),
+            after: Some(current.clone()),
+            state: old.state,
+            cut_quantity: Some(
+                old.cut_quantity
+                    .unwrap_or(if old.state == BuildState::Planned {
+                        0
+                    } else {
+                        original.quantity
+                    }),
+            ),
+            assembled_quantity: Some(old.assembled_quantity.unwrap_or(
+                if old.state == BuildState::Assembled {
+                    original.quantity
+                } else {
+                    0
+                },
+            )),
+        });
+        self.project.progress.insert(
+            id.into(),
+            ProgressRecord {
+                state: BuildState::Planned,
+                cut_quantity: Some(0),
+                assembled_quantity: Some(0),
+                fingerprint: part_fingerprint(&current),
+                original: Some(current),
+            },
+        );
+        self.dirty = true;
+        Ok(())
+    }
     pub fn mark_progress(&mut self, entity_id: &str, state: BuildState) -> Result<(), String> {
         let parts: Vec<_> = self
             .design
             .parts
             .iter()
-            .filter(|p| p.id == entity_id || p.cabinet_id == entity_id || p.run_id == entity_id)
+            .filter(|p| {
+                p.id == entity_id
+                    || p.cabinet_id == entity_id
+                    || p.shared_with.iter().any(|id| id == entity_id)
+                    || p.run_id == entity_id
+            })
             .cloned()
             .collect();
         if parts.is_empty() {
             return Err("Select a cabinet, run or part with generated components".into());
         }
-        if state != BuildState::Planned && parts.iter().any(|p| !p.ready) {
-            return Err(
-                "Resolve provisional construction before marking these parts cut or assembled"
-                    .into(),
-            );
+        // Validate the entire broad action before mutating any factual record.
+        for part in &parts {
+            if state != BuildState::Planned && !part.ready {
+                return Err(
+                    "Resolve provisional construction before marking these parts cut or assembled"
+                        .into(),
+                );
+            }
+            if let Some(old) = self.project.progress.get(&part.id) {
+                let (cut, assembled) = old.quantities(part.quantity);
+                if cut > 0 && old.fingerprint != part_fingerprint(part) {
+                    return Err("Started part dimensions changed; broad progress actions cannot relabel old physical work as the new design".into());
+                }
+                if (state == BuildState::Planned && cut > 0)
+                    || (state == BuildState::Cut && assembled > 0)
+                {
+                    return Err(
+                        "Reducing recorded work requires an explicit quantity correction".into(),
+                    );
+                }
+            }
         }
         for part in parts {
+            let cut = if state == BuildState::Planned {
+                0
+            } else {
+                part.quantity
+            };
+            let assembled = if state == BuildState::Assembled {
+                part.quantity
+            } else {
+                0
+            };
             self.project.progress.insert(
                 part.id.clone(),
                 ProgressRecord {
-                    cut_quantity: None,
-                    assembled_quantity: None,
                     state,
+                    cut_quantity: Some(cut),
+                    assembled_quantity: Some(assembled),
                     fingerprint: part_fingerprint(&part),
                     original: Some(part),
                 },
             );
         }
+        self.project.revision = self.project.revision.saturating_add(1);
+        self.dirty = true;
+        Ok(())
+    }
+    /// Replace one authoritative supply snapshot. `available` is previously checked
+    /// supply; `received` moves units out of `ordered`, rather than duplicating them.
+    pub fn record_material(&mut self, mut record: MaterialRecord) -> Result<(), String> {
+        let scope = if record.scope_id == self.project.id {
+            "project"
+        } else if self.project.cabinet(&record.scope_id).is_some() {
+            "cabinet"
+        } else if self.project.rooms.iter().any(|r| r.id == record.scope_id) {
+            "room"
+        } else if self
+            .project
+            .rooms
+            .iter()
+            .flat_map(|r| &r.runs)
+            .any(|r| r.id == record.scope_id)
+        {
+            "run"
+        } else if self
+            .project
+            .rooms
+            .iter()
+            .flat_map(|r| &r.runs)
+            .flat_map(|r| &r.built_ins)
+            .any(|g| g.id == record.scope_id)
+        {
+            "built_in"
+        } else {
+            return Err("Select an existing material requirement scope".into());
+        };
+        let (p, d) = scoped_export(&self.project, &self.design, scope, &record.scope_id)?;
+        let c = crate::cutting::optimize(&p, &d);
+        let e = crate::estimate::estimate(&p, &d, &c);
+        if !crate::project_work::procurement(&p, &d, &c, &e, &record.scope_id)
+            .rows
+            .iter()
+            .any(|row| row.basis == record.basis)
+        {
+            return Err("Confirmation does not match a current material, thickness, product revision or purchasing unit".into());
+        }
+        let mut candidate = self.project.clone();
+        candidate.revision = candidate.revision.saturating_add(1);
+        record.recorded_revision = candidate.revision;
+        if let Some(old) = candidate
+            .material_records
+            .iter()
+            .find(|r| r.id == record.id)
+            && (old.scope_id != record.scope_id || old.basis != record.basis)
+        {
+            return Err("A confirmation identity cannot be moved to a different scope or supply basis; create a new confirmation".into());
+        }
+        candidate.material_records.retain(|r| r.id != record.id);
+        candidate.material_records.push(record);
+        persistence::validate_references(&candidate)?;
+        self.project = candidate;
+        self.dirty = true;
+        Ok(())
+    }
+    pub fn record_handoff(&mut self) -> Result<(), String> {
+        let cuts = crate::cutting::optimize(&self.project, &self.design);
+        let mut unresolved: Vec<_> = self
+            .design
+            .issues
+            .iter()
+            .filter(|i| i.severity != Severity::Warning)
+            .map(|i| format!("{}: {}", i.entity_id, i.message))
+            .collect();
+        unresolved.extend(
+            self.design
+                .parts
+                .iter()
+                .filter(|p| !p.ready)
+                .map(|p| format!("{}: provisional construction", p.id)),
+        );
+        unresolved.extend(
+            self.design
+                .hardware
+                .iter()
+                .filter(|h| !h.ready)
+                .map(|h| format!("{}: unresolved hardware", h.hardware_id)),
+        );
+        unresolved.extend(
+            cuts.exclusions
+                .iter()
+                .map(|x| format!("{}: {}", x.part_id, x.reason)),
+        );
+        unresolved.extend(
+            crate::clearance::issues(&self.project)
+                .iter()
+                .filter(|i| i.severity != Severity::Warning)
+                .map(|i| format!("{}: {}", i.entity_id, i.message)),
+        );
+        unresolved.sort();
+        unresolved.dedup();
+        self.project.workshop_handoff = Some(WorkshopHandoff {
+            recorded_revision: self.project.revision.saturating_add(1),
+            source_basis: crate::project_work::source_basis(&self.project),
+            parts: self.design.parts.clone(),
+            requirement_basis: crate::project_work::requirements_basis(&self.design),
+            unresolved_checks: unresolved,
+        });
         self.project.revision = self.project.revision.saturating_add(1);
         self.dirty = true;
         Ok(())
@@ -499,10 +792,33 @@ impl Session {
                 }
             };
         }
+        for (id, offer) in &doc.hardwood_purchasing {
+            if p.hardwood_purchasing
+                .get(id)
+                .is_some_and(|old| old != offer)
+            {
+                remap.insert(id.clone(), new_id("material"));
+            }
+        }
+        if !remap.is_empty() {
+            doc = remap_document(&doc, &remap)?;
+            remap.clear();
+        }
         merge!(materials, "material");
         merge!(hardware, "hardware");
         merge!(stocks, "stock");
         merge!(profiles, "profile");
+        for (id, offer) in &doc.hardwood_purchasing {
+            if let Some(existing) = p.hardwood_purchasing.get(id) {
+                if existing != offer {
+                    return Err(format!(
+                        "Imported hardwood purchasing settings conflict for material {id}; use a distinct material identity"
+                    ));
+                }
+            } else {
+                p.hardwood_purchasing.insert(id.clone(), offer.clone());
+            }
+        }
         remap.insert(doc.cabinet.id.clone(), new_id("cab"));
         for s in &doc.cabinet.sections {
             remap.insert(s.id.clone(), new_id("section"));
@@ -517,6 +833,19 @@ impl Session {
             remap.insert(sink.id.clone(), new_id("sink"));
         }
         doc = remap_document(&doc, &remap)?;
+        for clearance in &mut doc.operating_clearances {
+            clearance.id = new_id("clearance");
+            clearance.verified_input_basis = None;
+            if clearance
+                .adjacent_object_id
+                .as_ref()
+                .is_some_and(|id| !remap.values().any(|new| new == id))
+            {
+                clearance.adjacent_object_id = None;
+            }
+        }
+        p.operating_clearances
+            .extend(doc.operating_clearances.clone());
         let run = p
             .rooms
             .iter_mut()
@@ -594,6 +923,15 @@ fn remap_document(
     }
     let mut value = serde_json::to_value(doc).map_err(|e| e.to_string())?;
     visit(&mut value, map, "");
+    if let Some(offers) = value
+        .get_mut("hardwood_purchasing")
+        .and_then(|v| v.as_object_mut())
+    {
+        let old = std::mem::take(offers);
+        for (id, offer) in old {
+            offers.insert(map.get(&id).cloned().unwrap_or(id), offer);
+        }
+    }
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 fn cabinets(p: &Project) -> Vec<&Cabinet> {
@@ -687,6 +1025,8 @@ pub fn scoped_export(
     }
     let mut p = project.clone();
     p.material_records.retain(|record| record.scope_id == id);
+    p.operating_clearances
+        .retain(|c| selected.contains(&c.cabinet_id));
     p.rooms.retain(|r| rooms.contains(&r.id));
     for room in &mut p.rooms {
         room.runs.retain(|r| runs.contains(&r.id));
@@ -717,6 +1057,28 @@ pub fn scoped_export(
     d.openings.retain(|o| selected.contains(&o.cabinet_id));
     d.assemblies.retain(|a| selected.contains(&a.cabinet_id));
     let part_ids: BTreeSet<_> = d.parts.iter().map(|p| p.id.clone()).collect();
+    p.progress.retain(|key, r| {
+        if part_ids.contains(key) {
+            return true;
+        }
+        r.original.as_ref().is_some_and(|part| {
+            selected.contains(&part.cabinet_id)
+                || part.shared_with.iter().any(|c| selected.contains(c))
+                || (part.cabinet_id.is_empty() && runs.contains(&part.run_id))
+        })
+    });
+    p.build_history.retain(|r| {
+        selected.contains(&r.before.cabinet_id)
+            || r.before.shared_with.iter().any(|c| selected.contains(c))
+            || (r.before.cabinet_id.is_empty() && runs.contains(&r.before.run_id))
+    });
+    if let Some(h) = &mut p.workshop_handoff {
+        h.parts.retain(|part| {
+            selected.contains(&part.cabinet_id)
+                || part.shared_with.iter().any(|id| selected.contains(id))
+                || (part.cabinet_id.is_empty() && runs.contains(&part.run_id))
+        });
+    }
     let layout_ids: BTreeSet<_> = p
         .rooms
         .iter()

@@ -52,6 +52,7 @@ pub fn calculate(project: &Project) -> Design {
             }
         }
     }
+    b.d.issues.extend(crate::clearance::issues(project));
     b.d
 }
 struct Builder<'a> {

@@ -17,3 +17,8 @@ pub mod upper_layout;
 
 pub(crate) mod stock_cost;
 pub mod workshop;
+
+pub mod clearance;
+
+pub mod build_packet;
+pub mod project_work;

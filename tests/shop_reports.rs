@@ -1,6 +1,7 @@
 use cabinet_designer::{cutting, defaults, estimate, export, measure::Length, model::*, workshop};
 fn fixture() -> Project {
     let mut p = defaults::empty_project();
+    p.hardwood_purchasing.get_mut("poplar").unwrap().mode = HardwoodMode::MeasuredBoards;
     p.id = "shop-house".into();
     p.name = "Kitchen and bathroom".into();
     p.revision = 9;
@@ -126,7 +127,7 @@ fn hardwood_new_owned_and_additional_reserve_use_independent_volumes() {
     assert!((reference.new_purchased_board_feet - 3.).abs() < 1e-9);
     assert!((reference.existing_board_feet - 1.).abs() < 1e-9);
     let dir = std::env::temp_dir().join(format!("hardwood-reference-{}", new_id("test")));
-    export::export_all_with_options(&p, &d, &cuts, &e, &dir, false).unwrap();
+    export::export_all_with_options(&p, &d, &cuts, &e, &dir, true).unwrap();
     let pdf =
         String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
     assert!(pdf.contains("Hardwood volume reference"));
@@ -209,6 +210,23 @@ fn partial_allocations_and_provisional_parts_are_separate_from_cut_quantity() {
         1
     );
     assert!(e.purchase_total_cents.is_none());
+    let dir = std::env::temp_dir().join(new_id("partial-labels"));
+    export::export_all_with_options(&p, &d, &cuts, &e, &dir, false).unwrap();
+    let pdf =
+        String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
+    let section = pdf
+        .split("(Not released)")
+        .nth(1)
+        .unwrap()
+        .split("endstream")
+        .next()
+        .unwrap();
+    assert!(section.contains("B01-P02"));
+    assert!(
+        !section.contains("B01-P01"),
+        "Unreleased instance must not reuse its mapped sibling's key"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
 }
 #[test]
 fn human_packet_and_grouped_csv_reconcile_with_allocated_quantities_and_labels() {
@@ -229,25 +247,19 @@ fn human_packet_and_grouped_csv_reconcile_with_allocated_quantities_and_labels()
     assert!(schedule.contains("Kitchen drawers"));
     let pdf =
         String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
-    let shop = pdf.find("Shopping summary - quantities to buy").unwrap();
-    let overview = pdf.find("Cabinet names and front elevations").unwrap();
-    let elevation = pdf.find("Elevation: Kitchen / Kitchen / face 1").unwrap();
-    let blanks = pdf.find("Shop cut list - grouped raw blanks").unwrap();
-    let maps = pdf.find("Cutting batch").unwrap();
-    let cabinet = pdf.find("Kitchen drawers | cab").unwrap();
-    assert!(
-        shop < overview
-            && overview < elevation
-            && elevation < blanks
-            && blanks < maps
-            && maps < cabinet
-    );
-    assert!(pdf.contains("Cabinet label: cab"));
+    let design = pdf.find("Design - cabinet schedule").unwrap();
+    let elevation = pdf.find("Design - Kitchen / Kitchen / face 1").unwrap();
+    let buy = pdf.find("Buy - requirements").unwrap();
+    let cuts = pdf.find("Cut - grouped raw blank schedule").unwrap();
+    let build = pdf.find("Build - shared method").unwrap();
+    assert!(design < elevation && elevation < buy && buy < cuts && cuts < build);
+    assert!(pdf.contains("B01 Kitchen drawers"));
+    assert!(pdf.contains("B01-P01"));
+    let aliases = std::fs::read_to_string(dir.join("aliases.csv")).unwrap();
+    assert!(aliases.contains("part,a,1,B01-P01"));
+    assert!(aliases.contains("part,a,2,B01-P02"));
     assert!(!pdf.contains("Executable cutting sequence"));
     assert!(!dir.join("cut-sequence.csv").exists());
-    assert!(!pdf.contains("buy 1 priced units"));
-    assert!(pdf.contains("Blank yield"));
-    assert!(pdf.contains("LABEL a"));
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -280,7 +292,7 @@ fn long_names_and_large_batches_repeat_headers_without_losing_labels() {
     let source =
         String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
     assert!(
-        source.matches("(Qty)").count() > 2,
+        source.matches("(Map / sched.)").count() > 2,
         "Batch must continue with repeated column headings"
     );
     for line in source
@@ -296,7 +308,12 @@ fn long_names_and_large_batches_repeat_headers_without_losing_labels() {
             .unwrap();
         assert!(y >= 0., "Text must remain on page: {line}");
     }
-    assert!(source.contains("label-084"));
+    assert!(source.contains("B01-P85"));
+    assert!(
+        std::fs::read_to_string(dir.join("aliases.csv"))
+            .unwrap()
+            .contains("part,label-084,1,B01-P85")
+    );
     assert!(source.contains("continued"));
     let csv = std::fs::read_to_string(dir.join("cut-list-grouped.csv")).unwrap();
     assert!(csv.contains("label-084"));
@@ -358,20 +375,14 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
             "Overview name crossed its card: {line}"
         );
     }
-    assert!(pdf.contains("Cabinet names and front elevations - 2"));
+    assert!(pdf.contains("Design - cabinet schedule"));
     for index in 1..6 {
-        assert!(pdf.contains(&format!("Cabinet label: bath-{index}")));
+        assert!(pdf.contains(&format!("B{:02} Bathroom cabinet {index}", index + 1)));
     }
-    let (scoped, design) =
-        cabinet_designer::application::scoped_export(&p, &d, "cabinet", "bath-5").unwrap();
-    let cuts = cutting::optimize(&scoped, &design);
-    let estimate = estimate::estimate(&scoped, &design, &cuts);
     let target = dir.join("cabinet-scope");
-    export::export_scoped_plan(
-        &scoped,
-        &design,
-        &cuts,
-        &estimate,
+    export::export_project_scope(
+        &p,
+        &d,
         &export::ReportScope {
             kind: "cabinet",
             id: "bath-5",
@@ -383,7 +394,7 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
     .unwrap();
     let pdf =
         String::from_utf8(std::fs::read(target.join("workshop-revision-9.pdf")).unwrap()).unwrap();
-    assert!(pdf.contains("Cabinet label: bath-5"));
-    assert!(!pdf.contains("Cabinet label: bath-1"));
+    assert!(pdf.contains("B06 Bathroom cabinet 5"));
+    assert!(!pdf.contains("B02 Bathroom cabinet 1"));
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -33,8 +33,8 @@ impl DesignerApp {
             self.scope_name()
         ));
         ui.label(format!(
-            "Revision {} · {} allocated blanks · {} unallocated parts",
-            self.session.project.revision, summary.allocated_blanks, summary.unallocated_blanks
+            "Revision {} · {} mapped blanks · {} schedule-only hardwood blanks · {} unresolved parts",
+            self.session.project.revision, summary.allocated_blanks, summary.schedule_only_blanks, summary.unallocated_blanks
         ));
         ui.small("Work one material and thickness at a time. Numbered maps link blanks to their part labels. ~ marks display rounding; exact fabrication values are in the grouped CSV.");
         ui.horizontal_wrapped(|ui| {
@@ -53,7 +53,7 @@ impl DesignerApp {
             match self.cutting_tab {
                 Tab::Blanks => {
                     ui.heading("Raw blank schedule");
-                    if summary.blank_groups.is_empty() { ui.label("No blanks have a feasible stock allocation. Review Not released before cutting."); }
+                    if summary.blank_groups.is_empty() { ui.label("No ready blanks yet. Review Not released for the affected construction or stock requirement."); }
                     for group in &summary.blank_groups {
                         ui.group(|ui| {
                             ui.heading(format!("{} · {} thick", group.material.name, self.dimension(group.thickness)));
@@ -71,7 +71,8 @@ impl DesignerApp {
                                         if self.button(ui, &format!("blank.part.{}", member.part.id), "Inspect part") { self.open_detail(member.part.id.clone()); }
                                     });
                                 let labels = egui::CollapsingHeader::new("Labels & maps").id_salt((&member.part.id, "blank_labels")).show(ui, |ui| {
-                                    ui.small(format!("Label {} · {} allocated copies", member.part.id, member.quantity));
+                                    let aliases=crate::build_packet::AliasMap::new(&self.session.project,&self.session.design);
+                                    ui.small(format!("{} · {} mapped, {} schedule-only",(1..=member.part.quantity).filter_map(|n|aliases.part(&member.part.id,n)).collect::<Vec<_>>().join(", "),member.allocated_quantity,member.schedule_only_quantity));
                                     for plan_id in &member.plan_ids {
                                         if self.button(ui, &format!("blank.map.{}.{}", member.part.id, plan_id), &format!("Open map {plan_id}")) {
                                             self.selected=plan_id.clone(); self.cutting_tab=Tab::Maps;
@@ -87,7 +88,7 @@ impl DesignerApp {
                 }
                 Tab::Unreleased => {
                     ui.heading("Not released for cutting");
-                    if summary.uncut.is_empty() { ui.label("All requested blanks have a stock allocation."); }
+                    if summary.uncut.is_empty() { ui.label("No unresolved blanks. Ready bulk hardwood is listed in the size schedule; it has no invented board map."); }
                     for uncut in &summary.uncut {
                         ui.group(|ui| {
                             ui.strong(format!("{} × {} · {}", uncut.quantity, uncut.part.name, crate::workshop::cabinet_name(&report.project, uncut.part)));

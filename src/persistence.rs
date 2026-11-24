@@ -69,6 +69,7 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
     wrapper.stocks = doc.stocks.clone();
     wrapper.hardware = doc.hardware.clone();
     wrapper.hardwood_purchasing = doc.hardwood_purchasing.clone();
+    wrapper.operating_clearances = doc.operating_clearances.clone();
     wrapper.hardware_defaults = HardwareDefaults::default();
     let mut room = Room::new("Import validation");
     let mut run = Run::new("Import validation", RunKind::Wall);
@@ -354,6 +355,212 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
             }
         }
     }
+    for record in &p.material_records {
+        add(&record.id)?;
+    }
+    for record in &p.operating_clearances {
+        add(&record.id)?;
+    }
+    validate_project_facts(p)?;
+    Ok(())
+}
+/// Structural historical facts survive incompatible design/catalog edits.
+/// Compatibility with a *current* requirement is enforced by the recording operation.
+pub fn validate_project_facts(p: &Project) -> Result<(), String> {
+    let positive = |v: crate::measure::Length| v > crate::measure::Length::ZERO;
+    let mut record_ids = BTreeSet::new();
+    let mut bases = BTreeSet::new();
+    for record in &p.material_records {
+        if record.id.trim().is_empty()
+            || !record_ids.insert(record.id.clone())
+            || record.scope_id.trim().is_empty()
+            || record.source.trim().is_empty()
+            || record.recorded_revision > p.revision
+        {
+            return Err("Material confirmation needs a unique identity, scope, source and valid recorded revision".into());
+        }
+        let key = (
+            record.scope_id.clone(),
+            serde_json::to_string(&record.basis).map_err(|e| e.to_string())?,
+        );
+        if !bases.insert(key) {
+            return Err("Only one authoritative material confirmation per scope and supply basis is allowed; update the existing record".into());
+        }
+        let discrete = !matches!(record.basis, SupplyBasis::BulkBoardFeet { .. });
+        for quantity in [
+            record.available_quantity,
+            record.ordered_quantity,
+            record.received_quantity,
+        ] {
+            if !quantity.is_finite()
+                || !(0.0..=1_000_000_000.0).contains(&quantity)
+                || (discrete && quantity.fract() != 0.)
+            {
+                return Err("Material quantities must be finite nonnegative values in the specified whole-piece or board-foot unit".into());
+            }
+        }
+        if record.received_quantity > record.ordered_quantity {
+            return Err("Received quantity cannot exceed ordered quantity; record prior available supply separately".into());
+        }
+        let valid = match &record.basis {
+            SupplyBasis::BulkBoardFeet {
+                material_id,
+                rough_thickness,
+            } => !material_id.trim().is_empty() && positive(*rough_thickness),
+            SupplyBasis::Board {
+                material_id,
+                rough_thickness,
+                width,
+                length,
+            } => {
+                !material_id.trim().is_empty()
+                    && positive(*rough_thickness)
+                    && positive(*width)
+                    && positive(*length)
+            }
+            SupplyBasis::Sheet {
+                material_id,
+                thickness,
+                width,
+                length,
+            } => {
+                !material_id.trim().is_empty()
+                    && positive(*thickness)
+                    && positive(*width)
+                    && positive(*length)
+            }
+            SupplyBasis::Hardware {
+                hardware_id,
+                revision,
+                package_quantity,
+                ..
+            } => !hardware_id.trim().is_empty() && *revision > 0 && *package_quantity > 0,
+        };
+        if !valid {
+            return Err(
+                "Invalid material confirmation identity, dimensions or product unit".into(),
+            );
+        }
+    }
+    for (id, record) in &p.progress {
+        if id.trim().is_empty() || record.fingerprint.trim().is_empty() {
+            return Err("Progress needs a physical identity and fingerprint".into());
+        }
+        if let Some(original) = &record.original {
+            if original.id != *id
+                || original.quantity == 0
+                || !positive(original.width)
+                || !positive(original.length)
+                || !positive(original.thickness)
+                || crate::application::part_fingerprint(original) != record.fingerprint
+            {
+                return Err(format!(
+                    "{id}: progress original does not match its physical fingerprint"
+                ));
+            }
+            let (cut, assembled) = record.quantities(original.quantity);
+            if assembled > cut || cut > original.quantity {
+                return Err(format!(
+                    "{id}: assembled quantity must be at most cut quantity, within the original part count"
+                ));
+            }
+        } else if record.cut_quantity.is_some() || record.assembled_quantity.is_some() {
+            return Err(format!(
+                "{id}: quantity progress needs its original physical part snapshot"
+            ));
+        }
+    }
+    for change in &p.build_history {
+        let cut = change
+            .cut_quantity
+            .unwrap_or(if change.state == BuildState::Planned {
+                0
+            } else {
+                change.before.quantity
+            });
+        let assembled =
+            change
+                .assembled_quantity
+                .unwrap_or(if change.state == BuildState::Assembled {
+                    change.before.quantity
+                } else {
+                    0
+                });
+        if change.revision > p.revision
+            || change.before.id != change.part_id
+            || change
+                .after
+                .as_ref()
+                .is_some_and(|part| part.id != change.part_id)
+            || assembled > cut
+            || cut > change.before.quantity
+        {
+            return Err(
+                "Invalid historical physical work identity, revision or original quantities".into(),
+            );
+        }
+    }
+    if let Some(handoff) = &p.workshop_handoff {
+        if handoff.recorded_revision > p.revision
+            || handoff.source_basis.trim().is_empty()
+            || handoff.requirement_basis.trim().is_empty()
+        {
+            return Err("Handoff needs a valid revision and source/requirement basis".into());
+        }
+        let mut parts = BTreeSet::new();
+        for part in &handoff.parts {
+            if part.id.trim().is_empty()
+                || !parts.insert(&part.id)
+                || part.quantity == 0
+                || !positive(part.width)
+                || !positive(part.length)
+                || !positive(part.thickness)
+            {
+                return Err(
+                    "Handoff contains an invalid or duplicate physical part snapshot".into(),
+                );
+            }
+        }
+    }
+    let mut clearance_ids = BTreeSet::new();
+    for c in &p.operating_clearances {
+        let adjacent_valid = c.adjacent_object_id.as_ref().is_none_or(|id| {
+            p.cabinet(&c.cabinet_id).is_some_and(|(room, run, _)| {
+                run.cabinets
+                    .iter()
+                    .any(|cab| cab.id == *id && cab.id != c.cabinet_id)
+                    || run.appliance_openings.iter().any(|o| o.id == *id)
+                    || room.obstacles.iter().any(|o| o.id == *id)
+            })
+        });
+        if !adjacent_valid
+            || c.id.trim().is_empty()
+            || !clearance_ids.insert(&c.id)
+            || p.cabinet(&c.cabinet_id).is_none()
+            || c.reserved_width < crate::measure::Length::ZERO
+            || c.required_gap < crate::measure::Length::ZERO
+            || c.pull_projection < crate::measure::Length::ZERO
+            || c.opening_degrees.is_some_and(|n| n == 0 || n > 180)
+            || c.verified_input_basis
+                .as_ref()
+                .is_some_and(|v| v.trim().is_empty())
+        {
+            return Err("Invalid operating clearance identity, cabinet, dimension, angle or verification basis".into());
+        }
+    }
+    for (id, offer) in &p.hardwood_purchasing {
+        if !p
+            .material(id)
+            .is_some_and(|m| m.kind == MaterialKind::Hardwood)
+            || offer
+                .price_per_board_foot_cents
+                .is_some_and(|v| !(0..=1_000_000_000).contains(&v))
+        {
+            return Err(format!(
+                "{id}: invalid hardwood purchasing material or price"
+            ));
+        }
+    }
     Ok(())
 }
 fn validate_accessory_graph(p: &Project) -> Result<(), String> {
@@ -550,6 +757,13 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
         format: "cabinet-designer-cabinet".into(),
         format_version: 3,
         hardwood_purchasing: p.hardwood_purchasing.clone(),
+        operating_clearances: p
+            .operating_clearances
+            .iter()
+            .filter(|v| v.cabinet_id == c.id)
+            .cloned()
+            .map(|mut record|{record.verified_input_basis=None;if let Some(adjacent)=record.adjacent_object_id.take(){record.site_condition.push_str(&format!(" Original adjacent object {adjacent}; recheck in the destination installation."));}record})
+            .collect(),
         cabinet: c,
         source_platform: Some(source_platform),
         profiles: p.profiles.clone(),

@@ -6,6 +6,7 @@ impl DesignerApp {
         }
         if self.workspace == Workspace::Elevation {
             self.layout_tools(ui, project);
+            self.run_width_chain(ui, project);
         }
         ui.horizontal_wrapped(|ui| {
             if self.workspace == Workspace::Cabinet {
@@ -84,7 +85,7 @@ impl DesignerApp {
         ui.small("Drag to move · Shift: no snap · wheel: zoom · middle-drag: pan");
         self.paint_scene(ui, scene, project);
     }
-    fn paint_scene(&mut self, ui: &mut egui::Ui, scene: Scene, project: &mut Project) {
+    pub(super) fn paint_scene(&mut self, ui: &mut egui::Ui, scene: Scene, project: &mut Project) {
         let scene = scene.present(self.units);
         let (rect, response) = ui.allocate_exact_size(
             ui.available_size().max(Vec2::new(100., 100.)),

@@ -1,118 +1,79 @@
 use super::*;
-
 impl DesignerApp {
     pub(super) fn progress(&mut self, ui: &mut egui::Ui) {
         ui.heading("Progress");
         let report = match self.cached_reports(false) {
-            Ok(report) => report,
-            Err(error) => {
-                ui.label(error);
+            Ok(r) => r,
+            Err(e) => {
+                ui.label(e);
                 return;
             }
         };
         ui.small(format!(
-            "{} · revision {} · scope {}",
+            "{} · revision {} · {}",
             self.session.project.name,
             self.session.project.revision,
             self.scope_name()
         ));
-        let errors = report
-            .design
-            .issues
-            .iter()
-            .filter(|issue| issue.severity == Severity::Error)
-            .count();
-        let provisional = report
-            .design
-            .issues
-            .iter()
-            .filter(|issue| issue.severity == Severity::Provisional)
-            .count();
-        let warnings = report
-            .design
-            .issues
-            .iter()
-            .filter(|issue| issue.severity == Severity::Warning)
-            .count();
-        egui::ScrollArea::vertical().id_salt("progress_contents").show(ui,|ui| {
-        ui.group(|ui| {
-            ui.heading("Design readiness");
-            ui.label(format!(
-                "{} blocking issue(s) · {} provisional check(s) · {} note(s)",
-                errors, provisional, warnings
-            ));
-            if report.design.issues.is_empty() {
-                ui.label("No current design issues in this scope.");
-            } else {
-                for (index, issue) in report.design.issues.iter().enumerate() {
-                    let kind = match issue.severity {
-                        Severity::Error => "Fix",
-                        Severity::Provisional => "Verify",
-                        Severity::Warning => "Note",
-                    };
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(format!("{kind} · {}", issue.message));
-                        if self.button(ui, &format!("progress.issue.{index}"), "Open item") {
-                            if report.project.cabinet(&issue.entity_id).is_some()
-                                || report
-                                    .design
-                                    .parts
-                                    .iter()
-                                    .any(|part| part.id == issue.entity_id)
-                            {
-                                self.open_detail(issue.entity_id.clone());
-                            } else {
-                                self.destination=Destination::Design;
-                                self.workspace = Workspace::Elevation;
-                                self.select(issue.entity_id.clone());
-                                self.show_details = Some(true);
-                            }
+        let supply = crate::project_work::procurement(
+            &report.project,
+            &report.design,
+            &report.cuts,
+            &report.estimate,
+            &self.output_target,
+        );
+        let production = crate::project_work::production_summary(&report.project, &report.design);
+        egui::ScrollArea::vertical().id_salt("progress_contents").show(ui,|ui|{
+            ui.group(|ui|{
+                ui.heading("Design & instructions");
+                let errors=report.design.issues.iter().filter(|i|i.severity==Severity::Error).count();let unverified=report.design.issues.iter().filter(|i|i.severity==Severity::Provisional).count();
+                ui.label(format!("{errors} blocking checks · {unverified} unverified construction / site checks"));
+                match self.session.project.workshop_handoff.clone() {
+                    None=>{ui.label("Workshop basis not recorded. Current content is a design preview.");},
+                    Some(h)=>{let current=h.source_basis==crate::project_work::source_basis(&self.session.project);ui.strong(format!("Workshop handoff revision {} · {}",h.recorded_revision,if current{"current source basis"}else{"SOURCE CHANGED · review instructions"}));ui.label(format!("{} unresolved checks recorded at handoff",h.unresolved_checks.len()));
+                        let include_removed=self.output_scope==OutputScope::Project;
+                        let mut changes:Vec<_>=crate::project_work::handoff_changes(&self.session.project,&self.session.design).into_iter().filter(|c|include_removed||report.design.parts.iter().any(|p|p.id==c.part_id)||report.project.cabinet(&c.cabinet_id).is_some()).collect();
+                        changes.sort_by_key(|c|(std::cmp::Reverse(c.cut_quantity),c.name.clone(),c.part_id.clone()));
+                        let started=changes.iter().filter(|c|c.cut_quantity>0).count();
+                        let changed=ui.collapsing(format!("Review {} changed part groups · {started} already started",changes.len()),|ui|{
+                        for change in changes {
+                            egui::CollapsingHeader::new(format!("Changed · {} · {} cut, {} assembled",change.name,change.cut_quantity,change.assembled_quantity)).id_salt(("handoff.part",&change.part_id)).show(ui,|ui|{
+                                if let Some(before)=&change.before{ui.label(format!("Handed off: {} × {} × {} · qty {} · material {}",self.dimension(before.width),self.dimension(before.length),self.dimension(before.thickness),before.quantity,before.material_id));}
+                                if let Some(after)=&change.after{ui.label(format!("Current: {} × {} × {} · qty {} · material {}",self.dimension(after.width),self.dimension(after.length),self.dimension(after.thickness),after.quantity,after.material_id));}else{ui.label("Removed from current design; original work remains recorded.");}
+                                if change.after.is_some()&&self.button(ui,&format!("handoff.change.{}",change.part_id),"Inspect current cabinet"){self.open_detail(change.cabinet_id.clone());}
+                            });
                         }
-                    });
+                        });self.remember("progress.changed_parts",&changed.header_response);
+                        ui.collapsing("Checks recorded with the handoff",|ui|{for check in &h.unresolved_checks{ui.label(check);}});
+                    }
                 }
-            }
-        });
-        ui.group(|ui| {
-            ui.heading("Materials");
-            ui.label(format!(
-                "{} estimate line(s) · {} cut plan issue(s)",
-                report.estimate.lines.len(),
-                report.cuts.issues.len()
-            ));
-            ui.label(match report.estimate.purchase_total_cents {
-                Some(cents) => format!(
-                    "Estimated purchases: {} {:.2}",
-                    report.estimate.currency,
-                    cents as f64 / 100.
-                ),
-                None => format!(
-                    "Known purchases: {} {:.2} · estimate incomplete",
-                    report.estimate.currency,
-                    report.estimate.known_purchase_cents as f64 / 100.
-                ),
+                ui.small("Recording a handoff snapshots the whole project’s current instructions and unresolved checks. Exporting alone does not establish a handoff.");
+                if self.button(ui,"progress.handoff","Record current whole-project workshop basis") {self.status=match self.session.record_handoff(){Ok(())=>"Workshop basis recorded; unresolved checks remain visible.".into(),Err(e)=>e};}
+                ui.collapsing(format!("Review {} design / installation checks",report.design.issues.len()),|ui|{
+                for (index,issue) in report.design.issues.iter().enumerate(){ui.horizontal_wrapped(|ui|{
+                    ui.label(format!("{:?} · {}",issue.severity,issue.message));
+                    if self.button(ui,&format!("progress.issue.{index}"),"Open item") {if report.project.cabinet(&issue.entity_id).is_some()||report.design.parts.iter().any(|p|p.id==issue.entity_id){self.open_detail(issue.entity_id.clone());}else{self.destination=Destination::Design;self.workspace=Workspace::Elevation;self.select(issue.entity_id.clone());self.show_details=Some(true);}}
+                });}
+                });
             });
-            ui.label("Availability and orders are not recorded.");
-        });
-        let mut planned = 0usize;
-        let mut cut = 0usize;
-        let mut assembled = 0usize;
-        for part in &report.design.parts {
-            match report
-                .project
-                .progress
-                .get(&part.id)
-                .map(|record| record.state)
-            {
-                Some(BuildState::Cut) => cut += 1,
-                Some(BuildState::Assembled) => assembled += 1,
-                _ => planned += 1,
-            }
-        }
-        ui.group(|ui|{
-            ui.heading("Production");
-            ui.label(format!("Part groups · Planned {planned} · Cut {cut} · Assembled {assembled}"));
-            ui.small("Groups reflect recorded part progress. Design intent does not count as physical work.");
-        });
+            ui.group(|ui|{
+                ui.heading("Materials on hand & remaining");
+                if supply.rows.is_empty(){ui.label("No supported requirements yet.");}
+                ui.label(format!("{} requirement lines · {} unconfirmed · {} with a physical shortage",supply.rows.len(),supply.rows.iter().filter(|r|!r.recorded).count(),supply.rows.iter().filter(|r|r.physical_shortage>0.).count()));
+                ui.collapsing("Material quantities by type",|ui|{for row in &supply.rows{ui.label(format!("{} · {:.2} available · {:.2} pending · {:.2} still to order · {}",row.name,row.confirmed_available,row.pending,row.to_order,if row.recorded{"recorded"}else{"supply unconfirmed"}));}});
+                ui.small("Pending orders are unavailable to the builder until received. Requirement estimates may remain incomplete while design checks are unresolved.");
+                if self.button(ui,"progress.materials","Review / record Materials"){self.destination=Destination::Materials;}
+            });
+            ui.group(|ui|{
+                ui.heading("Production · actual recorded work");
+                let assembled=production.cabinets.iter().filter(|c|c.state==crate::project_work::ProductionState::Assembled).count();let untouched=production.cabinets.iter().filter(|c|c.cut_quantity==0).count();
+                let started=production.cabinets.iter().filter(|c|c.cut_quantity>0&&c.state!=crate::project_work::ProductionState::Assembled).count();
+                let attention=production.cabinets.iter().filter(|c|c.state==crate::project_work::ProductionState::NeedsAttention).count();
+                ui.strong(format!("{} cabinets · {assembled} assembled · {started} partly built · {untouched} not started · {attention} need attention",production.cabinets.len()));
+                ui.label(format!("Physical pieces · {} required · {} cut (includes assembled) · {} assembled",production.required_parts,production.cut_parts,production.assembled_parts));
+                for cabinet in &production.cabinets{ui.label(format!("{} · {} · cut {}/{} · assembled {}/{} · {} unresolved parts · {} changed started parts",cabinet.name,crate::project_work::production_label(cabinet.state),cabinet.cut_quantity,cabinet.required_quantity,cabinet.assembled_quantity,cabinet.required_quantity,cabinet.unresolved_parts,cabinet.changed_started_parts));}
+                if self.button(ui,"progress.workshop","Open Workshop to record work"){self.destination=Destination::Workshop;self.workshop_tab=WorkshopTab::Assembly;}
+            });
         });
     }
 }

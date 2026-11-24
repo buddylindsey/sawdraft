@@ -2167,6 +2167,20 @@
         },
         "state": {
           "$ref": "#/$defs/BuildState"
+        },
+        "cut_quantity": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "assembled_quantity": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
         }
       },
       "required": [
@@ -2231,6 +2245,12 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/HardwoodPurchasing"
+          }
+        },
+        "operating_clearances": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OperatingClearance"
           }
         }
       },

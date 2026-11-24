@@ -1,0 +1,245 @@
+use cabinet_designer::{clearance, defaults, layout, measure::Length, model::*};
+fn l(s: &str) -> Length {
+    s.parse().unwrap()
+}
+fn fixture() -> (Project, String, String) {
+    let mut p = defaults::empty_project();
+    let mut r = Run::new("Straight", RunKind::Wall);
+    r.x = l("12");
+    r.y = l("36");
+    r.length = l("120");
+    r.fitting_allowance = l("1/2");
+    let mut c = Cabinet::preset(CabinetKind::Base, "A");
+    c.width = l("30");
+    c.offset = l("0");
+    let id = c.id.clone();
+    r.cabinets.push(c);
+    let run = r.id.clone();
+    p.rooms[0].runs.push(r);
+    (p, id, run)
+}
+fn reserve(id: &str, side: ClearanceSide, width: &str) -> OperatingClearance {
+    OperatingClearance {
+        id: new_id("clearance"),
+        cabinet_id: id.into(),
+        side,
+        adjacent_object_id: None,
+        reserved_width: l(width),
+        required_gap: l(width),
+        opening_degrees: Some(90),
+        pull_projection: l("0"),
+        source: "Measured mock site; hinge product installation sheet".into(),
+        applicability: "This selected front, hinge and opening angle only".into(),
+        site_condition: "Straight wall, measured from closed installed end".into(),
+        verified_input_basis: None,
+    }
+}
+#[test]
+fn worked_run_width_panels_and_right_total_reserve() {
+    let (mut p, id, run) = fixture();
+    let c = p.cabinet_mut(&id).unwrap();
+    c.width = l("118");
+    c.offset = l("3/4");
+    c.surfaces.left = Surface::PlainPanel;
+    c.surfaces.right = Surface::PlainPanel;
+    let chain = clearance::width_chain(&p, &run, 0, l("0"), l("36")).unwrap();
+    assert_eq!(chain.occupied, l("120"));
+    assert_eq!(chain.remaining, l("0"));
+    assert!(layout::conflicts(&p, &run).is_empty());
+    assert_eq!(p.cabinet(&id).unwrap().2.width, l("118"));
+}
+#[test]
+fn reserves_participate_in_gaps_and_share_end_fillers() {
+    let (mut p, id, run) = fixture();
+    p.rooms[0].runs[0].filler_left = l("2");
+    p.cabinet_mut(&id).unwrap().offset = l("2");
+    p.operating_clearances
+        .push(reserve(&id, ClearanceSide::Left, "2"));
+    p.operating_clearances
+        .push(reserve(&id, ClearanceSide::Right, "3"));
+    assert!(layout::conflicts(&p, &run).is_empty());
+    let gaps = layout::gaps(&p, &run, 0, l("0"), l("36"));
+    assert_eq!(gaps[0].start, l("35"));
+    let chain = clearance::width_chain(&p, &run, 0, l("0"), l("36")).unwrap();
+    assert_eq!(chain.occupied, l("35 1/2"));
+    let fitted = layout::fit_run(&p, &run).unwrap();
+    assert_eq!(fitted.cabinet(&id).unwrap().2.offset, l("2"));
+    assert!(layout::conflicts(&fitted, &run).is_empty());
+}
+#[test]
+fn closed_fit_does_not_verify_operation_and_geometry_changes_stale_evidence() {
+    let (mut p, id, run) = fixture();
+    assert!(layout::conflicts(&p, &run).is_empty());
+    assert!(
+        clearance::issues(&p)
+            .iter()
+            .any(|i| i.severity == Severity::Provisional)
+    );
+    let mut rec = reserve(&id, ClearanceSide::Right, "2");
+    rec.verified_input_basis = Some(clearance::verification_basis(&p, &rec));
+    p.operating_clearances.push(rec);
+    assert!(
+        !clearance::issues(&p)
+            .iter()
+            .any(|i| i.message.contains("inputs changed"))
+    );
+    p.revision += 1;
+    assert!(
+        !clearance::issues(&p)
+            .iter()
+            .any(|i| i.message.contains("inputs changed"))
+    );
+    p.cabinet_mut(&id).unwrap().width = l("31");
+    assert!(
+        clearance::issues(&p)
+            .iter()
+            .any(|i| i.message.contains("inputs changed"))
+    );
+}
+#[test]
+fn reserve_blocks_neighbor_and_room_obstacle() {
+    let (mut p, id, run) = fixture();
+    let mut c = Cabinet::preset(CabinetKind::Base, "Neighbor");
+    c.offset = l("30");
+    p.rooms[0].runs[0].cabinets.push(c);
+    p.operating_clearances
+        .push(reserve(&id, ClearanceSide::Right, "2"));
+    assert!(
+        layout::conflicts(&p, &run)
+            .iter()
+            .any(|i| i.message.contains("Neighbor"))
+    );
+    p.rooms[0].runs[0].cabinets.pop();
+    p.operating_clearances[0].side = ClearanceSide::Front;
+    p.operating_clearances[0].reserved_width = l("40");
+    assert!(
+        clearance::geometry_issues(&p)
+            .iter()
+            .any(|i| i.message.contains("room"))
+    );
+}
+#[test]
+fn raw_stile_allowance_is_not_installed_width() {
+    let (mut p, id, run) = fixture();
+    let before = clearance::width_chain(&p, &run, 0, l("0"), l("36"))
+        .unwrap()
+        .occupied;
+    p.profiles[0].edge_allowance = l("1");
+    assert_eq!(
+        clearance::width_chain(&p, &run, 0, l("0"), l("36"))
+            .unwrap()
+            .occupied,
+        before
+    );
+    p.cabinet_mut(&id).unwrap().scribe_right = l("1");
+    assert_eq!(
+        clearance::width_chain(&p, &run, 0, l("0"), l("36"))
+            .unwrap()
+            .occupied,
+        before + l("1")
+    );
+}
+#[test]
+fn fit_shares_opposing_reserves_in_one_gap() {
+    let (mut p, id, run) = fixture();
+    p.rooms[0].runs[0].length = l("60");
+    p.rooms[0].runs[0].fitting_allowance = l("0");
+    p.cabinet_mut(&id).unwrap().width = l("29");
+    p.cabinet_mut(&id).unwrap().width_locked = true;
+    let mut next = Cabinet::preset(CabinetKind::Base, "Second");
+    next.width = l("29");
+    next.width_locked = true;
+    next.offset = l("31");
+    let other = next.id.clone();
+    p.rooms[0].runs[0].cabinets.push(next);
+    p.operating_clearances
+        .push(reserve(&id, ClearanceSide::Right, "2"));
+    p.operating_clearances
+        .push(reserve(&other, ClearanceSide::Left, "2"));
+    assert!(layout::conflicts(&p, &run).is_empty());
+    let fitted = layout::fit_run(&p, &run).unwrap();
+    assert_eq!(fitted.cabinet(&other).unwrap().2.offset, l("31"));
+}
+#[test]
+fn cross_run_front_reserve_blocks_actual_move_operation() {
+    let (mut p, id, _) = fixture();
+    p.operating_clearances
+        .push(reserve(&id, ClearanceSide::Front, "10"));
+    let mut run = Run::new("Opposite", RunKind::Wall);
+    run.length = l("120");
+    run.x = l("12");
+    run.y = l("10");
+    let mut other = Cabinet::preset(CabinetKind::Base, "Across aisle");
+    other.offset = l("40");
+    other.depth = l("20");
+    let other_id = other.id.clone();
+    run.cabinets.push(other);
+    p.rooms[0].runs.push(run);
+    assert!(clearance::geometry_issues(&p).is_empty());
+    assert!(layout::move_cabinet(&p, &other_id, l("0")).is_err());
+}
+#[test]
+fn appliance_service_zone_in_other_run_intersects_manual_reserve() {
+    let (mut p, id, _) = fixture();
+    p.operating_clearances
+        .push(reserve(&id, ClearanceSide::Front, "10"));
+    let mut run = Run::new("Other appliances", RunKind::Wall);
+    run.x = l("12");
+    run.y = l("10");
+    let opening:ApplianceOpening=serde_json::from_value(serde_json::json!({"id":"appliance","name":"Machine","kind":"other","row":0,"offset":"40","width":"20","depth":"20","mount_height":"0","height":"34","body_width":null,"body_depth":null,"body_height":null,"clearance_left":null,"clearance_right":null,"clearance_top":null,"clearance_back":null,"model":"test","source":"site","clearances_verified":false,"reserved_space":false,"service_zones":[{"name":"Access","x":"-40","y":"16","z":"0","width":"20","depth":"10","height":"30"}],"door_swing_zones":[],"enclosure_panels":[]})).unwrap();
+    run.appliance_openings.push(opening);
+    p.rooms[0].runs.push(run);
+    assert!(
+        clearance::geometry_issues(&p)
+            .iter()
+            .any(|i| i.entity_id == id && i.message.contains("service/swing"))
+    );
+}
+#[test]
+fn fitting_never_shares_reserve_from_an_unrelated_upper_band() {
+    let (mut p, id, run) = fixture();
+    p.rooms[0].runs[0].length = l("60");
+    p.rooms[0].runs[0].fitting_allowance = l("0");
+    p.cabinet_mut(&id).unwrap().width = l("20");
+    p.cabinet_mut(&id).unwrap().width_locked = false;
+    p.operating_clearances
+        .push(reserve(&id, ClearanceSide::Right, "2"));
+    let mut upper = Cabinet::preset(CabinetKind::Upper, "Unrelated upper");
+    upper.offset = l("32");
+    upper.width = l("20");
+    upper.mount_height = l("60");
+    upper.position_locked = true;
+    let upper_id = upper.id.clone();
+    p.rooms[0].runs[0].cabinets.push(upper);
+    p.operating_clearances
+        .push(reserve(&upper_id, ClearanceSide::Left, "2"));
+    p.rooms[0].runs[0]
+        .appliance_openings
+        .push(ApplianceOpening {
+            id: new_id("opening"),
+            name: "Reserved machine".into(),
+            kind: ApplianceKind::Other,
+            row: 0,
+            offset: l("30"),
+            width: l("10"),
+            height: l("34"),
+            depth: l("24"),
+            mount_height: l("0"),
+            body_width: None,
+            body_depth: None,
+            body_height: None,
+            clearance_left: None,
+            clearance_right: None,
+            clearance_top: None,
+            clearance_back: None,
+            model: String::new(),
+            source: String::new(),
+            clearances_verified: false,
+            reserved_space: true,
+            service_zones: vec![],
+            door_swing_zones: vec![],
+            enclosure_panels: vec![],
+        });
+    let fitted = layout::fit_run(&p, &run).unwrap();
+    assert_eq!(fitted.cabinet(&id).unwrap().2.width, l("28"));
+}
