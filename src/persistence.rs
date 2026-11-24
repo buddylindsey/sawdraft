@@ -62,6 +62,15 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
             })
             .collect();
     }
+    for material in doc
+        .materials
+        .iter()
+        .filter(|m| m.kind == MaterialKind::Hardwood)
+    {
+        doc.hardwood_purchasing
+            .entry(material.id.clone())
+            .or_default();
+    }
     doc.format_version = 3;
     let mut wrapper = crate::defaults::empty_project();
     wrapper.profiles = doc.profiles.clone();
@@ -756,7 +765,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     Ok(CabinetDocument {
         format: "cabinet-designer-cabinet".into(),
         format_version: 3,
-        hardwood_purchasing: p.hardwood_purchasing.clone(),
+        hardwood_purchasing: p.materials.iter().filter(|m|m.kind==MaterialKind::Hardwood).map(|m|{let offer=p.hardwood_purchasing.get(&m.id).or_else(||p.bulk_hardwood(&m.id)).cloned().unwrap_or(HardwoodPurchasing{mode:HardwoodMode::MeasuredBoards,..Default::default()});(m.id.clone(),offer)}).collect(),
         operating_clearances: p
             .operating_clearances
             .iter()

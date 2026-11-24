@@ -726,3 +726,62 @@ fn insufficient_whole_package_availability_is_explicit_and_unknown_price_is_not_
     assert_eq!(a.rows[0].net_cost_cents, Some(1000));
     assert_eq!(a.rows[0].purchase_coverage, 6.);
 }
+#[test]
+fn cabinet_import_preserves_implicit_and_explicit_purchasing_intent_in_both_directions() {
+    for destination_measured in [true, false] {
+        let mut s = fixture();
+        s.project.hardwood_purchasing.clear();
+        if destination_measured {
+            s.project.hardwood_purchasing.insert(
+                "poplar".into(),
+                HardwoodPurchasing {
+                    mode: HardwoodMode::MeasuredBoards,
+                    ..Default::default()
+                },
+            );
+        }
+        let before = s.project.clone();
+        let mut doc = persistence::cabinet_document(&s.project, "cab").unwrap();
+        doc.cabinet.name = "Imported purchasing choice".into();
+        doc.hardwood_purchasing.clear();
+        if !destination_measured {
+            doc.hardwood_purchasing.insert(
+                "poplar".into(),
+                HardwoodPurchasing {
+                    mode: HardwoodMode::MeasuredBoards,
+                    ..Default::default()
+                },
+            );
+        }
+        let input = serde_json::to_string(&doc).unwrap();
+        let preview = s
+            .preview_import(&input, &s.project.rooms[0].id, "run")
+            .unwrap();
+        assert_eq!(
+            preview.project.hardwood_purchasing.get("poplar"),
+            before.hardwood_purchasing.get("poplar")
+        );
+        assert_eq!(
+            preview.project.bulk_hardwood("poplar").is_some(),
+            !destination_measured
+        );
+        let imported = preview.project.rooms[0].runs[0]
+            .cabinets
+            .iter()
+            .find(|c| c.id != "cab")
+            .unwrap();
+        let material = &preview.project.profile(imported).unwrap().frame_material;
+        assert_ne!(
+            material, "poplar",
+            "Conflicting effective assumptions need an independent material identity"
+        );
+        assert_eq!(
+            preview.project.bulk_hardwood(material).is_some(),
+            destination_measured
+        );
+        assert_eq!(
+            s.project, before,
+            "Import preview leaves the destination unchanged"
+        );
+    }
+}

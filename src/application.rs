@@ -848,6 +848,7 @@ impl Session {
         for (id, offer) in &doc.hardwood_purchasing {
             if p.hardwood_purchasing
                 .get(id)
+                .or_else(|| p.bulk_hardwood(id))
                 .is_some_and(|old| old != offer)
             {
                 remap.insert(id.clone(), new_id("material"));
