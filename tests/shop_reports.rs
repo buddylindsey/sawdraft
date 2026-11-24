@@ -347,11 +347,10 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
     );
     let pdf =
         String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
+    let mut checked_titles = 0;
     for line in pdf
-        .split("endstream")
-        .filter(|stream| stream.contains("Cabinet names and front elevations"))
-        .flat_map(str::lines)
-        .filter(|line| line.contains(" Td (WWWW"))
+        .lines()
+        .filter(|line| line.contains(" Td (Build - B01 WWWW"))
     {
         let font = line
             .split(" Tf ")
@@ -362,19 +361,22 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
             .unwrap()
             .parse::<f64>()
             .unwrap();
-        let count = line
-            .split(" Td (")
-            .nth(1)
-            .unwrap()
-            .chars()
-            .take_while(|c| *c == 'W')
-            .count();
-        // Standard Helvetica W is 0.944 em: an independent wide-glyph check.
+        let title = line.split(" Td (").nth(1).unwrap();
+        let wide_count = title.chars().filter(|c| *c == 'W').count();
+        // Independent standard Helvetica widths: Build - B01 + space = 5.169 em; W=.944, ellipsis=.834.
+        assert!(title.contains("..."));
+        assert!(wide_count < 50);
         assert!(
-            count as f64 * font * 0.944 <= 338.,
-            "Overview name crossed its card: {line}"
+            (5.169 + wide_count as f64 * 0.944 + 0.834) * font <= 720.,
+            "Long title crossed page bounds: {line}"
         );
+        assert_eq!(font, 17.);
+        checked_titles += 1;
     }
+    assert!(
+        checked_titles >= 3,
+        "All long-named cabinet continuations need visible, bounded titles"
+    );
     assert!(pdf.contains("Design - cabinet schedule"));
     for index in 1..6 {
         assert!(pdf.contains(&format!("B{:02} Bathroom cabinet {index}", index + 1)));

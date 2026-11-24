@@ -119,22 +119,36 @@ fn wrap(s: &str, n: usize) -> Vec<String> {
     }
     lines
 }
+// Conservative ASCII advances keep long identifiers legible without shrinking titles to tiny type.
+fn bounded_heading(value: &str, size: f64, width: f64) -> String {
+    let advance=|c:char|{if c==' ' {0.278}else if c.is_ascii_digit(){0.556}else if c.is_ascii_uppercase(){0.944}else if c.is_ascii_lowercase(){0.833}else{1.1}}*size;
+    let value = plain(value);
+    if value.chars().map(advance).sum::<f64>() <= width {
+        return value;
+    }
+    let mut used = 0.;
+    let mut shown = String::new();
+    let limit = (width - 3. * advance('.')).max(0.);
+    for c in value.chars() {
+        let next = advance(c);
+        if used + next > limit {
+            break;
+        }
+        shown.push(c);
+        used += next;
+    }
+    shown.push_str("...");
+    shown
+}
 fn page(p: &Project, title: &str) -> String {
     let mut c = String::new();
-    let title = plain(title);
-    let shown_title = if title.len() > 110 {
-        format!("{}...", &title[..107])
-    } else {
-        title
-    };
-    let title_size = (720. / (shown_title.len().max(1) as f64 * 0.54)).min(17.);
-    text_at(&mut c, 36., 575., title_size, &shown_title);
+    let shown_title = bounded_heading(title, 17., 720.);
+    text_at(&mut c, 36., 575., 17., &shown_title);
     let metadata = format!(
         "{} | revision {} | snapshot | drawings are not full-size templates",
         p.name, p.revision
     );
-    let meta_size = (720. / (plain(&metadata).len().max(1) as f64 * 0.51)).min(9.);
-    text_at(&mut c, 36., 555., meta_size, &metadata);
+    text_at(&mut c, 36., 555., 9., &bounded_heading(&metadata, 9., 720.));
     c.push_str("0.2 0.4 0.4 RG 0.6 w 36 546 m 756 546 l S\n");
     c
 }
