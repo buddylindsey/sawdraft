@@ -33,7 +33,7 @@ fn glyph_width(c: char) -> f64 {
         _ => 0.60,
     }
 }
-fn table_lines(text: &str, width: f64, size: f64) -> Vec<String> {
+pub(super) fn table_lines(text: &str, width: f64, size: f64) -> Vec<String> {
     let text = plain(text);
     let mut result = Vec::new();
     for paragraph in text.lines() {

@@ -416,5 +416,33 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
             .all(|line| line.contains("revision 9 | snapshot")),
         "Project name truncation must preserve revision and snapshot context on every page"
     );
+    let long_scope = export::ReportScope {
+        kind: "cabinet",
+        id: "bath-5",
+        name: &format!("{} SELECTED SCOPE END", "W".repeat(500)),
+    };
+    export::export_project_scope(&long_project, &d, &long_scope, &target, false).unwrap();
+    let scoped_pdf =
+        String::from_utf8(std::fs::read(target.join("workshop-revision-9.pdf")).unwrap()).unwrap();
+    let scoped_headers: Vec<_> = scoped_pdf
+        .lines()
+        .filter(|line| line.contains("36.00 555.00 Td"))
+        .collect();
+    assert!(!scoped_headers.is_empty());
+    assert!(
+        scoped_headers.iter().all(|line| {
+            line.contains("Independent buying scope") && line.contains("revision 9 | snapshot")
+        }),
+        "Long names must not hide the independent purchasing basis"
+    );
+    assert!(scoped_pdf.contains("Buying scope: Independent buying scope | cabinet:"));
+    assert!(scoped_pdf.contains("SELECTED SCOPE END"));
+    assert!(scoped_pdf.contains("bath-5"));
+    for line in scoped_pdf.lines().filter(|line| {
+        line.contains("/F1 9.00 Tf") && line.contains(" Td (") && line.contains("WWWW")
+    }) {
+        // Standard Helvetica W=.944 em. Even an unbroken wide scope name must fit the page.
+        assert!(line.chars().filter(|c| *c == 'W').count() as f64 * 9. * 0.944 <= 720.);
+    }
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -942,6 +942,10 @@ fn export_with_context(
         }
     }
     let mut buy=vec![format!("Estimated REMAINING purchase cost: {} {}. Requirements and confirmations belong to this named scope.",p.currency,procurement.total_cost_cents.map(|c|format!("{:.2}",c as f64/100.)).unwrap_or_else(||format!("{:.2} known; INCOMPLETE",procurement.known_cost_cents as f64/100.))),"Required is gross demand. Available is checked existing supply plus receipts. Pending is ordered but not received. Still to order deducts both. Catalog stock alone is not confirmed on hand.".into()];
+    buy.splice(
+        0..0,
+        shop::table_lines(&format!("Buying scope: {}", p.name), 720., 9.),
+    );
     buy.push(format!("TOTAL TO BUY: {:.0} sheets | {:.2} hardwood board ft | {:.0} measured boards (whole packages included; see separate material/thickness rows)",procurement.rows.iter().filter(|r|matches!(r.basis,SupplyBasis::Sheet{..})).map(|r|r.purchase_coverage).fold(0.,|total,value|total+value),procurement.rows.iter().map(|r|r.purchase_board_feet).fold(0.,|total,value|total+value),procurement.rows.iter().filter(|r|matches!(r.basis,SupplyBasis::Board{..})).map(|r|r.purchase_coverage).fold(0.,|total,value|total+value)));
     for r in &procurement.rows {
         buy.push(crate::project_work::purchase_instruction(r));

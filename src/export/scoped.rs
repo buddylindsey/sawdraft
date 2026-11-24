@@ -127,7 +127,7 @@ pub fn export_scoped_plan(
     validate(p, cuts, e, scope)?;
     let mut labeled = p.clone();
     labeled.name = format!(
-        "{}: {} ({}) | Standalone shopping plan",
+        "Standalone shopping plan | {}: {} ({})",
         scope.kind, scope.name, scope.id
     );
     let mut out = export_all_with_options(&labeled, d, cuts, e, dir, detailed_parts)?;
@@ -251,8 +251,8 @@ pub fn export_project_scope(
     let cuts = crate::cutting::optimize(&p, &d);
     let estimate = crate::estimate::estimate(&p, &d, &cuts);
     p.name = format!(
-        "{} / {} · independent buying scope",
-        project.name, scope.name
+        "Independent buying scope | {}: {} ({}) | {}",
+        scope.kind, scope.name, scope.id, project.name
     );
     let mut out = export_with_context(
         &p,
