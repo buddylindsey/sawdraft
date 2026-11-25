@@ -257,8 +257,13 @@ impl<'a> BuildPacket<'a> {
                             || name.contains("toe")
                         {
                             0
-                        } else if role.contains("brace") || role.starts_with("case-") {
+                        } else if role.contains("brace")
+                            || role.starts_with("case-")
+                            || role == "mounting-rail"
+                        {
                             1
+                        } else if role.starts_with("front-") {
+                            4
                         } else if role.contains("frame")
                             || name.contains("stile")
                             || name.contains("rail")
@@ -535,4 +540,36 @@ pub fn format_machining(part: &Part, m: &Machining) -> String {
             format_measurement(m.depth, MeasurementKind::Ordinary)
         )
     }
+}
+
+/// Recorded drawer-side bottom groove, shared by the paper packet and native guide.
+/// End members use a different reference axis and must use their own part drawings.
+pub fn drawer_joint_scene(part: &Part) -> drawing::Scene {
+    let mut scene = drawing::Scene::new(220., 130.);
+    if part.role != "drawer-side" {
+        return scene;
+    }
+    if let Some(groove) = part.machining.iter().find(|m| m.kind == "groove") {
+        let span = groove.x + groove.width + part.thickness * 2;
+        let scale = (180. / span.inches().max(0.01)).min(72. / part.thickness.inches().max(0.01));
+        scene.rect(
+            20.,
+            45.,
+            span.inches() * scale,
+            part.thickness.inches() * scale,
+            "Drawer side section".into(),
+            None,
+            "#d5d9d8",
+        );
+        scene.rect(
+            20. + groove.x.inches() * scale,
+            45.,
+            groove.width.inches() * scale,
+            groove.depth.inches() * scale,
+            "Recorded bottom groove".into(),
+            None,
+            "#ffffff",
+        );
+    }
+    scene
 }

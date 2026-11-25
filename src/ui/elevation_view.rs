@@ -286,14 +286,6 @@ impl DesignerApp {
     pub(super) fn paint_scene(&mut self, ui: &mut egui::Ui, scene: Scene, project: &mut Project) {
         self.render_scene(ui, scene, project, true);
     }
-    pub(super) fn paint_static_scene(
-        &mut self,
-        ui: &mut egui::Ui,
-        scene: Scene,
-        project: &mut Project,
-    ) {
-        self.render_scene(ui, scene, project, false);
-    }
     fn render_scene(
         &mut self,
         ui: &mut egui::Ui,

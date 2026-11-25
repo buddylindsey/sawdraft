@@ -2,8 +2,10 @@
 mod appliance_art;
 pub(crate) use appliance_art::appliance_art;
 pub(crate) const APPLIANCE_CAPTION: &str = "Appliance caption background";
+mod parts;
 mod room_context;
 use crate::{measure::Length, model::*};
+pub use parts::parts_scene;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

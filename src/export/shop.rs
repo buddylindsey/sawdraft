@@ -569,7 +569,7 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
                 step_y,
                 9.,
                 &format!(
-                    "Assembled carcass: {} x {} x {}",
+                    "Cabinet/frame width {} | Box height {} | Depth to face-frame front {}",
                     measure(assembly.width),
                     measure(assembly.carcass_height),
                     measure(assembly.depth)
@@ -854,33 +854,7 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
                 );
                 let mut scene = machining
                     .map(|m| crate::build_packet::joint_scene(part, m))
-                    .unwrap_or_else(|| {
-                        let mut scene = drawing::Scene::new(220., 130.);
-                        if let Some(groove) = part.machining.iter().find(|m| m.kind == "groove") {
-                            let span = groove.x + groove.width + part.thickness * 2;
-                            let scale = (180. / span.inches().max(0.01))
-                                .min(72. / part.thickness.inches().max(0.01));
-                            scene.rect(
-                                20.,
-                                45.,
-                                span.inches() * scale,
-                                part.thickness.inches() * scale,
-                                "Drawer side section".into(),
-                                None,
-                                "#d5d9d8",
-                            );
-                            scene.rect(
-                                20. + groove.x.inches() * scale,
-                                45.,
-                                groove.width.inches() * scale,
-                                groove.depth.inches() * scale,
-                                "Recorded bottom groove".into(),
-                                None,
-                                "#ffffff",
-                            );
-                        }
-                        scene
-                    });
+                    .unwrap_or_else(|| crate::build_packet::drawer_joint_scene(part));
                 scene
                     .shapes
                     .retain(|shape| !matches!(shape, Shape::Text { .. }));

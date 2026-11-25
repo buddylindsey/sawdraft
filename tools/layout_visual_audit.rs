@@ -30,8 +30,8 @@ fn shot(key: &str) -> Step {
     Step::Shot(key.into())
 }
 fn app(name: &str) -> DesignerApp {
-    let mut project = if name.starts_with("shopping") {
-        if name == "shopping-empty" {
+    let mut project = if name.starts_with("shopping") || name.starts_with("plans") {
+        if name == "shopping-empty" || name == "plans-empty" {
             cabinet_designer::defaults::empty_project()
         } else {
             let mut p = persistence::load_project(std::path::Path::new(
@@ -66,7 +66,7 @@ fn app(name: &str) -> DesignerApp {
     } else {
         variations::fixture(name)
     };
-    if name == "shopping-empty" {
+    if name == "shopping-empty" || name == "plans-empty" {
         project.name = "New cabinet project".into();
     }
     let mut app = DesignerApp::new(
@@ -77,7 +77,7 @@ fn app(name: &str) -> DesignerApp {
     );
     app.session.path = None;
     app.set_view_for_capture("elevation");
-    if !name.starts_with("shopping") {
+    if !(name.starts_with("shopping") || name.starts_with("plans")) {
         app.cabinet_id = None;
         app.selected = "wall".into();
     }
@@ -171,7 +171,13 @@ impl eframe::App for Audit {
         };
         match step {
             Step::Scroll(amount) => {
-                let pos = self.app.widget_rects["shopping.viewport"].center();
+                let pos = self
+                    .app
+                    .widget_rects
+                    .get("workshop.viewport")
+                    .or_else(|| self.app.widget_rects.get("shopping.viewport"))
+                    .unwrap()
+                    .center();
                 self.pending = vec![
                     Event::PointerMoved(pos),
                     Event::MouseWheel {
@@ -470,6 +476,52 @@ fn main() -> eframe::Result {
             Step::Load("shopping-empty"),
             click("destination.Shopping"),
             shot("shopping-empty"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "plans") {
+        steps = vec![
+            Step::Load("plans"),
+            click("destination.Plans"),
+            click("workshop.tab.assembly"),
+            shot("plans-box"),
+            click("plans.section.0"),
+            shot("plans-kick"),
+            click("plans.section.2"),
+            shot("plans-frame"),
+            click("plans.section.3"),
+            shot("plans-drawers"),
+            click("plans.section.4"),
+            shot("plans-fronts"),
+            Step::Scroll(-430.),
+            shot("plans-parts"),
+            click("plans.section.5"),
+            shot("plans-hardware"),
+            click("plans.cabinet.chooser"),
+            click("plans.cabinet.upper-left"),
+            shot("plans-upper"),
+            click("plans.section.1"),
+            shot("plans-upper-box"),
+            click("workshop.tab.cutting"),
+            shot("plans-cuts"),
+            click("workshop.tab.assembly"),
+            click("plans.edit"),
+            shot("plans-design-return"),
+            Step::Load("plans-empty"),
+            click("destination.Plans"),
+            click("workshop.tab.assembly"),
+            shot("plans-empty"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "plans-upper") {
+        steps = vec![
+            Step::Load("plans"),
+            click("destination.Plans"),
+            click("workshop.tab.assembly"),
+            click("plans.cabinet.chooser"),
+            click("plans.cabinet.upper-left"),
+            shot("plans-upper-box"),
         ]
         .into();
     }

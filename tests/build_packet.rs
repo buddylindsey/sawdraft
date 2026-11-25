@@ -189,3 +189,180 @@ fn ordinary_three_drawer_packet_keeps_three_build_pages_and_every_physical_key()
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn section_views_use_actual_case_and_kick_envelopes_and_keep_front_members_separate() {
+    use cabinet_designer::{
+        application,
+        drawing::{self, Shape, View},
+        persistence,
+    };
+    let project =
+        persistence::parse_project(include_str!("../examples/planning-additions.cabinet.json"))
+            .unwrap();
+    let design = application::calculate_safely(&project);
+    let before = serde_json::to_value((&project, &design)).unwrap();
+    let aliases = AliasMap::new(&project, &design);
+    let packet = BuildPacket::new(&project, &design, &aliases);
+    let sheet = packet
+        .cabinet_sheets
+        .iter()
+        .find(|s| s.cabinet.id == "left")
+        .unwrap();
+    // 35 installed minus 4 independent base; 24 frame-front minus 3/4 frame.
+    for (name, view, expected) in [
+        (
+            "Carcass",
+            View::Front,
+            [Length::whole(30), Length::whole(31)],
+        ),
+        (
+            "Carcass",
+            View::Right,
+            [Length::inch(93, 4), Length::whole(31)],
+        ),
+        (
+            "Kick plate",
+            View::Front,
+            [Length::whole(30), Length::whole(4)],
+        ),
+        (
+            "Kick plate",
+            View::Right,
+            [Length::whole(20), Length::whole(4)],
+        ),
+    ] {
+        let chunk = sheet.chunks.iter().find(|c| c.title == name).unwrap();
+        let parts: Vec<_> = chunk.parts.iter().map(|p| p.part).collect();
+        let scene = drawing::parts_scene(&parts, view);
+        let dimensions: Vec<_> = scene
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Text {
+                    measurement: Some(v),
+                    ..
+                } => Some(v.values[0]),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(dimensions, expected, "{name} {view:?}");
+        let ids: std::collections::BTreeSet<_> = scene
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Rect { id: Some(id), .. } => Some(id.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ids, parts.iter().map(|p| p.id.as_str()).collect());
+    }
+    let frame = sheet
+        .chunks
+        .iter()
+        .find(|c| c.title == "Face frame")
+        .unwrap();
+    assert!(
+        frame
+            .parts
+            .iter()
+            .all(|p| !p.part.role.starts_with("front-"))
+    );
+    let fronts = sheet
+        .chunks
+        .iter()
+        .find(|c| c.title == "Doors and fronts")
+        .unwrap();
+    assert!(fronts.parts.iter().any(|p| p.part.role == "front-stile"));
+    assert!(fronts.parts.iter().any(|p| p.part.role == "front-rail"));
+    let upper = packet
+        .cabinet_sheets
+        .iter()
+        .find(|s| s.cabinet.id == "upper-left")
+        .unwrap();
+    assert!(!upper.chunks.iter().any(|c| c.title == "Kick plate"));
+    assert!(
+        upper
+            .chunks
+            .iter()
+            .find(|c| c.title == "Carcass")
+            .unwrap()
+            .parts
+            .iter()
+            .any(|p| p.part.role == "mounting-rail")
+    );
+    assert!(
+        !upper
+            .chunks
+            .iter()
+            .find(|c| c.title == "Face frame")
+            .unwrap()
+            .parts
+            .iter()
+            .any(|p| p.part.role == "mounting-rail")
+    );
+    assert_eq!(serde_json::to_value((&project, &design)).unwrap(), before);
+}
+
+#[test]
+fn inset_case_and_upper_views_do_not_use_nominal_width_or_mounting_height() {
+    use cabinet_designer::{
+        application,
+        drawing::{self, Shape, View},
+        persistence,
+    };
+    let mut project =
+        persistence::parse_project(include_str!("../examples/planning-additions.cabinet.json"))
+            .unwrap();
+    let mut recipe = project
+        .profile(project.cabinet("upper-left").unwrap().2)
+        .unwrap()
+        .clone();
+    recipe.case_inset_left = Length::inch(1, 2);
+    recipe.case_inset_right = Length::inch(1, 4);
+    project.cabinet_mut("upper-left").unwrap().profile_override = Some(recipe);
+    let design = application::calculate_safely(&project);
+    let aliases = AliasMap::new(&project, &design);
+    let packet = BuildPacket::new(&project, &design, &aliases);
+    let upper = packet
+        .cabinet_sheets
+        .iter()
+        .find(|s| s.cabinet.id == "upper-left")
+        .unwrap();
+    let parts: Vec<_> = upper
+        .chunks
+        .iter()
+        .find(|c| c.title == "Carcass")
+        .unwrap()
+        .parts
+        .iter()
+        .map(|p| p.part)
+        .collect();
+    for (view, expected) in [
+        (
+            View::Front,
+            [Length::inch(117, 4), "38 1/16".parse().unwrap()],
+        ),
+        (
+            View::Right,
+            [Length::inch(45, 4), "38 1/16".parse().unwrap()],
+        ),
+    ] {
+        let scene = drawing::parts_scene(&parts, view);
+        let dims: Vec<_> = scene
+            .shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Text {
+                    measurement: Some(m),
+                    ..
+                } => Some(m.values[0]),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            dims, expected,
+            "30 frame width minus 3/4 combined insets; 12 frame-front depth minus 3/4; local box height excludes 54 mounting height"
+        );
+    }
+}

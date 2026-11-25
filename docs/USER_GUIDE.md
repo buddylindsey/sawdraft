@@ -40,7 +40,11 @@ The run's **… → Countertop look** controls visibility, thickness and color. 
 
 ## Plans
 
-Choose the project/run target, then use **Cabinet plans** or **Cut list**. The cabinet chooser identifies each cabinet by name and short label, with its overall dimensions and drawing. Parts are organized into kick plate, carcass, face frame, drawers/fronts and applicable hardware. Joint/machining disclosures carry reference edges and actual measurements. The shared build method and individual cabinet measurements are also in the PDF.
+Choose the project, room, run or cabinet scope, then use **Cabinet guides** or **Cut list**. The cabinet chooser shows its short label, name and walnut identifying preview. Installed height includes its independent kick plate; box height is separate. Depth ends at the face-frame front, with door/drawer fronts projecting beyond it. Upper guides show their mounting height above the floor.
+
+Choose a **Build section** on the left: kick plate, cabinet box, face frame, drawer boxes, doors/fronts or hardware. Absent sections are disabled. The selected guide brings its actual measured assembly views, supported joint close-ups, parts/materials/grain and relevant assembly steps together. Kick plates include a top view of their supports. Section navigation does not record work as complete. Dimensions use exact ordinary fractions or shop-readable metric values for hardware-derived sizes.
+
+Part keys match the cut list and printed packet. Click a part name for detailed inspection, or expand **Part drawings & all machining** for its complete measured references. **All sides & details** opens the cabinet inspector, with **Back to task** returning to this guide. **Edit in Design** returns to the selected cabinet. Construction and installation checks remain below the guide; the named/versioned current recipe still controls the parts. Joinery choices have not been changed by the visual redesign.
 
 The cut list groups raw blanks by material, thickness and size, retaining grain/orientation and any different finished size. Hardwood bought by board feet still has a complete ready blank schedule. Exact board maps require real measured boards. Sheet/board maps and their compact labels remain available. Not released explains unsupported work; attractive diagrams do not resolve missing construction facts.
 

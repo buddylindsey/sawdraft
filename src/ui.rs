@@ -86,6 +86,7 @@ pub struct DesignerApp {
     pub destination: Destination,
     pub workshop_tab: WorkshopTab,
     workshop_cabinet_id: Option<String>,
+    workshop_section: String,
     show_checks: bool,
     show_fit_details: bool,
     detail_return: Option<DetailReturn>,
@@ -182,6 +183,7 @@ impl DesignerApp {
             destination: Destination::Design,
             workshop_tab: WorkshopTab::Assembly,
             workshop_cabinet_id: None,
+            workshop_section: "Carcass".into(),
             show_checks: false,
             show_fit_details: false,
             detail_return: None,
@@ -610,6 +612,7 @@ impl DesignerApp {
         }
         self.toolbar(ctx, editing_enabled, &mut draft);
         if (self.destination != Destination::Shopping || self.detail_return.is_some())
+            && (self.destination != Destination::Plans || self.detail_return.is_some())
             && (self.destination != Destination::Design || self.show_checks)
             && !self.clean_elevation_preview()
         {
@@ -767,6 +770,7 @@ impl DesignerApp {
             });
         if self.show_details.unwrap_or(!shopping && has_object)
             && !self.clean_elevation_preview()
+            && (self.destination != Destination::Plans || self.detail_return.is_some())
             && (self.destination != Destination::Shopping
                 || self.detail_return.is_some()
                 || self.advanced_shopping)
@@ -838,6 +842,7 @@ impl DesignerApp {
             }
             if self.destination != Destination::Design
                 && (self.destination != Destination::Shopping || self.advanced_shopping)
+                && (self.destination != Destination::Plans || self.detail_return.is_some())
             {
                 self.contextual_target(ui);
             }
