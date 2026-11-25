@@ -174,7 +174,8 @@ impl eframe::App for Audit {
                 let pos = self
                     .app
                     .widget_rects
-                    .get("workshop.viewport")
+                    .get("cutting.viewport")
+                    .or_else(|| self.app.widget_rects.get("workshop.viewport"))
                     .or_else(|| self.app.widget_rects.get("shopping.viewport"))
                     .unwrap()
                     .center();
@@ -236,11 +237,20 @@ impl eframe::App for Audit {
                 if self.phase == 0
                     && (key.starts_with("cabinet.")
                         || key.starts_with("shopping.details.")
-                        || key.starts_with("shopping.price."))
+                        || key.starts_with("shopping.price.")
+                        || key.starts_with("blank.")
+                        || key.starts_with("cutting.material.")
+                        || key.starts_with("cutting.placement.")
+                        || key.starts_with("cutting.legend."))
                     && let Some(view) = self
                         .app
                         .widget_rects
-                        .get("shopping.prices.viewport")
+                        .get(if key.starts_with("cutting.material.") {
+                            "cutting.material.viewport"
+                        } else {
+                            "cutting.viewport"
+                        })
+                        .or_else(|| self.app.widget_rects.get("shopping.prices.viewport"))
                         .or_else(|| self.app.widget_rects.get("details.viewport"))
                         .or_else(|| self.app.widget_rects.get("shopping.viewport"))
                     && !view.shrink(3.).contains_rect(rect)
@@ -522,6 +532,42 @@ fn main() -> eframe::Result {
             click("plans.cabinet.chooser"),
             click("plans.cabinet.upper-left"),
             shot("plans-upper-box"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "cutting") {
+        steps = vec![
+            Step::Load("plans"),
+            click("destination.Plans"),
+            click("workshop.tab.cutting"),
+            shot("cutting-sizes"),
+            click("cutting.material"),
+            click("cutting.material.poplar"),
+            shot("cutting-hardwood"),
+            click("cutting.tab.maps"),
+            shot("cutting-bulk-no-maps"),
+            click("cutting.material"),
+            click("cutting.material.all"),
+            click("cutting.tab.maps"),
+            shot("cutting-maps"),
+            Step::Scroll(-440.),
+            shot("cutting-later-maps"),
+            click("cutting.tab.unreleased"),
+            shot("cutting-review"),
+            click("cutting.tab.blanks"),
+            click("scope.selector"),
+            click("target.run.sink-wall"),
+            shot("cutting-run"),
+            click("destination.Design"),
+            shot("cutting-design-return"),
+            Step::Load("shopping-long"),
+            click("destination.Plans"),
+            click("workshop.tab.cutting"),
+            shot("cutting-long-names"),
+            Step::Load("plans-empty"),
+            click("destination.Plans"),
+            click("workshop.tab.cutting"),
+            shot("cutting-empty"),
         ]
         .into();
     }

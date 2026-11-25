@@ -4,6 +4,7 @@ mod appliance_face;
 mod appliance_insert;
 mod base_editor;
 mod clearance_editor;
+mod cutting_maps;
 mod cutting_view;
 mod drawer_inspection;
 mod elevation_view;
@@ -106,6 +107,7 @@ pub struct DesignerApp {
     shopping_review_open: bool,
     detailed_output: bool,
     cutting_tab: cutting_view::Tab,
+    cutting_material: String,
     scope_reports_cache: Option<shopping::ReportCache>,
     project_reports_cache: Option<shopping::ReportCache>,
     snap_enabled: bool,
@@ -203,6 +205,7 @@ impl DesignerApp {
             shopping_review_open: false,
             detailed_output: false,
             cutting_tab: cutting_view::Tab::Blanks,
+            cutting_material: String::new(),
             scope_reports_cache: None,
             project_reports_cache: None,
             snap_enabled: true,

@@ -12,14 +12,14 @@ fn title(name: &str) -> &str {
         _ => name,
     }
 }
-fn heading(ui: &mut egui::Ui, text: &str, size: f32) {
+pub(super) fn heading(ui: &mut egui::Ui, text: &str, size: f32) {
     ui.label(
         egui::RichText::new(text)
             .font(appearance::bold(ui.ctx(), size))
             .color(INK),
     );
 }
-fn card(ui: &mut egui::Ui, label: &str, body: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn card(ui: &mut egui::Ui, label: &str, body: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new()
         .fill(appearance::PAPER)
         .stroke(Stroke::new(1., BORDER))
@@ -107,7 +107,11 @@ impl DesignerApp {
         ui.horizontal(|ui| {
             heading(
                 ui,
-                "Build your cabinets",
+                if self.workshop_tab == WorkshopTab::Cutting {
+                    "Cut your parts"
+                } else {
+                    "Build your cabinets"
+                },
                 if ui.available_width() < 1100. {
                     28.
                 } else {
@@ -117,9 +121,13 @@ impl DesignerApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let r = ui.add(
                     egui::Button::new(
-                        egui::RichText::new("     Print / export plans")
-                            .font(appearance::bold(ui.ctx(), 16.))
-                            .color(Color32::WHITE),
+                        egui::RichText::new(if self.workshop_tab == WorkshopTab::Cutting {
+                            "     Print / export cut list"
+                        } else {
+                            "     Print / export plans"
+                        })
+                        .font(appearance::bold(ui.ctx(), 16.))
+                        .color(Color32::WHITE),
                     )
                     .fill(GREEN)
                     .min_size(Vec2::new(230., 40.)),

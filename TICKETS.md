@@ -1847,3 +1847,26 @@ Verify independently worked 30-inch base dimensions (35 installed, 4 base, 31 bo
 ### Completion notes
 
 Implemented the illustrated native Plans guide with original section icons, actual calculated assembly views, shared case/drawer groove details, local physical-key parts/material/grain schedules, recipe steps, upper/base height semantics, detailed inspection and stable scope. The current joinery and saved/calculation contracts are preserved; front members and mounting rails now appear in their proper build sections. All 263 tests, strict lint, formatting, headless and rebuilt release checks pass. Native workflows at both supported sizes cover 12 scenarios each; source comparisons show navigation does not edit the design. Affected base/upper PDF pages were rendered and inspected, the example packet remains 64 pages, and extracting the shared drawer section leaves PDF bytes unchanged. Evidence and rerun instructions are recorded in `docs/SIMPLE_DESIGN_QA.md`. This is the approved Plans UI refinement; the later joinery revision and a new screen-matching PDF composition remain separate decisions.
+
+
+## TICKET-023: Make the Cut list cohesive and shop-readable
+
+**Status:** done
+**Created:** 2026-11-25
+
+Apply the established Plans/Shopping style to the native Cut list: warm paper, forest-green actions, sage summaries and table headings, existing embedded supplies illustrations, strong typography and readable grouped rows. Use Cut your parts and the existing scoped Print/export action. Keep Cabinet guides / Cut list and Design / Plans / Shopping stable.
+
+Lead with distinct counts for blanks on physical maps, ready schedule-only hardwood blanks and actual mapped sheets/boards. These are cutting allocations, not a purchase list; buying totals remain in Shopping. Give excluded work one clear amber review action, and preserve its reasons/quantities. Review before cutting resets a material filter so it cannot hide the unresolved work being announced. A material selector filters the views while explicitly keeping full-scope totals above.
+
+Use a compact raw-size schedule grouped by actual material, thickness and rip width. Keep quantity, raw W × L, grain/rotation, any different finished size, cabinet names and stable part keys together. Expand Parts & maps for individual members, physical mapped keys, distinct schedule-only keys and named layout links. Never include an excluded instance among mapped keys. Preserve every supported bulk-hardwood blank without inventing board shapes.
+
+Show each physical layout as a paper card with a human sheet/board name, original reference available on hover, stock size/material, owned/new allocation, dimension-driven outlined blanks, grain/length indication, per-instance keys (local numbers where keys cannot fit) and a matching clickable legend. Draw actual reusable remnants in sage; distinguish their planned dimensions from shop inventory and from trim/kerf. Keep raw-blank yield labeled accurately. Wide layouts place a scrollable legend beside the map; small layouts keep it in an explicit disclosure. Blank/member inspection must return to the same cutting task, and linked later maps must scroll their heading or full card into view. Keep no-ready/no-map/no-unresolved states explicit, including a bulk-only material filter.
+
+This is derived native presentation. Preserve the optimizer, exact dimensions, grain/rotation constraints, stock availability, material/profile/schema data, scope/revision, fabrication CSV/PDF output and physical-work facts. No CNC, 3D, executable saw sequence, inventory management or claim of improved/global optimization.
+
+Verify through the same calculation/report seam and actual egui input: source/cut-plan immutability, scope/filter changes, blank-to-map links, part inspection/return, partial stock exclusions, raw versus finished sizes, bulk-only and mixed owned-board/bulk demand, and empty states. Use the independent example of three 20-inch-square blanks with only two 24-inch-square sheets: two mapped instances and one excluded instance, with grain held. Inspect native 1600×1000 and 1000×700 views, including long names, hardwood, maps, review and scrolling. Run appropriate regression/lint/headless/release checks and document actual evidence.
+
+
+### Completion notes
+
+Implemented the cohesive native Cut list: illustrated allocation totals, aligned material/thickness/rip-width tables, source member/key details, material filtering, clear unresolved review and stock maps with actual proportions, grain, remnants and linked legends. Totals scroll away so small windows retain usable map space. Four new actual-input regressions cover partial exclusions, mixed owned-board/bulk keys, filter/scope/inspection workflows and empty states. All 267 tests pass, along with strict lint, formatting/diff, headless and rebuilt release checks. Native audits at both supported sizes capture ten scenarios each and confirm unchanged saved source through navigation. The optimizer, construction/profile/schema and PDF/CSV outputs remain unchanged. Evidence and rerun instructions are in `docs/SIMPLE_DESIGN_QA.md`.
