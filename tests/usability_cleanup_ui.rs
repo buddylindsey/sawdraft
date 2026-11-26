@@ -300,3 +300,29 @@ fn choosing_a_shared_construction_method_replaces_a_local_override() {
     assert!(c.profile_override.is_none());
     assert_eq!(c.width, l("30"));
 }
+
+#[test]
+fn switching_from_appliances_to_uppers_resets_the_choice_category() {
+    for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
+        let ctx = egui::Context::default();
+        let mut a = app();
+        settle(&ctx, &mut a, size);
+        let before = a.session.project.clone();
+        click(&ctx, &mut a, size, "design.add");
+        click(&ctx, &mut a, size, "insert.choice");
+        click(&ctx, &mut a, size, "insert.category.1");
+        click(&ctx, &mut a, size, "insert.choice.Dishwasher");
+        click(&ctx, &mut a, size, "insert.band.upper");
+        click(&ctx, &mut a, size, "insert.choice");
+        assert!(a.widget_rects.contains_key("insert.choice.Upper"));
+        assert!(!a.widget_rects.contains_key("insert.category.1"));
+        assert!(!a.widget_rects.contains_key("insert.choice.Dishwasher"));
+        assert_eq!(a.session.project, before);
+        click(&ctx, &mut a, size, "insert.choice.Upper");
+        click(&ctx, &mut a, size, "insert.add");
+        let run = &a.session.project.rooms[0].runs[0];
+        assert!(run.appliance_openings.is_empty());
+        assert_eq!(run.cabinets[0].kind, CabinetKind::Upper);
+        assert_eq!(run.cabinets[0].mount_height, l("54"));
+    }
+}

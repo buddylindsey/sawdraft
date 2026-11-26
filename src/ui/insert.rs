@@ -234,6 +234,7 @@ impl DesignerApp {
                         {
                             draft.target_error=None;
                             draft.target = gap.clone();
+                            draft.category = 0;
                             draft.choice = None;
                             draft.item = None;
                             draft.requested_width = None;
@@ -295,7 +296,7 @@ impl DesignerApp {
                             let choices: &[InsertChoice]=match (draft.category,draft.target.z==Length::ZERO) {
                                 (0,true)=>&[InsertChoice::ThreeDrawers,InsertChoice::TwoDrawers,InsertChoice::OneDrawer,InsertChoice::DrawerDoors,InsertChoice::Doors,InsertChoice::Sink,InsertChoice::Tall],
                                 (0,false)=>&[InsertChoice::Upper,InsertChoice::StackedUpperWood,InsertChoice::StackedUpperGlass],
-                                (1,_)=>&[InsertChoice::Range,InsertChoice::Dishwasher,InsertChoice::Refrigerator,InsertChoice::Freezer,InsertChoice::IceMachine,InsertChoice::WineCooler,InsertChoice::UndercounterFridge,InsertChoice::UndercounterAppliance],
+                                (1,true)=>&[InsertChoice::Range,InsertChoice::Dishwasher,InsertChoice::Refrigerator,InsertChoice::Freezer,InsertChoice::IceMachine,InsertChoice::WineCooler,InsertChoice::UndercounterFridge,InsertChoice::UndercounterAppliance],
                                 _=>&[InsertChoice::Bookcase,InsertChoice::Reserved],
                             };
                             egui::ScrollArea::vertical().id_salt("insert_choice_tiles").max_height(330.).show(ui,|ui| {

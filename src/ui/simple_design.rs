@@ -213,7 +213,7 @@ impl DesignerApp {
         }
         if self.cabinet_id.is_none() {
             if !self.simple_space_settings(ui, project) {
-                self.inspector_contents(ui, project);
+                self.properties(ui, project);
             }
             return;
         }

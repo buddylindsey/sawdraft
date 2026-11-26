@@ -646,10 +646,8 @@ impl DesignerApp {
                     }
                     ui.heading("Rooms & runs");
                     ui.small("Choose where you are designing.");
-                    if self.button(ui, "project.settings", "Project · materials & prices") {
-                        self.selected = draft.id.clone();
-                        self.cabinet_id = None;
-                        self.buffers.clear();
+                    if self.button(ui, "project.settings", "Materials & hardware") {
+                        self.project_setup_open = true;
                     }
                     if self.button(ui, "add_room", "+ Room") {
                         let room = Room::new("New room");
