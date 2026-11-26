@@ -400,6 +400,38 @@ fn frame(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) {
     );
 }
 fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
+    if key.starts_with("defaults.") && !app.widget_rects.contains_key(key) {
+        click(ctx, app, "setup.tab.1");
+    }
+
+    if key.starts_with("insert.choice.") && !app.widget_rects.contains_key(key) {
+        let category = if matches!(key, "insert.choice.Bookcase" | "insert.choice.Reserved") {
+            2
+        } else if matches!(
+            key,
+            "insert.choice.Range"
+                | "insert.choice.Dishwasher"
+                | "insert.choice.Refrigerator"
+                | "insert.choice.Freezer"
+                | "insert.choice.IceMachine"
+                | "insert.choice.WineCooler"
+                | "insert.choice.UndercounterFridge"
+                | "insert.choice.UndercounterAppliance"
+        ) {
+            1
+        } else {
+            0
+        };
+        click(ctx, app, &format!("insert.category.{category}"));
+    }
+    if matches!(
+        key,
+        "bookcase.add_above" | "appliance.add_cooktop" | "cabinet.stack"
+    ) && !app.widget_rects.contains_key(key)
+    {
+        click(ctx, app, "cabinet.add_above");
+    }
+
     if key == "destination.Materials" {
         click(ctx, app, "destination.Shopping");
         return;
@@ -413,6 +445,10 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
         return;
     }
     if let Some(id) = key.strip_prefix("tree.") {
+        if app.widget_rects.contains_key("setup.close") {
+            click(ctx, app, "setup.close");
+        }
+
         if app.destination != cabinet_designer::ui::Destination::Design {
             click(ctx, app, "destination.Design");
         }
@@ -576,7 +612,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
             click(ctx, app, "cabinet.more");
         }
         if !app.widget_rects.contains_key(key) {
-            click(ctx, app, "cabinet.advanced");
+            click(ctx, app, "cabinet.more");
         }
     }
     if key == "cabinet.arrangement" || key == "cabinet.fitting" {
@@ -584,7 +620,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
             click(ctx, app, "cabinet.more");
         }
         if !app.widget_rects.contains_key(key) {
-            click(ctx, app, "cabinet.advanced");
+            click(ctx, app, "cabinet.more");
         }
     }
     if key.starts_with("cabinet.pull") && !app.widget_rects.contains_key(key) {

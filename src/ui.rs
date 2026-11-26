@@ -4,6 +4,7 @@ mod appliance_face;
 mod appliance_insert;
 mod base_editor;
 mod bookcase_editor;
+mod cabinet_settings;
 mod clearance_editor;
 mod crown_editor;
 mod cutting_maps;
@@ -17,6 +18,7 @@ mod layout_extras;
 mod navigation;
 mod planning_controls;
 mod progress_view;
+mod project_setup;
 mod shopping;
 mod shopping_art;
 mod shopping_bom;
@@ -106,6 +108,8 @@ pub struct DesignerApp {
     shopping_bom_detail: Option<String>,
     shopping_focus_row: Option<String>,
     shopping_catalog_open: bool,
+    project_setup_open: bool,
+    project_setup_tab: usize,
     shopping_review_open: bool,
     detailed_output: bool,
     cutting_tab: cutting_view::Tab,
@@ -204,6 +208,8 @@ impl DesignerApp {
             shopping_bom_detail: None,
             shopping_focus_row: None,
             shopping_catalog_open: false,
+            project_setup_open: false,
+            project_setup_tab: 0,
             shopping_review_open: false,
             detailed_output: false,
             cutting_tab: cutting_view::Tab::Blanks,
@@ -579,6 +585,7 @@ impl DesignerApp {
             && self.recovery.is_none()
             && !self.import_open
             && !self.advanced_open
+            && !self.project_setup_open
             && self.width_dialog.is_none()
             && self.wall_dialog.is_none()
             && self.appliance_dialog.is_none();
@@ -586,6 +593,7 @@ impl DesignerApp {
             && self.destination == Destination::Design
             && !self.clean_elevation_preview()
             && !ctx.wants_keyboard_input()
+            && !self.project_setup_open
             && !self.show_countertop_options
             && !egui::Popup::is_any_open(ctx)
             && self.cabinet_id.as_deref() == Some(self.selected.as_str())
@@ -838,7 +846,7 @@ impl DesignerApp {
                             .show_inside(ui, |ui| self.simple_cabinet_actions(ui, &mut draft));
                     }
                     egui::ScrollArea::vertical()
-                        .id_salt("properties_scroll")
+                        .id_salt(("properties_scroll", &self.selected))
                         .show(ui, |ui| {
                             if self.destination == Destination::Design
                                 && self.detail_return.is_none()
@@ -903,6 +911,7 @@ impl DesignerApp {
         self.cabinet_width_dialog(ctx, &mut draft);
         self.appliance_dialog(ctx, &mut draft);
         self.wall_opening_dialog(ctx, &mut draft);
+        self.project_setup_dialog(ctx, &mut draft);
         if !self.clean_elevation_preview() {
             self.countertop_dialog(ctx, &mut draft);
         }
@@ -936,7 +945,7 @@ impl DesignerApp {
     }
     fn inspector_contents(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         self.widget_rects
-            .insert("details.viewport".into(), ui.clip_rect());
+            .insert("details.viewport".into(), input_fields::scroll_viewport(ui));
         if let Some(parent) = self.cabinet_id.clone()
             && self.selected != parent
         {
@@ -1238,64 +1247,7 @@ impl DesignerApp {
                 } else {
                     ui.label(format!("Linked to refrigerator at {}", cab.offset));
                 }
-                let fitting = ui.collapsing("Fitting & installation", |ui| {
-                    if cab.kind == CabinetKind::Upper && cab.above_appliance.is_none() {self.length(ui,"cabinet.mount","Height above floor",&mut cab.mount_height);}
-                    self.length(ui,"cabinet.scribe_left","Left scribe allowance",&mut cab.scribe_left);
-                    self.length(ui,"cabinet.scribe_right","Right scribe allowance",&mut cab.scribe_right);
-                    ui.checkbox(&mut cab.width_locked,"Keep width fixed when fitting");
-                    ui.checkbox(&mut cab.height_locked,"Lock cabinet height");
-                    ui.checkbox(&mut cab.depth_locked,"Lock cabinet depth");
-                    ui.checkbox(&mut cab.position_locked,"Lock cabinet position");
-                    if !cab.width_locked {
-                        self.length(ui,"cabinet.min_width","Minimum width",&mut cab.min_width);
-                        self.length(ui,"cabinet.max_width","Maximum width",&mut cab.max_width);
-                    }
-                    if island {
-                        egui::ComboBox::from_id_salt("cabinet_row").selected_text(format!("Island face {}",cab.row+1)).show_ui(ui,|ui| {
-                            ui.selectable_value(&mut cab.row,0,"Face 1");ui.selectable_value(&mut cab.row,1,"Opposing face 2");
-                        });
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        if self.button(ui,"cabinet.earlier","← Earlier") {self.status="earlier-request".into();}
-                        if self.button(ui,"cabinet.later","Later →") {self.status="later-request".into();}
-                    });
-                if let Some(link) = &mut cab.above_appliance {
-                    ui.strong("Refrigerator upper link");
-                    ui.horizontal_wrapped(|ui| {
-                        for (alignment, label) in [
-                            (Alignment::Left, "Left"),
-                            (Alignment::Center, "Center"),
-                            (Alignment::Right, "Right"),
-                        ] {
-                            let response =
-                                ui.selectable_value(&mut link.alignment, alignment, label);
-                            self.remember(format!("fridge.align.{alignment:?}"), &response);
-                        }
-                    });
-                    let response = ui.checkbox(
-                        &mut link.auto_height,
-                        "Calculate height above clear opening",
-                    );
-                    self.remember("fridge.auto_height", &response);
-                    self.optional_length(
-                        ui,
-                        "fridge.top_height",
-                        "Top alignment elevation (blank = ceiling)",
-                        &mut link.top_height,
-                    );
-                    self.length(
-                        ui,
-                        "fridge.ceiling_allowance",
-                        "Trim / installation allowance below top",
-                        &mut link.ceiling_allowance,
-                    );
-                    ui.small("Linked to a refrigerator opening. Automatic height and alignment follow its clear opening.");
-                    if self.button(ui, "cabinet.detach_fridge", "Detach refrigerator link") {
-                        cab.above_appliance = None;
-                    }
-                }
-                });
-                self.remember("cabinet.fitting", &fitting.header_response);
+                self.cabinet_fitting(ui, cab, island);
                 ui.strong("Drawers & doors");
                 let drawers: Vec<_> = cab
                     .sections
@@ -1313,214 +1265,7 @@ impl DesignerApp {
                         self.selected = front_id.clone();
                     }
                 }
-                let arrangement=ui.collapsing("Edit drawer and door arrangement",|ui| {
-                ui.small("Blank height = share the remaining height equally. Box dimensions are separate from the visible front.");
-                if self.button(ui, "section.add", "+ Side-by-side section") {
-                    cab.sections.push(Section {
-                        id: new_id("section"),
-                        width: None,
-                        fronts: vec![Front::new(FrontKind::DoorPair)],
-                        shelves: vec![],
-                    });
-                }
-                let mut remove_section = None;
-                for (si, section) in cab.sections.iter_mut().enumerate() {
-                    egui::CollapsingHeader::new(format!("Section {}", si + 1))
-                        .id_salt(&section.id)
-                        .default_open(si == 0)
-                        .show(ui, |ui| {
-                            self.optional_length(
-                                ui,
-                                &format!("section.{si}.width"),
-                                "Clear section opening",
-                                &mut section.width,
-                            );
-                            if self.button(ui, &format!("section.{si}.select"), "Select section") {
-                                self.selected = section.id.clone();
-                            }
-                            ui.horizontal_wrapped(|ui| {
-                                if self.button(ui, &format!("section.{si}.drawer"), "+ Drawer") {
-                                    section.fronts.push(Front::new(FrontKind::Drawer));
-                                }
-                                if self.button(ui, &format!("section.{si}.door"), "+ Doors") {
-                                    section.fronts.push(Front::new(FrontKind::DoorPair));
-                                }
-                            });
-                            let mut remove_front = None;
-                            for (fi, front) in section.fronts.iter_mut().enumerate() {
-                                let prefix = format!("front.{si}.{fi}");
-                                ui.group(|ui| {
-                                    ui.horizontal_wrapped(|ui| {
-                                        ui.strong(format!("Front {}", fi + 1));
-                                        egui::ComboBox::from_id_salt(&prefix)
-                                            .selected_text(format!("{:?}", front.kind))
-                                            .show_ui(ui, |ui| {
-                                                for kind in [
-                                                    FrontKind::Drawer,
-                                                    FrontKind::Door,
-                                                    FrontKind::DoorPair,
-                                                    FrontKind::FalseFront,
-                                                    FrontKind::Apron,
-                                                    FrontKind::Open,
-                                                ] {
-                                                    ui.selectable_value(
-                                                        &mut front.kind,
-                                                        kind,
-                                                        format!("{kind:?}"),
-                                                    );
-                                                }
-                                            });
-                                        if ui.small_button("×").clicked() {
-                                            remove_front = Some(fi);
-                                        }
-                                    });
-                                    let before = front.height;
-                                    self.optional_length(
-                                        ui,
-                                        &format!("{prefix}.height"),
-                                        "Lock visible front height",
-                                        &mut front.height,
-                                    );
-                                    if before != front.height && front.height.is_some() {
-                                        front.opening_height = None;
-                                        self.buffers.remove(&format!("{prefix}.opening_height"));
-                                    }
-                                    let before = front.opening_height;
-                                    self.optional_length(
-                                        ui,
-                                        &format!("{prefix}.opening_height"),
-                                        "Lock clear opening height",
-                                        &mut front.opening_height,
-                                    );
-                                    if before != front.opening_height
-                                        && front.opening_height.is_some()
-                                    {
-                                        front.height = None;
-                                        self.buffers.remove(&format!("{prefix}.height"));
-                                    }
-                                    if front.kind == FrontKind::Drawer {
-                                        self.optional_length(
-                                            ui,
-                                            &format!("{prefix}.box_height"),
-                                            "Box height override",
-                                            &mut front.drawer_height,
-                                        );
-                                        self.optional_length(
-                                            ui,
-                                            &format!("{prefix}.box_depth"),
-                                            "Box depth override",
-                                            &mut front.drawer_depth,
-                                        );
-                                    }
-                                    if matches!(front.kind, FrontKind::Door | FrontKind::DoorPair) {
-                                        ui.horizontal_wrapped(|ui| {
-                                            ui.label("Hinges per door");
-                                            ui.add(
-                                                egui::DragValue::new(&mut front.hinges_per_door)
-                                                    .range(1..=8),
-                                            );
-                                        });
-                                    }
-                                    egui::CollapsingHeader::new("Front hardware override")
-                                        .id_salt(format!("{prefix}.hardware_override"))
-                                        .show(ui, |ui| {
-                                            let mut slide =
-                                                front.slide_id.clone().unwrap_or_default();
-                                            choose_hardware(
-                                                ui,
-                                                &format!("{prefix}.slide"),
-                                                "Slide",
-                                                &mut slide,
-                                                &hardware,
-                                                HardwareKind::Slide,
-                                            );
-                                            front.slide_id =
-                                                if slide.is_empty() { None } else { Some(slide) };
-                                            let mut hinge =
-                                                front.hinge_id.clone().unwrap_or_default();
-                                            choose_hardware(
-                                                ui,
-                                                &format!("{prefix}.hinge"),
-                                                "Hinge",
-                                                &mut hinge,
-                                                &hardware,
-                                                HardwareKind::Hinge,
-                                            );
-                                            front.hinge_id =
-                                                if hinge.is_empty() { None } else { Some(hinge) };
-                                            self.optional_hardware(
-                                                ui,
-                                                &format!("{prefix}.pull"),
-                                                "Front handle override",
-                                                &mut front.pull_id,
-                                                &hardware,
-                                                HardwareKind::Pull,
-                                                true,
-                                            );
-                                        });
-                                });
-                            }
-                            if let Some(i) = remove_front {
-                                section.fronts.remove(i);
-                            }
-                            if self.button(ui, &format!("section.{si}.shelf"), "+ Shelf") {
-                                section.shelves.push(Shelf {
-                                    id: new_id("shelf"),
-                                    kind: ShelfKind::Adjustable,
-                                    elevation: l("12"),
-                                    depth: (cab.depth - l("2")).max(l("1")),
-                                });
-                            }
-                            let mut remove_shelf = None;
-                            for (hi, shelf) in section.shelves.iter_mut().enumerate() {
-                                ui.group(|ui| {
-                                    ui.horizontal_wrapped(|ui| {
-                                        ui.label(format!("Shelf {}", hi + 1));
-                                        egui::ComboBox::from_id_salt(format!("shelf.{si}.{hi}"))
-                                            .selected_text(format!("{:?}", shelf.kind))
-                                            .show_ui(ui, |ui| {
-                                                ui.selectable_value(
-                                                    &mut shelf.kind,
-                                                    ShelfKind::Adjustable,
-                                                    "Adjustable · pins",
-                                                );
-                                                ui.selectable_value(
-                                                    &mut shelf.kind,
-                                                    ShelfKind::Fixed,
-                                                    "Fixed · jointed",
-                                                );
-                                            });
-                                        if ui.small_button("×").clicked() {
-                                            remove_shelf = Some(hi);
-                                        }
-                                    });
-                                    self.length(
-                                        ui,
-                                        &format!("shelf.{si}.{hi}.z"),
-                                        "Elevation",
-                                        &mut shelf.elevation,
-                                    );
-                                    self.length(
-                                        ui,
-                                        &format!("shelf.{si}.{hi}.depth"),
-                                        "Depth",
-                                        &mut shelf.depth,
-                                    );
-                                });
-                            }
-                            if let Some(i) = remove_shelf {
-                                section.shelves.remove(i);
-                            }
-                            if self.button(ui, &format!("section.{si}.remove"), "Remove section") {
-                                remove_section = Some(si);
-                            }
-                        });
-                }
-                if let Some(i) = remove_section {
-                    cab.sections.remove(i);
-                }
-                });
-                self.remember("cabinet.arrangement", &arrangement.header_response);
+                self.cabinet_arrangement(ui, cab, &hardware);
                 if cab.kind == CabinetKind::Sink || !cab.sinks.is_empty() {
                     ui.separator();
                     ui.strong("Sink & plumbing");
@@ -1655,71 +1400,7 @@ impl DesignerApp {
                     }
                 }
                 ui.separator();
-                let construction=ui.collapsing("Construction & hardware", |ui| {
-                    egui::ComboBox::from_id_salt("profile")
-                        .selected_text(&cab.profile_id)
-                        .show_ui(ui, |ui| {
-                            for p in &profiles {
-                                ui.selectable_value(&mut cab.profile_id, p.id.clone(), &p.name);
-                            }
-                        });
-                    choose_hardware(
-                        ui,
-                        "slide",
-                        "Drawer slide",
-                        &mut cab.slide_id,
-                        &hardware,
-                        HardwareKind::Slide,
-                    );
-                    choose_hardware(
-                        ui,
-                        "hinge",
-                        "Door hinge",
-                        &mut cab.hinge_id,
-                        &hardware,
-                        HardwareKind::Hinge,
-                    );
-                    self.optional_hardware(ui,"cabinet.pull","Front handle",&mut cab.pull_id,&hardware,HardwareKind::Pull,true);
-                    self.optional_hardware(ui,"cabinet.shelf_pin","Shelf support product",&mut cab.shelf_pin_id,&hardware,HardwareKind::ShelfPin,true);
-                    let mut supplied=cab.mounting_fasteners.is_some();
-                    let r=ui.checkbox(&mut supplied,"Mounting fastener quantity supplied");self.remember("cabinet.mounting_supplied",&r);
-                    if r.changed(){cab.mounting_fasteners=if supplied{Some(4)}else{None};}
-                    if let Some(n)=&mut cab.mounting_fasteners{ui.horizontal_wrapped(|ui|{ui.label("Mounting fasteners");let r=ui.add(egui::DragValue::new(n).range(0..=200));self.remember("cabinet.mounting_quantity",&r);});}
-                    ui.small("Mounting quantity is site-specific; verify fastener product, substrate and support instructions.");
-                    if let Some(p) = &profile {
-                        ui.small(format!(
-                            "{} · rev {} · {}",
-                            p.name,
-                            p.revision,
-                            if p.verified {
-                                "verified parameters"
-                            } else {
-                                "provisional construction"
-                            }
-                        ));
-                    }
-
-                    if self.button(ui, "profile.override", "Create cabinet profile override")
-                        && cab.profile_override.is_none()
-                    {
-                        cab.profile_override = profile.clone();
-                    }
-                    if let Some(p) = &mut cab.profile_override {
-                        self.length(
-                            ui,
-                            "override.frame",
-                            "Frame member width",
-                            &mut p.frame_width,
-                        );
-                        self.length(ui, "override.overlay", "Front overlay", &mut p.overlay);
-                        self.length(ui, "override.gap", "Paired door gap", &mut p.door_gap);
-                        self.length(ui,"override.case_inset_left","Left carcass inset",&mut p.case_inset_left);
-                        self.length(ui,"override.case_inset_right","Right carcass inset",&mut p.case_inset_right);
-                        ui.small("Carcass insets are measured inside the frame envelope; scribe extensions remain separate.");
-                        ui.small("All override parameters are available in source JSON.");
-                    }
-                });
-                self.remember("cabinet.construction", &construction.header_response);
+                self.cabinet_construction(ui, cab, &profiles, &hardware, profile.clone());
                 ui.collapsing("Finished surfaces", |ui| {
                     surface(ui, "surface_left", "Left", &mut cab.surfaces.left);
                     surface(ui, "surface_right", "Right", &mut cab.surfaces.right);
@@ -1876,7 +1557,7 @@ impl DesignerApp {
             );
             ui.separator();
             ui.strong("Room openings & obstacles");
-            ui.small("Reserve ranges, dishwashers and refrigerators using Add appliance opening in Layout for the selected run. Room obstacles below do not provide refrigerator-upper links.");
+            ui.small("Add doors, windows and appliances directly on the elevation using Add opening. Existing room-coordinate records are shown below.");
             ui.small(
                 "Starting room dimensions are defaults. Replace them with your site measurements.",
             );
@@ -1941,19 +1622,21 @@ impl DesignerApp {
                 .find(|run| run.id == self.selected)
                 .map(|run| (ceiling, run))
         }) {
-            ui.strong("Run measurements");
+            ui.strong("Wall name & fitting");
             ui.text_edit_singleline(&mut run.name);
-            self.length(ui, "run.length", "Usable length", &mut run.length);
-            self.length(ui, "run.x", "Room X", &mut run.x);
-            self.length(ui, "run.y", "Room Y", &mut run.y);
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Rotation");
-                ui.add(
-                    egui::DragValue::new(&mut run.rotation)
-                        .speed(90.)
-                        .range(0..=270)
-                        .suffix("°"),
-                );
+            self.length(ui, "run.length", "Measured wall length", &mut run.length);
+            ui.collapsing("Room position (advanced)", |ui| {
+                self.length(ui, "run.x", "Room X", &mut run.x);
+                self.length(ui, "run.y", "Room Y", &mut run.y);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Rotation");
+                    ui.add(
+                        egui::DragValue::new(&mut run.rotation)
+                            .speed(90.)
+                            .range(0..=270)
+                            .suffix("°"),
+                    );
+                });
             });
             self.length(ui, "run.filler_left", "Left filler", &mut run.filler_left);
             self.length(
@@ -1965,9 +1648,10 @@ impl DesignerApp {
             self.length(
                 ui,
                 "run.allowance",
-                "Total right-end fitting reserve",
+                "Right-end fitting allowance",
                 &mut run.fitting_allowance,
             );
+            ui.small("The fitting allowance is reserved space, not a filler board or a universal door-opening clearance.");
             if run.kind == RunKind::Island {
                 self.length(ui, "run.row_gap", "Opposing-row gap", &mut run.row_gap);
                 ui.small("Assign cabinets to face 1 or face 2 in their properties.");
@@ -2071,8 +1755,10 @@ impl DesignerApp {
             ui.label("Currency");
             ui.text_edit_singleline(&mut project.currency);
         });
-        ui.label("Choose a room, run, cabinet or part in the tree.");
-        self.catalog(ui, project);
+        ui.label("Select a cabinet in Design to change its individual settings.");
+        if !self.project_setup_open {
+            self.catalog(ui, project);
+        }
     }
     // The selector needs identity, scope semantics and the hardware catalog together.
     #[allow(clippy::too_many_arguments)]
@@ -2130,6 +1816,14 @@ impl DesignerApp {
         self.remember(key, &menu.response);
     }
     fn catalog(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        self.project_hardware_defaults(ui, project);
+        self.project_construction_defaults(ui, project);
+        self.project_materials(ui, project);
+        self.project_stock(ui, project);
+        self.project_hardware_products(ui, project);
+        self.project_cutting_defaults(ui, project);
+    }
+    pub(super) fn project_hardware_defaults(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         egui::CollapsingHeader::new("Project hardware defaults").default_open(true).show(ui,|ui|{
             ui.small("Inherited assignments follow these saved project defaults. Explicit cabinet/front overrides stay unchanged.");
             self.optional_hardware(ui,"defaults.slide","Drawer slides",&mut project.hardware_defaults.slide_id,&project.hardware,HardwareKind::Slide,false);
@@ -2137,7 +1831,13 @@ impl DesignerApp {
             self.optional_hardware(ui,"defaults.pull","Handles / knobs",&mut project.hardware_defaults.pull_id,&project.hardware,HardwareKind::Pull,false);
             self.optional_hardware(ui,"defaults.shelf_pin","Shelf supports",&mut project.hardware_defaults.shelf_pin_id,&project.hardware,HardwareKind::ShelfPin,false);
         });
-        ui.collapsing("Construction defaults",|ui|{
+    }
+    pub(super) fn project_construction_defaults(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &mut Project,
+    ) {
+        egui::CollapsingHeader::new("Frame sizes & overlay").default_open(true).show(ui,|ui|{
             for profile in &mut project.profiles{
                 ui.push_id(&profile.id,|ui|{
                     ui.strong(&profile.name);
@@ -2149,12 +1849,16 @@ impl DesignerApp {
                 });
             }
         });
-        let materials=ui.collapsing("Materials · actual thickness", |ui| {
+    }
+    pub(super) fn project_materials(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        let materials=egui::CollapsingHeader::new("Material names & thicknesses").default_open(true).show(ui, |ui| {
             let effective_offers:BTreeMap<_,_>=project.materials.iter().filter(|m|m.kind==MaterialKind::Hardwood).map(|m|{let offer=project.hardwood_purchasing.get(&m.id).cloned().unwrap_or_else(||HardwoodPurchasing{mode:if project.bulk_hardwood(&m.id).is_some(){HardwoodMode::BulkBoardFeet}else{HardwoodMode::MeasuredBoards},..Default::default()});(m.id.clone(),offer)}).collect();
             for m in &mut project.materials {
                 ui.group(|ui| {
-                    ui.strong(&m.name);
-                    ui.label(&m.nominal);
+                    ui.set_min_width(ui.available_width());
+                    ui.label("Material name / species");
+                    let r=ui.text_edit_singleline(&mut m.name);self.remember(format!("material.{}.name",m.id),&r);
+                    ui.small(&m.nominal);
                     if m.kind == MaterialKind::Hardwood {
                         let mut offer=effective_offers[&m.id].clone();
                         let before=offer.clone();
@@ -2177,6 +1881,7 @@ impl DesignerApp {
                         "Actual thickness",
                         &mut m.thickness,
                     );
+                    ui.collapsing("Purchase thickness & allowance", |ui| {
                     self.length(
                         ui,
                         &format!("material.{}.rough", m.id),
@@ -2190,11 +1895,14 @@ impl DesignerApp {
                                 .range(0.0..=1000.0),
                         );
                     });
+                    });
                 });
             }
         });
         self.remember("project.materials", &materials.header_response);
-        ui.collapsing("Stock · prices & existing offcuts", |ui| {
+    }
+    pub(super) fn project_stock(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        ui.collapsing("Sheet / board sizes & existing offcuts", |ui| {
             if self.button(ui, "stock.add", "+ Stock / offcut")
                 && let Some(m) = project.materials.first()
             {
@@ -2256,7 +1964,9 @@ impl DesignerApp {
                 });
             }
         });
-        ui.collapsing("Hardware · products & package prices",|ui|{
+    }
+    pub(super) fn project_hardware_products(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        ui.collapsing("Product specifications & package prices",|ui|{
             if self.button(ui,"hardware.add_pin","+ Shelf-support product"){
                 project.hardware.push(Hardware{id:new_id("shelf-pin"),name:"New shelf support — enter product".into(),sku:String::new(),kind:HardwareKind::ShelfPin,revision:1,source:String::new(),verified:false,price_cents:None,price_unit:PriceUnit::Each,package_quantity:1,supplier:String::new(),slide:None,hinge:None,accessories:vec![],pin:Some(PinRules{diameter:Length::mm(5,1),depth:Length::mm(8,1),front_offset:l("2"),rear_offset:l("2")})});
             }
@@ -2281,41 +1991,45 @@ impl DesignerApp {
                 });});
             }
         });
-        ui.collapsing("Cutting constraints", |ui| {
-            self.length(ui, "cutting.kerf", "Saw kerf", &mut project.cutting.kerf);
-            self.length(
-                ui,
-                "cutting.trim",
-                "Sheet-edge trim",
-                &mut project.cutting.trim,
-            );
-            self.length(
-                ui,
-                "cutting.panel_width",
-                "Manageable panel width",
-                &mut project.cutting.max_panel_width,
-            );
-            self.length(
-                ui,
-                "cutting.panel_length",
-                "Manageable panel length",
-                &mut project.cutting.max_panel_length,
-            );
-            self.length(
-                ui,
-                "cutting.lumber_trim",
-                "Board-end trim",
-                &mut project.cutting.lumber_trim,
-            );
-            ui.checkbox(
-                &mut project.cutting.prefer_low_cost,
-                "Favor lower stock cost",
-            );
-            ui.checkbox(
-                &mut project.cutting.use_offcuts,
-                "Use available offcuts first",
-            );
-        });
+    }
+    pub(super) fn project_cutting_defaults(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        egui::CollapsingHeader::new("Saw & cutting settings")
+            .default_open(true)
+            .show(ui, |ui| {
+                self.length(ui, "cutting.kerf", "Saw kerf", &mut project.cutting.kerf);
+                self.length(
+                    ui,
+                    "cutting.trim",
+                    "Sheet-edge trim",
+                    &mut project.cutting.trim,
+                );
+                self.length(
+                    ui,
+                    "cutting.panel_width",
+                    "Manageable panel width",
+                    &mut project.cutting.max_panel_width,
+                );
+                self.length(
+                    ui,
+                    "cutting.panel_length",
+                    "Manageable panel length",
+                    &mut project.cutting.max_panel_length,
+                );
+                self.length(
+                    ui,
+                    "cutting.lumber_trim",
+                    "Board-end trim",
+                    &mut project.cutting.lumber_trim,
+                );
+                ui.checkbox(
+                    &mut project.cutting.prefer_low_cost,
+                    "Favor lower stock cost",
+                );
+                ui.checkbox(
+                    &mut project.cutting.use_offcuts,
+                    "Use available offcuts first",
+                );
+            });
     }
     pub(super) fn progress_buttons(&mut self, ui: &mut egui::Ui, id: &str) {
         let parts: Vec<_> = self

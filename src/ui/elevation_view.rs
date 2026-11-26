@@ -92,7 +92,7 @@ impl DesignerApp {
                 ui.horizontal(|ui| {
                     let title = format!("{} · Elevation", run.name);
                     let width = (ui.available_width()
-                        - if self.elevation_preview { 330. } else { 510. })
+                        - if self.elevation_preview { 330. } else { 560. })
                     .max(80.);
                     let heading = ui.allocate_ui_with_layout(
                         Vec2::new(width, 34.),
@@ -134,13 +134,13 @@ impl DesignerApp {
                         if !self.elevation_preview {
                             let checks = ui.selectable_label(
                                 self.show_checks,
-                                format!("Checks ({})", self.session.design.issues.len()),
+                                format!("Review build ({})", self.review_task_count()),
                             );
                             self.remember("checks.toggle", &checks);
                             if checks.clicked() {
                                 self.show_checks = !self.show_checks;
                             }
-                            let details = ui.selectable_label(self.show_fit_details, "Fit details");
+                            let details = ui.selectable_label(self.show_fit_details, "Wall fit");
                             self.remember("layout.fit_details", &details);
                             if details.clicked() {
                                 self.show_fit_details = !self.show_fit_details;

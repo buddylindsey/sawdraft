@@ -2,7 +2,7 @@
 use super::appearance::{AMBER, AMBER_INK, BORDER, GREEN, ROW, SAGE};
 use super::workshop_view::{card, heading};
 use super::*;
-use crate::build_packet::{AliasMap, MeasurementKind, format_measurement};
+use crate::build_packet::AliasMap;
 use crate::workshop::{BlankBatch, BlankGroup, WorkshopSummary};
 use std::collections::BTreeSet;
 
@@ -12,8 +12,8 @@ pub(super) enum Tab {
     Maps,
     Unreleased,
 }
-pub(super) fn measure(v: Length) -> String {
-    format_measurement(v, MeasurementKind::Ordinary)
+pub(super) fn measure(v: Length, units: crate::measure::DisplayUnits) -> String {
+    units.format(v)
 }
 pub(super) fn map_name(cuts: &crate::cutting::CutPlan, id: &str) -> String {
     cuts.sheets
@@ -29,6 +29,10 @@ pub(super) fn map_name(cuts: &crate::cutting::CutPlan, id: &str) -> String {
         .unwrap_or_else(|| "Stock layout".into())
 }
 impl DesignerApp {
+    pub(super) fn measure(&self, value: Length) -> String {
+        measure(value, self.units)
+    }
+
     pub(super) fn cutting(&mut self, ui: &mut egui::Ui) {
         if self.purchase_basis == shopping::PurchaseBasis::Allocation {
             ui.label("Allocation review has no standalone cutting plan. Use the scope shopping plan to calculate cuts.");
@@ -91,7 +95,7 @@ impl DesignerApp {
             for (tab, label, key) in [
                 (Tab::Blanks, "Cut sizes", "cutting.tab.blanks"),
                 (Tab::Maps, "Sheet & board maps", "cutting.tab.maps"),
-                (Tab::Unreleased, "Not released", "cutting.tab.unreleased"),
+                (Tab::Unreleased, "Missing parts", "cutting.tab.unreleased"),
             ] {
                 let r = ui.add(
                     egui::Button::new(
@@ -186,7 +190,7 @@ impl DesignerApp {
                             AMBER_INK,
                             if summary.unallocated_blanks > 0 {
                                 format!(
-                                    "{} blanks not released · this cut list is incomplete",
+                                    "{} parts missing from the cut list · this cut list is incomplete",
                                     summary.unallocated_blanks
                                 )
                             } else {
@@ -203,9 +207,9 @@ impl DesignerApp {
         }
             match self.cutting_tab {
                 Tab::Blanks=>{
-                    heading(ui,"Raw blank schedule",22.);
-                    ui.small("Raw W × L below · ~ marks display approximation. Open Parts & maps for individual labels; exact values remain in the export.");ui.add_space(10.);
-                    if !summary.blank_groups.iter().any(|g|self.cutting_material.is_empty()||g.material.id==self.cutting_material){ui.label("No ready blanks yet. Review Not released for the affected construction or stock requirement.");}
+                    heading(ui,"Cut sizes",22.);
+                    ui.small("Raw W × L below · ≈ marks display approximation. Inches use exact fractions when possible, otherwise 3 decimals; millimeters use 2 decimals. Calculations, input, saved data and exports retain exact values.");ui.add_space(10.);
+                    if !summary.blank_groups.iter().any(|g|self.cutting_material.is_empty()||g.material.id==self.cutting_material){ui.label("No parts to cut yet. Review missing parts for the affected construction or stock requirement.");}
                     for group in &summary.blank_groups {
                         if !self.cutting_material.is_empty()&&group.material.id!=self.cutting_material{continue;}
                         self.cut_blank_group(ui,group,&report,&aliases);ui.add_space(14.);
@@ -214,10 +218,10 @@ impl DesignerApp {
                 Tab::Maps=>{
                     heading(ui,"Stock layouts by stock size",22.);
                     ui.small("Each map is one physical sheet or measured board. Bulk hardwood has a size schedule, without invented board shapes.");ui.add_space(10.);
-                    if !summary.stock_batches.iter().any(|g|self.cutting_material.is_empty()||g.material.id==self.cutting_material){ui.label("No physical stock layouts. Ready bulk hardwood remains in Cut sizes; unresolved items are in Not released.");}
+                    if !summary.stock_batches.iter().any(|g|self.cutting_material.is_empty()||g.material.id==self.cutting_material){ui.label("No physical stock layouts. Ready bulk hardwood remains in Cut sizes; missing parts are in Missing parts.");}
                     for batch in &summary.stock_batches {
                         if !self.cutting_material.is_empty()&&batch.material.id!=self.cutting_material{continue;}
-                        self.cut_material_heading(ui,batch.material,batch.thickness,&format!("{} layouts · {} × {} stock",batch.plans.len(),measure(batch.width),measure(batch.length)));
+                        self.cut_material_heading(ui,batch.material,batch.thickness,&format!("{} layouts · {} × {} stock",batch.plans.len(),self.measure(batch.width),self.measure(batch.length)));
                         for stock in &batch.plans {
                             let name=map_name(&report.cuts,&stock.id);
                             let map=egui::Frame::new().fill(appearance::PAPER).stroke(Stroke::new(1.,BORDER)).corner_radius(8).inner_margin(12.).show(ui,|ui|{
@@ -227,7 +231,7 @@ impl DesignerApp {
                                     self.remember(format!("cutting.map_header.{}",stock.id),&h);h.clone().on_hover_text(format!("Layout reference: {} · revision {}",stock.id,report.project.revision));
                                     ui.label(format!("{} · {} blanks",if stock.existing{"Already owned"}else{"New-stock layout"},stock.placements.len()));h.rect
                                 }).inner;
-                                ui.small(format!("{} · {} thick · {} × {} stock",batch.material.name,measure(batch.thickness),measure(stock.width),measure(stock.length)));
+                                ui.small(format!("{} · {} thick · {} × {} stock",batch.material.name,self.measure(batch.thickness),self.measure(stock.width),self.measure(stock.length)));
                                 self.stock_map(ui,stock,&report,&aliases);header
                             });
                             self.remember(format!("cutting.map.{}",stock.id),&map.response);
@@ -243,9 +247,9 @@ impl DesignerApp {
                     ui.small("The optimizer compares feasible grain-aware layouts. A global optimum is not guaranteed. Maps are layouts, not an executable saw sequence.");
                 }
                 Tab::Unreleased=>{
-                    heading(ui,"Not released for cutting",22.);
+                    heading(ui,"Parts missing from the cut list",22.);
                     ui.small("These quantities are excluded from the ready schedule. Resolve their construction, material or stock requirements before cutting.");ui.add_space(10.);
-                    if !summary.uncut.iter().any(|u|self.cutting_material.is_empty()||u.part.material_id==self.cutting_material){ui.label("No unresolved blanks in this view. Ready bulk hardwood is listed in the size schedule; it has no invented board map.");}
+                    if !summary.uncut.iter().any(|u|self.cutting_material.is_empty()||u.part.material_id==self.cutting_material){ui.label("No missing parts in this view. Ready bulk hardwood is listed in the size schedule; it has no invented board map.");}
                     if !report.cuts.issues.is_empty(){card(ui,"Cutting checks",|ui|for issue in &report.cuts.issues{ui.colored_label(AMBER_INK,issue);});ui.add_space(12.);}
                     for uncut in &summary.uncut {
                         if !self.cutting_material.is_empty()&&uncut.part.material_id!=self.cutting_material{continue;}
@@ -337,7 +341,7 @@ impl DesignerApp {
             ui.vertical(|ui| {
                 heading(
                     ui,
-                    &format!("{} · {} thick", material.name, measure(thickness)),
+                    &format!("{} · {} thick", material.name, self.measure(thickness)),
                     21.,
                 );
                 ui.small(caption);
@@ -375,9 +379,12 @@ impl DesignerApp {
                     if rip != Some(batch.width) {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(
-                                egui::RichText::new(format!("Rip width {}", measure(batch.width)))
-                                    .font(appearance::bold(ui.ctx(), 17.))
-                                    .color(GREEN),
+                                egui::RichText::new(format!(
+                                    "Rip width {}",
+                                    self.measure(batch.width)
+                                ))
+                                .font(appearance::bold(ui.ctx(), 17.))
+                                .color(GREEN),
                             );
                             ui.small("W × L are raw cutting dimensions");
                         });
@@ -434,8 +441,8 @@ impl DesignerApp {
                                         ui.label(
                                             egui::RichText::new(format!(
                                                 "{} × {}",
-                                                measure(batch.width),
-                                                measure(batch.length)
+                                                self.measure(batch.width),
+                                                self.measure(batch.length)
                                             ))
                                             .font(appearance::bold(ui.ctx(), 17.)),
                                         );
@@ -448,8 +455,8 @@ impl DesignerApp {
                                         {
                                             ui.strong(format!(
                                                 "Finish to {} × {}",
-                                                measure(batch.finished_width),
-                                                measure(batch.finished_length)
+                                                self.measure(batch.finished_width),
+                                                self.measure(batch.finished_length)
                                             ));
                                         }
                                     },

@@ -1906,3 +1906,19 @@ Use architecture consultation for shared model/sizing boundaries. Verify all thr
 
 
 Completion: selectable None/square/angled/cove crown is implemented on bookcases and upper tops, including stacked and refrigerator-linked uppers. Height reservation, shared drawings, strict v9/v6 persistence and separately named provisional trim requirements are integrated. The full 304-test suite passes; strict Clippy, formatting, headless compilation and rebuilt release/native audit pass. Independent Standards/Spec reviews cleared the fit correction and rendering follow-up. Final native checks at both supported sizes and the 42-page comparison PDF were inspected. Implementation: 92a0d49, 901d96b and a11bc0e; evidence in docs/CROWN_QA.md.
+
+## TICKET-026: Clean up the everyday woodworking workflow
+
+**Status:** in-progress
+**Created:** 2026-11-26
+
+Implement the user-approved native usability review without another product redesign. Preserve Design, Plans and Shopping, walnut Shaker appearance, exact calculations, saved contracts, cutting/purchase quantities and physical-work safeguards.
+
+- Keep one contextual cabinet editor. Remove the nested duplicate editor and its repeated dimensions/actions; expose position, drawer sizes, construction/hardware and all-side drawings by direct useful names. Keep necessary custom layouts, fitting/link controls and independent kick-plate settings reachable. Put occasional add-bookcase/cooktop actions after everyday editing and omit empty drawer sections.
+- Make Room setup and Materials & hardware visible. Support room creation and measured runs/islands through named setup actions. Remove stale instructions referring to invisible Layout/tree controls and separate ordinary room setup from legacy room-coordinate obstacle records.
+- Replace the seventeen-item mixed add dropdown with illustrated, grouped choices: cabinets, appliances, bookcase/empty space. Retain all supported choices and fit behavior, including upper stacks, sinks, cooktops/hoods, doors/windows and vanity presets. Keep width entry, actual gap targeting, Add/Cancel and small-window scrolling usable.
+- Explain the fitting reserve next to the available width (120 inches minus 1/2 inch fitting reserve leaves 119 1/2 inches before other occupied space). Describe maximum-fill width as a maximum, not a normal recommended cabinet width. Preserve actual geometry.
+- Separate Enter prices from Materials & hardware. Make actual material names/thicknesses and construction assignments understandable and editable through existing settings; state that walnut preview color does not choose purchasing materials. No species catalog or automatic material substitution.
+- Replace vague checks/released/raw-blank wording on everyday surfaces with clear review tasks and parts missing from the cut list. Keep full reasons, exclusions, incomplete totals and verification requirements truthful and reachable.
+- Native cut sizes/maps honor the selected inches/mm display, with an explicit approximation mark and precision note. Preserve exact values for calculations, input and saved/exported data; no silent fabrication rounding.
+- Verify actual input workflows at 1600x1000 and 1000x700, including adding a 30-inch cabinet, editing drawers/construction, deletion/refill, setup/materials/prices and report navigation. Assert navigation does not mutate project facts or quantities. Run affected/full regression checks, strict lint/headless/release builds and independent review before completion. Record visual evidence and update user/style guidance for the final controls.

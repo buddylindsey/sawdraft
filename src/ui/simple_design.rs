@@ -85,6 +85,34 @@ impl DesignerApp {
             if self.clean_elevation_preview() {
                 return;
             }
+            let setup = ui.menu_button("Room setup", |ui| {
+                if self.button(ui, "space.room_details", "Room measurements") {
+                    self.select(self.room_id.clone());
+                    self.show_details = Some(true);
+                    ui.close();
+                }
+                if self.button(ui, "space.add_room", "+ New room") {
+                    self.status = "add-room-request".into();
+                    ui.close();
+                }
+                if self.button(ui, "space.add_run", "+ Straight run") {
+                    self.status = "add-run-request".into();
+                    ui.close();
+                }
+                if self.button(ui, "space.add_island", "+ Island") {
+                    self.status = "add-island-request".into();
+                    ui.close();
+                }
+            });
+            self.remember("setup.room", &setup.response);
+            if self.button(ui, "setup.materials", "Materials & hardware") {
+                self.project_setup_open = true;
+            }
+        });
+        if self.clean_elevation_preview() {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
             if let Some((room, run)) = layout::run(project, &self.run_id) {
                 let inherited = room.ceiling;
                 let run_id = run.id.clone();
@@ -142,12 +170,12 @@ impl DesignerApp {
                     },
                 );
                 self.remember("opening.menu", &add.response);
-                let more = ui.menu_button("…", |ui| {
+                let more = ui.menu_button("Wall settings", |ui| {
                     if self.button(ui, "design.countertop", "Countertop look…") {
                         self.show_countertop_options = true;
                         ui.close();
                     }
-                    if self.button(ui, "space.run_details", "Run name & fitting") {
+                    if self.button(ui, "space.run_details", "Wall name & fitting") {
                         self.select(self.run_id.clone());
                         self.show_details = Some(true);
                         ui.close();
@@ -176,7 +204,7 @@ impl DesignerApp {
 
     pub(super) fn simple_inspector(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         self.widget_rects
-            .insert("details.viewport".into(), ui.clip_rect());
+            .insert("details.viewport".into(), input_fields::scroll_viewport(ui));
         if self.bookcase_inspector(ui, project) {
             return;
         }
@@ -184,7 +212,9 @@ impl DesignerApp {
             return;
         }
         if self.cabinet_id.is_none() {
-            self.inspector_contents(ui, project);
+            if !self.simple_space_settings(ui, project) {
+                self.inspector_contents(ui, project);
+            }
             return;
         }
         let id = self.cabinet_id.clone().unwrap();
@@ -213,14 +243,21 @@ impl DesignerApp {
                 .flat_map(|r| &r.cabinets)
                 .any(|c| c.square_top_doors && c.stack_group.as_ref() == Some(group))
         });
-        ui.label(egui::RichText::new(&cabinet.name).font(appearance::bold(
-            ui.ctx(),
-            if ui.ctx().content_rect().width() < 1200. {
-                24.
-            } else {
-                28.
-            },
-        )));
+        let name = ui.add(
+            egui::TextEdit::singleline(&mut cabinet.name)
+                .font(appearance::bold(
+                    ui.ctx(),
+                    if ui.ctx().content_rect().width() < 1200. {
+                        20.
+                    } else {
+                        24.
+                    },
+                ))
+                .desired_width(ui.available_width())
+                .margin(egui::Margin::symmetric(8, 7)),
+        );
+        self.remember("cabinet.name", &name);
+        name.on_hover_text("Cabinet name · click to rename");
         ui.add_space(8.);
         let narrow = ui.ctx().content_rect().width() < 1200.;
         ui.horizontal_top(|ui| {
@@ -267,13 +304,6 @@ impl DesignerApp {
             });
         });
         ui.add_space(10.);
-        let r = ui.add(
-            egui::TextEdit::singleline(&mut cabinet.name)
-                .desired_width(ui.available_width())
-                .margin(egui::Margin::symmetric(10, 7)),
-        );
-        self.remember("cabinet.name", &r);
-        ui.add_space(8.);
         if cabinet.sections.len() == 1
             && !matches!(cabinet.kind, CabinetKind::Sink | CabinetKind::Upper)
         {
@@ -413,104 +443,129 @@ impl DesignerApp {
                 Err(error) => self.status = error,
             }
         }
-        if cabinet.kind == CabinetKind::Base
-            && self.button(ui, "bookcase.add_above", "Add bookcase above")
+        if cabinet
+            .sections
+            .iter()
+            .flat_map(|s| &s.fronts)
+            .any(|f| f.kind == FrontKind::Drawer)
         {
-            match crate::bookcase::add(
-                project,
-                &self.run_id,
-                cabinet.row,
-                cabinet.offset,
-                cabinet.width,
-                Some(&id),
-            ) {
-                Ok((next, root_id)) => {
-                    *project = next;
-                    self.cabinet_id = Some(root_id.clone());
-                    self.select(root_id);
-                    self.show_details = Some(true);
-                    self.status = "Bookcase added above the selected base.".into();
-                    return;
+            let drawers = ui.collapsing("Drawer sizes", |ui| {
+                for (index, front) in cabinet
+                    .sections
+                    .iter_mut()
+                    .flat_map(|s| &mut s.fronts)
+                    .enumerate()
+                    .filter(|(_, f)| f.kind == FrontKind::Drawer)
+                {
+                    ui.strong(format!("Drawer {}", index + 1));
+                    self.optional_length(
+                        ui,
+                        &format!("front.{}.height", front.id),
+                        "Front height (auto)",
+                        &mut front.height,
+                    );
+                    self.optional_length(
+                        ui,
+                        &format!("front.{}.box_height", front.id),
+                        "Box height (auto)",
+                        &mut front.drawer_height,
+                    );
+                    self.optional_length(
+                        ui,
+                        &format!("front.{}.depth", front.id),
+                        "Box depth (auto)",
+                        &mut front.drawer_depth,
+                    );
+                    if self.button(
+                        ui,
+                        &format!("cabinet.drawer.{}", front.id),
+                        "More drawer details",
+                    ) {
+                        self.select(front.id.clone());
+                    }
                 }
-                Err(error) => self.status = error,
-            }
+            });
+            self.remember("cabinet.drawer_sizes", &drawers.header_response);
         }
-        if cabinet.kind == CabinetKind::Base
-            && self.button(ui, "appliance.add_cooktop", "Add cooktop above cabinet")
-        {
-            self.begin_appliance(project, ApplianceKind::Cooktop);
-        }
-        if cabinet.kind == CabinetKind::Upper
-            && cabinet.stack_group.is_none()
-            && cabinet.above_appliance.is_none()
-            && self.button(ui, "cabinet.stack", "Add small top cabinet")
-        {
-            match crate::planning::stack_upper(project, &id, DoorInfill::Wood) {
-                Ok(next) => {
-                    *project = next;
-                    self.clear_input_drafts();
-                    return;
-                }
-                Err(error) => self.status = error,
-            }
-        }
-        let drawers = ui.collapsing("Drawer sizes", |ui| {
-            for (index, front) in cabinet
-                .sections
-                .iter_mut()
-                .flat_map(|s| &mut s.fronts)
-                .enumerate()
-                .filter(|(_, f)| f.kind == FrontKind::Drawer)
-            {
-                ui.strong(format!("Drawer {}", index + 1));
-                self.optional_length(
-                    ui,
-                    &format!("front.{}.height", front.id),
-                    "Front height (auto)",
-                    &mut front.height,
-                );
-                self.optional_length(
-                    ui,
-                    &format!("front.{}.box_height", front.id),
-                    "Box height (auto)",
-                    &mut front.drawer_height,
-                );
-                self.optional_length(
-                    ui,
-                    &format!("front.{}.depth", front.id),
-                    "Box depth (auto)",
-                    &mut front.drawer_depth,
-                );
-                if self.button(
-                    ui,
-                    &format!("cabinet.drawer.{}", front.id),
-                    "More drawer details",
-                ) {
-                    self.select(front.id.clone());
-                }
-            }
-        });
-        self.remember("cabinet.drawer_sizes", &drawers.header_response);
         if let Some(target) = project.cabinet_mut(&id) {
-            *target = cabinet;
+            *target = cabinet.clone();
         }
         self.crown_editor(ui, project, &id);
-        let details = ui.collapsing("Position & construction", |ui| {
+        if self.button(ui, "cabinet.inspect", "View all sides & parts") {
+            self.open_detail(id.clone());
+        }
+        let position = ui.collapsing("Position", |ui| {
+            let island = project
+                .cabinet(&id)
+                .is_some_and(|(_, r, _)| r.kind == RunKind::Island);
             if let Some(c) = project.cabinet_mut(&id) {
-                self.length(ui, "cabinet.offset", "From run start", &mut c.offset);
+                if c.above_appliance.is_none() {
+                    self.length(ui, "cabinet.offset", "From wall start", &mut c.offset);
+                } else {
+                    ui.label("Position follows the refrigerator below.");
+                }
+                self.cabinet_fitting(ui, c, island);
             }
-            if self.button(ui, "cabinet.inspect", "All sides & parts") {
-                self.open_detail(id.clone());
-            }
-            let advanced = ui.collapsing("Advanced cabinet settings", |ui| {
-                ui.push_id("advanced_cabinet", |ui| {
-                    self.properties(ui, project);
-                    self.operating_clearance_editor(ui, project);
-                });
-            });
-            self.remember("cabinet.advanced", &advanced.header_response);
+            self.alignment_controls(ui, project);
+            self.operating_clearance_editor(ui, project);
         });
-        self.remember("cabinet.more", &details.header_response);
+        self.remember("cabinet.more", &position.header_response);
+        let profiles = project.profiles.clone();
+        let hardware = project.hardware.clone();
+        let profile = project
+            .cabinet(&id)
+            .and_then(|(_, _, c)| project.profile(c))
+            .cloned();
+        if let Some(c) = project.cabinet_mut(&id) {
+            self.cabinet_construction(ui, c, &profiles, &hardware, profile);
+            self.cabinet_arrangement(ui, c, &hardware);
+        }
+        self.base_properties(ui, project, &id);
+        if matches!(cabinet.kind, CabinetKind::Base | CabinetKind::Upper) {
+            let additions = ui.collapsing("Add above this cabinet", |ui| {
+                if cabinet.kind == CabinetKind::Base
+                    && self.button(ui, "bookcase.add_above", "Add bookcase above")
+                {
+                    match crate::bookcase::add(
+                        project,
+                        &self.run_id,
+                        cabinet.row,
+                        cabinet.offset,
+                        cabinet.width,
+                        Some(&id),
+                    ) {
+                        Ok((next, root_id)) => {
+                            *project = next;
+                            self.cabinet_id = Some(root_id.clone());
+                            self.select(root_id);
+                            self.show_details = Some(true);
+                            self.status = "Bookcase added above the selected base.".into();
+                            return;
+                        }
+                        Err(error) => self.status = error,
+                    }
+                }
+                if cabinet.kind == CabinetKind::Base
+                    && self.button(ui, "appliance.add_cooktop", "Add cooktop above cabinet")
+                {
+                    self.begin_appliance(project, ApplianceKind::Cooktop);
+                }
+                if cabinet.kind == CabinetKind::Upper
+                    && cabinet.stack_group.is_none()
+                    && cabinet.above_appliance.is_none()
+                    && self.button(ui, "cabinet.stack", "Add small top cabinet")
+                {
+                    match crate::planning::stack_upper(project, &id, DoorInfill::Wood) {
+                        Ok(next) => {
+                            *project = next;
+                            self.clear_input_drafts();
+                        }
+                        Err(error) => self.status = error,
+                    }
+                }
+            });
+            self.remember("cabinet.add_above", &additions.header_response);
+        }
     }
 
     pub(super) fn simple_cabinet_actions(&mut self, ui: &mut egui::Ui, project: &mut Project) {

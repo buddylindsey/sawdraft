@@ -59,6 +59,34 @@ pub fn step(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) {
     frame(ctx, app, events, Vec2::new(1600., 1000.));
 }
 pub fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
+    if key.starts_with("insert.choice.") && !app.widget_rects.contains_key(key) {
+        let category = if matches!(key, "insert.choice.Bookcase" | "insert.choice.Reserved") {
+            2
+        } else if matches!(
+            key,
+            "insert.choice.Range"
+                | "insert.choice.Dishwasher"
+                | "insert.choice.Refrigerator"
+                | "insert.choice.Freezer"
+                | "insert.choice.IceMachine"
+                | "insert.choice.WineCooler"
+                | "insert.choice.UndercounterFridge"
+                | "insert.choice.UndercounterAppliance"
+        ) {
+            1
+        } else {
+            0
+        };
+        click(ctx, app, &format!("insert.category.{category}"));
+    }
+    if matches!(
+        key,
+        "bookcase.add_above" | "appliance.add_cooktop" | "cabinet.stack"
+    ) && !app.widget_rects.contains_key(key)
+    {
+        click(ctx, app, "cabinet.add_above");
+    }
+
     for _ in 0..3 {
         step(ctx, app, vec![]);
     }
@@ -95,7 +123,9 @@ pub fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
             }
         }
     }
-    if key == "insert.choice"
+    if key == "cabinet.add_above"
+        || key == "bookcase.add_above"
+        || key == "insert.choice"
         || key == "crown.style"
         || key == "bookcase.insert.base"
         || key.starts_with("bookcase.insert.placement.")

@@ -1,5 +1,6 @@
 use super::*;
 use crate::measure::DisplayUnits;
+use std::collections::BTreeSet;
 impl DesignerApp {
     pub(super) fn contextual_target(&mut self, ui: &mut egui::Ui) {
         let prefix = match self.destination {
@@ -205,13 +206,8 @@ impl DesignerApp {
                                 ui.close();
                             }
                             ui.separator();
-                            if self.button(
-                                ui,
-                                "settings.project",
-                                "Materials & construction settings",
-                            ) {
-                                self.select(project.id.clone());
-                                self.show_details = Some(true);
+                            if self.button(ui, "settings.project", "Materials & hardware") {
+                                self.project_setup_open = true;
                                 ui.close();
                             }
                             let old = self.units;
@@ -391,17 +387,32 @@ impl DesignerApp {
             );
         }
     }
+    pub(super) fn review_task_count(&self) -> usize {
+        self.session
+            .design
+            .issues
+            .iter()
+            .map(|issue| {
+                (
+                    issue_owner_for(&self.session.project, &issue.entity_id),
+                    issue.field.clone(),
+                    issue.message.clone(),
+                )
+            })
+            .collect::<BTreeSet<_>>()
+            .len()
+    }
     pub(super) fn issues_panel(&mut self, ctx: &egui::Context, enabled: bool) {
         egui::TopBottomPanel::bottom("issues").resizable(true).default_height(if self.show_checks {155.} else {38.}).min_height(35.).max_height(210.).show(ctx,|ui|{
             if !enabled{ui.disable();}
             let mut groups:BTreeMap<(u8,String,String,String,String),Vec<Issue>>=BTreeMap::new();
             for issue in &self.session.design.issues{
                 let severity=match issue.severity{Severity::Error=>0,Severity::Provisional=>1,Severity::Warning=>2};
-                groups.entry((severity,self.object_name(&issue.entity_id),issue_owner_for(&self.session.project,&issue.entity_id),issue.field.clone(),issue.message.clone())).or_default().push(issue.clone());
+                groups.entry((severity,self.object_name(&issue_owner_for(&self.session.project,&issue.entity_id)),issue_owner_for(&self.session.project,&issue.entity_id),issue.field.clone(),issue.message.clone())).or_default().push(issue.clone());
             }
             ui.horizontal_wrapped(|ui|{
-                ui.strong(format!("Review · {} task(s)",groups.len()));
-                let r=ui.checkbox(&mut self.show_checks,"Show checks");self.remember("checks.toggle",&r);
+                ui.strong(format!("Before building · {} items to check",groups.len()));
+                let r=ui.checkbox(&mut self.show_checks,"Show details");self.remember("checks.toggle",&r);
                 if !self.field_errors.is_empty(){ui.colored_label(Color32::from_rgb(170,45,25),"Last edit rejected — accepted design unchanged. Correct the marked field.");}
                 else{ui.label(&self.status);}
             });
@@ -410,9 +421,10 @@ impl DesignerApp {
                 if groups.is_empty()&&self.field_errors.is_empty(){ui.colored_label(Color32::from_rgb(30,111,106),"Accepted design has no issues. Review the cutting plan before making cuts.");}
                 for (i,((severity,name,_owner,field,message),members)) in groups.into_iter().enumerate(){
                     let label=match severity{0=>"Fix",1=>"Verify",_=>"Note"};
-                    let text=format!("{label} · {name}: {message}{}",if members.len()>1{format!(" ({} occurrences)",members.len())}else{String::new()});
+                    let text=format!("{label} · {} · {name}{}",issue_action(&members[0]),if members.len()>1{format!(" ({} occurrences)",members.len())}else{String::new()});
                     let r=ui.add(egui::Button::new(text).wrap());self.remember(format!("issue.{i}"),&r);
                     if r.clicked(){self.show_details=Some(true);self.select(self.object_target(&members[0].entity_id));self.status=format!("{name}: {message}");}
+                    ui.label(&message);
                     let details=egui::CollapsingHeader::new("Affected items / technical details").id_salt(("issue_details",i)).show(ui,|ui|{let mut shown=std::collections::BTreeSet::new();for item in &members{
                         if !shown.insert(&item.entity_id){continue;}
                         let label=self.issue_item_name(&item.entity_id);
@@ -520,4 +532,30 @@ pub(super) fn issue_owner_for(project: &Project, id: &str) -> String {
         })
         .map(|c| c.id.clone())
         .unwrap_or_else(|| id.into())
+}
+
+/// Action headings group the explanation by the decision the builder needs to make.
+pub(super) fn issue_action(issue: &Issue) -> &'static str {
+    let field = issue.field.as_str();
+    if field.contains("hinge") {
+        "Check door hinges & spacing"
+    } else if field.contains("slide") {
+        "Check drawer slides & fit"
+    } else if field.contains("clearance") {
+        "Confirm opening clearance"
+    } else if field.contains("sink") || field.contains("plumbing") {
+        "Confirm sink & plumbing fit"
+    } else if field.contains("mount") {
+        "Confirm cabinet mounting"
+    } else if field.contains("crown") {
+        "Choose the actual crown trim"
+    } else if field.contains("shelf") || field.contains("pin") {
+        "Confirm shelf supports"
+    } else if field.contains("source") || field.contains("verified") {
+        "Confirm product & construction details"
+    } else if field.contains("stock") || field.contains("material") {
+        "Check material & stock size"
+    } else {
+        "Review this build detail"
+    }
 }

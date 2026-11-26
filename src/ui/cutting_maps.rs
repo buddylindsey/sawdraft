@@ -1,6 +1,5 @@
 //! Native cutting-map artwork; placement, grain and remnants stay calculation-owned.
 use super::appearance::{BORDER, GREEN, INK, ROW, SAGE};
-use super::cutting_view::measure;
 use super::*;
 use crate::build_packet::AliasMap;
 
@@ -67,7 +66,7 @@ impl DesignerApp {
         let area = stock.width.inches() * stock.length.inches();
         ui.horizontal_wrapped(|ui| {
             ui.strong(format!(
-                "Raw blank yield {:.1}%",
+                "Cut part area yield {:.1}%",
                 if area > 0. { used / area * 100. } else { 0. }
             ));
             ui.label(format!(
@@ -83,10 +82,10 @@ impl DesignerApp {
                     for remnant in &stock.leftovers {
                         ui.label(format!(
                             "{} × {} · reference x {}, y {}",
-                            measure(remnant.width),
-                            measure(remnant.length),
-                            measure(remnant.x),
-                            measure(remnant.y)
+                            self.measure(remnant.width),
+                            self.measure(remnant.length),
+                            self.measure(remnant.x),
+                            self.measure(remnant.y)
                         ));
                     }
                 });
@@ -147,13 +146,13 @@ impl DesignerApp {
         painter.text(
             Pos2::new(rect.center().x, rect.bottom() + 7.),
             egui::Align2::CENTER_TOP,
-            format!("{} length", measure(stock.length)),
+            format!("{} length", self.measure(stock.length)),
             appearance::bold(ui.ctx(), 12.),
             INK,
         );
         // Place the stock width in the margin; the orientation stays the same as the saved cutting coordinates.
         let label = painter.layout_no_wrap(
-            format!("{} width", measure(stock.width)),
+            format!("{} width", self.measure(stock.width)),
             appearance::bold(ui.ctx(), 12.),
             INK,
         );
@@ -173,8 +172,8 @@ impl DesignerApp {
             )
             .on_hover_text(format!(
                 "Planned reusable leftover · {} × {}",
-                measure(remnant.width),
-                measure(remnant.length)
+                self.measure(remnant.width),
+                self.measure(remnant.length)
             ));
         }
         for (index, placement) in stock.placements.iter().enumerate() {
@@ -243,8 +242,8 @@ impl DesignerApp {
                     alias,
                     part.name,
                     crate::workshop::cabinet_name(&report.project, part),
-                    measure(part.width),
-                    measure(part.length),
+                    self.measure(part.width),
+                    self.measure(part.length),
                     crate::workshop::grain_label(part.grain, part.allow_rotation),
                     if placement.rotated {
                         " · rotated on stock"
@@ -301,8 +300,8 @@ impl DesignerApp {
                         ));
                         ui.small(format!(
                             "Raw {} × {} · {}",
-                            measure(part.width),
-                            measure(part.length),
+                            self.measure(part.width),
+                            self.measure(part.length),
                             crate::workshop::grain_label(part.grain, part.allow_rotation)
                         ));
                     });

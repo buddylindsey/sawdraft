@@ -120,3 +120,13 @@ impl DesignerApp {
         }
     }
 }
+
+/// Scroll content moves vertically; only its horizontal bounds narrow the clip rectangle.
+pub(super) fn scroll_viewport(ui: &egui::Ui) -> Rect {
+    let clip = ui.clip_rect();
+    let content = ui.max_rect();
+    Rect::from_min_max(
+        Pos2::new(clip.left().max(content.left()), clip.top()),
+        Pos2::new(clip.right().min(content.right()), clip.bottom()),
+    )
+}

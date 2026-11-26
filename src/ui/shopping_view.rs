@@ -86,7 +86,7 @@ impl DesignerApp {
             return;
         }
         ui.add_space(8.);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(
                 egui::RichText::new("Your shopping list").font(appearance::bold(
                     ui.ctx(),
@@ -98,7 +98,10 @@ impl DesignerApp {
                 )),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if self.button(ui, "project.catalog", "Materials & prices") {
+                if self.button(ui, "shopping.materials", "Materials & hardware") {
+                    self.project_setup_open = true;
+                }
+                if self.button(ui, "project.catalog", "Enter prices") {
                     self.shopping_catalog_open = true;
                 }
                 let r = ui.add(
@@ -338,9 +341,7 @@ impl DesignerApp {
             ));
         }
         if unresolved > 0 {
-            reasons.push(format!(
-                "{unresolved} cabinets with unresolved requirements"
-            ));
+            reasons.push(format!("{unresolved} cabinets need build details"));
         } else if !report.cuts.exclusions.is_empty() {
             reasons.push(format!(
                 "{} parts need suitable stock",
@@ -370,7 +371,7 @@ impl DesignerApp {
                     ui.set_max_width(width);
                     ui.set_min_width(width);
                     ui.label(egui::RichText::new(format!("Before you buy: {}",reasons.join(" · "))).font(appearance::bold(ui.ctx(),15.)).color(AMBER_INK));
-                    ui.small(if unresolved>0||!report.cuts.exclusions.is_empty(){"Some requirements are excluded. Totals cover the calculable items only."}else{"Add missing prices and review the remaining purchasing checks."});
+                    ui.small(if unresolved>0||!report.cuts.exclusions.is_empty(){"Some parts are missing from these totals. Review the build details before buying."}else{"Add missing prices and review the remaining purchasing checks."});
                 });
                 if self.button(ui,"shopping.review",if self.shopping_review_open{"Hide review"}else{"Review items →"}){self.shopping_review_open = !self.shopping_review_open;}
             });
@@ -400,7 +401,11 @@ impl DesignerApp {
                             && shown.insert(cab.id.clone())
                         {
                             ui.horizontal_wrapped(|ui| {
-                                ui.strong(&cab.name);
+                                ui.strong(format!(
+                                    "{} · {}",
+                                    super::navigation::issue_action(issue),
+                                    cab.name
+                                ));
                                 if self.button(
                                     ui,
                                     &format!("shopping.review.cabinet.{}", cab.id),
@@ -604,7 +609,7 @@ impl DesignerApp {
             return;
         }
         let mut open = true;
-        egui::Window::new("Materials & prices").open(&mut open).default_width(680.).show(ctx,|ui|{
+        egui::Window::new("Enter prices").open(&mut open).default_width(680.).show(ctx,|ui|{
             ui.label("Enter supplier prices for this shopping list. Blank means unknown; zero is a free item.");
             egui::ScrollArea::vertical().id_salt("shopping_prices").max_height(430.).show(ui,|ui|{self.widget_rects.insert("shopping.prices.viewport".into(),ui.clip_rect());for row in &buying.rows{ui.push_id(&row.id,|ui|{ui.strong(&row.name);self.shopping_price_fields(ui,project,row);ui.separator();});}});
             if self.button(ui,"shopping.prices.close","Done"){self.shopping_catalog_open=false;}

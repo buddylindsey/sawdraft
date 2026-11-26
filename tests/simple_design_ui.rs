@@ -66,6 +66,80 @@ fn step(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) {
     frame(ctx, app, events, Vec2::new(1600., 1000.));
 }
 fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
+    if key.starts_with("insert.")
+        && !matches!(key, "insert.add" | "insert.cancel" | "insert.choice")
+        && !key.starts_with("insert.choice.")
+        && !key.starts_with("insert.category.")
+    {
+        for _ in 0..16 {
+            for _ in 0..3 {
+                step(ctx, app, vec![]);
+            }
+            let (Some(target), Some(view)) = (
+                app.widget_rects.get(key).copied(),
+                app.widget_rects.get("insert.viewport").copied(),
+            ) else {
+                break;
+            };
+            if view.contains(target.center()) {
+                break;
+            }
+            step(
+                ctx,
+                app,
+                vec![
+                    Event::PointerMoved(egui::pos2(view.left() + 5., view.center().y)),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: Vec2::new(
+                            0.,
+                            if target.center().y > view.bottom() {
+                                -180.
+                            } else {
+                                180.
+                            },
+                        ),
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            );
+            for _ in 0..18 {
+                step(ctx, app, vec![]);
+            }
+        }
+        for _ in 0..18 {
+            step(ctx, app, vec![]);
+        }
+    }
+
+    if key.starts_with("insert.choice.") && !app.widget_rects.contains_key(key) {
+        let category = if matches!(key, "insert.choice.Bookcase" | "insert.choice.Reserved") {
+            2
+        } else if matches!(
+            key,
+            "insert.choice.Range"
+                | "insert.choice.Dishwasher"
+                | "insert.choice.Refrigerator"
+                | "insert.choice.Freezer"
+                | "insert.choice.IceMachine"
+                | "insert.choice.WineCooler"
+                | "insert.choice.UndercounterFridge"
+                | "insert.choice.UndercounterAppliance"
+        ) {
+            1
+        } else {
+            0
+        };
+        click(ctx, app, &format!("insert.category.{category}"));
+    }
+    if matches!(
+        key,
+        "bookcase.add_above" | "appliance.add_cooktop" | "cabinet.stack"
+    ) && !app.widget_rects.contains_key(key)
+    {
+        click(ctx, app, "cabinet.add_above");
+    }
+
     for _ in 0..3 {
         step(ctx, app, vec![]);
     }
@@ -582,6 +656,14 @@ fn measured_empty_app() -> DesignerApp {
     app
 }
 fn visible_click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
+    if matches!(
+        key,
+        "bookcase.add_above" | "appliance.add_cooktop" | "cabinet.stack"
+    ) && !app.widget_rects.contains_key(key)
+    {
+        click(ctx, app, "cabinet.add_above");
+    }
+
     for _ in 0..12 {
         for _ in 0..3 {
             step(ctx, app, vec![]);

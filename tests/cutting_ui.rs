@@ -133,12 +133,13 @@ fn material_filter_and_review_keep_scope_totals_and_project_truth_at_both_sizes(
         let summary =
             cabinet_designer::workshop::summarize(&before, &app.session.design, &cuts, &costs);
         let counts = (summary.allocated_blanks, summary.schedule_only_blanks);
+        let measured_width = summary.blank_groups[0].batches[0].width;
         for _ in 0..4 {
             frame(&ctx, &mut app, size, vec![]);
         }
         let text = frame(&ctx, &mut app, size, vec![]);
         assert!(
-            text.contains("Cut your parts") && text.contains("Raw blank schedule"),
+            text.contains("Cut your parts") && text.contains("Cut sizes"),
             "{text}"
         );
         assert!(
@@ -146,7 +147,20 @@ fn material_filter_and_review_keep_scope_totals_and_project_truth_at_both_sizes(
             "{text}"
         );
         assert!(
-            text.contains("buying totals are in Shopping") && text.contains("blanks not released")
+            text.contains("buying totals are in Shopping")
+                && text.contains("parts missing from the cut list")
+        );
+        assert!(
+            text.contains(&cabinet_designer::measure::DisplayUnits::Inches.format(measured_width))
+        );
+        click(&ctx, &mut app, size, "file.menu");
+        click(&ctx, &mut app, size, "units.Millimeters");
+        let metric_text = frame(&ctx, &mut app, size, vec![]);
+        assert!(
+            metric_text.contains(
+                &cabinet_designer::measure::DisplayUnits::Millimeters.format(measured_width)
+            ) && metric_text.contains("mm"),
+            "cut sizes follow selected millimeters: {metric_text}"
         );
         for key in [
             "plans.print",
@@ -174,7 +188,7 @@ fn material_filter_and_review_keep_scope_totals_and_project_truth_at_both_sizes(
         click(&ctx, &mut app, size, "cutting.review");
         let text = frame(&ctx, &mut app, size, vec![]);
         assert!(
-            text.contains("Not released for cutting") && text.contains("All materials"),
+            text.contains("Parts missing from the cut list") && text.contains("All materials"),
             "Review clears a stale material filter: {text}"
         );
         click(&ctx, &mut app, size, "cutting.tab.blanks");
@@ -282,6 +296,16 @@ fn limited_stock_shows_only_ready_keys_and_map_part_inspection_returns_without_c
         let viewport = app.widget_rects["cutting.viewport"];
         let header = app.widget_rects[&format!("cutting.map_header.{target}")];
         assert!(viewport.expand(2.).intersects(header));
+        click(&ctx, &mut app, size, "file.menu");
+        click(&ctx, &mut app, size, "units.Millimeters");
+        let metric_map = frame(&ctx, &mut app, size, vec![]);
+        assert!(
+            metric_map.contains(
+                &cabinet_designer::measure::DisplayUnits::Millimeters
+                    .format(cabinet_designer::measure::Length::whole(24))
+            ),
+            "map dimensions follow selected millimeters: {metric_map}"
+        );
         click(
             &ctx,
             &mut app,
@@ -306,12 +330,12 @@ fn empty_cut_list_keeps_its_controls_and_has_explicit_empty_views() {
     for _ in 0..4 {
         frame(&ctx, &mut app, size, vec![]);
     }
-    assert!(frame(&ctx, &mut app, size, vec![]).contains("No ready blanks"));
+    assert!(frame(&ctx, &mut app, size, vec![]).contains("No parts to cut yet"));
     assert!(!app.widget_rects.contains_key("cutting.review"));
     click(&ctx, &mut app, size, "cutting.tab.maps");
     assert!(frame(&ctx, &mut app, size, vec![]).contains("No physical stock layouts"));
     click(&ctx, &mut app, size, "cutting.tab.unreleased");
-    assert!(frame(&ctx, &mut app, size, vec![]).contains("No unresolved blanks"));
+    assert!(frame(&ctx, &mut app, size, vec![]).contains("No missing parts in this view"));
     assert_eq!(app.session.project, before);
 }
 

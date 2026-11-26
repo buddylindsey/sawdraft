@@ -342,7 +342,7 @@ fn cutting_view_groups_raw_blanks_before_stock_layouts() {
         frame(&ctx, &mut app, vec![]);
     }
     let text = frame(&ctx, &mut app, vec![]);
-    assert!(text.contains("Raw blank schedule"), "{text}");
+    assert!(text.contains("Cut sizes"), "{text}");
     assert!(text.contains("Cabinet side"), "{text}");
     assert!(!text.contains("Stock layouts by stock size"), "{text}");
     click(&ctx, &mut app, "blank.labels.panel");
@@ -358,12 +358,12 @@ fn cutting_view_groups_raw_blanks_before_stock_layouts() {
 
     let text = frame(&ctx, &mut app, vec![]);
     assert!(text.contains("Stock layouts by stock size"), "{text}");
-    assert!(text.contains("Raw blank yield"), "{text}");
+    assert!(text.contains("Cut part area yield"), "{text}");
     assert!(!text.contains("Executable cutting sequence"), "{text}");
     assert!(text.contains("Blank labels on this map"), "{text}");
     click(&ctx, &mut app, "cutting.tab.unreleased");
     let text = frame(&ctx, &mut app, vec![]);
-    assert!(text.contains("No unresolved blanks"), "{text}");
+    assert!(text.contains("No missing parts"), "{text}");
 }
 
 #[test]

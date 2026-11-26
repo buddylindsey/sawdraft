@@ -8,7 +8,7 @@ impl DesignerApp {
         if p.cabinet(&id).is_none() {
             return;
         }
-        ui.collapsing("Operating clearance · manual site check",|ui|{
+        ui.collapsing("Door & drawer opening clearance",|ui|{
             ui.small("Closed fit and opening/access are separate. The run’s ½-inch total right reserve is not a universal wall gap. Enter applicable hardware/site evidence.");
             for side in [ClearanceSide::Left,ClearanceSide::Right,ClearanceSide::Front] {
                 let current=p.operating_clearances.iter().position(|r|r.cabinet_id==id&&r.side==side);
@@ -63,7 +63,7 @@ impl DesignerApp {
         let Some(chain) = crate::clearance::width_chain(p, &run.id, self.face, z, h) else {
             return;
         };
-        ui.collapsing(format!("Run width · {} measured · {} unallocated",self.dimension(chain.measured),self.dimension(chain.remaining)),|ui|{
+        ui.collapsing(format!("Wall fit · {} measured · {} unused",self.dimension(chain.measured),self.dimension(chain.remaining)),|ui|{
             for term in chain.terms{ui.label(format!("{} · {} → {} · {}",term.name,self.dimension(term.start),self.dimension(term.end),self.dimension(term.end-term.start)));}
             ui.small("Overlapping reserves share the same space (counted once). Raw stile milling/scribe stock is extra cut stock, not additional installed width.");
             ui.small("Example: 120 in − ½ in total RIGHT fitting reserve − two ¾ in applied ends = 118 in cabinet bodies.");

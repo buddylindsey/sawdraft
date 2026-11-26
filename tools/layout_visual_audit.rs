@@ -80,7 +80,18 @@ fn crown_fixture() -> cabinet_designer::model::Project {
     crown::configure(&p, &id, Some(CrownSpec::planning(CrownStyle::SoftCove))).unwrap()
 }
 fn app(name: &str) -> DesignerApp {
-    let mut project = if name == "crown" {
+    let mut project = if name == "cleanup" {
+        let mut p = cabinet_designer::defaults::empty_project();
+        p.name = "My cabinets".into();
+        let mut r = cabinet_designer::model::Run::new(
+            "Kitchen wall",
+            cabinet_designer::model::RunKind::Wall,
+        );
+        r.id = "wall".into();
+        r.length = cabinet_designer::measure::Length::whole(120);
+        p.rooms[0].runs = vec![r];
+        p
+    } else if name == "crown" {
         crown_fixture()
     } else if name == "bookcase" {
         use cabinet_designer::{bookcase, defaults, measure::Length, model::*};
@@ -333,32 +344,49 @@ impl eframe::App for Audit {
                     *self.app.widget_rects.get(key).unwrap_or_else(|| {
                         panic!("Missing {key}: {:?}", self.app.widget_rects.keys())
                     });
+                let view_key = if key.starts_with("material.") || key.starts_with("setup.profile.")
+                {
+                    "setup.viewport"
+                } else if key.starts_with("insert.choice.") {
+                    "insert.choices_viewport"
+                } else if key.starts_with("insert.")
+                    && !matches!(
+                        key.as_str(),
+                        "insert.add" | "insert.cancel" | "insert.choice"
+                    )
+                {
+                    "insert.viewport"
+                } else if key.starts_with("cabinet.") || key.starts_with("crown.") {
+                    "details.viewport"
+                } else if key.starts_with("cutting.material.") {
+                    "cutting.material.viewport"
+                } else {
+                    "cutting.viewport"
+                };
                 if self.phase == 0
+                    && !matches!(key.as_str(), "cabinet.delete" | "cabinet.duplicate")
+                    && !key.starts_with("insert.category.")
                     && (key.starts_with("cabinet.")
+                        || key.starts_with("crown.")
+                        || key.starts_with("insert.")
+                        || key.starts_with("material.")
+                        || key.starts_with("setup.profile.")
                         || key.starts_with("shopping.details.")
                         || key.starts_with("shopping.price.")
                         || key.starts_with("blank.")
                         || key.starts_with("cutting.material.")
                         || key.starts_with("cutting.placement.")
-                        || key.starts_with("cutting.legend.")
-                        || key == "crown.style"
-                        || key == "crown.height"
-                        || key == "crown.projection")
+                        || key.starts_with("cutting.legend."))
                     && let Some(view) = self
                         .app
                         .widget_rects
-                        .get(if key.starts_with("cutting.material.") {
-                            "cutting.material.viewport"
-                        } else {
-                            "cutting.viewport"
-                        })
+                        .get(view_key)
                         .or_else(|| self.app.widget_rects.get("shopping.prices.viewport"))
-                        .or_else(|| self.app.widget_rects.get("details.viewport"))
                         .or_else(|| self.app.widget_rects.get("shopping.viewport"))
-                    && !view.shrink(3.).contains_rect(rect)
+                    && !view.shrink(3.).contains(rect.center())
                 {
                     self.pending = vec![
-                        Event::PointerMoved(view.center()),
+                        Event::PointerMoved(egui::pos2(view.left() + 5., view.center().y)),
                         Event::MouseWheel {
                             unit: egui::MouseWheelUnit::Point,
                             delta: egui::vec2(
@@ -715,6 +743,63 @@ fn main() -> eframe::Result {
             shot("crown-plans"),
             click("destination.Shopping"),
             shot("crown-shopping"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "cleanup") {
+        steps = vec![
+            Step::Load("cleanup"),
+            shot("cleanup-overview"),
+            click("setup.room"),
+            shot("cleanup-room-menu"),
+            click("space.room_details"),
+            shot("cleanup-room"),
+            click("details.close"),
+            click("design.add"),
+            shot("cleanup-add"),
+            click("insert.choice"),
+            shot("cleanup-cabinet-choices"),
+            click("insert.category.1"),
+            shot("cleanup-appliance-choices"),
+            click("insert.category.2"),
+            shot("cleanup-bookcase-choices"),
+            click("insert.category.0"),
+            click("insert.choice.ThreeDrawers"),
+            Step::Edit("insert.width".into(), "30".into()),
+            shot("cleanup-add-30"),
+            click("insert.add"),
+            shot("cleanup-cabinet"),
+            click("cabinet.drawer_sizes"),
+            shot("cleanup-drawers"),
+            click("cabinet.drawer_sizes"),
+            click("cabinet.more"),
+            shot("cleanup-position"),
+            click("cabinet.more"),
+            click("cabinet.construction"),
+            shot("cleanup-construction"),
+            click("cabinet.construction"),
+            click("setup.materials"),
+            shot("cleanup-materials"),
+            click("setup.tab.2"),
+            shot("cleanup-material-assignments"),
+            click("setup.tab.1"),
+            shot("cleanup-hardware"),
+            click("setup.close"),
+            click("destination.Plans"),
+            shot("cleanup-plans"),
+            click("workshop.tab.cutting"),
+            shot("cleanup-cuts"),
+            click("cutting.tab.maps"),
+            shot("cleanup-maps"),
+            click("destination.Shopping"),
+            shot("cleanup-shopping"),
+            click("project.catalog"),
+            shot("cleanup-prices"),
+            click("shopping.prices.close"),
+            Step::Load("plans"),
+            click("destination.Shopping"),
+            click("shopping.review"),
+            shot("cleanup-review"),
         ]
         .into();
     }

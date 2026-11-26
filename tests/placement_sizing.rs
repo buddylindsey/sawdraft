@@ -34,6 +34,34 @@ fn frame(ctx: &egui::Context, a: &mut DesignerApp, events: Vec<Event>) {
     );
 }
 fn click(ctx: &egui::Context, a: &mut DesignerApp, key: &str) {
+    if key.starts_with("insert.choice.") && !a.widget_rects.contains_key(key) {
+        let category = if matches!(key, "insert.choice.Bookcase" | "insert.choice.Reserved") {
+            2
+        } else if matches!(
+            key,
+            "insert.choice.Range"
+                | "insert.choice.Dishwasher"
+                | "insert.choice.Refrigerator"
+                | "insert.choice.Freezer"
+                | "insert.choice.IceMachine"
+                | "insert.choice.WineCooler"
+                | "insert.choice.UndercounterFridge"
+                | "insert.choice.UndercounterAppliance"
+        ) {
+            1
+        } else {
+            0
+        };
+        click(ctx, a, &format!("insert.category.{category}"));
+    }
+    if matches!(
+        key,
+        "bookcase.add_above" | "appliance.add_cooktop" | "cabinet.stack"
+    ) && !a.widget_rects.contains_key(key)
+    {
+        click(ctx, a, "cabinet.add_above");
+    }
+
     for _ in 0..5 {
         frame(ctx, a, vec![]);
     }

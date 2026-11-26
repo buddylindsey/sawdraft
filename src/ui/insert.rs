@@ -57,6 +57,7 @@ pub(super) struct InsertDraft {
     item: Option<GapItem>,
     requested_width: Option<Length>,
     just_opened: bool,
+    category: usize,
     target_error: Option<String>,
     bookcase_base: Option<String>,
     bookcase_width: Length,
@@ -73,6 +74,7 @@ impl InsertDraft {
             item: Some(GapItem::opening(opening)),
             requested_width: None,
             just_opened: false,
+            category: 0,
             target_error: None,
             bookcase_base: None,
             bookcase_width,
@@ -93,6 +95,7 @@ impl InsertDraft {
             item: Some(GapItem::cabinet(cabinet)),
             requested_width: Some(requested_width),
             just_opened: true,
+            category: 0,
             target_error: None,
             bookcase_base: None,
             bookcase_width: requested_width,
@@ -139,6 +142,7 @@ impl DesignerApp {
             item: None,
             requested_width: None,
             just_opened: true,
+            category: 0,
             target_error: None,
             bookcase_base: None,
             bookcase_width,
@@ -151,7 +155,7 @@ impl DesignerApp {
         }
         ui.heading("Empty space");
         if let Some(gap) = self.selected_gap.clone() {
-            self.insertion_target(ui, &gap);
+            self.insertion_target(ui, project, &gap);
             if self.width_dialog.is_none() && self.button(ui, "layout.add_here", "Add here") {
                 self.begin_add(project);
             }
@@ -185,7 +189,7 @@ impl DesignerApp {
                 } else if draft.item.is_some() {
                     660.
                 } else {
-                    280.
+                    350.
                 })
                 .max(260.);
             ui.set_height(height);
@@ -195,7 +199,7 @@ impl DesignerApp {
                 .auto_shrink([false, false])
                 .max_height(height - 100.)
                 .show(ui, |ui| {
-                    self.widget_rects.insert("insert.viewport".into(),ui.clip_rect());
+                    self.widget_rects.insert("insert.viewport".into(),input_fields::scroll_viewport(ui));
                     let prior_upper = self.layout_band_upper;
                     let mut band_clicked=false;
                     ui.horizontal(|ui| {
@@ -242,7 +246,7 @@ impl DesignerApp {
                         }
                     }
                     if let Some(error)=&draft.target_error {ui.colored_label(Color32::from_rgb(170,45,25),error);}
-                    self.insertion_target(ui, &draft.target);
+                    self.insertion_target(ui, project, &draft.target);
                     let gaps = crate::layout::gaps(
                         project,
                         &draft.target.run_id,
@@ -275,56 +279,39 @@ impl DesignerApp {
                             });
                     }
                     let prior = draft.choice;
-                    let response = egui::ComboBox::from_id_salt("insert_choice")
-                        .height(460.)
-                        .selected_text(
-                            draft
-                                .choice
-                                .map(|c| c.label())
-                                .unwrap_or("Choose a cabinet or appliance"),
-                        )
-                        .show_ui(ui, |ui| {
-                            // Popups inherit the context style rather than this modal's compact style.
-                            ui.style_mut().spacing.interact_size.y = 20.;
-                            ui.style_mut().spacing.button_padding = Vec2::new(10., 3.);
-                            ui.style_mut().spacing.item_spacing.y = 4.;
-                            ui.style_mut().text_styles.insert(
-                                egui::TextStyle::Button, appearance::bold(ctx, 14.));
-                            self.widget_rects
-                                .insert("insert.choices_viewport".into(), ui.clip_rect());
-                            let choices = if draft.target.z == Length::ZERO {
-                                vec![
-                                    InsertChoice::ThreeDrawers,
-                                    InsertChoice::TwoDrawers,
-                                    InsertChoice::OneDrawer,
-                                    InsertChoice::DrawerDoors,
-                                    InsertChoice::Doors,
-                                    InsertChoice::Sink,
-                                    InsertChoice::Tall,
-                                    InsertChoice::Range,
-                                    InsertChoice::Dishwasher,
-                                    InsertChoice::IceMachine,
-                                    InsertChoice::Refrigerator,
-                                    InsertChoice::Freezer,
-                                    InsertChoice::WineCooler,
-                                    InsertChoice::UndercounterFridge,
-                                    InsertChoice::UndercounterAppliance,
-                                    InsertChoice::Bookcase,
-                                    InsertChoice::Reserved,
-                                ]
-                            } else {
-                                vec![InsertChoice::Bookcase, InsertChoice::Upper, InsertChoice::StackedUpperWood, InsertChoice::StackedUpperGlass, InsertChoice::Reserved]
+                    let label=draft.choice.map(|c|c.label()).unwrap_or("Choose what goes here");
+                    let (response,_) = egui::containers::menu::MenuButton::new(label)
+                        .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))
+                        .ui(ui, |ui| {
+                            ui.set_width(458.);
+                            ui.horizontal_wrapped(|ui| {
+                                for (category,label) in [(0,"Cabinets"),(1,"Appliances"),(2,"Bookcase / space")] {
+                                    if category==1 && draft.target.z>Length::ZERO {continue;}
+                                    let r=ui.selectable_value(&mut draft.category,category,label);
+                                    self.remember(format!("insert.category.{category}"),&r);
+                                }
+                            });
+                            ui.separator();
+                            let choices: &[InsertChoice]=match (draft.category,draft.target.z==Length::ZERO) {
+                                (0,true)=>&[InsertChoice::ThreeDrawers,InsertChoice::TwoDrawers,InsertChoice::OneDrawer,InsertChoice::DrawerDoors,InsertChoice::Doors,InsertChoice::Sink,InsertChoice::Tall],
+                                (0,false)=>&[InsertChoice::Upper,InsertChoice::StackedUpperWood,InsertChoice::StackedUpperGlass],
+                                (1,_)=>&[InsertChoice::Range,InsertChoice::Dishwasher,InsertChoice::Refrigerator,InsertChoice::Freezer,InsertChoice::IceMachine,InsertChoice::WineCooler,InsertChoice::UndercounterFridge,InsertChoice::UndercounterAppliance],
+                                _=>&[InsertChoice::Bookcase,InsertChoice::Reserved],
                             };
-                            for choice in choices {
-                                let r = ui.selectable_value(
-                                    &mut draft.choice,
-                                    Some(choice),
-                                    choice.label(),
-                                );
-                                self.remember(format!("insert.choice.{choice:?}"), &r);
-                            }
+                            egui::ScrollArea::vertical().id_salt("insert_choice_tiles").max_height(330.).show(ui,|ui| {
+                                self.widget_rects.insert("insert.choices_viewport".into(),input_fields::scroll_viewport(ui));
+                                for row in choices.chunks(2) {
+                                    ui.horizontal(|ui| {
+                                        for &choice in row {
+                                            let r=choice_tile(ui,choice,draft.choice==Some(choice));
+                                            self.remember(format!("insert.choice.{choice:?}"),&r);
+                                            if r.clicked() {draft.choice=Some(choice);ui.close();}
+                                        }
+                                    });
+                                }
+                            });
                         });
-                    self.remember("insert.choice", &response.response);
+                    self.remember("insert.choice", &response);
                     if prior != draft.choice {
                         draft.target_error=None;
                         draft.item = draft
@@ -423,6 +410,11 @@ impl DesignerApp {
                 cancel |= self.button(ui,"insert.cancel","Cancel");
             });
         });
+        if self.status == "edit-fitting-request" {
+            cancel = true;
+            self.status =
+                "Edit the right-end fitting allowance, then click the empty space to add.".into();
+        }
         // A ComboBox closes its popup with a UI close command; that must not close this dialog.
         if !opening && !response.any_popup_open && !egui::Popup::is_any_open(ctx) {
             cancel |= response.backdrop_response.clicked()
@@ -574,14 +566,33 @@ impl DesignerApp {
             );
         }
     }
-    fn insertion_target(&self, ui: &mut egui::Ui, gap: &Gap) {
-        ui.label(format!(
-            "Available width: {} · from {} to {} · face {}",
-            self.dimension(gap.end - gap.start),
-            self.dimension(gap.start),
-            self.dimension(gap.end),
-            gap.row + 1
+    fn insertion_target(&mut self, ui: &mut egui::Ui, project: &Project, gap: &Gap) {
+        ui.strong(format!(
+            "Available space: {}",
+            self.dimension(gap.end - gap.start)
         ));
+        ui.small(format!(
+            "Starts {} from the wall's left end{}",
+            self.dimension(gap.start),
+            if gap.row == 1 { " · island back" } else { "" }
+        ));
+        if let Some((_, run)) = crate::layout::run(project, &gap.run_id)
+            && run.fitting_allowance > Length::ZERO
+        {
+            ui.small(format!(
+                "{} wall − {} right-end fitting allowance = {} before fillers and occupied space.",
+                self.dimension(run.length),
+                self.dimension(run.fitting_allowance),
+                self.dimension(run.length - run.fitting_allowance)
+            ));
+            if self.button(ui, "insert.edit_fitting", "Change fitting allowance…") {
+                self.selected = run.id.clone();
+                self.cabinet_id = None;
+                self.show_details = Some(true);
+                // Close the insertion dialog after this frame; return to the same gap to add.
+                self.status = "edit-fitting-request".into();
+            }
+        }
     }
     fn bookcase_insert_form(
         &mut self,
@@ -896,12 +907,12 @@ impl DesignerApp {
                     }
                 }
                 if let Ok(fit) = crate::layout::fit_cabinet_to_gap(project, &draft.target, c) {
-                    ui.label(format!("Suggested maximum cabinet width: {} (includes space for panels and scribes)",self.dimension(fit.width)));
+                    ui.label(format!("Maximum width that fits: {} after panels and scribe allowances. Choose the cabinet width you need.",self.dimension(fit.width)));
                     if (c.width != fit.width || c.offset != fit.offset)
                         && self.button(
                             ui,
                             "insert.use_suggested",
-                            &format!("Use {}", self.dimension(fit.width)),
+                            &format!("Fill this space ({})", self.dimension(fit.width)),
                         )
                     {
                         **c = fit;
@@ -1114,4 +1125,121 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
             enclosure_panels: vec![],
         })
     }
+}
+
+/// Small schematic choice icons; geometry here is illustrative, never construction data.
+fn choice_tile(ui: &mut egui::Ui, choice: InsertChoice, selected: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(220., 62.), Sense::click());
+    let p = ui.painter_at(rect);
+    let fill = if selected || response.hovered() {
+        appearance::SAGE
+    } else {
+        appearance::CONTROL
+    };
+    p.rect(
+        rect,
+        5.,
+        fill,
+        Stroke::new(1., appearance::BORDER),
+        egui::StrokeKind::Inside,
+    );
+    let icon = Rect::from_min_size(rect.min + Vec2::new(9., 9.), Vec2::new(33., 44.));
+    let appliance = matches!(
+        choice,
+        InsertChoice::Range
+            | InsertChoice::Dishwasher
+            | InsertChoice::Refrigerator
+            | InsertChoice::Freezer
+            | InsertChoice::IceMachine
+            | InsertChoice::WineCooler
+            | InsertChoice::UndercounterFridge
+            | InsertChoice::UndercounterAppliance
+    );
+    let empty = choice == InsertChoice::Reserved;
+    p.rect(
+        icon,
+        1.,
+        if empty {
+            appearance::PAPER
+        } else if appliance {
+            appearance::GLASS
+        } else {
+            Color32::from_rgb(145, 101, 64)
+        },
+        Stroke::new(1.5, appearance::INK),
+        egui::StrokeKind::Inside,
+    );
+    let count = match choice {
+        InsertChoice::ThreeDrawers => 3,
+        InsertChoice::TwoDrawers => 2,
+        InsertChoice::Bookcase => 4,
+        _ => 1,
+    };
+    for n in 1..count {
+        let y = icon.top() + icon.height() * n as f32 / count as f32;
+        p.line_segment(
+            [
+                Pos2::new(icon.left() + 2., y),
+                Pos2::new(icon.right() - 2., y),
+            ],
+            Stroke::new(1.3, appearance::INK),
+        );
+    }
+    if matches!(
+        choice,
+        InsertChoice::Doors
+            | InsertChoice::Upper
+            | InsertChoice::Tall
+            | InsertChoice::Sink
+            | InsertChoice::StackedUpperWood
+            | InsertChoice::StackedUpperGlass
+    ) {
+        p.line_segment(
+            [icon.center_top(), icon.center_bottom()],
+            Stroke::new(1., appearance::INK),
+        );
+    }
+    if matches!(
+        choice,
+        InsertChoice::DrawerDoors
+            | InsertChoice::StackedUpperWood
+            | InsertChoice::StackedUpperGlass
+            | InsertChoice::Refrigerator
+            | InsertChoice::Freezer
+            | InsertChoice::Dishwasher
+    ) {
+        let y = icon.top() + 11.;
+        p.line_segment(
+            [Pos2::new(icon.left(), y), Pos2::new(icon.right(), y)],
+            Stroke::new(1.3, appearance::INK),
+        );
+    }
+    if choice == InsertChoice::StackedUpperGlass {
+        p.rect_filled(
+            Rect::from_min_size(icon.min + Vec2::splat(3.), Vec2::new(27., 7.)),
+            0.,
+            appearance::GLASS,
+        );
+    }
+    if empty {
+        p.line_segment(
+            [
+                icon.center() - Vec2::new(7., 0.),
+                icon.center() + Vec2::new(7., 0.),
+            ],
+            Stroke::new(1., appearance::BORDER),
+        );
+    }
+    let galley = p.layout(
+        choice.label().into(),
+        appearance::bold(ui.ctx(), 14.),
+        appearance::INK,
+        161.,
+    );
+    p.galley(
+        Pos2::new(icon.right() + 10., rect.center().y - galley.size().y / 2.),
+        galley,
+        appearance::INK,
+    );
+    response
 }

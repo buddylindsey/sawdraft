@@ -53,15 +53,8 @@ impl DesignerApp {
 
         if let Some(span) = span {
             let matches_defaults = span.platform == run_defaults;
-            let state = if !span.platform.enabled {
-                "disabled"
-            } else if matches_defaults {
-                "existing · run-default snapshot"
-            } else {
-                "existing · custom"
-            };
             let panel = egui::CollapsingHeader::new(
-                format!("Kick plate · {} high · {state}", self.dimension(span.platform.height)),
+                format!("Kick plate · {} high", self.dimension(span.platform.height)),
             ).id_salt(("base_panel",&cabinet_id)).show(ui, |ui| {
                     ui.heading(format!("{cabinet_name} kick plate"));
                     if matches_defaults {
@@ -120,10 +113,7 @@ impl DesignerApp {
         let inherited = run.platform_spans.is_none();
         let (summary, status, detail) = if inherited && run_defaults.enabled {
             (
-                format!(
-                    "Kick plate · {} high · existing · inherited",
-                    self.dimension(run_defaults.height)
-                ),
+                format!("Kick plate · {} high", self.dimension(run_defaults.height)),
                 "Existing kick plate · inherited from run defaults",
                 format!(
                     "Effective dimensions: {} high · {} setback · {} wide × {} deep at offset {}",
@@ -136,13 +126,13 @@ impl DesignerApp {
             )
         } else if inherited {
             (
-                "Kick plate · disabled by run defaults".into(),
+                "Kick plate · disabled".into(),
                 "No kick plate is generated because the run default is disabled.",
                 String::new(),
             )
         } else {
             (
-                "Kick plate · none for this cabinet".into(),
+                "Kick plate · none".into(),
                 "No kick plate is currently generated for this cabinet.",
                 "This explicit layout is separate from the run defaults.".into(),
             )
