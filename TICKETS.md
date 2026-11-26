@@ -1927,7 +1927,7 @@ Completion: implemented in 19090ea with review correction fa335a0 and final insp
 
 ## TICKET-027: Finish the deeper usability cleanup
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-26
 
 Follow the user's request for another practical pass over TICKET-026. Inspect less obvious paths and fix concrete remaining leftovers while preserving the three destinations, exact project operations, source formats, independent bases and construction readiness.
@@ -1939,3 +1939,6 @@ Follow the user's request for another practical pass over TICKET-026. Inspect le
 - Show human object/material/product names after choosing alignment references, clearances, enclosure/sink support materials and stock. Remove Option/debug-value and cents/unit formatting from drawer details. Do not add a material/species catalog or alter construction assumptions.
 - Avoid a dropdown for one available shared construction method. Keep custom construction and genuine choices accessible. Provide an obvious project-name/currency route; make global build-check scope explicit.
 - Exercise affected native paths at 1600x1000 and 1000x700, add meaningful input/navigation/source-preservation regressions, inspect the rendered screens, run full tests/lint/headless/release and independent review. Keep task scope limited to existing UI contracts.
+
+
+**Completion (2026-11-26):** Implemented the deeper cleanup in `97f2349`, with preservation fixes in `f4b293e`. Same compact all-side/cabinet editor; grouped wall settings; retired gap manager; named references/materials; clear custom-front/shelf actions and measurement datums; project name/currency and explicit whole-project checks. Sink installation records and deliberate sizing previews remain accessible, including saved Base/Tall cabinets containing sinks. 317 all-feature tests, 211 headless tests, formatting, strict Clippy, release build and native release smoke pass. Nine native states inspected at both supported window sizes; source-navigation equality checked. Standards and Spec reviews have no remaining actionable findings. Evidence and limits: docs/SIMPLE_DESIGN_QA.md, Deeper usability cleanup.
