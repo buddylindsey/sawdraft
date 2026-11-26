@@ -37,26 +37,26 @@ pub fn is_member(run: &Run, id: &str) -> bool {
 /// Physical shelf identity follows the bookcase, even when a shelf moves between boxes.
 /// The suffix covers dependent parts such as front edging as well as the shelf blank.
 pub fn part_id(run: &Run, c: &Cabinet, key: &str) -> String {
-    if is_member(run, &c.id) {
-        if let Some(g) = run
+    if is_member(run, &c.id)
+        && let Some(g) = run
             .built_ins
             .iter()
             .find(|g| g.columns.iter().any(|col| col.modules.contains(&c.id)))
-        {
-            for section in &c.sections {
-                for shelf in &section.shelves {
-                    let local = format!("{}/{}", section.id, shelf.id);
-                    if key == local
-                        || key
-                            .strip_prefix(&local)
-                            .is_some_and(|suffix| suffix.starts_with('/'))
-                    {
-                        return format!("{}/shelf/{}{}", g.id, shelf.id, &key[local.len()..]);
-                    }
+    {
+        for section in &c.sections {
+            for shelf in &section.shelves {
+                let local = format!("{}/{}", section.id, shelf.id);
+                if key == local
+                    || key
+                        .strip_prefix(&local)
+                        .is_some_and(|suffix| suffix.starts_with('/'))
+                {
+                    return format!("{}/shelf/{}{}", g.id, shelf.id, &key[local.len()..]);
                 }
             }
         }
     }
+
     format!("{}/{}", c.id, key)
 }
 pub fn validate(p: &Project) -> Result<(), String> {

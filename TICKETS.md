@@ -1874,7 +1874,7 @@ Implemented the cohesive native Cut list: illustrated allocation totals, aligned
 
 ## TICKET-024: Configurable open bookcases on the floor or above base cabinets
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-26
 
 Implement the approved bookcase mockup using the existing walnut/green Design UI. Add Bookcase under Add cabinet. Offer floor-standing or on a selected base cabinet; ceiling-fill against the run's inherited/local ceiling or a custom bookcase height; width/depth; match-base-width by default; shelf count, even spacing, individual elevations and fixed/adjustable shelves. Above-base pieces start at the base's actual top plus the run's external top thickness and follow the base when resized/rearranged. Floor-standing pieces have their own independent plinth. Select the whole bookcase first, then intentionally select/edit a shelf. Deleting the bookcase removes its modules, leaving the supporting base/gap/other cabinets intact; deleting a supporting base removes its dependent bookcase atomically, with ordinary undo/physical-work safeguards. Direct dragging of a linked bookcase moves the base assembly; floor-standing module drags move the entire bookcase.
@@ -1886,3 +1886,6 @@ Keep floor/on-base placement, linked width/position, deletion/duplication, cabin
 Plans, Cut list, Shopping and exports must include the actual case boxes, independent plinth, shelves, back, face frame and applicable hardware, with truthful module labels and dimensions. Existing grain-aware cutting, board-foot procurement and readiness rules remain authoritative. Unknown stack connections, mounting or shelf-pin machining remain explicit construction checks; provide contextual source/verification controls rather than marking unsupported work ready merely from a pretty preview. No 3D, new joinery engine, load certification, production management or inventory features.
 
 Verify independently: 108-inch ceiling, 35-inch base plus 1-inch top => 36-inch start and 72-inch bookcase; 96-inch ceiling => 60-inch bookcase. Check floor plinth only once, real stacked side blanks fitting usable stock, width/move links, custom heights, shelf counts/individual editing and collisions, deletion/duplicate/undo, partial invalid operations, source/part identity stability, old-file migration/save/reopen/portable imports, and group-scoped reports/cuts/BOM. Exercise actual native UI at 1600×1000 and 1000×700 and inspect affected PDF/elevation output. Run regression/lint/headless/release checks and independent code review before marking done.
+
+
+Completion: implemented in f497e2b with review corrections in e5a8a7c. All 290 tests, strict Clippy, formatting, headless compilation and release/native builds pass. Actual native 1600×1000 and 1000×700 captures and the affected 28-page PDF were inspected. Separate Standards and Spec reviews cleared all four findings. See docs/BOOKCASES_QA.md for worked dimensions, edge cases, source limits and evidence.

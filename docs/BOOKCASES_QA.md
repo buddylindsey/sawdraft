@@ -21,3 +21,15 @@ The native audit runs the real eframe application at 1600×1000 and 1000×700 wi
 ## Independent review corrections
 
 Separate Standards and Spec reviews found four edge cases: an alternate base could leave the clicked insertion target while its preview stayed at the old offset; invalid bookcase width errors survived switching/canceling the dialog; count edits reset existing fixed shelves to adjustable; and cross-box moves changed calculated shelf/edging part IDs. Base choices/candidates now stay within the selected opening and the preview follows the chosen support. Both insertion namespaces are cleared on recovery. Existing shelf support choices are retained when adding/removing shelves. Group-scoped physical shelf/edging IDs follow reparenting while actual cabinet ownership, coordinates and scoped reports follow the destination box. Actual-input recovery/alternate-base tests and physical cut-progress/edging regressions pass.
+
+## Final checks
+
+The full all-features suite passes 290 tests (12 core bookcase, 7 persistence and 4 actual-input bookcase UI tests, plus regressions). Strict all-target/all-feature Clippy, formatting, no-default-features compilation and the release/native audit builds pass. Final native screenshots at both supported sizes were regenerated after the identity fixes and inspected. The regenerated 28-page sample PDF's elevation and floor-module construction page were rendered and inspected: actual shelf positions and the two 52-inch box/4-inch independent-plinth measurements agree with the model. Unknown physical details remain provisional.
+
+## Standards
+
+Both original findings were resolved in e5a8a7c: support/preview stayed in the selected gap, and both insertion namespaces are cleared during input recovery. Focused independent re-review found no new actionable Standards findings; the new tests and shared shelf identity helper were inspected. That reviewer did not independently rerun the suite/native captures.
+
+## Spec
+
+Both original findings were resolved in e5a8a7c: count changes preserve existing support kinds, and physical shelf/edging IDs and Cut progress survive moves between boxes. Focused independent re-review found no new concrete regression and independently executed all 12 compiled core bookcase tests and four actual-input UI tests successfully. The coordinator performed the complete regression/native/PDF checks above. No scope expansion was identified.

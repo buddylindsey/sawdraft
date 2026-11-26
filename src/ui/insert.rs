@@ -728,14 +728,13 @@ impl DesignerApp {
             .bookcase_base
             .as_deref()
             .and_then(|id| run.cabinets.iter().find(|c| c.id == id))
-        {
-            if base.row != draft.target.row
+            && (base.row != draft.target.row
                 || base.offset < draft.target.start
-                || base.offset + base.width > draft.target.end
-            {
-                return Some(Err("The selected base is outside this opening. Select the space above that base first.".into()));
-            }
+                || base.offset + base.width > draft.target.end)
+        {
+            return Some(Err("The selected base is outside this opening. Select the space above that base first.".into()));
         }
+
         let max = draft.target.end - draft.target.start;
         let base_max = draft
             .bookcase_base
