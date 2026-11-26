@@ -34,6 +34,31 @@ pub fn is_member(run: &Run, id: &str) -> bool {
             && g.columns.iter().any(|c| c.modules.iter().any(|m| m == id))
     })
 }
+/// Physical shelf identity follows the bookcase, even when a shelf moves between boxes.
+/// The suffix covers dependent parts such as front edging as well as the shelf blank.
+pub fn part_id(run: &Run, c: &Cabinet, key: &str) -> String {
+    if is_member(run, &c.id) {
+        if let Some(g) = run
+            .built_ins
+            .iter()
+            .find(|g| g.columns.iter().any(|col| col.modules.contains(&c.id)))
+        {
+            for section in &c.sections {
+                for shelf in &section.shelves {
+                    let local = format!("{}/{}", section.id, shelf.id);
+                    if key == local
+                        || key
+                            .strip_prefix(&local)
+                            .is_some_and(|suffix| suffix.starts_with('/'))
+                    {
+                        return format!("{}/shelf/{}{}", g.id, shelf.id, &key[local.len()..]);
+                    }
+                }
+            }
+        }
+    }
+    format!("{}/{}", c.id, key)
+}
 pub fn validate(p: &Project) -> Result<(), String> {
     let mut supports = BTreeSet::new();
     for room in &p.rooms {
@@ -533,30 +558,36 @@ pub fn set_shelf_count(
     if count > 64 {
         return Err("Choose 0–64 bookcase shelves".into());
     }
-    let mut keys = shelves(p, id).into_iter().map(|s| s.0).collect::<Vec<_>>();
+    let previous = shelves(p, id);
+    let mut keys = previous.iter().map(|s| s.0.clone()).collect::<Vec<_>>();
     keys.truncate(count);
     while keys.len() < count {
         keys.push(new_id("shelf"));
     }
-    distribute(p, id, &keys, kind)
+    let mut next = distribute(p, id, &keys, kind)?;
+    restore_shelf_kinds(&mut next, &previous);
+    finish(p, next)
+}
+fn restore_shelf_kinds(p: &mut Project, previous: &[(String, Length, ShelfKind)]) {
+    for c in p
+        .rooms
+        .iter_mut()
+        .flat_map(|r| &mut r.runs)
+        .flat_map(|r| &mut r.cabinets)
+    {
+        for shelf in c.sections.iter_mut().flat_map(|s| &mut s.shelves) {
+            if let Some((_, _, kind)) = previous.iter().find(|s| s.0 == shelf.id) {
+                shelf.kind = *kind;
+            }
+        }
+    }
 }
 pub fn space_evenly(p: &Project, id: &str) -> Result<Project, String> {
     let shelves = shelves(p, id);
     let keys: Vec<_> = shelves.iter().map(|s| s.0.clone()).collect();
     let kind = shelves.first().map_or(ShelfKind::Adjustable, |s| s.2);
     let mut next = distribute(p, id, &keys, kind)?;
-    for c in next
-        .rooms
-        .iter_mut()
-        .flat_map(|r| &mut r.runs)
-        .flat_map(|r| &mut r.cabinets)
-    {
-        for sh in c.sections.iter_mut().flat_map(|s| &mut s.shelves) {
-            if let Some((_, _, kind)) = shelves.iter().find(|s| s.0 == sh.id) {
-                sh.kind = *kind;
-            }
-        }
-    }
+    restore_shelf_kinds(&mut next, &shelves);
     finish(p, next)
 }
 fn distribute(p: &Project, id: &str, keys: &[String], kind: ShelfKind) -> Result<Project, String> {
@@ -709,18 +740,7 @@ pub fn split(p: &Project, id: &str) -> Result<Project, String> {
         &keys,
         old_shelves.first().map_or(ShelfKind::Adjustable, |s| s.2),
     )?;
-    for c in next
-        .rooms
-        .iter_mut()
-        .flat_map(|r| &mut r.runs)
-        .flat_map(|r| &mut r.cabinets)
-    {
-        for shelf in c.sections.iter_mut().flat_map(|s| &mut s.shelves) {
-            if let Some((_, _, kind)) = old_shelves.iter().find(|s| s.0 == shelf.id) {
-                shelf.kind = *kind;
-            }
-        }
-    }
+    restore_shelf_kinds(&mut next, &old_shelves);
     finish(p, next)
 }
 pub fn set_verification(

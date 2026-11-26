@@ -1521,7 +1521,8 @@ fn shelf_rects(rect: Rect, c: &Cabinet, p: &Project, design: &Design) -> Vec<(St
         .iter()
         .flat_map(|section| {
             section.shelves.iter().filter_map(move |sh| {
-                let id = format!("{}/{}/{}", c.id, section.id, sh.id);
+                let (_, run, _) = p.cabinet(&c.id)?;
+                let id = crate::bookcase::part_id(run, c, &format!("{}/{}", section.id, sh.id));
                 let part = design.parts.iter().find(|p| p.id == id)?;
                 Some((
                     sh.id.clone(),

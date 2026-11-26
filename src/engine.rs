@@ -109,7 +109,7 @@ impl Builder<'_> {
         let allowance = p.edge_allowance.max(Z);
         let i = self.d.parts.len();
         self.d.parts.push(Part{
-            id:format!("{}/{}",c.id,key),cabinet_id:c.id.clone(),run_id:run.id.clone(),room_id:room.id.clone(),
+            id:crate::bookcase::part_id(run,c,key),cabinet_id:c.id.clone(),run_id:run.id.clone(),room_id:room.id.clone(),
             name:name.into(),role:role.into(),material_id:mat.into(),width:w+allowance*2,length:len+allowance*2,thickness:t,
             finished_width:w,finished_length:len,quantity:1,grain:material.map(|m|m.grain).unwrap_or(Grain::Any),
             allow_rotation:material.is_some_and(|m|m.grain==Grain::Any),origin,axes,machining:vec![],ready,

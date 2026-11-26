@@ -595,7 +595,12 @@ impl DesignerApp {
         let bases = run
             .cabinets
             .iter()
-            .filter(|c| c.row == draft.target.row && c.kind == CabinetKind::Base)
+            .filter(|c| {
+                c.row == draft.target.row
+                    && c.kind == CabinetKind::Base
+                    && c.offset >= draft.target.start
+                    && c.offset + c.width <= draft.target.end
+            })
             .collect::<Vec<_>>();
         let mut on_base = draft.bookcase_on_base;
         ui.horizontal(|ui| {
@@ -612,7 +617,7 @@ impl DesignerApp {
             if bases.is_empty() {
                 ui.colored_label(
                     Color32::from_rgb(170, 45, 25),
-                    "Add a base cabinet in this run first.",
+                    "Select empty space above a complete base cabinet to add its bookcase.",
                 );
                 draft.bookcase_base = None;
             } else {
@@ -719,6 +724,18 @@ impl DesignerApp {
         let Some((_, run)) = crate::layout::run(project, &draft.target.run_id) else {
             return Some(Err("Selected run no longer exists.".into()));
         };
+        if let Some(base) = draft
+            .bookcase_base
+            .as_deref()
+            .and_then(|id| run.cabinets.iter().find(|c| c.id == id))
+        {
+            if base.row != draft.target.row
+                || base.offset < draft.target.start
+                || base.offset + base.width > draft.target.end
+            {
+                return Some(Err("The selected base is outside this opening. Select the space above that base first.".into()));
+            }
+        }
         let max = draft.target.end - draft.target.start;
         let base_max = draft
             .bookcase_base
@@ -741,7 +758,12 @@ impl DesignerApp {
             draft.bookcase_base.as_deref(),
         ))
     }
-    fn bookcase_insert_preview(&self, ui: &mut egui::Ui, project: &Project, draft: &InsertDraft) {
+    fn bookcase_insert_preview(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Project,
+        draft: &InsertDraft,
+    ) {
         let Some((room, run)) = crate::layout::run(project, &draft.target.run_id) else {
             return;
         };
@@ -775,7 +797,12 @@ impl DesignerApp {
             )
         };
         for cabinet in run.cabinets.iter().filter(|c| c.row == draft.target.row) {
-            let bounds = rect(cabinet.offset, Length::ZERO, cabinet.width, cabinet.height);
+            let bounds = rect(
+                cabinet.offset,
+                cabinet.mount_height,
+                cabinet.width,
+                cabinet.height,
+            );
             painter.rect_filled(bounds, 0., Color32::from_rgb(207, 202, 184));
             painter.rect_stroke(
                 bounds,
@@ -784,7 +811,14 @@ impl DesignerApp {
                 egui::StrokeKind::Inside,
             );
         }
-        let bounds = rect(draft.target.start, bottom, draft.bookcase_width, height);
+        let offset = draft
+            .bookcase_base
+            .as_deref()
+            .and_then(|id| run.cabinets.iter().find(|c| c.id == id))
+            .map_or(draft.target.start, |c| c.offset);
+        let bounds = rect(offset, bottom, draft.bookcase_width, height);
+        self.widget_rects
+            .insert("bookcase.insert.preview".into(), bounds);
         let valid = self
             .bookcase_insert_candidate(project, draft)
             .is_some_and(|candidate| candidate.is_ok());
@@ -809,13 +843,13 @@ impl DesignerApp {
     }
     fn clear_insertion_fields(&mut self) {
         self.buffers
-            .retain(|key, _| !key.starts_with("insert.") || key.starts_with("bookcase.insert."));
+            .retain(|key, _| !key.starts_with("insert.") && !key.starts_with("bookcase.insert."));
         self.dirty_fields
-            .retain(|key| !key.starts_with("insert.") || key.starts_with("bookcase.insert."));
+            .retain(|key| !key.starts_with("insert.") && !key.starts_with("bookcase.insert."));
         self.field_errors
-            .retain(|key, _| !key.starts_with("insert.") || key.starts_with("bookcase.insert."));
+            .retain(|key, _| !key.starts_with("insert.") && !key.starts_with("bookcase.insert."));
         self.field_attempts
-            .retain(|key, _| !key.starts_with("insert.") || key.starts_with("bookcase.insert."));
+            .retain(|key, _| !key.starts_with("insert.") && !key.starts_with("bookcase.insert."));
     }
     fn insertion_form(
         &mut self,

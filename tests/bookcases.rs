@@ -422,3 +422,96 @@ fn cut_shelf_changes_record_physical_impacts_and_retain_the_original_work() {
     assert!(session.undo());
     assert_eq!(session.project.progress[&shelf], original);
 }
+
+#[test]
+fn count_edits_preserve_existing_shelf_support_choices() {
+    let (p, id) = bookcase::add(&fixture(), "wall", 0, n("0"), n("36"), Some("base")).unwrap();
+    let first = bookcase::shelves(&p, &id)[0].clone();
+    let p = bookcase::edit_shelf(&p, &id, &first.0, first.1, ShelfKind::Fixed).unwrap();
+    let p = bookcase::set_shelf_count(&p, &id, 5, ShelfKind::Adjustable).unwrap();
+    let values = bookcase::shelves(&p, &id);
+    assert_eq!(values.len(), 5);
+    assert_eq!(values.iter().filter(|s| s.2 == ShelfKind::Fixed).count(), 1);
+    assert!(
+        values
+            .iter()
+            .any(|s| s.0 == first.0 && s.2 == ShelfKind::Fixed)
+    );
+}
+
+#[test]
+fn shelf_and_edging_cut_progress_follow_cross_box_moves_and_even_spacing() {
+    use cabinet_designer::application::{part_fingerprint, scoped_export};
+    let (mut p, id) = bookcase::add(&fixture(), "wall", 0, n("60"), n("36"), None).unwrap();
+    let mut edge = p.material("ply34").unwrap().clone();
+    edge.id = "test-edge".into();
+    edge.kind = MaterialKind::Edging;
+    edge.thickness = n("1/32");
+    edge.rough_thickness = edge.thickness;
+    p.materials.push(edge);
+    p.profiles[0].edge_material = Some("test-edge".into());
+    let p = bookcase::set_shelf_kind(&p, &id, ShelfKind::Fixed).unwrap();
+    let p =
+        bookcase::set_verification(&p, &id, "Test-only installation fixture".into(), true).unwrap();
+    let shelf = bookcase::shelves(&p, &id)[0].0.clone();
+    let mut session = Session::new(p);
+    let physical = session
+        .design
+        .parts
+        .iter()
+        .find(|part| part.cabinet_id == id && part.role == "shelf" && part.id.contains(&shelf))
+        .unwrap()
+        .clone();
+    let edge_id = format!("{}/front-edge", physical.id);
+    let edging = session
+        .design
+        .parts
+        .iter()
+        .find(|part| part.id == edge_id)
+        .unwrap()
+        .clone();
+    session
+        .mark_progress(&physical.id, BuildState::Cut)
+        .unwrap();
+    session.mark_progress(&edge_id, BuildState::Cut).unwrap();
+    let records = session.project.progress.clone();
+    let moved =
+        bookcase::edit_shelf(&session.project, &id, &shelf, n("60"), ShelfKind::Fixed).unwrap();
+    session.apply(session.preview_project(moved)).unwrap();
+    let after = session
+        .design
+        .parts
+        .iter()
+        .find(|part| part.id == physical.id)
+        .unwrap();
+    assert_ne!(after.cabinet_id, id);
+    assert_eq!(part_fingerprint(after), part_fingerprint(&physical));
+    assert_eq!(
+        part_fingerprint(
+            session
+                .design
+                .parts
+                .iter()
+                .find(|part| part.id == edge_id)
+                .unwrap()
+        ),
+        part_fingerprint(&edging)
+    );
+    assert_eq!(session.project.progress, records);
+    let owner = after.cabinet_id.clone();
+    let (_, subset) = scoped_export(&session.project, &session.design, "cabinet", &owner).unwrap();
+    assert!(subset.parts.iter().any(|part| part.id == physical.id));
+    let (_, old_subset) = scoped_export(&session.project, &session.design, "cabinet", &id).unwrap();
+    assert!(!old_subset.parts.iter().any(|part| part.id == physical.id));
+    let even = bookcase::space_evenly(&session.project, &id).unwrap();
+    session.apply(session.preview_project(even)).unwrap();
+    assert_eq!(session.project.progress, records);
+    assert!(
+        session
+            .design
+            .parts
+            .iter()
+            .any(|part| part.id == physical.id)
+    );
+    assert!(session.design.parts.iter().any(|part| part.id == edge_id));
+}

@@ -96,6 +96,44 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
             }
         }
     }
+    if key == "insert.choice"
+        || key == "bookcase.insert.base"
+        || key.starts_with("bookcase.insert.placement.")
+    {
+        for _ in 0..12 {
+            let (Some(target), Some(view)) = (
+                app.widget_rects.get(key).copied(),
+                app.widget_rects.get("insert.viewport").copied(),
+            ) else {
+                break;
+            };
+            if view.contains(target.center()) {
+                break;
+            }
+            step(
+                ctx,
+                app,
+                vec![
+                    Event::PointerMoved(view.center()),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: Vec2::new(
+                            0.,
+                            if target.center().y < view.top() {
+                                180.
+                            } else {
+                                -180.
+                            },
+                        ),
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            );
+            for _ in 0..6 {
+                step(ctx, app, vec![]);
+            }
+        }
+    }
     let p = app
         .widget_rects
         .get(key)
@@ -249,5 +287,80 @@ fn add_floor_bookcase_through_insert_dialog() {
                 .bookcase
                 .as_ref()
                 .is_some_and(|b| b.base_cabinet_id.is_none()))
+    );
+}
+
+#[test]
+fn rejected_bookcase_width_does_not_block_another_choice_or_a_reopened_dialog() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    step(&ctx, &mut app, vec![]);
+    let original = app.session.project.clone();
+    click(&ctx, &mut app, "design.add");
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Bookcase");
+    edit(&ctx, &mut app, "bookcase.insert.width", "bad width");
+    click(&ctx, &mut app, "insert.add");
+    assert_eq!(app.session.project, original);
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.ThreeDrawers");
+    click(&ctx, &mut app, "insert.add");
+    assert_eq!(app.session.project.rooms[0].runs[0].cabinets.len(), 2);
+    click(&ctx, &mut app, "design.add");
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Bookcase");
+    edit(&ctx, &mut app, "bookcase.insert.width", "bad");
+    click(&ctx, &mut app, "insert.cancel");
+    click(&ctx, &mut app, "design.add");
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Bookcase");
+    edit(&ctx, &mut app, "bookcase.insert.width", "24");
+    click(&ctx, &mut app, "insert.add");
+    assert!(
+        app.session.project.rooms[0].runs[0]
+            .cabinets
+            .iter()
+            .any(|c| c.bookcase.is_some())
+    );
+}
+
+#[test]
+fn choosing_another_base_keeps_preview_and_added_position_consistent_with_the_target() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    let mut p = app.session.project.clone();
+    let mut base = Cabinet::preset(CabinetKind::Base, "Second base");
+    base.id = "base2".into();
+    base.offset = l("72");
+    base.width = l("36");
+    base.height = l("35");
+    p.rooms[0].runs[0].cabinets.push(base);
+    app.session = cabinet_designer::application::Session::new(p);
+    step(&ctx, &mut app, vec![]);
+    let gap = app
+        .widget_rects
+        .keys()
+        .find(|key| key.starts_with("drawing.gap:") && key.contains(":54 in:0 in:180 in"))
+        .unwrap()
+        .clone();
+    click(&ctx, &mut app, &gap);
+    click(&ctx, &mut app, "insert.choice");
+    click(&ctx, &mut app, "insert.choice.Bookcase");
+    let first = app.widget_rects["bookcase.insert.preview"];
+    click(&ctx, &mut app, "bookcase.insert.base");
+    click(&ctx, &mut app, "bookcase.insert.base.base2");
+    let second = app.widget_rects["bookcase.insert.preview"];
+    assert!(second.left() > first.left());
+    assert!((second.width() - first.width()).abs() < 0.1);
+    click(&ctx, &mut app, "insert.add");
+    let case = app.session.project.rooms[0].runs[0]
+        .cabinets
+        .iter()
+        .find(|c| c.bookcase.is_some())
+        .unwrap();
+    assert_eq!(case.offset, l("72"));
+    assert_eq!(
+        case.bookcase.as_ref().unwrap().base_cabinet_id.as_deref(),
+        Some("base2")
     );
 }

@@ -1222,7 +1222,8 @@ pub fn elevation_scene_band(
             .filter(|s| s.fronts.iter().all(|f| f.kind == FrontKind::Open))
         {
             for shelf in &section.shelves {
-                let part_id = format!("{}/{}/{}", c.id, section.id, shelf.id);
+                let part_id =
+                    crate::bookcase::part_id(run, c, &format!("{}/{}", section.id, shelf.id));
                 if let Some(part) = design.parts.iter().find(|p| p.id == part_id) {
                     let opening = design
                         .openings
