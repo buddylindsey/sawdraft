@@ -1909,7 +1909,7 @@ Completion: selectable None/square/angled/cove crown is implemented on bookcases
 
 ## TICKET-026: Clean up the everyday woodworking workflow
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-26
 
 Implement the user-approved native usability review without another product redesign. Preserve Design, Plans and Shopping, walnut Shaker appearance, exact calculations, saved contracts, cutting/purchase quantities and physical-work safeguards.
@@ -1922,3 +1922,5 @@ Implement the user-approved native usability review without another product rede
 - Replace vague checks/released/raw-blank wording on everyday surfaces with clear review tasks and parts missing from the cut list. Keep full reasons, exclusions, incomplete totals and verification requirements truthful and reachable.
 - Native cut sizes/maps honor the selected inches/mm display, with an explicit approximation mark and precision note. Preserve exact values for calculations, input and saved/exported data; no silent fabrication rounding.
 - Verify actual input workflows at 1600x1000 and 1000x700, including adding a 30-inch cabinet, editing drawers/construction, deletion/refill, setup/materials/prices and report navigation. Assert navigation does not mutate project facts or quantities. Run affected/full regression checks, strict lint/headless/release builds and independent review before completion. Record visual evidence and update user/style guidance for the final controls.
+
+Completion: implemented in 19090ea with review correction fa335a0 and final inspector/control-ID fixes 92d0d26. All 309 tests pass; strict Clippy, formatting, headless compilation and release/native builds pass. The actual native walkthrough completed 21 scenarios at both supported sizes; the rebuilt executable was launched and inspected. Both independent review axes cleared the implementation/follow-ups. See docs/SIMPLE_DESIGN_QA.md for scope, evidence and limits.
