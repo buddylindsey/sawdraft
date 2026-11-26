@@ -657,30 +657,49 @@ impl DesignerApp {
                     let r = Rect::from_points(&points);
                     let crown = self.workspace == Workspace::Elevation
                         && id.as_deref().is_some_and(|id| id.starts_with("crown:"));
-                    if crown && points.len() == 4 {
-                        if let Some(texture) = &self.walnut_texture {
-                            let mut mesh = egui::Mesh::with_texture(texture.id());
-                            for pos in points.iter().copied() {
-                                mesh.vertices.push(egui::epaint::Vertex {
-                                    pos,
-                                    uv: Pos2::new(pos.y / 128., pos.x / 512.),
-                                    color: Color32::from_rgb(225, 205, 180),
-                                });
-                            }
-                            mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
-                            painter.add(egui::Shape::mesh(mesh));
+                    if crown && points.len() >= 4 {
+                        let mut mesh = if let Some(texture) = &self.walnut_texture {
+                            egui::Mesh::with_texture(texture.id())
                         } else {
-                            painter.add(egui::Shape::convex_polygon(
-                                points.clone(),
-                                color(&fill),
-                                Stroke::NONE,
-                            ));
+                            egui::Mesh::default()
+                        };
+                        for pos in points.iter().copied() {
+                            mesh.vertices.push(egui::epaint::Vertex {
+                                pos,
+                                uv: if self.walnut_texture.is_some() {
+                                    Pos2::new(pos.y / 128., pos.x / 512.)
+                                } else {
+                                    egui::epaint::WHITE_UV
+                                },
+                                color: if self.walnut_texture.is_some() {
+                                    Color32::from_rgb(225, 205, 180)
+                                } else {
+                                    color(&fill)
+                                },
+                            });
                         }
+                        if points.len() == 4 {
+                            mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+                        } else {
+                            // The cove face contains ascending left levels, then descending right levels.
+                            let last = points.len() - 1;
+                            for i in 0..points.len() / 2 - 1 {
+                                mesh.indices.extend([
+                                    i as u32,
+                                    (last - i) as u32,
+                                    (i + 1) as u32,
+                                    (last - i) as u32,
+                                    (last - i - 1) as u32,
+                                    (i + 1) as u32,
+                                ]);
+                            }
+                        }
+                        painter.add(egui::Shape::mesh(mesh));
                         if stroke != "none" {
-                            painter.line_segment(
-                                [points[0], points[1]],
+                            painter.add(egui::Shape::closed_line(
+                                points.clone(),
                                 Stroke::new(0.8, Color32::from_rgb(65, 43, 27)),
-                            );
+                            ));
                         }
                     } else {
                         painter.add(egui::Shape::convex_polygon(

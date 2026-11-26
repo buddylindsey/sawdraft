@@ -1278,24 +1278,46 @@ pub fn elevation_scene_band(
         .iter()
         .filter(|c| c.run_id == run_id && c.row == row)
     {
-        for (index, (a, b, pa, pb)) in crate::crown::profile_bands(crown.spec.style)
-            .into_iter()
-            .enumerate()
-        {
+        let bands = crate::crown::profile_bands(crown.spec.style);
+        for (index, (a, b, pa, pb)) in bands.iter().copied().enumerate() {
             let left = margin + crown.offset.inches();
             let right = left + crown.width.inches();
-            let bottom = margin + h - crown.bottom.inches() - crown.spec.height.inches() * a;
-            let top = margin + h - crown.bottom.inches() - crown.spec.height.inches() * b;
+            let screen_y =
+                |z: f64| margin + h - crown.bottom.inches() - crown.spec.height.inches() * z;
+            let is_cove = crown.spec.style == CrownStyle::SoftCove;
+            let curve_end = bands.len() - 1;
+            if is_cove && index > 1 && index < curve_end {
+                continue;
+            }
+            let points = if is_cove && index == 1 {
+                // One continuous face avoids PDF hairline seams between curved tessellation bands.
+                let mut lefts = vec![[left - crown.left_extension.inches() * pa, screen_y(a)]];
+                let mut rights = vec![[right + crown.right_extension.inches() * pa, screen_y(a)]];
+                for (_, z, _, projection) in &bands[1..curve_end] {
+                    lefts.push([
+                        left - crown.left_extension.inches() * projection,
+                        screen_y(*z),
+                    ]);
+                    rights.push([
+                        right + crown.right_extension.inches() * projection,
+                        screen_y(*z),
+                    ]);
+                }
+                lefts.extend(rights.into_iter().rev());
+                lefts
+            } else {
+                vec![
+                    [left - crown.left_extension.inches() * pa, screen_y(a)],
+                    [right + crown.right_extension.inches() * pa, screen_y(a)],
+                    [right + crown.right_extension.inches() * pb, screen_y(b)],
+                    [left - crown.left_extension.inches() * pb, screen_y(b)],
+                ]
+            };
             s.shapes.push(Shape::Polygon {
-                points: vec![
-                    [left - crown.left_extension.inches() * pa, bottom],
-                    [right + crown.right_extension.inches() * pa, bottom],
-                    [right + crown.right_extension.inches() * pb, top],
-                    [left - crown.left_extension.inches() * pb, top],
-                ],
+                points,
                 label: format!("Crown {} band {}", crown.spec.style.label(), index),
                 id: Some(format!("crown:{}", crown.owner_id)),
-                fill: if crown.spec.style == CrownStyle::SoftCove && (2..14).contains(&index) {
+                fill: if is_cove && index == 1 {
                     "#b48a61"
                 } else if index % 2 == 0 {
                     "#a87849"
@@ -1303,12 +1325,7 @@ pub fn elevation_scene_band(
                     "#bc9269"
                 }
                 .into(),
-                stroke: if crown.spec.style == CrownStyle::SoftCove && (2..14).contains(&index) {
-                    "none"
-                } else {
-                    "#68472e"
-                }
-                .into(),
+                stroke: "#68472e".into(),
             });
         }
     }
