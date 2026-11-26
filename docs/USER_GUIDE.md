@@ -38,6 +38,14 @@ For a sink cabinet, enter the sink width/front-to-back dimensions or choose **Ro
 
 The run's **… → Countertop look** controls visibility, thickness and color. New runs default to a gray one-inch top; existing saved thicknesses are preserved. The graphic follows actual cabinet tops and adjacent undercounter appliances. Countertop purchasing and fabrication stay with your external supplier. Existing cabinet heights remain fixed when you change this appearance/reference thickness.
 
+## Open bookcases
+
+Choose **Add cabinet → Open bookcase**, or select a base and choose **Add bookcase above**. Floor-standing cases include one independent plinth. An above-base case starts on the actual base plus the run's top thickness, matches its width by default, and follows it when moved. Turn off **Match base width** to narrow it. Choose **Fill to ceiling** or **Set height**; floor-standing height includes the plinth, while above-base height measures only the bookcase.
+
+Set shelf count, use **Space evenly**, or click the bookcase and then a shelf to edit its exact height and fixed/adjustable support. Shelf heights measure up from the bottom of the bookcase box, excluding the plinth or supporting base. Real top/bottom panels at stacked-box seams are additional structural panels, not adjustable shelves. Whole-bookcase selection outlines all its boxes; drag any box to move the assembly. A linked bookcase moves its supporting base too. Delete removes the bookcase only; deleting its base removes the dependent bookcase in the same undoable change. Duplicate copies the whole assembly, including a linked base.
+
+Tall bookcases use real stacked boxes chosen against usable stock and panel handling limits. After changing height or stock, **Split modules** deliberately divides them further; ordinary edits retain existing boxes and identities. Confirm module joints, anchoring, loads and installation through **Source & construction checks**. Adjustable pins still need a suitable hardware/drilling profile. Planning previews do not approve construction. Plans and buying/cutting reports use the actual boxes and shelves with the existing readiness rules.
+
 ## Plans
 
 Choose the project, room, run or cabinet scope, then use **Cabinet guides** or **Cut list**. The cabinet chooser shows its short label, name and walnut identifying preview. Installed height includes its independent kick plate; box height is separate. Depth ends at the face-frame front, with door/drawer fronts projecting beyond it. Upper guides show their mounting height above the floor.

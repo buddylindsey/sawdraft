@@ -177,6 +177,9 @@ impl DesignerApp {
     pub(super) fn simple_inspector(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         self.widget_rects
             .insert("details.viewport".into(), ui.clip_rect());
+        if self.bookcase_inspector(ui, project) {
+            return;
+        }
         if self.wall_inspector(ui, project) || self.simple_appliance_inspector(ui, project) {
             return;
         }
@@ -411,6 +414,28 @@ impl DesignerApp {
             }
         }
         if cabinet.kind == CabinetKind::Base
+            && self.button(ui, "bookcase.add_above", "Add bookcase above")
+        {
+            match crate::bookcase::add(
+                project,
+                &self.run_id,
+                cabinet.row,
+                cabinet.offset,
+                cabinet.width,
+                Some(&id),
+            ) {
+                Ok((next, root_id)) => {
+                    *project = next;
+                    self.cabinet_id = Some(root_id.clone());
+                    self.select(root_id);
+                    self.show_details = Some(true);
+                    self.status = "Bookcase added above the selected base.".into();
+                    return;
+                }
+                Err(error) => self.status = error,
+            }
+        }
+        if cabinet.kind == CabinetKind::Base
             && self.button(ui, "appliance.add_cooktop", "Add cooktop above cabinet")
         {
             self.begin_appliance(project, ApplianceKind::Cooktop);
@@ -525,6 +550,18 @@ impl DesignerApp {
     }
 
     fn simple_duplicate(&mut self, project: &mut Project, id: &str) {
+        if crate::bookcase::group(project, id).is_some() {
+            match crate::bookcase::duplicate(project, id) {
+                Ok((next, root_id)) => {
+                    *project = next;
+                    self.cabinet_id = Some(root_id.clone());
+                    self.select(root_id);
+                    self.status = "Bookcase duplicated.".into();
+                }
+                Err(error) => self.status = error,
+            }
+            return;
+        }
         let Some((_, run, c)) = project.cabinet(id) else {
             return;
         };

@@ -31,6 +31,7 @@ pub struct Session {
 impl Session {
     pub fn new(mut project: Project) -> Self {
         crate::planning::ensure_glass_catalog(&mut project);
+        let _ = crate::bookcase::normalize(&mut project, None);
         let design = calculate_safely(&project);
         Self {
             project,
@@ -167,6 +168,9 @@ impl Session {
             if let Err(error) = crate::layout::update_linked_uppers(&mut project, &id) {
                 operation_errors.push(error);
             }
+        }
+        if let Err(error) = crate::bookcase::normalize(&mut project, Some(&self.project)) {
+            operation_errors.push(error);
         }
         let groups: Vec<_> = project
             .rooms

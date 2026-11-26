@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cabinet Designer v7 project",
+  "title": "Cabinet Designer v8 project",
   "$ref": "#/$defs/Project",
   "$defs": {
     "Length": {
@@ -710,7 +710,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 7
+          "const": 8
         },
         "id": {
           "type": "string"
@@ -1232,6 +1232,20 @@
           ]
         },
         "square_top_doors": {
+          "type": "boolean",
+          "default": false
+        },
+        "bookcase": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BookcaseSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "omit_tall_middle_shelf": {
           "type": "boolean",
           "default": false
         }
@@ -3005,6 +3019,25 @@
         "source",
         "applicability",
         "site_condition"
+      ],
+      "additionalProperties": false
+    },
+    "BookcaseSpec": {
+      "type": "object",
+      "properties": {
+        "base_cabinet_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "match_base_width": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "base_cabinet_id",
+        "match_base_width"
       ],
       "additionalProperties": false
     }

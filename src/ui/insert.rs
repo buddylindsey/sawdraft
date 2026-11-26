@@ -20,6 +20,7 @@ pub(super) enum InsertChoice {
     WineCooler,
     UndercounterFridge,
     UndercounterAppliance,
+    Bookcase,
     Reserved,
 }
 impl InsertChoice {
@@ -43,6 +44,7 @@ impl InsertChoice {
             Self::WineCooler => "Wine / beverage cooler",
             Self::UndercounterFridge => "Undercounter refrigerator",
             Self::UndercounterAppliance => "Undercounter appliance (custom label)",
+            Self::Bookcase => "Open bookcase",
             Self::Reserved => "Reserved empty space",
         }
     }
@@ -56,9 +58,14 @@ pub(super) struct InsertDraft {
     requested_width: Option<Length>,
     just_opened: bool,
     target_error: Option<String>,
+    bookcase_base: Option<String>,
+    bookcase_width: Length,
+    bookcase_on_base: bool,
 }
 impl InsertDraft {
     pub(super) fn opening_preview(target: Gap, opening: ApplianceOpening, revision: u64) -> Self {
+        let bookcase_width = target.end - target.start;
+        let bookcase_on_base = target.z > Length::ZERO;
         Self {
             target,
             revision,
@@ -67,6 +74,9 @@ impl InsertDraft {
             requested_width: None,
             just_opened: false,
             target_error: None,
+            bookcase_base: None,
+            bookcase_width,
+            bookcase_on_base,
         }
     }
     pub(super) fn sized_cabinet(
@@ -75,6 +85,7 @@ impl InsertDraft {
         requested_width: Length,
         cabinet: Cabinet,
     ) -> Self {
+        let bookcase_on_base = target.z > Length::ZERO;
         Self {
             target,
             revision,
@@ -83,6 +94,9 @@ impl InsertDraft {
             requested_width: Some(requested_width),
             just_opened: true,
             target_error: None,
+            bookcase_base: None,
+            bookcase_width: requested_width,
+            bookcase_on_base,
         }
     }
 }
@@ -116,6 +130,8 @@ impl DesignerApp {
             return;
         };
         self.clear_insertion_fields();
+        let bookcase_width = gap.end - gap.start;
+        let bookcase_on_base = gap.z > Length::ZERO;
         self.width_dialog = Some(InsertDraft {
             target: gap,
             revision: self.session.project.revision,
@@ -124,6 +140,9 @@ impl DesignerApp {
             requested_width: None,
             just_opened: true,
             target_error: None,
+            bookcase_base: None,
+            bookcase_width,
+            bookcase_on_base,
         });
     }
     pub(super) fn gap_properties(&mut self, ui: &mut egui::Ui, project: &mut Project) -> bool {
@@ -149,6 +168,7 @@ impl DesignerApp {
         draft.just_opened = false;
         let mut added = false;
         let mut cancel = false;
+        let mut bookcase_candidate: Option<Result<(Project, String), String>> = None;
         let response = egui::Modal::new(egui::Id::new("cabinet_width_dialog")).show(ctx, |ui| {
             // Keep detailed insertion forms compact while Design uses the larger visual hierarchy.
             ui.style_mut().spacing.item_spacing=Vec2::new(8.,8.);
@@ -289,10 +309,11 @@ impl DesignerApp {
                                     InsertChoice::WineCooler,
                                     InsertChoice::UndercounterFridge,
                                     InsertChoice::UndercounterAppliance,
+                                    InsertChoice::Bookcase,
                                     InsertChoice::Reserved,
                                 ]
                             } else {
-                                vec![InsertChoice::Upper, InsertChoice::StackedUpperWood, InsertChoice::StackedUpperGlass, InsertChoice::Reserved]
+                                vec![InsertChoice::Bookcase, InsertChoice::Upper, InsertChoice::StackedUpperWood, InsertChoice::StackedUpperGlass, InsertChoice::Reserved]
                             };
                             for choice in choices {
                                 let r = ui.selectable_value(
@@ -308,7 +329,12 @@ impl DesignerApp {
                         draft.target_error=None;
                         draft.item = draft
                             .choice
+                            .filter(|choice| *choice != InsertChoice::Bookcase)
                             .map(|choice| make_item(project, &draft.target, choice));
+                        if draft.choice == Some(InsertChoice::Bookcase) {
+                            draft.bookcase_width = draft.target.end - draft.target.start;
+                            draft.bookcase_base = None;
+                        }
                         draft.requested_width = None;
                         if let Some(GapItem::Cabinet(c)) = &mut draft.item
                             && let Ok(fit) =
@@ -328,10 +354,21 @@ impl DesignerApp {
                             self.dimension(requested)
                         ));
                     }
-                    if draft.item.is_some() {
+                    if draft.choice == Some(InsertChoice::Bookcase) {
+                        self.bookcase_insert_preview(ui, project, &draft);
+                        self.bookcase_insert_form(ui, project, &mut draft);
+                        bookcase_candidate = self.bookcase_insert_candidate(project, &draft);
+                        match &bookcase_candidate {
+                            Some(Ok(_)) => ui.label("Fits this selected space. The bookcase will be added as a linked assembly."),
+                            Some(Err(error)) => ui.colored_label(Color32::from_rgb(170, 45, 25), error),
+                            None => ui.label("Choose a placement to preview the bookcase."),
+                        };
+                    } else if draft.item.is_some() {
                         self.insertion_preview(ui, project, &draft);
                     }
-                    candidate = self.insertion_form(ui, project, &mut draft);
+                    if draft.choice != Some(InsertChoice::Bookcase) {
+                        candidate = self.insertion_form(ui, project, &mut draft);
+                    }
                     if draft.item.is_none() {
                         ui.horizontal(|ui| {
                             for (key,label,kind) in [("door","Room door",ObstacleKind::Door),("pass_through","Pass-through doorway",ObstacleKind::PassThrough),("window","Window",ObstacleKind::Window)] {
@@ -363,15 +400,25 @@ impl DesignerApp {
                 });
             ui.separator();
             ui.horizontal(|ui| {
-                let has_error = self.field_errors.keys().any(|key|key.starts_with("insert."));
-                let r=ui.add_enabled(candidate.as_ref().is_some_and(Result::is_ok) && !has_error,
+                let has_error = self.field_errors.keys().any(|key|key.starts_with("insert.") || key.starts_with("bookcase.insert."));
+                let ready = if draft.choice == Some(InsertChoice::Bookcase) {
+                    bookcase_candidate.as_ref().is_some_and(Result::is_ok)
+                } else {
+                    candidate.as_ref().is_some_and(Result::is_ok)
+                };
+                let r=ui.add_enabled(ready && !has_error,
                     egui::Button::new(egui::RichText::new("Add here").color(Color32::WHITE)).fill(appearance::GREEN));
                 self.remember("insert.add",&r);
-                if r.clicked() && let Some(Ok(next))=candidate.take() && let Some(item)=&draft.item {
-                    self.cabinet_id=match item {GapItem::Cabinet(c)=>Some(c.id.clone()),GapItem::Opening(_)=>None};
-                    self.selected=item.id().to_owned();self.selected_gap=None;self.part_view=false;self.show_details=Some(true);
-                    self.clear_insertion_fields();*project=next;added=true;
-                    self.status="Added in the selected empty space. Select the item to edit its details.".into();
+                if r.clicked() && draft.choice == Some(InsertChoice::Bookcase) && let Some(Ok((next,id)))=bookcase_candidate.take() {
+                    *project=next;
+                    self.cabinet_id=Some(id.clone());self.selected=id;self.selected_gap=None;self.part_view=false;self.show_details=Some(true);
+                    self.clear_insertion_fields();added=true;
+                    self.status="Bookcase added in the selected space.".into();
+                } else if r.clicked() && let Some(Ok(next))=candidate.take() && let Some(item)=&draft.item {
+                        self.cabinet_id=match item {GapItem::Cabinet(c)=>Some(c.id.clone()),GapItem::Opening(_)=>None};
+                        self.selected=item.id().to_owned();self.selected_gap=None;self.part_view=false;self.show_details=Some(true);
+                        self.clear_insertion_fields();*project=next;added=true;
+                        self.status="Added in the selected empty space. Select the item to edit its details.".into();
                 }
                 cancel |= self.button(ui,"insert.cancel","Cancel");
             });
@@ -536,13 +583,239 @@ impl DesignerApp {
             gap.row + 1
         ));
     }
+    fn bookcase_insert_form(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Project,
+        draft: &mut InsertDraft,
+    ) {
+        let Some((_, run)) = crate::layout::run(project, &draft.target.run_id) else {
+            return;
+        };
+        let bases = run
+            .cabinets
+            .iter()
+            .filter(|c| c.row == draft.target.row && c.kind == CabinetKind::Base)
+            .collect::<Vec<_>>();
+        let mut on_base = draft.bookcase_on_base;
+        ui.horizontal(|ui| {
+            for (value, label, key) in [
+                (false, "Floor-standing", "floor"),
+                (true, "On a base", "base"),
+            ] {
+                let response = ui.selectable_value(&mut on_base, value, label);
+                self.remember(format!("bookcase.insert.placement.{key}"), &response);
+            }
+        });
+        draft.bookcase_on_base = on_base;
+        if on_base {
+            if bases.is_empty() {
+                ui.colored_label(
+                    Color32::from_rgb(170, 45, 25),
+                    "Add a base cabinet in this run first.",
+                );
+                draft.bookcase_base = None;
+            } else {
+                let had_base = draft.bookcase_base.is_some();
+                let selected = draft
+                    .bookcase_base
+                    .as_deref()
+                    .filter(|id| bases.iter().any(|c| c.id == *id))
+                    .unwrap_or_else(|| {
+                        bases
+                            .iter()
+                            .find(|c| {
+                                c.offset < draft.target.end
+                                    && c.offset + c.width > draft.target.start
+                            })
+                            .unwrap_or(&bases[0])
+                            .id
+                            .as_str()
+                    })
+                    .to_owned();
+                draft.bookcase_base = Some(selected);
+                if !had_base
+                    && let Some(base) = bases
+                        .iter()
+                        .find(|c| Some(c.id.as_str()) == draft.bookcase_base.as_deref())
+                {
+                    draft.bookcase_width = base.width;
+                }
+                let selected_name = bases
+                    .iter()
+                    .find(|c| Some(c.id.as_str()) == draft.bookcase_base.as_deref())
+                    .map(|c| c.name.as_str())
+                    .unwrap_or("Choose base cabinet");
+                let response = egui::ComboBox::from_id_salt("bookcase.insert.base")
+                    .selected_text(selected_name)
+                    .show_ui(ui, |ui| {
+                        for base in &bases {
+                            let response = ui.selectable_label(
+                                draft.bookcase_base.as_deref() == Some(base.id.as_str()),
+                                format!("{} · {} wide", base.name, self.dimension(base.width)),
+                            );
+                            self.remember(format!("bookcase.insert.base.{}", base.id), &response);
+                            if response.clicked() {
+                                draft.bookcase_base = Some(base.id.clone());
+                                draft.bookcase_width = base.width;
+                            }
+                        }
+                    });
+                self.remember("bookcase.insert.base", &response.response);
+                if let Some(base) = bases
+                    .iter()
+                    .find(|c| Some(c.id.as_str()) == draft.bookcase_base.as_deref())
+                {
+                    ui.small(format!(
+                        "Starts above {} at {}.",
+                        base.name,
+                        self.dimension(base.height + run.external_top_thickness)
+                    ));
+                }
+            }
+        } else {
+            draft.bookcase_base = None;
+            ui.small("A floor-standing bookcase includes its own plinth.");
+        }
+        if draft.bookcase_on_base {
+            ui.label(format!(
+                "Bookcase width: {} · follows base",
+                self.dimension(draft.bookcase_width)
+            ));
+            ui.small("Uncheck Match base width in Details after adding to narrow the bookcase.");
+        } else {
+            self.length(
+                ui,
+                "bookcase.insert.width",
+                "Bookcase width",
+                &mut draft.bookcase_width,
+            );
+        }
+        ui.small(format!(
+            "Selected space: {} wide, from {}.",
+            self.dimension(draft.target.end - draft.target.start),
+            self.dimension(draft.target.start)
+        ));
+    }
+    fn bookcase_insert_candidate(
+        &self,
+        project: &Project,
+        draft: &InsertDraft,
+    ) -> Option<Result<(Project, String), String>> {
+        if let Some(error) = &draft.target_error {
+            return Some(Err(error.clone()));
+        }
+        if draft.revision != self.session.project.revision {
+            return Some(Err(
+                "The design changed. Reselect empty space before adding.".into(),
+            ));
+        }
+        if draft.bookcase_width <= Length::ZERO {
+            return Some(Err("Bookcase width must be greater than zero.".into()));
+        }
+        if draft.bookcase_on_base && draft.bookcase_base.is_none() {
+            return Some(Err("Choose a base cabinet for this bookcase.".into()));
+        }
+        let Some((_, run)) = crate::layout::run(project, &draft.target.run_id) else {
+            return Some(Err("Selected run no longer exists.".into()));
+        };
+        let max = draft.target.end - draft.target.start;
+        let base_max = draft
+            .bookcase_base
+            .as_deref()
+            .and_then(|id| run.cabinets.iter().find(|c| c.id == id))
+            .map(|c| c.width);
+        let suggested = base_max.map_or(max, |w| w.min(max));
+        if draft.bookcase_width > suggested {
+            return Some(Err(format!(
+                "Bookcase does not fit this opening. Suggested maximum width: {}.",
+                self.dimension(suggested)
+            )));
+        }
+        Some(crate::bookcase::add(
+            project,
+            &run.id,
+            draft.target.row,
+            draft.target.start,
+            draft.bookcase_width,
+            draft.bookcase_base.as_deref(),
+        ))
+    }
+    fn bookcase_insert_preview(&self, ui: &mut egui::Ui, project: &Project, draft: &InsertDraft) {
+        let Some((room, run)) = crate::layout::run(project, &draft.target.run_id) else {
+            return;
+        };
+        let (area, _) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), 125.), Sense::hover());
+        let painter = ui.painter_at(area);
+        painter.rect_filled(area, 5., Color32::from_rgb(233, 238, 233));
+        let ceiling = run.effective_ceiling(room.ceiling);
+        let bottom = draft
+            .bookcase_base
+            .as_deref()
+            .and_then(|id| run.cabinets.iter().find(|c| c.id == id))
+            .map(|base| base.height + run.external_top_thickness)
+            .unwrap_or(Length::ZERO);
+        let top = ceiling;
+        let height = top - bottom;
+        let scale = ((area.width() - 34.) / run.length.inches() as f32)
+            .min((area.height() - 24.) / ceiling.inches() as f32)
+            .max(0.01);
+        let origin = Pos2::new(
+            area.center().x - run.length.inches() as f32 * scale / 2.,
+            area.bottom() - 12.,
+        );
+        let rect = |x: Length, z: Length, w: Length, h: Length| {
+            Rect::from_min_size(
+                Pos2::new(
+                    origin.x + x.inches() as f32 * scale,
+                    origin.y - (z + h).inches() as f32 * scale,
+                ),
+                Vec2::new(w.inches() as f32 * scale, h.inches() as f32 * scale),
+            )
+        };
+        for cabinet in run.cabinets.iter().filter(|c| c.row == draft.target.row) {
+            let bounds = rect(cabinet.offset, Length::ZERO, cabinet.width, cabinet.height);
+            painter.rect_filled(bounds, 0., Color32::from_rgb(207, 202, 184));
+            painter.rect_stroke(
+                bounds,
+                0.,
+                Stroke::new(1., Color32::GRAY),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let bounds = rect(draft.target.start, bottom, draft.bookcase_width, height);
+        let valid = self
+            .bookcase_insert_candidate(project, draft)
+            .is_some_and(|candidate| candidate.is_ok());
+        let color = if valid {
+            appearance::GREEN
+        } else {
+            Color32::from_rgb(170, 45, 25)
+        };
+        painter.rect_filled(bounds, 1., color.gamma_multiply(0.18));
+        painter.rect_stroke(bounds, 1., Stroke::new(2., color), egui::StrokeKind::Inside);
+        painter.text(
+            area.left_top() + Vec2::new(7., 5.),
+            egui::Align2::LEFT_TOP,
+            if valid {
+                "Preview · fits"
+            } else {
+                "Preview · check placement"
+            },
+            egui::FontId::proportional(12.),
+            color,
+        );
+    }
     fn clear_insertion_fields(&mut self) {
-        self.buffers.retain(|key, _| !key.starts_with("insert."));
-        self.dirty_fields.retain(|key| !key.starts_with("insert."));
+        self.buffers
+            .retain(|key, _| !key.starts_with("insert.") || key.starts_with("bookcase.insert."));
+        self.dirty_fields
+            .retain(|key| !key.starts_with("insert.") || key.starts_with("bookcase.insert."));
         self.field_errors
-            .retain(|key, _| !key.starts_with("insert."));
+            .retain(|key, _| !key.starts_with("insert.") || key.starts_with("bookcase.insert."));
         self.field_attempts
-            .retain(|key, _| !key.starts_with("insert."));
+            .retain(|key, _| !key.starts_with("insert.") || key.starts_with("bookcase.insert."));
     }
     fn insertion_form(
         &mut self,

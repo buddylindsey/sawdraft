@@ -25,9 +25,26 @@ impl<'a> Item<'a> {
             Self::Appliance(o) => o.width,
         }
     }
-    fn top(self) -> Length {
+    fn top(self, r: &Run) -> Length {
         match self {
-            Self::Cabinet(c) => vertical(c).1,
+            Self::Cabinet(c) => r
+                .built_ins
+                .iter()
+                .filter(|g| {
+                    g.columns
+                        .first()
+                        .and_then(|col| col.modules.first())
+                        .and_then(|id| r.cabinets.iter().find(|root| &root.id == id))
+                        .is_some_and(|root| {
+                            root.bookcase.as_ref().is_some_and(|b| {
+                                root.id == c.id
+                                    || b.base_cabinet_id.as_deref() == Some(c.id.as_str())
+                            })
+                        })
+                })
+                .map(|g| g.height)
+                .max()
+                .unwrap_or_else(|| vertical(c).1),
             Self::Appliance(o) => o.mount_height + o.height,
         }
     }
@@ -65,9 +82,15 @@ impl<'a> Item<'a> {
                 c.position_locked
                     || c.above_appliance.is_some()
                     || c.stack_group.is_some()
-                    || r.built_ins
-                        .iter()
-                        .any(|g| g.columns.iter().any(|col| col.modules.contains(&c.id)))
+                    || r.built_ins.iter().any(|g| {
+                        g.columns.iter().any(|col| col.modules.contains(&c.id))
+                            && (c.bookcase.is_none()
+                                || g.columns.iter().flat_map(|col| &col.modules).any(|id| {
+                                    r.cabinets
+                                        .iter()
+                                        .any(|member| &member.id == id && member.position_locked)
+                                }))
+                    })
             }
             Self::Appliance(o) => {
                 o.reserved_space
@@ -123,7 +146,9 @@ pub(super) fn neighbor_snap_targets(p: &Project, id: &str) -> Vec<Length> {
                 .filter(|o| o.row == row)
                 .map(Item::Appliance),
         )
-        .filter(|v| v.id() != id && intersects(bottom(moving), moving.top(), bottom(*v), v.top()))
+        .filter(|v| {
+            v.id() != id && intersects(bottom(moving), moving.top(run), bottom(*v), v.top(run))
+        })
     {
         let (x, y) = other.installed(p);
         let (rx, ry) = other.reserved(p);
@@ -135,6 +160,16 @@ pub(super) fn neighbor_snap_targets(p: &Project, id: &str) -> Vec<Length> {
 
 /// One pure candidate serves snapping, drawing preview and drop for deliberate drags.
 pub fn move_or_reorder_item(p: &Project, id: &str, offset: Length) -> Result<Project, String> {
+    if let Some((_, _, _, root)) = crate::bookcase::group(p, id) {
+        let anchor = root
+            .bookcase
+            .as_ref()
+            .and_then(|b| b.base_cabinet_id.as_deref())
+            .unwrap_or(&root.id);
+        if anchor != id {
+            return move_or_reorder_item(p, anchor, offset);
+        }
+    }
     let (room, r, row, free) = if let Some((room, r, c)) = p.cabinet(id) {
         let free = move_or_reorder_cabinet(p, id, offset);
         if free.is_ok() || c.kind == CabinetKind::Upper {
@@ -202,7 +237,7 @@ pub fn move_or_reorder_item(p: &Project, id: &str, offset: Length) -> Result<Pro
     }
     let lo = block[0].installed(p).0;
     let hi = block[block.len() - 1].installed(p).1;
-    let top = block.iter().map(|v| v.top()).max().unwrap_or(Z);
+    let top = block.iter().map(|v| v.top(r)).max().unwrap_or(Z);
     if r.appliance_openings
         .iter()
         .filter(|o| o.row == row && !block.iter().any(|v| v.id() == o.id))
@@ -255,6 +290,15 @@ pub fn move_or_reorder_item(p: &Project, id: &str, offset: Length) -> Result<Pro
         match item {
             Item::Cabinet(c) => {
                 next.cabinet_mut(&c.id).unwrap().offset = next_offset;
+                if let Some((_, _, group, _)) = crate::bookcase::group(p, &c.id) {
+                    let group_id = group.id.clone();
+                    run_mut(&mut next, &r.id)?
+                        .built_ins
+                        .iter_mut()
+                        .find(|g| g.id == group_id)
+                        .unwrap()
+                        .offset = next_offset;
+                }
                 sync_platform(&mut next, &c.id, c);
             }
             Item::Appliance(o) => {

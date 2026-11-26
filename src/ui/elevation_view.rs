@@ -325,6 +325,7 @@ impl DesignerApp {
         }
         let point = |x: f64, y: f64| origin + Vec2::new(x as f32 * scale, y as f32 * scale);
         let mut hits: Vec<(Rect, Vec<Pos2>, String)> = Vec::new();
+        let mut shelf_hits: Vec<(Rect, Vec<Pos2>, String)> = Vec::new();
         let mut text_bounds: Vec<Rect> = vec![];
         let mut dimension_bounds = vec![];
         let mut selected_caption = None;
@@ -371,6 +372,21 @@ impl DesignerApp {
                             .flat_map(|s| &s.fronts)
                             .any(|f| f.id == id)
                     });
+                    // Shelves are already painted with walnut inside the native cabinet face.
+                    if self.workspace == Workspace::Elevation
+                        && id.as_deref().is_some_and(|id| {
+                            project
+                                .rooms
+                                .iter()
+                                .flat_map(|r| &r.runs)
+                                .flat_map(|r| &r.cabinets)
+                                .flat_map(|c| &c.sections)
+                                .flat_map(|s| &s.shelves)
+                                .any(|s| s.id == id)
+                        })
+                    {
+                        continue;
+                    }
                     let fridge_upper = id
                         .as_deref()
                         .is_some_and(|id| id.starts_with("fridge-upper:"));
@@ -471,9 +487,55 @@ impl DesignerApp {
                             cabinet,
                             project,
                             &self.session.design,
-                            !preview && id.as_deref() == Some(&self.selected),
+                            !preview
+                                && (id.as_deref() == Some(&self.selected)
+                                    || crate::bookcase::group(project, &cabinet.id).is_some_and(
+                                        |(_, _, g, _)| {
+                                            self.cabinet_id
+                                                .as_deref()
+                                                .and_then(|id| crate::bookcase::group(project, id))
+                                                .is_some_and(|(_, _, other, _)| other.id == g.id)
+                                        },
+                                    )),
                             self.walnut_texture.as_ref(),
                         );
+                        if !preview && crate::bookcase::group(project, &cabinet.id).is_some() {
+                            let active = self
+                                .cabinet_id
+                                .as_deref()
+                                .and_then(|id| crate::bookcase::group(project, id))
+                                .is_some_and(|(_, _, g, _)| {
+                                    crate::bookcase::group(project, &cabinet.id)
+                                        .is_some_and(|(_, _, other, _)| g.id == other.id)
+                                });
+                            for (sid, shape) in
+                                shelf_rects(r, cabinet, project, &self.session.design)
+                            {
+                                let hit = shape.expand2(Vec2::new(0., 4.)).intersect(r);
+                                self.widget_rects
+                                    .insert(format!("drawing.shelf.{sid}"), hit);
+                                if self.selected == sid {
+                                    painter.rect_stroke(
+                                        shape.expand(1.),
+                                        0.,
+                                        Stroke::new(2., appearance::GREEN),
+                                        egui::StrokeKind::Outside,
+                                    );
+                                }
+                                if active {
+                                    shelf_hits.push((
+                                        hit,
+                                        vec![
+                                            hit.left_top(),
+                                            hit.right_top(),
+                                            hit.right_bottom(),
+                                            hit.left_bottom(),
+                                        ],
+                                        sid,
+                                    ));
+                                }
+                            }
+                        }
                     } else if self.workspace == Workspace::Elevation
                         && id.as_deref().is_some_and(|id| {
                             project
@@ -937,6 +999,7 @@ impl DesignerApp {
         if !interactive || preview {
             return;
         }
+        hits.extend(shelf_hits);
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.drag_start = None;
         }
@@ -958,10 +1021,21 @@ impl DesignerApp {
                 }
                 let prior_workspace = self.workspace;
                 let selection = if prior_workspace == Workspace::Elevation {
-                    hit_owner
-                        .as_ref()
-                        .map(|(owner, _)| owner.clone())
-                        .unwrap_or(hit_id)
+                    if project
+                        .rooms
+                        .iter()
+                        .flat_map(|r| &r.runs)
+                        .flat_map(|r| &r.cabinets)
+                        .flat_map(|c| &c.sections)
+                        .any(|s| s.shelves.iter().any(|sh| sh.id == hit_id))
+                    {
+                        hit_id
+                    } else {
+                        hit_owner
+                            .as_ref()
+                            .map(|(owner, _)| owner.clone())
+                            .unwrap_or(hit_id)
+                    }
                 } else {
                     hit_id
                 };
@@ -1174,6 +1248,10 @@ fn hit_cabinet_owner(id: &str, project: &Project, design: &Design) -> Option<(St
             for cabinet in &run.cabinets {
                 if cabinet.sections.iter().any(|section| section.id == id)
                     || cabinet.sinks.iter().any(|sink| sink.id == id)
+                    || cabinet
+                        .sections
+                        .iter()
+                        .any(|s| s.shelves.iter().any(|sh| sh.id == id))
                 {
                     return Some((cabinet.id.clone(), false));
                 }
@@ -1327,7 +1405,43 @@ pub(super) fn paint_cabinet_face(
             ),
         );
         if front.kind == FrontKind::Open {
-            painter.rect_filled(bounds, 0., Color32::from_rgb(60, 45, 34));
+            let bounds = Rect::from_min_size(
+                Pos2::new(
+                    rect.left() + opening.x.inches() as f32 * scale,
+                    rect.bottom() - base - (opening.z + opening.height).inches() as f32 * scale,
+                ),
+                Vec2::new(
+                    opening.width.inches() as f32 * scale,
+                    opening.height.inches() as f32 * scale,
+                ),
+            );
+            paint_wood(
+                painter,
+                bounds,
+                texture,
+                false,
+                Color32::from_rgb(172, 150, 127),
+            );
+            painter.rect_stroke(
+                bounds,
+                0.,
+                Stroke::new(2., Color32::from_rgb(62, 43, 30)),
+                egui::StrokeKind::Inside,
+            );
+            for (_, shelf) in shelf_rects(rect, cabinet, project, design) {
+                let shelf = shelf.intersect(bounds);
+                paint_wood(
+                    painter,
+                    shelf,
+                    texture,
+                    true,
+                    Color32::from_rgb(240, 218, 186),
+                );
+                painter.line_segment(
+                    [shelf.left_bottom(), shelf.right_bottom()],
+                    Stroke::new(1.5, Color32::from_rgb(53, 35, 24)),
+                );
+            }
             continue;
         }
         if front.kind == FrontKind::Apron {
@@ -1396,6 +1510,37 @@ pub(super) fn paint_cabinet_face(
         ),
         egui::StrokeKind::Outside,
     );
+}
+fn shelf_rects(rect: Rect, c: &Cabinet, p: &Project, design: &Design) -> Vec<(String, Rect)> {
+    let scale = rect.width() / c.width.inches() as f32;
+    let base = p
+        .cabinet(&c.id)
+        .map_or(0., |(_, r, c)| crate::placement::base_height(r, c).inches()) as f32
+        * scale;
+    c.sections
+        .iter()
+        .flat_map(|section| {
+            section.shelves.iter().filter_map(move |sh| {
+                let id = format!("{}/{}/{}", c.id, section.id, sh.id);
+                let part = design.parts.iter().find(|p| p.id == id)?;
+                Some((
+                    sh.id.clone(),
+                    Rect::from_min_size(
+                        Pos2::new(
+                            rect.left() + part.origin[0].inches() as f32 * scale,
+                            rect.bottom()
+                                - base
+                                - (part.origin[2] + part.thickness).inches() as f32 * scale,
+                        ),
+                        Vec2::new(
+                            part.finished_width.inches() as f32 * scale,
+                            part.thickness.inches() as f32 * scale,
+                        ),
+                    ),
+                ))
+            })
+        })
+        .collect()
 }
 fn paint_wood(
     painter: &egui::Painter,

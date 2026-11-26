@@ -3,6 +3,7 @@ mod appearance;
 mod appliance_face;
 mod appliance_insert;
 mod base_editor;
+mod bookcase_editor;
 mod clearance_editor;
 mod cutting_maps;
 mod cutting_view;
@@ -436,10 +437,11 @@ impl DesignerApp {
                 }
                 for cabinet in &run.cabinets {
                     if cabinet.id == id
-                        || cabinet
-                            .sections
-                            .iter()
-                            .any(|s| s.id == id || s.fronts.iter().any(|f| f.id == id))
+                        || cabinet.sections.iter().any(|s| {
+                            s.id == id
+                                || s.fronts.iter().any(|f| f.id == id)
+                                || s.shelves.iter().any(|sh| sh.id == id)
+                        })
                         || cabinet.sinks.iter().any(|s| s.id == id)
                     {
                         self.room_id = room.id.clone();
@@ -803,11 +805,19 @@ impl DesignerApp {
                     }
                     ui.horizontal(|ui| {
                         ui.label(
-                            egui::RichText::new(if self.cabinet_id.is_some() {
-                                "CABINET DETAILS"
-                            } else {
-                                "DETAILS"
-                            })
+                            egui::RichText::new(
+                                if self
+                                    .cabinet_id
+                                    .as_deref()
+                                    .is_some_and(|id| crate::bookcase::group(&draft, id).is_some())
+                                {
+                                    "BOOKCASE DETAILS"
+                                } else if self.cabinet_id.is_some() {
+                                    "CABINET DETAILS"
+                                } else {
+                                    "DETAILS"
+                                },
+                            )
                             .size(11.)
                             .color(Color32::from_rgb(105, 116, 103)),
                         );

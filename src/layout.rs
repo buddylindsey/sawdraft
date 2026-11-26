@@ -501,6 +501,7 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
     errors
 }
 fn checked(previous: &Project, mut next: Project, run_id: &str) -> Result<Project, String> {
+    crate::bookcase::normalize(&mut next, Some(previous))?;
     crate::planning::sync_stacks(&mut next, Some(previous))?;
     let prior = conflicts(previous, run_id);
     let platforms_changed = run(previous, run_id).map(|(_, r)| &r.platform_spans)
@@ -605,6 +606,9 @@ fn sync_platform(p: &mut Project, id: &str, old: &Cabinet) {
     }
 }
 pub fn delete_cabinet(p: &Project, id: &str) -> Result<Project, String> {
+    if crate::bookcase::group(p, id).is_some() {
+        return crate::bookcase::remove(p, id);
+    }
     let (_, r, _) = p.cabinet(id).ok_or("Select a cabinet to delete")?;
     let run_id = r.id.clone();
     let mut next = p.clone();
@@ -620,9 +624,13 @@ pub fn delete_cabinet(p: &Project, id: &str) -> Result<Project, String> {
         }
     }
     crate::planning::sync_stacks(&mut next, Some(p))?;
+    crate::bookcase::normalize(&mut next, Some(p))?;
     Ok(next)
 }
 pub fn move_cabinet(p: &Project, id: &str, offset: Length) -> Result<Project, String> {
+    if crate::bookcase::group(p, id).is_some() {
+        return crate::bookcase::move_group(p, id, offset);
+    }
     let (_, r, c) = p.cabinet(id).ok_or("Select a cabinet to move")?;
     if c.above_appliance.is_some() && c.offset != offset {
         return Err("Use refrigerator-upper alignment controls or detach the link before moving this cabinet".into());
@@ -1619,6 +1627,11 @@ pub fn add_built_in(p: &Project, run_id: &str) -> Result<Project, String> {
     resize_built_in(&next, &g_id)
 }
 pub fn resize_built_in(p: &Project, id: &str) -> Result<Project, String> {
+    let next = resize_built_in_geometry(p, id)?;
+    let rid = group(p, id).ok_or("Select a built-in group")?.1.id.clone();
+    checked(p, next, &rid)
+}
+pub(crate) fn resize_built_in_geometry(p: &Project, id: &str) -> Result<Project, String> {
     let (room, r, g) = group(p, id).ok_or("Select a built-in group")?;
     let mut next = p.clone();
     materialize_platforms(&mut next);
@@ -1767,7 +1780,7 @@ pub fn resize_built_in(p: &Project, id: &str) -> Result<Project, String> {
     }
     let rr = run_mut(&mut next, &r.id)?;
     rr.built_ins.iter_mut().find(|v| v.id == id).unwrap().height = height;
-    checked(p, next, &r.id)
+    Ok(next)
 }
 fn renewed(mut c: Cabinet) -> Cabinet {
     c.id = new_id("cab");

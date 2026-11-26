@@ -351,6 +351,19 @@ pub struct Cabinet {
     #[serde(default)]
     pub position_locked: bool,
     pub above_appliance: Option<FridgeLink>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bookcase: Option<BookcaseSpec>,
+    /// Physical box policy, retained when a module is exported outside its planning group.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub omit_tall_middle_shelf: bool,
+}
+/// Bookcase intent on the first module of a single-column built-in group.
+/// Geometry and member order remain owned by BuiltInGroup, shelves by Section.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct BookcaseSpec {
+    pub base_cabinet_id: Option<String>,
+    pub match_base_width: bool,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -1161,6 +1174,8 @@ impl Cabinet {
             depth_locked: false,
             position_locked: false,
             above_appliance: None,
+            bookcase: None,
+            omit_tall_middle_shelf: false,
         }
     }
 }

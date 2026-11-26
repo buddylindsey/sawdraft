@@ -1,0 +1,19 @@
+# Open bookcase verification
+
+TICKET-024, 2026-11-26. Developer software checks; no physical cabinet/load test or independent beginner study was performed.
+
+## Model and calculations
+
+Bookcase intent uses one existing BuiltInGroup column and ordinary real cabinet boxes. The group owns envelope/module order; the root marker owns only support and match-width intent. Architecture consultation confirmed those boundaries and the need to retain the physical omit-middle setting separately when exporting a module.
+
+The worked 108-inch ceiling / 35-inch base / 1-inch cap gives a 36-inch start and a 72-inch box; a local 96-inch ceiling gives 60 inches. A custom 48-inch box remains 48 inches when the support height changes. A 108-inch floor case has one 4-inch plinth and two 52-inch boxes, with precisely four requested shelves and no implicit pantry shelf. A 40-inch panel handling limit splits a 72-inch box into two actual boxes. Mixed fixed/adjustable shelf kinds and source IDs survive splitting; locks and shelf-thickness collisions reject invalid operations.
+
+Project-operation tests cover linked movement/widths, floor-module/appliance swaps, custom plinth preservation/duplication, delete/undo, fresh assembly identities, source confirmation, actual shelf/case parts, raw plywood area reconciliation, feasible cutting allocations and printed shelf identities. Cut-shelf resize tests preserve the original physical work, impact/history and undo. Persistence tests freeze v7/v4, migrate to v8/v5 without adding bookcases, reject invalid metadata/supports, round-trip actual modules/shelves, and export/parse/import a detached floor box without fabricating an extra middle shelf. Historical pantry behavior is unchanged.
+
+## GUI and documents
+
+Actual-input egui tests add floor and above-base bookcases, set custom/fill heights, change 108 to 96 inches, click an actual shelf and switch its support style, and navigate Plans/Shopping without changing the project. The choice and form viewports are scrolled before clicking clipped controls.
+
+The native audit runs the real eframe application at 1600×1000 and 1000×700 with the fixture in `tools/layout_visual_audit.rs`. Captures under `output/ui/bookcase-audit/<size>` show overview, base selection, whole bookcase, individual shelf, Plans and Shopping. Disable the AccessKit Unix backend and unset Wayland for the isolated X11 audit; otherwise initialization can stall before a window is created. Native inspection caught a zero-height new plinth after another group had materialized spans; this is fixed and covered by a mixed-placement regression. Selection/inspector chrome and duplicate/delete remain usable at the small size.
+
+`examples/bookcases.cabinet.json` is a planning fixture with an above-base and floor-standing bookcase. The ordinary packet under `output/pdf/bookcases` includes named module dimensions, elevation shelves, buying exclusions, cut schedules and per-box build guides. Its unconfirmed stack/mounting and adjustable-pin details remain explicit; the fixture does not assert a verified physical construction method. Automated procurement/cutting tests use a clearly marked test-only confirmation and fixed shelves to independently check released quantities.

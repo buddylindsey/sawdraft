@@ -6,6 +6,8 @@ use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2};
 use std::{collections::VecDeque, path::PathBuf};
 enum Step {
     Load(&'static str),
+    SelectBookcase,
+    SelectShelf,
     Click(String),
     Edit(String, String),
     Shot(String),
@@ -30,7 +32,29 @@ fn shot(key: &str) -> Step {
     Step::Shot(key.into())
 }
 fn app(name: &str) -> DesignerApp {
-    let mut project = if name.starts_with("shopping") || name.starts_with("plans") {
+    let mut project = if name == "bookcase" {
+        use cabinet_designer::{bookcase, defaults, measure::Length, model::*};
+        let n = |x: i64| Length::whole(x);
+        let mut p = defaults::empty_project();
+        p.name = "Bookcase study".into();
+        p.rooms[0].name = "Study".into();
+        p.rooms[0].ceiling = n(108);
+        p.rooms[0].width = n(240);
+        p.rooms[0].depth = n(180);
+        let mut r = Run::new("Library wall", RunKind::Wall);
+        r.id = "wall".into();
+        r.length = n(180);
+        r.fitting_allowance = Length::ZERO;
+        r.external_top_thickness = n(1);
+        let mut base = Cabinet::preset(CabinetKind::Base, "Office base");
+        base.id = "base".into();
+        base.width = n(36);
+        base.height = n(35);
+        r.cabinets.push(base);
+        p.rooms[0].runs = vec![r];
+        let (p, _) = bookcase::add(&p, "wall", 0, n(0), n(36), Some("base")).unwrap();
+        bookcase::add(&p, "wall", 0, n(60), n(36), None).unwrap().0
+    } else if name.starts_with("shopping") || name.starts_with("plans") {
         if name == "shopping-empty" || name == "plans-empty" {
             cabinet_designer::defaults::empty_project()
         } else {
@@ -188,6 +212,31 @@ impl eframe::App for Audit {
                     },
                 ];
                 self.advance();
+            }
+            Step::SelectBookcase => {
+                let id = self.app.session.project.rooms[0].runs[0]
+                    .cabinets
+                    .iter()
+                    .find(|c| {
+                        c.bookcase
+                            .as_ref()
+                            .is_some_and(|b| b.base_cabinet_id.is_none())
+                    })
+                    .unwrap()
+                    .id
+                    .clone();
+                self.steps.pop_front();
+                self.steps.push_front(click(&format!("drawing.{id}")));
+                self.phase = 0;
+            }
+            Step::SelectShelf => {
+                let id = self.app.cabinet_id.as_deref().unwrap();
+                let shelf =
+                    &cabinet_designer::bookcase::shelves(&self.app.session.project, id)[0].0;
+                self.steps.pop_front();
+                self.steps
+                    .push_front(click(&format!("drawing.shelf.{shelf}")));
+                self.phase = 0;
             }
             Step::Load(name) => {
                 self.app = app(name);
@@ -568,6 +617,23 @@ fn main() -> eframe::Result {
             click("destination.Plans"),
             click("workshop.tab.cutting"),
             shot("cutting-empty"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "bookcase") {
+        steps = vec![
+            Step::Load("bookcase"),
+            shot("bookcase-overview"),
+            click("drawing.base"),
+            shot("bookcase-base-selected"),
+            Step::SelectBookcase,
+            shot("bookcase-selected"),
+            Step::SelectShelf,
+            shot("bookcase-shelf-selected"),
+            click("destination.Plans"),
+            shot("bookcase-plans"),
+            click("destination.Shopping"),
+            shot("bookcase-shopping"),
         ]
         .into();
     }

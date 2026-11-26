@@ -1215,6 +1215,35 @@ pub fn elevation_scene_band(
                 }
             }
         }
+        // Open fronts expose the actual editable shelf parts in print elevations too.
+        for section in c
+            .sections
+            .iter()
+            .filter(|s| s.fronts.iter().all(|f| f.kind == FrontKind::Open))
+        {
+            for shelf in &section.shelves {
+                let part_id = format!("{}/{}/{}", c.id, section.id, shelf.id);
+                if let Some(part) = design.parts.iter().find(|p| p.id == part_id) {
+                    let opening = design
+                        .openings
+                        .iter()
+                        .find(|o| o.cabinet_id == c.id && o.section_id == section.id);
+                    let left = opening.map_or(part.origin[0], |o| part.origin[0].max(o.x));
+                    let right = opening.map_or(part.origin[0] + part.finished_width, |o| {
+                        (part.origin[0] + part.finished_width).min(o.x + o.width)
+                    });
+                    s.rect(
+                        x + left.inches(),
+                        margin + h - case_elevation - (part.origin[2] + part.thickness).inches(),
+                        (right - left).inches(),
+                        part.thickness.inches(),
+                        part.name.clone(),
+                        Some(shelf.id.clone()),
+                        WOOD,
+                    );
+                }
+            }
+        }
         let base = crate::placement::base_height(run, c);
         if base > Length::ZERO {
             let span = run

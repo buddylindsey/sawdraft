@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cabinet Designer v4 cabinet",
+  "title": "Cabinet Designer v5 cabinet",
   "$ref": "#/$defs/CabinetDocument",
   "$defs": {
     "Length": {
@@ -1217,6 +1217,20 @@
         "square_top_doors": {
           "type": "boolean",
           "default": false
+        },
+        "bookcase": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BookcaseSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "omit_tall_middle_shelf": {
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [
@@ -2256,7 +2270,7 @@
           "const": "cabinet-designer-cabinet"
         },
         "format_version": {
-          "const": 4
+          "const": 5
         },
         "cabinet": {
           "$ref": "#/$defs/Cabinet"
@@ -2966,6 +2980,25 @@
         "source",
         "applicability",
         "site_condition"
+      ],
+      "additionalProperties": false
+    },
+    "BookcaseSpec": {
+      "type": "object",
+      "properties": {
+        "base_cabinet_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "match_base_width": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "base_cabinet_id",
+        "match_base_width"
       ],
       "additionalProperties": false
     }

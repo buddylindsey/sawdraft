@@ -4,8 +4,8 @@
 
 Cabinet Designer uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 7.
-- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 4.
+- A whole-house document has format "cabinet-designer" and format_version 8.
+- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 5.
 
 The public contracts are schema/project.schema.json and schema/cabinet.schema.json. These use JSON Schema Draft 2020-12; the schema dialect, application document version, construction profile revision, hardware profile revision and project edit revision are different concepts.
 
@@ -22,7 +22,7 @@ The GUI, CLI and external tools use the same data. PDF, CSV and SVG previews are
 5. Review the proposed drawing, changed dimensions, issues and cost before applying.
 6. Resolve missing sink/hardware specifications before treating the affected parts as ready to cut.
 
-For example: "Create another 30-inch base with three equal-height drawers, using this example's materials and slides. Keep its construction profile; use null front heights for equal automatic sizing. Return a complete cabinet-designer-cabinet v4 document."
+For example: "Create another 30-inch base with three equal-height drawers, using this example's materials and slides. Keep its construction profile; use null front heights for equal automatic sizing. Return a complete cabinet-designer-cabinet v5 document."
 
 An AI can emit supported parameters, not arbitrary executable formulas or new machining operations. First-release drawers are ordinary self-built rectangular boxes; custom shapes and different drawer construction systems are deferred.
 
@@ -179,3 +179,12 @@ An open interior and jamb/header lines distinguish a passage from a door leaf/ha
 ### Multiple-sink placement defaults (no contract change)
 
 The existing `Cabinet.sinks` array and each `Sink.center_x` remain authoritative. Project v7 and cabinet v4 are unchanged. New default centers use exact `(2i+1) × width / (2n)` arithmetic; no section or partition is added. An arrangement follows width/count changes only if the entire prior vector matches its default pattern and surviving centers were not explicitly edited in the same transaction. Loaded files retain accepted positions; there is no persistent automatic-placement flag. A deliberately entered center identical to the default is therefore indistinguishable from that default. An explicit Space evenly action resets horizontal centers. Placement changes clear installation verification and retain measured cabinet-coordinate plumbing/support facts for rechecking. Added sinks have new identities and no copied site-specific records.
+
+
+## Bookcase persistence (project v8 / cabinet v5)
+
+A bookcase is stored as ordinary cabinet modules in a `BuiltInGroup` plus optional `Cabinet.bookcase` intent on the first module of its single column. The intent contains `base_cabinet_id` (null for floor-standing) and `match_base_width`. Group geometry and module order remain authoritative; shelves remain ordinary section shelves. The project validator checks support identity, same-run/base-kind constraints, group membership and other bookcase invariants after schema validation.
+
+Project v7 and cabinet v4 schemas are frozen and validated before migration. Migration to project v8 and cabinet v5 changes only the document version and existing defaults; it does not add bookcases or alter accepted geometry, identities, profiles, progress or supply records. A standalone cabinet export drops `bookcase` intent and the module's built-in stack references because its external group and supporting base are not part of the reusable single-cabinet document. Import gives the cabinet fresh identities under the existing standalone-import rules.
+
+`Cabinet.omit_tall_middle_shelf` is a physical box-construction setting, independent of group intent. It defaults false for existing pantry recipes. Bookcase Tall boxes set it true and retain it on standalone export/import so detachment does not invent a fixed middle panel. A detached Tall box using this setting is provisional pending a supported structural/installation method. Shelf elevations are local to each real box; the UI converts these to heights above the complete bookcase box bottom (excluding plinth/support). Custom above-base height is relative to that support; `BuiltInGroup.height` remains an absolute top elevation.

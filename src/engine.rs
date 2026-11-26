@@ -471,6 +471,12 @@ impl Builder<'_> {
         {
             self.issue(Severity::Error,&c.id,"square_top_doors","The small upper's actual door leaves must remain square; resize the stack through its shared sizing operation.");
         }
+        if c.kind == CabinetKind::Tall
+            && c.omit_tall_middle_shelf
+            && !crate::bookcase::is_member(run, &c.id)
+        {
+            self.issue(Severity::Provisional, &c.id, "tall_middle", "This standalone tall box omits the recipe's structural middle shelf. Confirm its structural and installation method before building.");
+        }
         let d = c.depth - ft;
         let f = p.frame_width;
         let g = p.back_groove_depth;
@@ -884,6 +890,7 @@ impl Builder<'_> {
             sx = sx + sw + f;
         }
         if c.kind == CabinetKind::Tall
+            && !c.omit_tall_middle_shelf
             && !c
                 .sections
                 .iter()

@@ -1,0 +1,906 @@
+{
+  "format": "cabinet-designer",
+  "format_version": 8,
+  "id": "project-3054ce3c",
+  "name": "Bookcase study",
+  "revision": 1,
+  "currency": "USD",
+  "rooms": [
+    {
+      "id": "room-c26c0c47",
+      "name": "Study",
+      "width": "240 in",
+      "depth": "180 in",
+      "ceiling": "108 in",
+      "runs": [
+        {
+          "id": "wall",
+          "name": "Library wall",
+          "kind": "wall",
+          "x": "12 in",
+          "y": "12 in",
+          "rotation": 0,
+          "length": "180 in",
+          "row_gap": "0 in",
+          "auto_upper_height": true,
+          "counter_height": "36 in",
+          "external_top_thickness": "1 in",
+          "upper_gap": "18 in",
+          "ceiling_allowance": "0 in",
+          "platform": {
+            "enabled": true,
+            "height": "4 in",
+            "setback": "4 in",
+            "support_spacing": "36 in"
+          },
+          "filler_left": "0 in",
+          "filler_right": "0 in",
+          "fitting_allowance": "0 in",
+          "cabinets": [
+            {
+              "id": "base",
+              "name": "Office base",
+              "kind": "base",
+              "row": 0,
+              "offset": "0 in",
+              "mount_height": "0 in",
+              "width": "36 in",
+              "height": "35 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "blum-563h5330b-v15",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-0a0ff150",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-1ad62238",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-f76e1da2",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-10648952",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-0e784b8c",
+              "name": "Bookcase",
+              "kind": "upper",
+              "row": 0,
+              "offset": "0 in",
+              "mount_height": "36 in",
+              "width": "36 in",
+              "height": "72 in",
+              "depth": "12 in",
+              "width_locked": false,
+              "min_width": "6 in",
+              "max_width": "120 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "",
+              "pull_id": "",
+              "sections": [
+                {
+                  "id": "section-6a54554e",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-7984182a",
+                      "kind": "open",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": [
+                    {
+                      "id": "shelf-231cbc26",
+                      "kind": "adjustable",
+                      "elevation": "14 1/4 in",
+                      "depth": "10 1/4 in"
+                    },
+                    {
+                      "id": "shelf-656c22ac",
+                      "kind": "adjustable",
+                      "elevation": "28 1/2 in",
+                      "depth": "10 1/4 in"
+                    },
+                    {
+                      "id": "shelf-8b5704ef",
+                      "kind": "adjustable",
+                      "elevation": "42 3/4 in",
+                      "depth": "10 1/4 in"
+                    },
+                    {
+                      "id": "shelf-8e3fbc59",
+                      "kind": "adjustable",
+                      "elevation": "57 in",
+                      "depth": "10 1/4 in"
+                    }
+                  ]
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null,
+              "bookcase": {
+                "base_cabinet_id": "base",
+                "match_base_width": true
+              }
+            },
+            {
+              "id": "cab-c11fbcc3",
+              "name": "Bookcase",
+              "kind": "tall",
+              "row": 0,
+              "offset": "60 in",
+              "mount_height": "0 in",
+              "width": "36 in",
+              "height": "56 in",
+              "depth": "12 in",
+              "width_locked": false,
+              "min_width": "6 in",
+              "max_width": "120 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "",
+              "pull_id": "",
+              "sections": [
+                {
+                  "id": "section-0ee15f52",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-13a58e7a",
+                      "kind": "open",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": [
+                    {
+                      "id": "shelf-063c26b1",
+                      "kind": "adjustable",
+                      "elevation": "17 1/12 in",
+                      "depth": "10 1/4 in"
+                    },
+                    {
+                      "id": "shelf-e4bfafdc",
+                      "kind": "adjustable",
+                      "elevation": "34 1/6 in",
+                      "depth": "10 1/4 in"
+                    }
+                  ]
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null,
+              "bookcase": {
+                "base_cabinet_id": null,
+                "match_base_width": true
+              },
+              "omit_tall_middle_shelf": true
+            },
+            {
+              "id": "cab-d3c7a52e",
+              "name": "Bookcase · box 2",
+              "kind": "upper",
+              "row": 0,
+              "offset": "60 in",
+              "mount_height": "56 in",
+              "width": "36 in",
+              "height": "52 in",
+              "depth": "12 in",
+              "width_locked": false,
+              "min_width": "6 in",
+              "max_width": "120 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "",
+              "pull_id": "",
+              "sections": [
+                {
+                  "id": "section-45cce2b4",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-a71b9c48",
+                      "kind": "open",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": [
+                    {
+                      "id": "shelf-a3fb2c49",
+                      "kind": "adjustable",
+                      "elevation": "17 1/12 in",
+                      "depth": "10 1/4 in"
+                    },
+                    {
+                      "id": "shelf-e1294689",
+                      "kind": "adjustable",
+                      "elevation": "34 1/6 in",
+                      "depth": "10 1/4 in"
+                    }
+                  ]
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            }
+          ],
+          "appliance_openings": [],
+          "built_ins": [
+            {
+              "id": "bookcase-8f94ac33",
+              "name": "Bookcase",
+              "row": 0,
+              "offset": "0 in",
+              "width": "36 in",
+              "depth": "12 in",
+              "height": "108 in",
+              "base_height": "36 in",
+              "top_trim": "0 in",
+              "ceiling_allowance": "0 in",
+              "side_allowance": "0 in",
+              "auto_height": true,
+              "construction_verified": false,
+              "source": "",
+              "columns": [
+                {
+                  "width": null,
+                  "modules": [
+                    "cab-0e784b8c"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "bookcase-e139ebd7",
+              "name": "Bookcase",
+              "row": 0,
+              "offset": "60 in",
+              "width": "36 in",
+              "depth": "12 in",
+              "height": "108 in",
+              "base_height": "4 in",
+              "top_trim": "0 in",
+              "ceiling_allowance": "0 in",
+              "side_allowance": "0 in",
+              "auto_height": true,
+              "construction_verified": false,
+              "source": "",
+              "columns": [
+                {
+                  "width": null,
+                  "modules": [
+                    "cab-c11fbcc3",
+                    "cab-d3c7a52e"
+                  ]
+                }
+              ]
+            }
+          ],
+          "platform_spans": [
+            {
+              "part_prefix": "base",
+              "platform": {
+                "enabled": true,
+                "height": "4 in",
+                "setback": "4 in",
+                "support_spacing": "36 in"
+              },
+              "id": "platform-base",
+              "row": 0,
+              "offset": "0 in",
+              "width": "36 in",
+              "depth": "24 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "members": [
+                "base"
+              ]
+            },
+            {
+              "part_prefix": "cab-c11fbcc3",
+              "platform": {
+                "enabled": true,
+                "height": "4 in",
+                "setback": "4 in",
+                "support_spacing": "36 in"
+              },
+              "id": "platform-cab-c11fbcc3",
+              "row": 0,
+              "offset": "60 in",
+              "width": "36 in",
+              "depth": "12 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "members": [
+                "cab-c11fbcc3"
+              ]
+            }
+          ]
+        }
+      ],
+      "obstacles": []
+    }
+  ],
+  "profiles": [
+    {
+      "id": "house-face-frame-v1",
+      "name": "Face frame / self-built Shaker fronts",
+      "revision": 1,
+      "source": "Standard Cabinet Plans (local reference), clarified with Blum 2025 hardware; Ana White wall-carcass and Woodshop Diaries pantry construction. See docs/CONSTRUCTION.md; no structural load certification.",
+      "verified": true,
+      "case_material": "ply34",
+      "back_material": "ply14",
+      "frame_material": "poplar",
+      "drawer_material": "drawer58",
+      "drawer_bottom_material": "ply14",
+      "drawer_panel_material": "mdf12",
+      "door_panel_material": "mdf14",
+      "case_inset_left": "0 in",
+      "case_inset_right": "0 in",
+      "frame_width": "1 1/2 in",
+      "front_frame_width": "2 5/8 in",
+      "overlay": "1/2 in",
+      "door_gap": "1/8 in",
+      "back_setback": "3/4 in",
+      "case_rabbet_depth": "1/2 in",
+      "back_groove_depth": "1/4 in",
+      "drawer_bottom_recess": "65/127 in",
+      "drawer_groove_depth": "1/4 in",
+      "front_tenon": "3/4 in",
+      "shelf_pin_pitch": "1 1/4 in",
+      "edge_allowance": "0 in",
+      "edge_material": null
+    }
+  ],
+  "materials": [
+    {
+      "id": "ply34",
+      "name": "3/4 plywood",
+      "kind": "sheet",
+      "nominal": "3/4 in",
+      "thickness": "3/4 in",
+      "rough_thickness": "3/4 in",
+      "grain": "along_length",
+      "purchase_allowance_percent": 0.0
+    },
+    {
+      "id": "ply14",
+      "name": "1/4 plywood",
+      "kind": "sheet",
+      "nominal": "1/4 in",
+      "thickness": "1/4 in",
+      "rough_thickness": "1/4 in",
+      "grain": "along_length",
+      "purchase_allowance_percent": 0.0
+    },
+    {
+      "id": "drawer58",
+      "name": "5/8 drawer plywood",
+      "kind": "sheet",
+      "nominal": "5/8 in",
+      "thickness": "5/8 in",
+      "rough_thickness": "5/8 in",
+      "grain": "along_length",
+      "purchase_allowance_percent": 0.0
+    },
+    {
+      "id": "mdf12",
+      "name": "1/2 MDF front panels",
+      "kind": "sheet",
+      "nominal": "1/2 in",
+      "thickness": "1/2 in",
+      "rough_thickness": "1/2 in",
+      "grain": "any",
+      "purchase_allowance_percent": 0.0
+    },
+    {
+      "id": "mdf14",
+      "name": "1/4 MDF door panels",
+      "kind": "sheet",
+      "nominal": "1/4 in",
+      "thickness": "1/4 in",
+      "rough_thickness": "1/4 in",
+      "grain": "any",
+      "purchase_allowance_percent": 0.0
+    },
+    {
+      "id": "poplar",
+      "name": "Poplar, surfaced 3/4 from 4/4 stock",
+      "kind": "hardwood",
+      "nominal": "3/4 in",
+      "thickness": "3/4 in",
+      "rough_thickness": "1 in",
+      "grain": "along_length",
+      "purchase_allowance_percent": 20.0
+    },
+    {
+      "id": "edging",
+      "name": "Optional hardwood edging",
+      "kind": "edging",
+      "nominal": "1/32 in",
+      "thickness": "1/32 in",
+      "rough_thickness": "1/32 in",
+      "grain": "along_length",
+      "purchase_allowance_percent": 0.0
+    }
+  ],
+  "stocks": [
+    {
+      "id": "stock-ply34",
+      "name": "3/4 plywood 4 x 8 sheet",
+      "material_id": "ply34",
+      "kind": "sheet",
+      "width": "48 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": ""
+    },
+    {
+      "id": "stock-ply14",
+      "name": "1/4 plywood 4 x 8 sheet",
+      "material_id": "ply14",
+      "kind": "sheet",
+      "width": "48 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": ""
+    },
+    {
+      "id": "stock-drawer58",
+      "name": "5/8 drawer plywood 4 x 8 sheet",
+      "material_id": "drawer58",
+      "kind": "sheet",
+      "width": "48 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": ""
+    },
+    {
+      "id": "stock-mdf12",
+      "name": "1/2 MDF front panels 4 x 8 sheet",
+      "material_id": "mdf12",
+      "kind": "sheet",
+      "width": "48 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": ""
+    },
+    {
+      "id": "stock-mdf14",
+      "name": "1/4 MDF door panels 4 x 8 sheet",
+      "material_id": "mdf14",
+      "kind": "sheet",
+      "width": "48 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": ""
+    },
+    {
+      "id": "stock-poplar",
+      "name": "Poplar, surfaced 3/4 from 4/4 stock 6 x 96 board",
+      "material_id": "poplar",
+      "kind": "board",
+      "width": "6 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": null,
+      "price_unit": "board_foot",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": ""
+    },
+    {
+      "id": "stock-edging",
+      "name": "Optional hardwood edging 6 x 96 board",
+      "material_id": "edging",
+      "kind": "board",
+      "width": "6 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": ""
+    }
+  ],
+  "hardware": [
+    {
+      "id": "blum-563h5330b-v15",
+      "name": "Blum TANDEM 563H5330B runners (pair)",
+      "sku": "563H5330B",
+      "kind": "slide",
+      "revision": 15,
+      "source": "https://d2.blum.com/services/BEC003/tdmbmn_ep_dok_bus_$sen-us_$aof_$v15.pdf pp14-15 (2025); https://d2.blum.com/services/BEC003/tdm563h_ma_dok_bus_$sen-us_$aof_$v4.pdf template details",
+      "verified": true,
+      "price_cents": null,
+      "price_unit": "pair",
+      "package_quantity": 1,
+      "supplier": "",
+      "slide": {
+        "inside_width_deduction": "1 83/127 in",
+        "drawer_length": "20 125/127 in",
+        "minimum_depth": "21 118/127 in",
+        "maximum_depth": "23 74/127 in",
+        "min_side_thickness": "1/2 in",
+        "max_side_thickness": "80/127 in",
+        "top_clearance": "35/127 in",
+        "bottom_clearance": "70/127 in",
+        "bottom_recess": "65/127 in",
+        "minimum_inside_width": "6 88/127 in",
+        "notch_width": "1 48/127 in",
+        "notch_height": "65/127 in",
+        "hook_diameter": "30/127 in",
+        "hook_depth": "50/127 in",
+        "template": "T65.1600.01: use maker's template for locking-device angle and hook locations; do not freehand from a rounded drawing"
+      },
+      "hinge": null,
+      "accessories": [
+        {
+          "hardware_id": "slide-lock-left",
+          "quantity": 1
+        },
+        {
+          "hardware_id": "slide-lock-right",
+          "quantity": 1
+        },
+        {
+          "hardware_id": "slide-bracket",
+          "quantity": 2
+        },
+        {
+          "hardware_id": "slide-screw",
+          "quantity": 6
+        }
+      ],
+      "pin": null
+    },
+    {
+      "id": "blum-38n355b08-v18",
+      "name": "Blum COMPACT BLUMOTION 1/2 overlay hinge",
+      "sku": "38N355B.08",
+      "kind": "hinge",
+      "revision": 18,
+      "source": "https://d2.blum.com/services/BEC003/concealedhinges_ep_dok_bus_$sen-us_$aof_$v18.pdf pp69,90 (2025)",
+      "verified": true,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "",
+      "slide": null,
+      "hinge": {
+        "overlay": "1/2 in",
+        "cup_diameter": "1 48/127 in",
+        "cup_depth": "55/127 in",
+        "cup_center_from_edge": "205/254 in",
+        "screw_spacing": "1 98/127 in",
+        "screw_offset": "95/254 in",
+        "max_door_thickness": "3/4 in",
+        "opening_degrees": 105
+      },
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "pull",
+      "name": "Drawer/door pull (enter your product)",
+      "sku": "",
+      "kind": "pull",
+      "revision": 1,
+      "source": "",
+      "verified": false,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "knob",
+      "name": "Door knob (enter your product)",
+      "sku": "",
+      "kind": "knob",
+      "revision": 1,
+      "source": "",
+      "verified": false,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "shelf-pin",
+      "name": "Shelf support pin",
+      "sku": "",
+      "kind": "shelf_pin",
+      "revision": 1,
+      "source": "",
+      "verified": false,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "slide-lock-left",
+      "name": "Blum left locking device",
+      "sku": "T51.1901 L",
+      "kind": "mounting",
+      "revision": 1,
+      "source": "Blum 2025 TANDEM brochure, required accessories for selected 563H5330B",
+      "verified": true,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "slide-lock-right",
+      "name": "Blum right locking device",
+      "sku": "T51.1901 R",
+      "kind": "mounting",
+      "revision": 1,
+      "source": "Blum 2025 TANDEM brochure, required accessories for selected 563H5330B",
+      "verified": true,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "slide-bracket",
+      "name": "Blum rear mounting bracket",
+      "sku": "295.3750.03",
+      "kind": "mounting",
+      "revision": 1,
+      "source": "Blum 2025 TANDEM brochure, required accessories for selected 563H5330B",
+      "verified": true,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "slide-screw",
+      "name": "Slide/bracket installation screw (verify substrate)",
+      "sku": "",
+      "kind": "mounting",
+      "revision": 1,
+      "source": "",
+      "verified": false,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "mounting-screw",
+      "name": "Cabinet mounting fastener (site-specific)",
+      "sku": "",
+      "kind": "mounting",
+      "revision": 1,
+      "source": "",
+      "verified": false,
+      "price_cents": null,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    }
+  ],
+  "cutting": {
+    "kerf": "1/8 in",
+    "trim": "1/4 in",
+    "max_panel_width": "48 in",
+    "max_panel_length": "96 in",
+    "prefer_low_cost": false,
+    "use_offcuts": true,
+    "lumber_trim": "1/2 in"
+  },
+  "hardware_defaults": {
+    "slide_id": "blum-563h5330b-v15",
+    "hinge_id": "blum-38n355b08-v18",
+    "pull_id": "pull",
+    "shelf_pin_id": "shelf-pin"
+  },
+  "progress": {},
+  "build_history": [],
+  "hardwood_purchasing": {
+    "poplar": {
+      "mode": "bulk_board_feet",
+      "price_per_board_foot_cents": null,
+      "supplier": "",
+      "source": ""
+    }
+  },
+  "material_records": [],
+  "workshop_handoff": null,
+  "operating_clearances": []
+}

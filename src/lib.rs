@@ -24,3 +24,5 @@ pub mod clearance;
 
 pub mod build_packet;
 pub mod project_work;
+
+pub mod bookcase;
