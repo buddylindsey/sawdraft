@@ -194,3 +194,62 @@ fn old_check_requests_cannot_approve_a_later_project_or_session() {
             .is_err()
     );
 }
+
+#[test]
+fn moving_a_known_sink_to_another_cabinet_rechecks_its_new_host() {
+    let mut p = fixture();
+    p.rooms[0].runs[0].length = n("180");
+    let mut other = p.cabinet("base").unwrap().2.clone();
+    other.id = "other".into();
+    other.offset = n("60");
+    other.depth = n("26");
+    other.sinks.clear();
+    for section in &mut other.sections {
+        section.id = new_id("section");
+        for f in &mut section.fronts {
+            f.id = new_id("front");
+        }
+    }
+    p.rooms[0].runs[0].cabinets.push(other);
+    let session = Session::new(p);
+    let mut draft = session.project().clone();
+    let moved = draft.cabinet_mut("base").unwrap().sinks.remove(0);
+    draft
+        .cabinet_mut("other")
+        .unwrap()
+        .sinks
+        .push(moved.clone());
+    let preview = session.preview_project(draft);
+    let moved_to = &preview.project().cabinet("other").unwrap().2.sinks[0];
+    assert!(!moved_to.installation_verified);
+    assert!(!moved_to.apron.as_ref().unwrap().verified);
+    assert!(!moved_to.support.as_ref().unwrap().verified);
+    assert_eq!(moved_to.id, moved.id);
+    assert_eq!(moved_to.source, moved.source);
+    assert_eq!(moved_to.plumbing, moved.plumbing);
+    assert!(sink(session.project()).installation_verified);
+}
+#[test]
+fn changing_external_handles_or_hinge_counts_preserves_installation_checks() {
+    let session = Session::new(fixture());
+    let mut draft = session.project().clone();
+    let pull = draft
+        .hardware
+        .iter()
+        .find(|h| h.kind == HardwareKind::Pull)
+        .unwrap()
+        .id
+        .clone();
+    let front = draft.cabinet_mut("base").unwrap().sections[0]
+        .fronts
+        .iter_mut()
+        .find(|f| matches!(f.kind, FrontKind::Door | FrontKind::DoorPair))
+        .unwrap();
+    front.pull_id = Some(pull);
+    front.hinges_per_door += 1;
+    let preview = session.preview_project(draft);
+    let sink = sink(preview.project());
+    assert!(sink.installation_verified);
+    assert!(sink.apron.as_ref().unwrap().verified);
+    assert!(sink.support.as_ref().unwrap().verified);
+}

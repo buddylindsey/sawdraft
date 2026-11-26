@@ -50,9 +50,23 @@ struct InteriorBasis<'a> {
     dimensions: [Length; 4],
     recipe: (CabinetKind, bool),
     slides: Vec<Option<SlideBasis<'a>>>,
-    sections: &'a [Section],
+    sections: Vec<SectionGeometry>,
     profile: Option<InteriorProfile<'a>>,
     materials: Option<[Option<MaterialBasis<'a>>; 7]>,
+}
+#[derive(PartialEq)]
+struct SectionGeometry {
+    width: Option<Length>,
+    fronts: Vec<FrontGeometry>,
+    shelves: Vec<(ShelfKind, Length, Length)>,
+}
+#[derive(PartialEq)]
+struct FrontGeometry {
+    kind: FrontKind,
+    height: Option<Length>,
+    opening_height: Option<Length>,
+    drawer_depth: Option<Length>,
+    drawer_height: Option<Length>,
 }
 #[derive(PartialEq)]
 struct InteriorProfile<'a> {
@@ -122,7 +136,29 @@ fn interior_basis<'a>(project: &'a Project, cabinet_id: &str) -> Option<Interior
                     })
             })
             .collect(),
-        sections: &c.sections,
+        sections: c
+            .sections
+            .iter()
+            .map(|s| SectionGeometry {
+                width: s.width,
+                fronts: s
+                    .fronts
+                    .iter()
+                    .map(|f| FrontGeometry {
+                        kind: f.kind,
+                        height: f.height,
+                        opening_height: f.opening_height,
+                        drawer_depth: f.drawer_depth,
+                        drawer_height: f.drawer_height,
+                    })
+                    .collect(),
+                shelves: s
+                    .shelves
+                    .iter()
+                    .map(|s| (s.kind, s.elevation, s.depth))
+                    .collect(),
+            })
+            .collect(),
         profile: profile.map(|p| InteriorProfile {
             materials: [
                 &p.case_material,
@@ -162,14 +198,23 @@ pub(super) fn invalidate(previous: &Project, next: &mut Project) {
         .flat_map(|r| &r.runs)
         .flat_map(|r| &r.cabinets)
     {
-        let Some((_, _, old_c)) = previous.cabinet(&c.id) else {
-            continue;
-        };
-        let interior_changed = interior_basis(previous, &c.id) != interior_basis(next, &c.id);
         for s in &c.sinks {
-            let Some(old) = old_c.sinks.iter().find(|old| old.id == s.id) else {
+            let Some((old_c, old)) = previous
+                .rooms
+                .iter()
+                .flat_map(|r| &r.runs)
+                .flat_map(|r| &r.cabinets)
+                .find_map(|c| {
+                    c.sinks
+                        .iter()
+                        .find(|old| old.id == s.id)
+                        .map(|old| (c, old))
+                })
+            else {
                 continue;
             };
+            let interior_changed =
+                interior_basis(previous, &old_c.id) != interior_basis(next, &c.id);
             let material_changed = s
                 .support
                 .as_ref()
