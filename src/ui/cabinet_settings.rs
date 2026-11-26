@@ -2,7 +2,7 @@
 use super::*;
 impl DesignerApp {
     pub(super) fn cabinet_fitting(&mut self, ui: &mut egui::Ui, cab: &mut Cabinet, island: bool) {
-        let fitting = ui.collapsing("Wall clearances & size locks", |ui| {
+        let fitting = ui.collapsing("Wall fit & size locks", |ui| {
                     self.length(ui,"cabinet.scribe_left","Left scribe allowance",&mut cab.scribe_left);
                     self.length(ui,"cabinet.scribe_right","Right scribe allowance",&mut cab.scribe_right);
                     ui.checkbox(&mut cab.width_locked,"Keep width fixed when fitting");
@@ -278,7 +278,7 @@ impl DesignerApp {
     ) {
         let construction=ui.collapsing("Construction & hardware", |ui| {
                     let previous_profile=cab.profile_id.clone();
-                    let method=egui::ComboBox::from_id_salt("profile")
+                    let method=egui::ComboBox::from_id_salt("profile").width((ui.available_width()-8.).max(100.)).truncate()
                         .selected_text(cab.profile_override.as_ref().map(|p| format!("{} (this cabinet)",p.name)).unwrap_or_else(||profiles.iter().find(|p|p.id==cab.profile_id).map(|p|p.name.clone()).unwrap_or_else(||"Choose construction method".into())))
                         .show_ui(ui, |ui| {
                             for p in profiles {
@@ -323,12 +323,12 @@ impl DesignerApp {
                         ));
                     }
 
-                    if self.button(ui, "profile.override", "Customize this cabinet’s construction")
+                    if self.button(ui, "profile.override", "Customize construction")
                         && cab.profile_override.is_none()
                     {
                         cab.profile_override = profile.clone();
                     }
-                    if cab.profile_override.is_some() && self.button(ui,"profile.reset","Use shared construction method") {cab.profile_override=None;}
+                    if cab.profile_override.is_some() && self.button(ui,"profile.reset","Use shared method") {cab.profile_override=None;}
                 if let Some(p) = &mut cab.profile_override {
                         self.length(
                             ui,

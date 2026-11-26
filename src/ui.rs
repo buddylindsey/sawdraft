@@ -807,6 +807,7 @@ impl DesignerApp {
                         .stroke(Stroke::new(1., Color32::from_rgb(183, 190, 179))),
                 )
                 .show(ctx, |ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                     if !editing_enabled {
                         ui.disable();
                     }
@@ -1788,6 +1789,8 @@ impl DesignerApp {
         }
         .to_string();
         let menu = egui::ComboBox::from_id_salt(key)
+            .width((ui.available_width() - 8.).max(100.))
+            .truncate()
             .selected_text(text)
             .show_ui(ui, |ui| {
                 let r = ui.selectable_value(
@@ -1879,7 +1882,7 @@ impl DesignerApp {
                         "Actual thickness",
                         &mut m.thickness,
                     );
-                    ui.collapsing("Purchase thickness & allowance", |ui| {
+                    egui::CollapsingHeader::new("Purchase thickness & allowance").id_salt(("material.purchase",&m.id)).show(ui, |ui| {
                     self.length(
                         ui,
                         &format!("material.{}.rough", m.id),
@@ -2441,6 +2444,8 @@ fn choose_hardware(
 ) {
     ui.label(label);
     egui::ComboBox::from_id_salt(key)
+        .width((ui.available_width() - 8.).max(100.))
+        .truncate()
         .selected_text(
             hardware
                 .iter()

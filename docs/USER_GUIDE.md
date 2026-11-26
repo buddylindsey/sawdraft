@@ -4,7 +4,7 @@ Design your cabinet runs visually, get illustrated building plans, and see what 
 
 ## Design the space
 
-Choose a room and run above the elevation. Their dropdowns also let you add rooms, straight runs and islands. Use the nearby **…** menu to rename the room/run or adjust fitting details. Enter the measured **Run length** and **Ceiling height**. New rooms start at 9 ft; setting one run to 8 ft leaves other runs unchanged. The ceiling line and upper-height calculations use that run's effective ceiling. Cabinet heights and mounting positions remain editable; automatic uppers use their configured installation references.
+Choose a room and run above the elevation. Their dropdowns also let you add rooms, straight runs and islands. Use **Room setup** for room measurements and **Wall settings** for the selected run’s name and fitting details. Enter the measured **Run length** and **Ceiling height**. New rooms start at 9 ft; setting one run to 8 ft leaves other runs unchanged. The ceiling line and upper-height calculations use that run's effective ceiling. Cabinet heights and mounting positions remain editable; automatic uppers use their configured installation references.
 
 Use **Room setup** to enter room measurements, add a room, add a straight run or add an island. **Wall settings** holds the selected wall’s fitting allowance and height references. The room and wall selectors remain for switching views.
 

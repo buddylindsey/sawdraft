@@ -480,7 +480,7 @@ impl DesignerApp {
                     .map(|o| (o.id.clone(), o.name.clone())),
             )
             .collect();
-        ui.collapsing("Align with same-run item", |ui| {
+        ui.collapsing("Align edges", |ui| {
             egui::ComboBox::from_id_salt("layout.alignment.target")
                 .selected_text(if self.alignment_target.is_empty() {
                     "Choose reference"

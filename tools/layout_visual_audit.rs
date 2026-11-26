@@ -239,6 +239,8 @@ impl Audit {
 }
 impl eframe::App for Audit {
     fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
+        // Keep input/scroll animation timing deterministic even on a fast virtual display.
+        raw.time = Some(self.frames as f64 / 60.);
         raw.events.append(&mut self.pending);
         raw.modifiers = self.modifiers;
     }

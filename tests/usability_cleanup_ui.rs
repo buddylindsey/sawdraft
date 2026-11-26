@@ -51,6 +51,10 @@ fn settle(ctx: &egui::Context, a: &mut DesignerApp, size: Vec2) -> String {
     for _ in 0..5 {
         t = frame(ctx, a, size, vec![]);
     }
+    assert!(
+        !t.contains("First use of widget ID"),
+        "Duplicate control identifier: {t}"
+    );
     t
 }
 fn click(ctx: &egui::Context, a: &mut DesignerApp, size: Vec2, key: &str) {
@@ -187,8 +191,13 @@ fn grouped_insertion_single_editor_and_delete_refill_work_at_both_sizes() {
             a.widget_rects["cabinet.drawer_sizes"].top()
                 < a.widget_rects["cabinet.add_above"].top()
         );
+        let canvas_width = a.widget_rects["drawing.canvas"].width();
         click(&ctx, &mut a, size, "cabinet.construction");
         let text = settle(&ctx, &mut a, size);
+        assert!(
+            (a.widget_rects["drawing.canvas"].width() - canvas_width).abs() < 0.1,
+            "Opening settings must keep the drawing width stable"
+        );
         assert_eq!(text.lines().filter(|s| *s == "Width").count(), 1, "{text}");
         assert!(!text.contains("house-face-frame-v1"));
         let before = a.session.project.clone();
