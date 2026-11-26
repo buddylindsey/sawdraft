@@ -1893,7 +1893,7 @@ Completion: implemented in f497e2b with review corrections in e5a8a7c. All 290 t
 
 ## TICKET-025: Selectable crown for bookcases and upper cabinets
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-26
 
 Add None, Square stepped cap, Angled Shaker crown and Soft cove crown in the ordinary contextual Design editor for bookcases and upper cabinets, including square-door upper stacks and refrigerator-linked uppers. Use the approved walnut comparison from 2026-11-26. Provide compact profile previews, editable installed height and face projection; initial 4-inch/1-inch dimensions are planning defaults, not manufacturer specifications. Selecting any stack/module resolves the one top-crown owner. None preserves old projects exactly.
@@ -1903,3 +1903,6 @@ Keep crown above the actual case/fronts and inside the accepted ceiling/top enve
 Persist optional group/cabinet crown config in versioned strict schemas; freeze v8 project/v5 cabinet and migrate earlier files with no crown. Show crown as a separately named provisional trim requirement with estimated front/return coverage in Plans, Shopping and exports. Exact stock profile, species, joints, fasteners and miter/waste allowance are not established by a style-family mockup: do not invent ready rectangular cut parts, milling or a complete crown cost. Preserve calculable cabinet parts and clearly mark incomplete buying totals. No new joinery engine, inventory or CNC scope.
 
 Use architecture consultation for shared model/sizing boundaries. Verify all three styles/None through actual UI input and project operations; simple, stacked, refrigerator and floor/above-base bookcases; 108/96-inch ceilings; custom/locked rejection and atomicity; repeated normalization; saved identities/migration/portable imports; scoped requirement totals and source immutability during preview. Inspect native 1600×1000 and 1000×700 and affected PDF. Run regressions/lint/headless/release and independent review before marking done.
+
+
+Completion: selectable None/square/angled/cove crown is implemented on bookcases and upper tops, including stacked and refrigerator-linked uppers. Height reservation, shared drawings, strict v9/v6 persistence and separately named provisional trim requirements are integrated. The full 304-test suite passes; strict Clippy, formatting, headless compilation and rebuilt release/native audit pass. Independent Standards/Spec reviews cleared the fit correction and rendering follow-up. Final native checks at both supported sizes and the 42-page comparison PDF were inspected. Implementation: 92a0d49, 901d96b and a11bc0e; evidence in docs/CROWN_QA.md.

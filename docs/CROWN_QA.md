@@ -23,3 +23,17 @@ The approved comparison is `docs/design/crown-styles-concept.png`. Profile sourc
 The Standards reviewer reproduced two 36-inch uppers at offsets 12 and 49 inches, each with one-inch crown projection: their trim overlapped although the boxes fit. A shared world-space envelope check now rejects crown/crown overlaps and crown overlaps with installed cabinets on other runs. Focused tests cover that narrow gap, a separate-run cabinet and separate-run crown; matching adjacent trim still has fitted internal ends without doubled returns. Portable export→parse→import now verifies a fresh owner and unchanged case/top fit; actual UI tests also cover the stacked lower-box and refrigerator upper selectors.
 
 Cove band tessellation now has a continuous surface/outline rather than internal decorative-looking seam lines. Native wood UVs remain continuous across its bands, and printed polygons respect absent strokes. These remain illustrative surfaces, not machining contours.
+
+## Final verification
+
+The complete all-features suite passes 304 tests; strict all-target/all-feature Clippy, formatting, no-default-features compilation and release/native builds pass. The final profile-icon and Shopping-card presentation edits also passed all seven actual-input crown/bookcase UI tests and lint/build checks. Native audits at both 1600×1000 and 1000×700 completed nine captures each, including the six-inch crown height edit and undo. Their final profile picker, height editor, clean elevation and named Shopping requirements were visually inspected.
+
+The regenerated ordinary comparison packet is `output/pdf/crown-styles/workshop-revision-1.pdf` (42 pages). Rendered elevation, Buy page 5 and upper-construction continuation were inspected: crown sits above the actual boxes and within the 108-inch ceiling, the upper box is 50 inches, three named provisional trim requirements carry estimated linear coverage, and no invented crown cut/machining instructions appear. Cove is one continuous curved face in PDF/native output; the final small profile icon uses the same contour without tessellation seams. `crown-requirements.csv` has three scoped source rows. No physical trim construction has been tested.
+
+## Standards
+
+Independent review found the narrow-gap overlap reproduced at 12/49-inch offsets; 901d96b resolves it with shared room-space crown/cabinet and crown/crown checks. The reviewer independently ran the focused overlap regression successfully and cleared the follow-up. Final continuous-face mesh indexing and hit geometry were also source-reviewed and cleared in a11bc0e. Final native/PDF inspection was performed by the coordinator.
+
+## Spec
+
+Independent review found no actionable specification regressions. The follow-up inspected fresh-owner portable import, ordinary/bookcase all-style/None UI, stacked/fridge selectors, shared fit checks and truthful provisional trim reporting. Scope remains a visual/planning crown feature with real case-height consequences; product/miter/backing details and crown prices remain explicitly unresolved.

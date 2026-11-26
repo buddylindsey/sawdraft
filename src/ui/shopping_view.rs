@@ -182,6 +182,7 @@ impl DesignerApp {
         self.shopping_before_buy(ui, &report, &buying);
         if !report.design.crowns.is_empty() {
             egui::Frame::new().fill(appearance::ROW).stroke(Stroke::new(1.,appearance::BORDER)).corner_radius(8).inner_margin(14.).show(ui,|ui|{
+                ui.set_min_width(ui.available_width());
                 ui.heading("Crown trim · specify before buying");
                 for crown in &report.design.crowns {
                     ui.horizontal_wrapped(|ui| {ui.strong(format!("{} · {}",crown.name,crown.spec.style.label()));ui.label(format!("≈ {:.2} linear ft",crown.coverage.inches()/12.));});

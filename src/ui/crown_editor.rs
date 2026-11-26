@@ -2,6 +2,7 @@ use super::*;
 fn profile(ui: &egui::Ui, rect: Rect, style: CrownStyle) {
     let painter = ui.painter();
     let mut contour = vec![rect.left_bottom()];
+    let mut mesh = egui::Mesh::default();
     for (a, b, x, y) in crate::crown::profile_bands(style) {
         let bottom = rect.bottom() - rect.height() * a as f32;
         let top = rect.bottom() - rect.height() * b as f32;
@@ -10,18 +11,24 @@ fn profile(ui: &egui::Ui, rect: Rect, style: CrownStyle) {
             bottom,
         );
         let hi = Pos2::new(rect.left() + rect.width() * (0.45 + 0.55 * y as f32), top);
-        painter.add(egui::Shape::convex_polygon(
-            vec![
-                Pos2::new(rect.left(), bottom),
-                lo,
-                hi,
-                Pos2::new(rect.left(), top),
-            ],
-            Color32::from_rgb(140, 94, 58),
-            Stroke::NONE,
-        ));
+        let base = mesh.vertices.len() as u32;
+        for pos in [
+            Pos2::new(rect.left(), bottom),
+            lo,
+            hi,
+            Pos2::new(rect.left(), top),
+        ] {
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos,
+                uv: egui::epaint::WHITE_UV,
+                color: Color32::from_rgb(140, 94, 58),
+            });
+        }
+        mesh.indices
+            .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
         contour.extend([lo, hi]);
     }
+    painter.add(egui::Shape::mesh(mesh));
     contour.extend([rect.left_top(), rect.left_bottom()]);
     painter.add(egui::Shape::line(contour, Stroke::new(1., appearance::INK)));
 }
