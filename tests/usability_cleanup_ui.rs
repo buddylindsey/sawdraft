@@ -612,3 +612,41 @@ fn returning_from_an_island_back_face_shows_the_straight_wall_front() {
     );
     assert_eq!(a.session.project, before);
 }
+
+#[test]
+fn saved_base_with_sinks_keeps_measured_controls_and_deliberate_size_preview() {
+    for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
+        let mut p = app().session.project;
+        let mut cabinet = Cabinet::preset(CabinetKind::Base, "Saved sink base");
+        cabinet.id = "saved-sink-base".into();
+        cabinet.width = l("36");
+        cabinet.depth = l("24");
+        let mut sink = defaults::example_sink(l("40"), l("48"));
+        sink.center_x = l("18");
+        sink.depth = l("32");
+        sink.bowl_front_back = Some(l("30"));
+        sink.center_y = l("12");
+        cabinet.sinks.push(sink);
+        p.rooms[0].runs[0].cabinets.push(cabinet);
+        let ctx = egui::Context::default();
+        let mut a = with_project(p);
+        let before = a.session.project.clone();
+        settle(&ctx, &mut a, size);
+        click(&ctx, &mut a, size, "drawing.saved-sink-base");
+        assert!(a.widget_rects.contains_key("cabinet.sink.add"));
+        assert!(a.widget_rects.contains_key("cabinet.sink.0.width"));
+        click(&ctx, &mut a, size, "sink.propose");
+        let text = settle(&ctx, &mut a, size);
+        assert!(text.contains("Review proposed change"), "{text}");
+        // Depth: 3/4 setback + 1/4 back + 30 bowl + two 1/2 clearances + 3/4 frame.
+        assert!(text.contains("48 in x 34 1/2 in x 32 3/4 in"), "{text}");
+        assert!(
+            text.contains("24 in from left / 16 1/2 in from rear"),
+            "{text}"
+        );
+        assert_eq!(a.session.project, before);
+        // Existing collision/readiness checks still apply: sizing is never approval to build.
+        click(&ctx, &mut a, size, "preview.cancel");
+        assert_eq!(a.session.project, before);
+    }
+}

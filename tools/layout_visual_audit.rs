@@ -91,6 +91,24 @@ fn app(name: &str) -> DesignerApp {
         r.length = cabinet_designer::measure::Length::whole(120);
         p.rooms[0].runs = vec![r];
         p
+    } else if name == "sink-review" {
+        use cabinet_designer::{defaults, measure::Length, model::*};
+        let mut p = defaults::empty_project();
+        let mut run = Run::new("Existing sink study", RunKind::Wall);
+        run.id = "wall".into();
+        run.length = Length::whole(120);
+        let mut cabinet = Cabinet::preset(CabinetKind::Base, "Saved sink base");
+        cabinet.id = "sink-base".into();
+        cabinet.width = Length::whole(36);
+        cabinet.depth = Length::whole(24);
+        let mut sink = defaults::example_sink(Length::whole(40), Length::whole(48));
+        sink.center_x = Length::whole(18);
+        sink.depth = Length::whole(32);
+        sink.bowl_front_back = Some(Length::whole(30));
+        cabinet.sinks.push(sink);
+        run.cabinets.push(cabinet);
+        p.rooms[0].runs = vec![run];
+        p
     } else if name == "crown" {
         crown_fixture()
     } else if name == "bookcase" {
@@ -858,6 +876,11 @@ fn main() -> eframe::Result {
             shot("deep-project-menu"),
             click("project.details"),
             shot("deep-project-details"),
+            Step::Load("sink-review"),
+            click("drawing.sink-base"),
+            click("sink.propose"),
+            shot("deep-sink-proposal"),
+            click("preview.cancel"),
         ]
         .into();
     }

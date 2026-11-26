@@ -1,6 +1,65 @@
 //! Existing sink installation records, separate from everyday basin dimensions.
 use super::*;
 impl DesignerApp {
+    /// Preserve the existing deliberate width/depth proposal; the caller opens review.
+    pub(super) fn sink_size_preview(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Project,
+        cabinet: &mut Cabinet,
+    ) -> bool {
+        if cabinet.sinks.is_empty()
+            || !self.button(ui, "sink.propose", "Preview cabinet size for sinks")
+        {
+            return false;
+        }
+        if cabinet.sinks.iter().any(|sink| {
+            sink.minimum_cabinet.is_none()
+                || sink.bowl_width.is_none()
+                || sink.bowl_front_back.is_none()
+                || sink.bowl_depth.is_none()
+        }) {
+            self.status = "Enter manufacturer minimum and bowl width, front-to-back and depth before requesting a sink proposal.".into();
+            return false;
+        }
+        let Some(profile) = project.profile(cabinet) else {
+            self.status = "Choose a construction method before sizing the sink cabinet.".into();
+            return false;
+        };
+        let before = cabinet.clone();
+        let back_t = project
+            .material(&profile.back_material)
+            .map_or(l("1/4"), |m| m.thickness);
+        let frame_t = project
+            .material(&profile.frame_material)
+            .map_or(l("3/4"), |m| m.thickness);
+        let inner_back = profile.back_setback + back_t;
+        let centered_y = cabinet.sinks.len() == 1 && cabinet.sinks[0].center_y == cabinet.depth / 2;
+        cabinet.width = cabinet
+            .width
+            .max(crate::planning::sink_cabinet_width(project, cabinet));
+        let required_depth = cabinet
+            .sinks
+            .iter()
+            .map(|sink| {
+                let bowl_depth = sink.bowl_front_back.expect("checked above");
+                let clear_depth = inner_back + bowl_depth + sink.clearance * 2 + frame_t;
+                let positioned_front = if centered_y {
+                    clear_depth
+                } else {
+                    sink.center_y + bowl_depth / 2 + sink.clearance + frame_t
+                };
+                clear_depth.max(positioned_front)
+            })
+            .max()
+            .unwrap_or(cabinet.depth);
+        cabinet.depth = cabinet.depth.max(required_depth);
+        crate::planning::sync_sink_positions(cabinet, &before);
+        if centered_y {
+            cabinet.sinks[0].center_y = (inner_back + cabinet.depth - frame_t) / 2;
+        }
+        true
+    }
     pub(super) fn sink_installation_settings(
         &mut self,
         ui: &mut egui::Ui,
