@@ -108,3 +108,7 @@ The project-name menu (beside Cabinet Designer) contains **Project name & curren
 **Wall fit** summarizes free width for the selected Bases/Uppers band and retains the detailed width breakdown. Use **Fitting settings** for fillers and the right-end fitting allowance; click the elevation's empty areas to add objects. **Wall settings** groups fitting, counter/upper heights, default independent kick plates and advanced room placement. Upper-height explanations use that wall's local ceiling override when set.
 
 **View all sides & parts** uses the same cabinet editor as Design. **Back to task** restores your previous workspace. Custom layout names fronts by type and position; Remove front removes only that front. A visible front height and the opening behind it are alternate sizing references. Shelf underside heights measure from the cabinet-box bottom, excluding the kick plate. Sink mounting, apron, supports and plumbing records are under **Sink installation details**.
+
+Sink installation checks follow the current measurements and installation records. Changing relevant bowl, plumbing, support or cabinet-interior inputs clears affected checkboxes while retaining the entered facts. Check the updated instructions and deliberately check them again. Preview cabinet size for sinks remains a suggestion, with the same Apply/Cancel review and fit checks.
+
+If a review becomes outdated after the project or recorded work changes, Cancel it and generate a fresh review. Applying an outdated review is disabled; the accepted design and recorded work remain intact.

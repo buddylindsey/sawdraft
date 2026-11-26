@@ -1948,7 +1948,7 @@ Follow the user's request for another practical pass over TICKET-026. Inspect le
 
 ## TICKET-028: Keep sink installation verification tied to the current inputs
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-26
 
 ### Problem Statement
@@ -1998,11 +1998,14 @@ New sink-sizing rules, manufacturer catalogs, load certification, new joinery, a
 
 This is the architect's highest-priority finding. Collision checks already run; the defect is stale approval. Reuse the existing physical-work decision that design undo cannot erase recorded work. The exact internal input-comparison representation is an implementation detail; a persistence-format change is not required.
 
+
+**Completion (2026-11-26):** Centralized installation/apron/support basis comparison after geometry preparation, including transferred sink identities and relevant interior/material/slide inputs. Transient Session/revision-bound check requests support deliberate re-verification; entered facts remain intact and external handles preserve unrelated approvals. Implementation `e28115d`, review corrections `7c107be`. Final verification: 337 all-feature tests, 229 headless tests, formatting, strict all-target/all-feature Clippy, rebuilt release/native smoke, and eight native states at each supported size. Independent Standards and Spec reviews and fix follow-ups have no remaining actionable findings. Evidence and limits: docs/ARCHITECTURE_QA.md.
+
 ---
 
 ## TICKET-029: Bind change previews and derived reports to accepted Session state
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-26
 
 ### Problem Statement
@@ -2052,11 +2055,14 @@ Concurrent collaboration, networking, background editing, persistent transaction
 
 The architect identified a latent shared-API contract weakness; ordinary GUI editing is already restricted during review. Revision binding and Session ownership are one coherent safeguard. This ticket does not claim a reproduced ordinary-click data-loss bug.
 
+
+**Completion (2026-11-26):** Made accepted Session and prepared candidate state read-only to callers; bound previews/checks to an ephemeral Session identity and accepted revision. Stale application is atomic, UI explains regeneration, and scoped/full report caches distinguish matching-ID/revision Session replacements. Implementation `e28115d`, review corrections `7c107be`. Final verification: 337 all-feature tests, 229 headless tests, formatting, strict all-target/all-feature Clippy, rebuilt release/native smoke, and eight native states at each supported size. Independent Standards and Spec reviews and fix follow-ups have no remaining actionable findings. Evidence and limits: docs/ARCHITECTURE_QA.md.
+
 ---
 
 ## TICKET-030: Give candidate preparation one deterministic finalization owner
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-26
 
 ### Problem Statement
@@ -2107,11 +2113,14 @@ A new assembly framework, plugin system, new crates/frameworks, new rendering en
 
 This is bounded architecture work, not evidence that existing dimensions are wrong. Preserve the current calculation/report/persistence strengths. The final exact ordering must be derived from the existing feature dependencies and recorded during implementation rather than guessed in this specification. Reuse the completed architect analysis; seek a focused follow-up only if implementation exposes a new consequential boundary decision.
 
+
+**Completion (2026-11-26):** Established one application preparation owner calling geometry-only helpers in documented order. Contextual layout, bookcase and crown wrappers retain local validation; bookcase groups are excluded from duplicate ordinary group resizing. Added operation/direct-draft parity, output/idempotence and failure-atomicity checks. Implementation `e28115d`, review corrections `7c107be`. Final verification: 337 all-feature tests, 229 headless tests, formatting, strict all-target/all-feature Clippy, rebuilt release/native smoke, and eight native states at each supported size. Independent Standards and Spec reviews and fix follow-ups have no remaining actionable findings. Evidence and limits: docs/ARCHITECTURE_QA.md.
+
 ---
 
 ## TICKET-031: Move the existing sink sizing proposal into shared planning operations
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-26
 
 ### Problem Statement
@@ -2159,3 +2168,6 @@ New sink-sizing mathematics, automatic cabinet placement, new multi-sink fitting
 ### Further Notes
 
 Recommended implementation priority is TICKET-028, TICKET-029, TICKET-030, then TICKET-031. This is a priority sequence, not an invented technical dependency. The tickets touch shared application/planning contracts; implement them sequentially or coordinate ownership explicitly. This specification publishes work only; it does not authorize treating unimplemented tickets as complete.
+
+
+**Completion (2026-11-26):** Extracted the existing grow-only width/depth/center proposal into pure planning operations with explanations. The compact GUI delegates to that proposal and the standard review, preserving worked measurements, custom positioning, valid apply/undo and blocked invalid fixtures. Implementation `e28115d`, review corrections `7c107be`. Final verification: 337 all-feature tests, 229 headless tests, formatting, strict all-target/all-feature Clippy, rebuilt release/native smoke, and eight native states at each supported size. Independent Standards and Spec reviews and fix follow-ups have no remaining actionable findings. Evidence and limits: docs/ARCHITECTURE_QA.md.
