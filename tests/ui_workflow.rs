@@ -651,6 +651,29 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
     {
         click(ctx, app, "cabinet.fitting");
     }
+    if matches!(
+        key,
+        "run.upper_auto"
+            | "run.upper_stack"
+            | "run.auto_upper_height"
+            | "run.counter"
+            | "run.top"
+            | "run.upper_gap"
+            | "run.ceiling_allowance"
+    ) && !app.widget_rects.contains_key(key)
+    {
+        click(ctx, app, "wall.heights");
+    }
+    if key == "run.upper_stack" && !app.widget_rects.contains_key(key) {
+        click(ctx, app, "wall.upper_construction");
+    }
+    if matches!(
+        key,
+        "run.platform_height" | "run.toe" | "run.support_spacing"
+    ) && !app.widget_rects.contains_key(key)
+    {
+        click(ctx, app, "wall.bases");
+    }
     // Let newly opened/closed windows finish positioning before locating a real pointer target.
     for _ in 0..4 {
         frame(ctx, app, vec![]);

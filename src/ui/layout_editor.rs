@@ -1,135 +1,6 @@
 use super::*;
 
 impl DesignerApp {
-    /// Run tools use the same gaps/constraints as placement and reports.
-    pub(super) fn layout_tools(&mut self, ui: &mut egui::Ui, project: &mut Project) {
-        let run_id = self.run_id.clone();
-        let Some((room, run)) = crate::layout::run(project, &run_id) else {
-            ui.label("Add or select a straight run to begin.");
-            return;
-        };
-        let run_name = run.name.clone();
-        let run_length = run.length;
-        let z = if self.layout_band_upper {
-            run.counter_height + run.upper_gap
-        } else {
-            Length::ZERO
-        };
-        let height = if self.layout_band_upper {
-            run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
-        } else {
-            run.base_cabinet_height()
-        };
-        ui.horizontal_wrapped(|ui| {
-            ui.strong(run_name);
-            let response = ui.checkbox(&mut self.snap_enabled, "Snap");
-            self.remember("layout.snap", &response);
-            ui.checkbox(&mut self.layout_band_upper, "Upper area");
-            if run.kind == RunKind::Island {
-                for (row, label) in [(0u8, "Face 1"), (1u8, "Face 2")] {
-                    let response = ui.selectable_value(&mut self.face, row, label);
-                    self.remember(format!("layout.row.{row}"), &response);
-                }
-            } else {
-                self.face = 0;
-            }
-        });
-        let row = self.face;
-        let gaps = crate::layout::gaps(project, &run_id, row, z, height);
-        let free = gaps
-            .iter()
-            .map(|g| g.end - g.start)
-            .fold(Length::ZERO, |a, b| a + b);
-        ui.label(format!(
-            "{} · reserved / occupied {} of {} · free {}",
-            if self.layout_band_upper {
-                "Upper area"
-            } else {
-                "Lower area"
-            },
-            self.dimension(run_length - free),
-            self.dimension(run_length),
-            self.dimension(free)
-        ));
-        self.layout_gaps = gaps.clone();
-        if let Some(selected) = self.selected_gap.clone() {
-            self.selected_gap = gaps
-                .iter()
-                .find(|g| {
-                    g.run_id == selected.run_id
-                        && g.row == selected.row
-                        && g.z == selected.z
-                        && g.start == selected.start
-                        && g.end == selected.end
-                })
-                .cloned();
-        }
-        ui.horizontal_wrapped(|ui| {
-            let menu = ui.menu_button("Choose empty space", |ui| {
-                for (index, gap) in gaps.iter().enumerate() {
-                    let r = ui.button(format!(
-                        "{} wide at {}",
-                        self.dimension(gap.end - gap.start),
-                        self.dimension(gap.start)
-                    ));
-                    self.remember(format!("layout.gap.{index}"), &r);
-                    if r.clicked() {
-                        self.select(crate::drawing::gap_id(gap));
-                        ui.close();
-                    }
-                }
-            });
-            self.remember("layout.empty_menu", &menu.response);
-            if let Some(gap) = self.selected_gap.clone() {
-                if self.button(ui, "layout.add_here", "Add here") {
-                    let id = crate::drawing::gap_id(&gap);
-                    if self.selected != id {
-                        self.select(id);
-                    }
-                    self.show_details = Some(true);
-                }
-            } else {
-                ui.label("Click an empty area in the drawing to add something there.");
-            }
-        });
-        ui.collapsing("Advanced arrangement", |ui| {
-            if let Some(gap) = self.selected_gap.clone() {
-                for (key, label, custom) in [
-                    ("standard", "Suggest standard cabinets", false),
-                    ("custom", "Suggest custom fit", true),
-                ] {
-                    if self.button(ui, &format!("layout.gap.{key}"), label) {
-                        match crate::layout::suggest_gap(project, &gap, custom) {
-                            Ok(next) => self.proposal(next, true),
-                            Err(e) => self.status = e,
-                        }
-                    }
-                }
-                if self.button(ui, "layout.gap.close", "Close this empty space") {
-                    match crate::layout::close_gap(project, &gap) {
-                        Ok(next) => self.proposal(next, true),
-                        Err(e) => self.status = e,
-                    }
-                }
-            }
-            if self.button(ui, "layout.builtin.add", "Add floor-to-ceiling built-in") {
-                match crate::layout::add_built_in(project, &run_id) {
-                    Ok(next) => {
-                        if let Some((_, r)) = crate::layout::run(&next, &run_id)
-                            && let Some(g) = r.built_ins.last()
-                        {
-                            self.selected = g.id.clone();
-                            self.cabinet_id = None;
-                            self.workspace = Workspace::Elevation;
-                        }
-                        self.proposal(next, true);
-                    }
-                    Err(e) => self.status = e,
-                }
-            }
-        });
-    }
-
     /// Properties for selectable appliance openings and built-in planning groups.
     pub(super) fn layout_properties(&mut self, ui: &mut egui::Ui, project: &mut Project) -> bool {
         let selected = self.selected.clone();
@@ -480,19 +351,24 @@ impl DesignerApp {
                     .map(|o| (o.id.clone(), o.name.clone())),
             )
             .collect();
-        ui.collapsing("Align edges", |ui| {
-            egui::ComboBox::from_id_salt("layout.alignment.target")
-                .selected_text(if self.alignment_target.is_empty() {
-                    "Choose reference"
-                } else {
-                    &self.alignment_target
-                })
+        let align = ui.collapsing("Align edges", |ui| {
+            let chooser = egui::ComboBox::from_id_salt("layout.alignment.target")
+                .width((ui.available_width() - 8.).max(100.))
+                .truncate()
+                .selected_text(
+                    targets
+                        .iter()
+                        .find(|(id, _)| id == &self.alignment_target)
+                        .map(|(_, name)| name.as_str())
+                        .unwrap_or("Choose cabinet or appliance"),
+                )
                 .show_ui(ui, |ui| {
                     for (id, name) in &targets {
                         let r = ui.selectable_value(&mut self.alignment_target, id.clone(), name);
                         self.remember(format!("layout.alignment.target.{id}"), &r);
                     }
                 });
+            self.remember("layout.alignment.target", &chooser.response);
             for (align, label) in [
                 (Alignment::Left, "Align left"),
                 (Alignment::Center, "Align center"),
@@ -511,6 +387,7 @@ impl DesignerApp {
                 }
             }
         });
+        self.remember("cabinet.alignment", &align.header_response);
         let _ = run_id;
     }
 

@@ -1924,3 +1924,18 @@ Implement the user-approved native usability review without another product rede
 - Verify actual input workflows at 1600x1000 and 1000x700, including adding a 30-inch cabinet, editing drawers/construction, deletion/refill, setup/materials/prices and report navigation. Assert navigation does not mutate project facts or quantities. Run affected/full regression checks, strict lint/headless/release builds and independent review before completion. Record visual evidence and update user/style guidance for the final controls.
 
 Completion: implemented in 19090ea with review correction fa335a0 and final inspector/control-ID fixes 92d0d26. All 309 tests pass; strict Clippy, formatting, headless compilation and release/native builds pass. The actual native walkthrough completed 21 scenarios at both supported sizes; the rebuilt executable was launched and inspected. Both independent review axes cleared the implementation/follow-ups. See docs/SIMPLE_DESIGN_QA.md for scope, evidence and limits.
+
+## TICKET-027: Finish the deeper usability cleanup
+
+**Status:** in-progress
+**Created:** 2026-11-26
+
+Follow the user's request for another practical pass over TICKET-026. Inspect less obvious paths and fix concrete remaining leftovers while preserving the three destinations, exact project operations, source formats, independent bases and construction readiness.
+
+- Replace the old gap-management controls under Wall fit with a compact measured/occupied/free summary and explicit fitting settings; keep island face switching and the detailed width breakdown. Remove obsolete gap chooser/suggest/close panels; retain click-to-fill, contextual numeric positioning and existing saved built-in records and engine operations.
+- Group Wall settings by wall fitting, cabinet/counter/upper heights, default independent kick plates and advanced room placement. Make the dimension references explicit; displayed ceiling calculations must use the actual effective local ceiling. Preserve all saved settings and fitting safeguards.
+- Use the same compact cabinet editor during all-side inspection; remove the old duplicate full editor, redundant inspection action, assembly-sequence and source-specification footer from ordinary paths. Preserve named part/drawer inspection, machining details and return-to-task context. Source JSON remains under explicit project Advanced tools.
+- Give custom drawer/door/shelf controls useful type/position names, explicit shelf measurement references, readable Remove actions and explanations for mutually exclusive front/opening heights. Keep custom layouts and exact dimensions intact.
+- Show human object/material/product names after choosing alignment references, clearances, enclosure/sink support materials and stock. Remove Option/debug-value and cents/unit formatting from drawer details. Do not add a material/species catalog or alter construction assumptions.
+- Avoid a dropdown for one available shared construction method. Keep custom construction and genuine choices accessible. Provide an obvious project-name/currency route; make global build-check scope explicit.
+- Exercise affected native paths at 1600x1000 and 1000x700, add meaningful input/navigation/source-preservation regressions, inspect the rendered screens, run full tests/lint/headless/release and independent review. Keep task scope limited to existing UI contracts.

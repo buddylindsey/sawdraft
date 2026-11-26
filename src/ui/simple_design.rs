@@ -114,6 +114,9 @@ impl DesignerApp {
         }
         ui.horizontal_wrapped(|ui| {
             if let Some((room, run)) = layout::run(project, &self.run_id) {
+                if run.kind != RunKind::Island {
+                    self.face = 0;
+                }
                 let inherited = room.ceiling;
                 let run_id = run.id.clone();
                 let mut length = run.length;
@@ -491,7 +494,9 @@ impl DesignerApp {
             *target = cabinet.clone();
         }
         self.crown_editor(ui, project, &id);
-        if self.button(ui, "cabinet.inspect", "View all sides & parts") {
+        if self.detail_return.is_none()
+            && self.button(ui, "cabinet.inspect", "View all sides & parts")
+        {
             self.open_detail(id.clone());
         }
         let position = ui.collapsing("Position", |ui| {
@@ -519,6 +524,10 @@ impl DesignerApp {
         if let Some(c) = project.cabinet_mut(&id) {
             self.cabinet_construction(ui, c, &profiles, &hardware, profile);
             self.cabinet_arrangement(ui, c, &hardware);
+        }
+        let materials = project.materials.clone();
+        if let Some(c) = project.cabinet_mut(&id) {
+            self.sink_installation_settings(ui, c, &materials);
         }
         self.base_properties(ui, project, &id);
         if matches!(cabinet.kind, CabinetKind::Base | CabinetKind::Upper) {
@@ -955,5 +964,50 @@ impl DesignerApp {
             false,
             self.walnut_texture.as_ref(),
         );
+    }
+}
+
+impl DesignerApp {
+    pub(super) fn simple_wall_fit(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        let Some((room, run)) = layout::run(project, &self.run_id) else {
+            return;
+        };
+        let run_id = run.id.clone();
+        let z = if self.layout_band_upper {
+            run.counter_height + run.upper_gap
+        } else {
+            Length::ZERO
+        };
+        let height = if self.layout_band_upper {
+            run.effective_ceiling(room.ceiling) - z - run.ceiling_allowance
+        } else {
+            run.base_cabinet_height()
+        };
+        let free = layout::gaps(project, &run.id, self.face, z, height)
+            .iter()
+            .map(|g| g.end - g.start)
+            .fold(Length::ZERO, |a, b| a + b);
+        ui.horizontal_wrapped(|ui| {
+            for (upper, label) in [(false, "Bases"), (true, "Uppers")] {
+                let r = ui.selectable_value(&mut self.layout_band_upper, upper, label);
+                self.remember(format!("fit.band.{upper}"), &r);
+            }
+            if run.kind == RunKind::Island {
+                for (row, label) in [(0, "Front"), (1, "Back")] {
+                    let r = ui.selectable_value(&mut self.face, row, label);
+                    self.remember(format!("layout.row.{row}"), &r);
+                }
+            }
+            ui.label(format!(
+                "{} free of {}",
+                self.dimension(free),
+                self.dimension(run.length)
+            ));
+            if self.button(ui, "fit.settings", "Fitting settings") {
+                self.select(run_id.clone());
+                self.show_details = Some(true);
+            }
+        });
+        self.run_width_chain(ui, project);
     }
 }

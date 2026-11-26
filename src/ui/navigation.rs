@@ -166,9 +166,9 @@ impl DesignerApp {
                     let mut project_label = project.name.clone();
                     let mut short: String = project.name.chars().take(32).collect();
                     let max_name_width = if ctx.content_rect().width() < 1200. {
-                        75.
+                        60.
                     } else {
-                        210.
+                        195.
                     };
                     let font = egui::TextStyle::Button.resolve(ui.style());
                     ui.fonts_mut(|fonts| {
@@ -182,78 +182,95 @@ impl DesignerApp {
                             project_label = format!("{short}…");
                         }
                     });
-                    let (menu, _) = egui::containers::menu::MenuButton::new(project_label)
-                        .config(
-                            egui::containers::menu::MenuConfig::new()
-                                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
-                        )
-                        .ui(ui, |ui| {
-                            if self.button(ui, "new", "New project") {
-                                self.request_replace(ReplaceAction::New);
-                                ui.close();
-                            }
-                            if self.button(ui, "open", "Open project…") {
-                                if let Some(path) = rfd::FileDialog::new()
-                                    .add_filter("Cabinet JSON", &["json"])
-                                    .pick_file()
+                    let (menu, _) =
+                        egui::containers::menu::MenuButton::new(format!("{project_label}   "))
+                            .config(
+                                egui::containers::menu::MenuConfig::new()
+                                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+                            )
+                            .ui(ui, |ui| {
+                                if self.button(ui, "new", "New project") {
+                                    self.request_replace(ReplaceAction::New);
+                                    ui.close();
+                                }
+                                if self.button(ui, "open", "Open project…") {
+                                    if let Some(path) = rfd::FileDialog::new()
+                                        .add_filter("Cabinet JSON", &["json"])
+                                        .pick_file()
+                                    {
+                                        self.request_replace(ReplaceAction::Open(path));
+                                    }
+                                    ui.close();
+                                }
+                                if self.button(ui, "save_as", "Save as…") {
+                                    self.save_requested = Some(true);
+                                    ui.close();
+                                }
+                                ui.separator();
+                                if self.button(ui, "project.details", "Project name & currency…")
                                 {
-                                    self.request_replace(ReplaceAction::Open(path));
+                                    self.project_info_open = true;
+                                    ui.close();
                                 }
-                                ui.close();
-                            }
-                            if self.button(ui, "save_as", "Save as…") {
-                                self.save_requested = Some(true);
-                                ui.close();
-                            }
-                            ui.separator();
-                            if self.button(ui, "settings.project", "Materials & hardware") {
-                                self.project_setup_open = true;
-                                ui.close();
-                            }
-                            let old = self.units;
-                            ui.horizontal(|ui| {
-                                ui.label("Display");
-                                let r = ui.selectable_value(
-                                    &mut self.units,
-                                    DisplayUnits::Inches,
-                                    "Inches",
-                                );
-                                self.remember("units.Inches", &r);
-                                let r = ui.selectable_value(
-                                    &mut self.units,
-                                    DisplayUnits::Millimeters,
-                                    "mm",
-                                );
-                                self.remember("units.Millimeters", &r);
+                                if self.button(ui, "settings.project", "Materials & hardware") {
+                                    self.project_setup_open = true;
+                                    ui.close();
+                                }
+                                let old = self.units;
+                                ui.horizontal(|ui| {
+                                    ui.label("Display");
+                                    let r = ui.selectable_value(
+                                        &mut self.units,
+                                        DisplayUnits::Inches,
+                                        "Inches",
+                                    );
+                                    self.remember("units.Inches", &r);
+                                    let r = ui.selectable_value(
+                                        &mut self.units,
+                                        DisplayUnits::Millimeters,
+                                        "mm",
+                                    );
+                                    self.remember("units.Millimeters", &r);
+                                });
+                                if old != self.units {
+                                    self.clear_input_drafts();
+                                }
+                                let tools = ui.collapsing("Advanced tools", |ui| {
+                                    if self.button(ui, "import", "Import JSON…") {
+                                        self.import_open = true;
+                                        ui.close();
+                                    }
+                                    if self.button(ui, "source", "Source JSON…") {
+                                        self.advanced_text = serde_json::to_string_pretty(project)
+                                            .unwrap_or_default();
+                                        self.advanced_open = true;
+                                        ui.close();
+                                    }
+                                    if self.button(ui, "management.open", "Recorded supply & work")
+                                    {
+                                        self.destination = Destination::Progress;
+                                        self.show_details = Some(false);
+                                        ui.close();
+                                    }
+                                    let mut house = self.show_house.unwrap_or(false);
+                                    let r = ui.checkbox(&mut house, "Project navigator");
+                                    self.remember("panels.house", &r);
+                                    if r.changed() {
+                                        self.show_house = Some(house);
+                                    }
+                                });
+                                self.remember("tools.advanced", &tools.header_response);
                             });
-                            if old != self.units {
-                                self.clear_input_drafts();
-                            }
-                            let tools = ui.collapsing("Advanced tools", |ui| {
-                                if self.button(ui, "import", "Import JSON…") {
-                                    self.import_open = true;
-                                    ui.close();
-                                }
-                                if self.button(ui, "source", "Source JSON…") {
-                                    self.advanced_text =
-                                        serde_json::to_string_pretty(project).unwrap_or_default();
-                                    self.advanced_open = true;
-                                    ui.close();
-                                }
-                                if self.button(ui, "management.open", "Recorded supply & work") {
-                                    self.destination = Destination::Progress;
-                                    self.show_details = Some(false);
-                                    ui.close();
-                                }
-                                let mut house = self.show_house.unwrap_or(false);
-                                let r = ui.checkbox(&mut house, "Project navigator");
-                                self.remember("panels.house", &r);
-                                if r.changed() {
-                                    self.show_house = Some(house);
-                                }
-                            });
-                            self.remember("tools.advanced", &tools.header_response);
-                        });
+                    let center = menu.rect.right_center() - Vec2::new(10., 0.);
+                    ui.painter().add(egui::Shape::convex_polygon(
+                        vec![
+                            center + Vec2::new(-4., -2.),
+                            center + Vec2::new(4., -2.),
+                            center + Vec2::new(0., 3.),
+                        ],
+                        appearance::INK,
+                        Stroke::NONE,
+                    ));
                     self.remember("file.menu", &menu);
                     menu.on_hover_text(&project.name);
                     let tabs_width = if ctx.content_rect().width() < 1200. {
@@ -411,7 +428,7 @@ impl DesignerApp {
                 groups.entry((severity,self.object_name(&issue_owner_for(&self.session.project,&issue.entity_id)),issue_owner_for(&self.session.project,&issue.entity_id),issue.field.clone(),issue.message.clone())).or_default().push(issue.clone());
             }
             ui.horizontal_wrapped(|ui|{
-                ui.strong(format!("Before building · {} items to check",groups.len()));
+                ui.strong(format!("Whole project · {} build checks",groups.len()));
                 let r=ui.checkbox(&mut self.show_checks,"Show details");self.remember("checks.toggle",&r);
                 if !self.field_errors.is_empty(){ui.colored_label(Color32::from_rgb(170,45,25),"Last edit rejected — accepted design unchanged. Correct the marked field.");}
                 else{ui.label(&self.status);}

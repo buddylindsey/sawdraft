@@ -63,7 +63,8 @@ impl DesignerApp {
         hardware: &[Hardware],
     ) {
         let arrangement=ui.collapsing("Custom layout",|ui| {
-                ui.small("Arrange doors, drawers and shelves. Blank heights share the remaining space equally; drawer boxes have separate sizes.");
+                ui.small("Columns sit side by side; fronts are listed top to bottom. Blank widths/heights share the remaining space.");
+                ui.small("Choose one height reference: entering a front height clears its opening height, and vice versa. Drawer boxes have separate sizes.");
                 if self.button(ui, "section.add", "+ Side-by-side section") {
                     cab.sections.push(Section {
                         id: new_id("section"),
@@ -74,14 +75,14 @@ impl DesignerApp {
                 }
                 let mut remove_section = None;
                 for (si, section) in cab.sections.iter_mut().enumerate() {
-                    egui::CollapsingHeader::new(format!("Section {}", si + 1))
+                    egui::CollapsingHeader::new(format!("Column {}", si + 1))
                         .id_salt(&section.id)
                         .default_open(si == 0)
                         .show(ui, |ui| {
                             self.optional_length(
                                 ui,
                                 &format!("section.{si}.width"),
-                                "Clear section opening",
+                                "Inside column width",
                                 &mut section.width,
                             );
                             ui.horizontal_wrapped(|ui| {
@@ -97,7 +98,11 @@ impl DesignerApp {
                                 let prefix = format!("front.{si}.{fi}");
                                 ui.group(|ui| {
                                     ui.horizontal_wrapped(|ui| {
-                                        ui.strong(format!("Front {}", fi + 1));
+                                        ui.strong(format!("{} {}",front_kind_name(front.kind),fi+1));
+                                        if self.button(ui,&format!("front.{}.remove",front.id),"Remove front") {remove_front=Some(fi);}
+                                    });
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.label("Front type");
                                         egui::ComboBox::from_id_salt(&prefix)
                                             .selected_text(front_kind_name(front.kind))
                                             .show_ui(ui, |ui| {
@@ -116,15 +121,12 @@ impl DesignerApp {
                                                     );
                                                 }
                                             });
-                                        if ui.small_button("×").clicked() {
-                                            remove_front = Some(fi);
-                                        }
                                     });
                                     let before = front.height;
                                     self.optional_length(
                                         ui,
                                         &format!("{prefix}.height"),
-                                        "Lock visible front height",
+                                        "Visible front height",
                                         &mut front.height,
                                     );
                                     if before != front.height && front.height.is_some() {
@@ -135,7 +137,7 @@ impl DesignerApp {
                                     self.optional_length(
                                         ui,
                                         &format!("{prefix}.opening_height"),
-                                        "Lock clear opening height",
+                                        "Opening behind the front",
                                         &mut front.opening_height,
                                     );
                                     if before != front.opening_height
@@ -148,13 +150,13 @@ impl DesignerApp {
                                         self.optional_length(
                                             ui,
                                             &format!("{prefix}.box_height"),
-                                            "Box height override",
+                                            "Drawer box height",
                                             &mut front.drawer_height,
                                         );
                                         self.optional_length(
                                             ui,
                                             &format!("{prefix}.box_depth"),
-                                            "Box depth override",
+                                            "Drawer box depth",
                                             &mut front.drawer_depth,
                                         );
                                     }
@@ -217,6 +219,7 @@ impl DesignerApp {
                                     depth: (cab.depth - l("2")).max(l("1")),
                                 });
                             }
+                            if !section.shelves.is_empty() {ui.small("Shelf heights are measured from the bottom of the cabinet box, excluding the kick plate.");}
                             let mut remove_shelf = None;
                             for (hi, shelf) in section.shelves.iter_mut().enumerate() {
                                 ui.group(|ui| {
@@ -236,14 +239,12 @@ impl DesignerApp {
                                                     "Fixed · jointed",
                                                 );
                                             });
-                                        if ui.small_button("×").clicked() {
-                                            remove_shelf = Some(hi);
-                                        }
+                                        if self.button(ui,&format!("shelf.{}.remove",shelf.id),"Remove shelf") {remove_shelf=Some(hi);}
                                     });
                                     self.length(
                                         ui,
                                         &format!("shelf.{si}.{hi}.z"),
-                                        "Elevation",
+                                        "Shelf underside above box bottom",
                                         &mut shelf.elevation,
                                     );
                                     self.length(
@@ -257,7 +258,7 @@ impl DesignerApp {
                             if let Some(i) = remove_shelf {
                                 section.shelves.remove(i);
                             }
-                            if self.button(ui, &format!("section.{si}.remove"), "Remove section") {
+                            if self.button(ui, &format!("section.{si}.remove"), "Remove column") {
                                 remove_section = Some(si);
                             }
                         });
@@ -277,6 +278,9 @@ impl DesignerApp {
         profile: Option<ConstructionProfile>,
     ) {
         let construction=ui.collapsing("Construction & hardware", |ui| {
+                    if profiles.len()==1 && profiles[0].id==cab.profile_id {
+                        ui.label(if cab.profile_override.is_some(){"Custom settings for this cabinet"}else{"Construction method"});ui.strong(&profiles[0].name);
+                    } else {
                     let previous_profile=cab.profile_id.clone();
                     let method=egui::ComboBox::from_id_salt("profile").width((ui.available_width()-8.).max(100.)).truncate()
                         .selected_text(cab.profile_override.as_ref().map(|p| format!("{} (this cabinet)",p.name)).unwrap_or_else(||profiles.iter().find(|p|p.id==cab.profile_id).map(|p|p.name.clone()).unwrap_or_else(||"Choose construction method".into())))
@@ -287,6 +291,7 @@ impl DesignerApp {
                         });
                     self.remember("cabinet.profile",&method.response);
                     if cab.profile_id!=previous_profile {cab.profile_override=None;}
+                    }
                     choose_hardware(
                         ui,
                         "slide",
@@ -343,6 +348,12 @@ impl DesignerApp {
                         ui.small("Carcass insets are measured inside the frame envelope; scribe extensions remain separate.");
                         ui.small("These changes apply only to this cabinet.");
                     }
+                    ui.collapsing("Exposed sides",|ui| {
+                        surface(ui,"surface_left","Left",&mut cab.surfaces.left);
+                        surface(ui,"surface_right","Right",&mut cab.surfaces.right);
+                        surface(ui,"surface_back","Back",&mut cab.surfaces.back);
+                    });
+                    ui.collapsing("Build notes",|ui| {ui.text_edit_multiline(&mut cab.notes);});
                 });
         self.remember("cabinet.construction", &construction.header_response);
     }

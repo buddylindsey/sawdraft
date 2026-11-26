@@ -94,12 +94,18 @@ impl DesignerApp {
                     "Exact front {} × {}; opening {} × {}",
                     o.front_width, o.front_height, o.width, o.height
                 ));
-                ui.label(format!(
-                    "Exact box width: {:?}; inside width: {:?}; height: {:?}",
-                    o.drawer_outside_width.map(|v| v.to_string()),
-                    o.drawer_inside_width.map(|v| v.to_string()),
-                    o.drawer_box_height.map(|v| v.to_string())
-                ));
+                for (label, value) in [
+                    ("Exact box width", o.drawer_outside_width),
+                    ("Exact inside width", o.drawer_inside_width),
+                    ("Exact box height", o.drawer_box_height),
+                ] {
+                    ui.label(format!(
+                        "{label}: {}",
+                        value
+                            .map(|v| v.to_string())
+                            .unwrap_or_else(|| "Not calculated".into())
+                    ));
+                }
             }
         });
         ui.small("This selected front and its rectangular box are one drawer assembly.");
@@ -257,7 +263,11 @@ impl DesignerApp {
                     .unwrap_or_else(|| "rules unavailable".into()),
                 h.package_quantity,
                 h.price_cents
-                    .map(|c| format!(" · entered cost {} cents/{:?}", c, h.price_unit))
+                    .map(|c| format!(
+                        " · {} / {}",
+                        shopping_view::money(&project.currency, c),
+                        shopping_view::hardware_price_unit(h)
+                    ))
                     .unwrap_or_default()
             ));
             ui.small(format!(
@@ -284,7 +294,11 @@ impl DesignerApp {
                 h.name,
                 h.package_quantity,
                 h.price_cents
-                    .map(|c| format!(" · entered cost {} cents/{:?}", c, h.price_unit))
+                    .map(|c| format!(
+                        " · {} / {}",
+                        shopping_view::money(&project.currency, c),
+                        shopping_view::hardware_price_unit(h)
+                    ))
                     .unwrap_or_default()
             ));
         } else {

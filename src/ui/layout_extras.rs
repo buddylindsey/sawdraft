@@ -59,7 +59,7 @@ impl DesignerApp {
             for (i,panel) in item.enclosure_panels.iter_mut().enumerate(){
                 ui.push_id(&panel.id,|ui|{
                     ui.strong(format!("{:?} enclosure panel",panel.side));
-                    egui::ComboBox::from_id_salt("material").selected_text(&panel.material_id).show_ui(ui,|ui|{for m in materials {ui.selectable_value(&mut panel.material_id,m.id.clone(),&m.name);}});
+                    egui::ComboBox::from_id_salt("material").selected_text(materials.iter().find(|m|m.id==panel.material_id).map(|m|m.name.as_str()).unwrap_or("Choose panel material")).show_ui(ui,|ui|{for m in materials {ui.selectable_value(&mut panel.material_id,m.id.clone(),&m.name);}});
                     for (key,label,value) in [("height","Panel height",&mut panel.height),("depth","Panel depth",&mut panel.depth),("mount","Panel bottom elevation",&mut panel.mount_height)] {self.length(ui,&format!("panel.{}.{}",panel.id,key),label,value);}
                     ui.label("Panel construction/mounting source");ui.text_edit_singleline(&mut panel.source);
                     ui.checkbox(&mut panel.verified,"Panel dimensions and fastening verified");

@@ -99,3 +99,12 @@ Historical supply, partial cuts, assemblies and handoffs remain preserved. **Rec
 Straight runs, islands, supported bases/uppers/tall modules, sinks, self-built rectangular drawers and existing construction/hardware profiles remain available. Countertop design, corners, CNC, 3D, arbitrary joinery and structural certification are outside this workflow. Missing construction/site information stays provisional.
 
 Native cut sizes and maps follow the selected inches/mm display. ≈ marks a presentation approximation: inch fractions are exact where supported, other inches show three decimals, and mm shows two decimals. Calculations, saved lengths and exports retain their existing exact data; confirm any approximation before marking a cut.
+
+
+## Finding the deeper settings
+
+The project-name menu (beside Cabinet Designer) contains **Project name & currency…** and explicit Advanced tools. **Project checks** always covers the whole project, even while a single wall is selected.
+
+**Wall fit** summarizes free width for the selected Bases/Uppers band and retains the detailed width breakdown. Use **Fitting settings** for fillers and the right-end fitting allowance; click the elevation's empty areas to add objects. **Wall settings** groups fitting, counter/upper heights, default independent kick plates and advanced room placement. Upper-height explanations use that wall's local ceiling override when set.
+
+**View all sides & parts** uses the same cabinet editor as Design. **Back to task** restores your previous workspace. Custom layout names fronts by type and position; Remove front removes only that front. A visible front height and the opening behind it are alternate sizing references. Shelf underside heights measure from the cabinet-box bottom, excluding the kick plate. Sink mounting, apron, supports and plumbing records are under **Sink installation details**.

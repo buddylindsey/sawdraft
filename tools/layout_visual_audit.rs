@@ -261,7 +261,8 @@ impl eframe::App for Audit {
                 let pos = self
                     .app
                     .widget_rects
-                    .get("cutting.viewport")
+                    .get("details.viewport")
+                    .or_else(|| self.app.widget_rects.get("cutting.viewport"))
                     .or_else(|| self.app.widget_rects.get("workshop.viewport"))
                     .or_else(|| self.app.widget_rects.get("shopping.viewport"))
                     .unwrap()
@@ -358,7 +359,19 @@ impl eframe::App for Audit {
                     )
                 {
                     "insert.viewport"
-                } else if key.starts_with("cabinet.") || key.starts_with("crown.") {
+                } else if [
+                    "cabinet.",
+                    "crown.",
+                    "wall.",
+                    "run.",
+                    "front.",
+                    "section.",
+                    "sink.",
+                    "layout.alignment.",
+                ]
+                .iter()
+                .any(|prefix| key.starts_with(prefix))
+                {
                     "details.viewport"
                 } else if key.starts_with("cutting.material.") {
                     "cutting.material.viewport"
@@ -369,7 +382,17 @@ impl eframe::App for Audit {
                     && !matches!(key.as_str(), "cabinet.delete" | "cabinet.duplicate")
                     && !key.starts_with("insert.category.")
                     && (key.starts_with("cabinet.")
-                        || key.starts_with("crown.")
+                        || [
+                            "crown.",
+                            "wall.",
+                            "run.",
+                            "front.",
+                            "section.",
+                            "sink.",
+                            "layout.alignment.",
+                        ]
+                        .iter()
+                        .any(|prefix| key.starts_with(prefix))
                         || key.starts_with("insert.")
                         || key.starts_with("material.")
                         || key.starts_with("setup.profile.")
@@ -802,6 +825,39 @@ fn main() -> eframe::Result {
             click("destination.Shopping"),
             click("shopping.review"),
             shot("cleanup-review"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "cleanup-deep") {
+        steps = vec![
+            Step::Load("compact"),
+            click("layout.fit_details"),
+            shot("deep-wall-fit"),
+            click("fit.settings"),
+            shot("deep-wall-settings"),
+            click("wall.heights"),
+            click("run.ceiling_allowance"),
+            Step::Scroll(-300.),
+            shot("deep-wall-heights"),
+            Step::Load("crown"),
+            click("drawing.base"),
+            click("cabinet.inspect"),
+            shot("deep-inspection"),
+            click("detail.back"),
+            Step::Load("compact"),
+            click("drawing.drawers"),
+            click("cabinet.arrangement"),
+            click("front.0.0.height"),
+            shot("deep-custom-layout"),
+            Step::Load("compact"),
+            click("drawing.drawers"),
+            click("cabinet.construction"),
+            shot("deep-construction"),
+            Step::Load("compact"),
+            click("file.menu"),
+            shot("deep-project-menu"),
+            click("project.details"),
+            shot("deep-project-details"),
         ]
         .into();
     }

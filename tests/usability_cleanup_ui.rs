@@ -72,10 +72,18 @@ fn click(ctx: &egui::Context, a: &mut DesignerApp, size: Vec2, key: &str) {
             && !matches!(key, "insert.add" | "insert.cancel" | "insert.choice")
         {
             a.widget_rects.get("insert.viewport")
-        } else if key.starts_with("cabinet.")
+        } else if (key.starts_with("cabinet.")
+            || key.starts_with("wall.")
+            || key.starts_with("run.")
+            || key.starts_with("sink.")
+            || key.starts_with("front.")
+            || key.starts_with("section.")
+            || key.starts_with("layout.alignment."))
             && !matches!(key, "cabinet.delete" | "cabinet.duplicate")
         {
             a.widget_rects.get("details.viewport")
+        } else if key.starts_with("part.") {
+            a.widget_rects.get("workshop.viewport")
         } else {
             None
         }
@@ -334,4 +342,273 @@ fn switching_from_appliances_to_uppers_resets_the_choice_category() {
         assert_eq!(run.cabinets[0].kind, CabinetKind::Upper);
         assert_eq!(run.cabinets[0].mount_height, l("54"));
     }
+}
+
+#[test]
+fn wall_fit_is_compact_and_wall_heights_use_the_local_ceiling() {
+    for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
+        let ctx = egui::Context::default();
+        let mut a = app();
+        a.session.project.rooms[0].runs[0].ceiling_override = Some(l("96"));
+        let before = a.session.project.clone();
+        settle(&ctx, &mut a, size);
+        click(&ctx, &mut a, size, "layout.fit_details");
+        let text = settle(&ctx, &mut a, size);
+        assert!(text.contains("119 1/2 in free of 120 in"), "{text}");
+        assert!(!text.contains("Choose empty space") && !text.contains("Advanced arrangement"));
+        click(&ctx, &mut a, size, "fit.settings");
+        click(&ctx, &mut a, size, "wall.heights");
+        click(&ctx, &mut a, size, "run.ceiling_allowance");
+        let view = a.widget_rects["details.viewport"];
+        frame(
+            &ctx,
+            &mut a,
+            size,
+            vec![
+                Event::PointerMoved(view.center()),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0., -120.),
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+        for _ in 0..18 {
+            settle(&ctx, &mut a, size);
+        }
+        let text = settle(&ctx, &mut a, size);
+        assert!(
+            text.contains("Space for upper boxes & crown: 42 in"),
+            "{text}"
+        );
+        assert_eq!(a.session.project, before);
+    }
+}
+#[test]
+fn all_side_and_part_inspection_share_the_compact_editor_and_return_without_edits() {
+    for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
+        let ctx = egui::Context::default();
+        let mut a = app();
+        let id = add_drawers(&ctx, &mut a, size);
+        let before = a.session.project.clone();
+        click(&ctx, &mut a, size, "cabinet.inspect");
+        let text = settle(&ctx, &mut a, size);
+        assert!(
+            !text.contains("Inspect cabinet")
+                && !text.contains("Assembly sequence")
+                && !text.contains("Source specification")
+        );
+        assert!(!a.widget_rects.contains_key("cabinet.inspect"));
+        assert!(a.widget_rects.contains_key("cabinet.drawer_sizes"));
+        click(&ctx, &mut a, size, "view.Right");
+        click(&ctx, &mut a, size, "detail.back");
+        assert_eq!(a.destination, cabinet_designer::ui::Destination::Design);
+        assert_eq!(a.cabinet_id, Some(id.clone()));
+        click(&ctx, &mut a, size, "destination.Plans");
+        let part = a
+            .session
+            .design
+            .parts
+            .iter()
+            .find(|p| p.cabinet_id == id && p.role == "case-left")
+            .or_else(|| {
+                a.session
+                    .design
+                    .parts
+                    .iter()
+                    .find(|p| p.cabinet_id == id && p.name.contains("left"))
+            })
+            .unwrap()
+            .clone();
+        click(&ctx, &mut a, size, &format!("part.{}", part.id));
+        let text = settle(&ctx, &mut a, size);
+        assert!(
+            text.contains("Part reference:") && text.contains("Material: 3/4 plywood"),
+            "{text}"
+        );
+        assert!(!text.contains("Source specification"));
+        click(&ctx, &mut a, size, "detail.back");
+        assert_eq!(a.destination, cabinet_designer::ui::Destination::Plans);
+        assert_eq!(a.session.project, before);
+    }
+}
+#[test]
+fn custom_fronts_have_useful_names_and_obvious_removal_without_losing_other_ids() {
+    for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
+        let ctx = egui::Context::default();
+        let mut a = app();
+        let id = add_drawers(&ctx, &mut a, size);
+        let fronts = a.session.project.cabinet(&id).unwrap().2.sections[0]
+            .fronts
+            .clone();
+        click(&ctx, &mut a, size, "cabinet.arrangement");
+        click(&ctx, &mut a, size, "section.0.width");
+        assert!(settle(&ctx, &mut a, size).contains("Column 1"));
+        click(&ctx, &mut a, size, "front.0.0.height");
+        let text = settle(&ctx, &mut a, size);
+        assert!(
+            text.contains("Drawer 1") && text.contains("Remove front"),
+            "{text}"
+        );
+        click(
+            &ctx,
+            &mut a,
+            size,
+            &format!("front.{}.remove", fronts[0].id),
+        );
+        let c = a.session.project.cabinet(&id).unwrap().2;
+        assert_eq!(c.sections[0].fronts.len(), 2);
+        assert_eq!(
+            c.sections[0]
+                .fronts
+                .iter()
+                .map(|f| &f.id)
+                .collect::<Vec<_>>(),
+            fronts[1..].iter().map(|f| &f.id).collect::<Vec<_>>()
+        );
+    }
+}
+#[test]
+fn project_rename_is_available_from_shopping_and_a_single_method_is_not_a_fake_choice() {
+    for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
+        let ctx = egui::Context::default();
+        let mut a = app();
+        let id = add_drawers(&ctx, &mut a, size);
+        let before = a.session.project.clone();
+        click(&ctx, &mut a, size, "cabinet.construction");
+        assert!(!a.widget_rects.contains_key("cabinet.profile"));
+        assert!(a.widget_rects.contains_key("profile.override"));
+        click(&ctx, &mut a, size, "destination.Shopping");
+        click(&ctx, &mut a, size, "file.menu");
+        click(&ctx, &mut a, size, "project.details");
+        edit(&ctx, &mut a, size, "project.name", "Laundry cabinets");
+        click(&ctx, &mut a, size, "project.info.close");
+        assert_eq!(a.session.project.name, "Laundry cabinets");
+        assert_eq!(a.destination, cabinet_designer::ui::Destination::Shopping);
+        assert_eq!(a.session.project.rooms, before.rooms);
+        assert!(a.session.project.cabinet(&id).is_some());
+    }
+}
+
+fn with_project(project: Project) -> DesignerApp {
+    let mut a = DesignerApp::new(
+        project,
+        Some(std::env::temp_dir().join(format!("deep-ui-{}.json", uuid::Uuid::new_v4()))),
+    );
+    a.session.path = None;
+    a
+}
+#[test]
+fn alignment_and_clearance_references_show_names_and_navigation_preserves_records() {
+    let size = Vec2::new(1000., 700.);
+    let ctx = egui::Context::default();
+    let mut first = app();
+    let id = add_drawers(&ctx, &mut first, size);
+    let mut p = first.session.project.clone();
+    let mut neighbor = Cabinet::preset(CabinetKind::Base, "Pantry base");
+    neighbor.id = "internal-reference-123".into();
+    neighbor.offset = l("60");
+    neighbor.width = l("30");
+    p.rooms[0].runs[0].cabinets.push(neighbor);
+    p.operating_clearances.push(OperatingClearance {
+        id: "clearance-test".into(),
+        cabinet_id: id.clone(),
+        side: ClearanceSide::Left,
+        adjacent_object_id: Some("internal-reference-123".into()),
+        reserved_width: Length::ZERO,
+        required_gap: Length::ZERO,
+        opening_degrees: None,
+        pull_projection: Length::ZERO,
+        source: String::new(),
+        applicability: String::new(),
+        site_condition: String::new(),
+        verified_input_basis: None,
+    });
+    let mut a = with_project(p);
+    let before = a.session.project.clone();
+    settle(&ctx, &mut a, size);
+    click(&ctx, &mut a, size, &format!("drawing.{id}"));
+    click(&ctx, &mut a, size, "cabinet.more");
+    click(&ctx, &mut a, size, "cabinet.alignment");
+    click(&ctx, &mut a, size, "layout.alignment.target");
+    click(
+        &ctx,
+        &mut a,
+        size,
+        "layout.alignment.target.internal-reference-123",
+    );
+    let text = settle(&ctx, &mut a, size);
+    assert!(
+        text.contains("Pantry base") && !text.contains("internal-reference-123"),
+        "{text}"
+    );
+    click(&ctx, &mut a, size, "cabinet.clearances");
+    let text = settle(&ctx, &mut a, size);
+    assert!(!text.contains("internal-reference-123"), "{text}");
+    assert_eq!(a.session.project, before);
+}
+#[test]
+fn sink_installation_records_remain_reachable_without_a_second_size_editor() {
+    for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
+        let mut p = app().session.project;
+        let mut sink = Cabinet::preset(CabinetKind::Sink, "Kitchen sink");
+        sink.id = "sink".into();
+        sink.width = l("36");
+        let mut basin = defaults::example_sink(l("30"), l("20"));
+        basin.support = Some(SinkSupport {
+            material_id: "ply34".into(),
+            width: l("3"),
+            thickness: l("3/4"),
+            elevation: l("24"),
+            verified: false,
+            notes: "Check maker's support instructions".into(),
+        });
+        sink.sinks.push(basin);
+        p.rooms[0].runs[0].cabinets.push(sink);
+        let ctx = egui::Context::default();
+        let mut a = with_project(p);
+        let before = a.session.project.clone();
+        settle(&ctx, &mut a, size);
+        click(&ctx, &mut a, size, "drawing.sink");
+        click(&ctx, &mut a, size, "cabinet.sink_installation");
+        click(&ctx, &mut a, size, "sink.0.support.width");
+        let text = settle(&ctx, &mut a, size);
+        assert!(text.contains("3/4 plywood"), "{text}");
+        assert!(!text.contains("Source specification"));
+        assert_eq!(a.session.project, before);
+    }
+}
+#[test]
+fn returning_from_an_island_back_face_shows_the_straight_wall_front() {
+    let size = Vec2::new(1000., 700.);
+    let mut p = app().session.project;
+    let mut island = Run::new("Island", RunKind::Island);
+    island.id = "island".into();
+    p.rooms[0].runs.push(island);
+    let ctx = egui::Context::default();
+    let mut a = with_project(p);
+    let before = a.session.project.clone();
+    settle(&ctx, &mut a, size);
+    click(&ctx, &mut a, size, "design.run");
+    click(&ctx, &mut a, size, "run.island");
+    click(&ctx, &mut a, size, "layout.fit_details");
+    click(&ctx, &mut a, size, "layout.row.1");
+    assert!(
+        a.widget_rects
+            .keys()
+            .any(|k| k.starts_with("drawing.gap:island:1:"))
+    );
+    click(&ctx, &mut a, size, "design.run");
+    click(&ctx, &mut a, size, "run.wall");
+    assert!(
+        a.widget_rects
+            .keys()
+            .any(|k| k.starts_with("drawing.gap:wall:0:"))
+    );
+    assert!(
+        !a.widget_rects
+            .keys()
+            .any(|k| k.starts_with("drawing.gap:wall:1:"))
+    );
+    assert_eq!(a.session.project, before);
 }

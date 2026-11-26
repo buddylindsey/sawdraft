@@ -8,7 +8,7 @@ impl DesignerApp {
         if p.cabinet(&id).is_none() {
             return;
         }
-        ui.collapsing("Opening clearance",|ui|{
+        let panel=ui.collapsing("Opening clearance",|ui|{
             ui.small("Closed fit and opening/access are separate. The run’s ½-inch total right reserve is not a universal wall gap. Enter applicable hardware/site evidence.");
             for side in [ClearanceSide::Left,ClearanceSide::Right,ClearanceSide::Front] {
                 let current=p.operating_clearances.iter().position(|r|r.cabinet_id==id&&r.side==side);
@@ -26,10 +26,11 @@ impl DesignerApp {
                         ui.label("Product/front applicability");ui.text_edit_singleline(&mut record.applicability);
                         ui.label("Wall / casing / access condition");ui.text_edit_singleline(&mut record.site_condition);
                         let mut adjacent=record.adjacent_object_id.clone().unwrap_or_default();
-                        egui::ComboBox::from_id_salt(("clearance.adjacent",side as u8)).selected_text(if adjacent.is_empty(){"Run end / site"}else{&adjacent}).show_ui(ui,|ui|{
+                        let adjacent_name=p.rooms.iter().flat_map(|r|r.runs.iter()).flat_map(|r|r.cabinets.iter().map(|c|(&c.id,&c.name)).chain(r.appliance_openings.iter().map(|o|(&o.id,&o.name)))).chain(p.rooms.iter().flat_map(|r|r.obstacles.iter().map(|o|(&o.id,&o.name)))).find(|(id,_)|**id==adjacent).map(|(_,name)|name.as_str()).unwrap_or(if adjacent.is_empty(){"Wall end / site"}else{"Reference unavailable"});
+                        let chooser=egui::ComboBox::from_id_salt(("clearance.adjacent",side as u8)).width((ui.available_width()-8.).max(100.)).truncate().selected_text(adjacent_name).show_ui(ui,|ui|{
                             ui.selectable_value(&mut adjacent,String::new(),"Run end / site");
                             if let Some((room,run,_))=p.cabinet(&id){for c in run.cabinets.iter().filter(|c|c.id!=id){ui.selectable_value(&mut adjacent,c.id.clone(),&c.name);}for o in &run.appliance_openings{ui.selectable_value(&mut adjacent,o.id.clone(),&o.name);}for o in &room.obstacles{ui.selectable_value(&mut adjacent,o.id.clone(),&o.name);}}
-                        });record.adjacent_object_id=(!adjacent.is_empty()).then_some(adjacent);
+                        });self.remember(format!("clearance.{side:?}.adjacent"),&chooser.response);record.adjacent_object_id=(!adjacent.is_empty()).then_some(adjacent);
                         p.operating_clearances[index]=record.clone();
                         let basis=crate::clearance::verification_basis(p,&record);
                         let current=record.verified_input_basis.as_deref()==Some(basis.as_str());
@@ -45,6 +46,7 @@ impl DesignerApp {
             }
             for issue in crate::clearance::issues(p).iter().filter(|i|i.entity_id==id){ui.label(&issue.message);}
         });
+        self.remember("cabinet.clearances", &panel.header_response);
     }
     pub(super) fn run_width_chain(&mut self, ui: &mut egui::Ui, p: &Project) {
         let Some((room, run)) = crate::layout::run(p, &self.run_id) else {

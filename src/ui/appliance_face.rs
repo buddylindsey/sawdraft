@@ -76,7 +76,8 @@ pub(super) fn label(
         appearance::INK,
         (rect.width() - 8.).max(10.),
     );
-    job.wrap.max_rows = 2;
+    // At small elevation scales, avoid splitting an appliance name into fragments.
+    job.wrap.max_rows = if rect.width() < 90. { 1 } else { 2 };
     job.wrap.overflow_character = Some('…');
     let label = painter.layout_job(job);
     let pos = if opening.kind == ApplianceKind::Cooktop {

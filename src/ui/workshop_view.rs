@@ -336,8 +336,10 @@ impl DesignerApp {
                             &self.workshop_section.clone(),
                         ))
                         .show(ui, |ui| {
-                            self.widget_rects
-                                .insert("workshop.viewport".into(), ui.clip_rect());
+                            self.widget_rects.insert(
+                                "workshop.viewport".into(),
+                                input_fields::scroll_viewport(ui),
+                            );
                             self.plan_guide(ui, &scoped.project, &scoped.design, sheet);
                             let checks = ui.collapsing(
                                 format!(

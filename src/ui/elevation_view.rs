@@ -134,7 +134,7 @@ impl DesignerApp {
                         if !self.elevation_preview {
                             let checks = ui.selectable_label(
                                 self.show_checks,
-                                format!("Review build ({})", self.review_task_count()),
+                                format!("Project checks ({})", self.review_task_count()),
                             );
                             self.remember("checks.toggle", &checks);
                             if checks.clicked() {
@@ -149,8 +149,7 @@ impl DesignerApp {
                     });
                 });
                 if self.show_fit_details && !self.elevation_preview {
-                    self.run_width_chain(ui, project);
-                    self.layout_tools(ui, project);
+                    self.simple_wall_fit(ui, project);
                 }
             } else {
                 self.elevation_preview = false;

@@ -153,3 +153,32 @@ impl DesignerApp {
         true
     }
 }
+
+impl DesignerApp {
+    pub(super) fn project_info_dialog(&mut self, ctx: &egui::Context, project: &mut Project) {
+        if !self.project_info_open {
+            return;
+        }
+        let mut open = true;
+        egui::Window::new("Project name & currency")
+            .open(&mut open)
+            .default_width(420.)
+            .show(ctx, |ui| {
+                ui.label("Project name");
+                let name = ui.add(
+                    egui::TextEdit::singleline(&mut project.name)
+                        .desired_width(ui.available_width()),
+                );
+                self.remember("project.name", &name);
+                ui.label("Currency code for prices (for example USD)");
+                let currency = ui.text_edit_singleline(&mut project.currency);
+                self.remember("project.currency", &currency);
+                if self.button(ui, "project.info.close", "Done") {
+                    self.project_info_open = false;
+                }
+            });
+        if !open {
+            self.project_info_open = false;
+        }
+    }
+}
