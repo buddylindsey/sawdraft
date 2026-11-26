@@ -137,7 +137,7 @@ fn edit(ctx: &egui::Context, a: &mut DesignerApp, key: &str, value: &str) {
 }
 fn select_empty(ctx: &egui::Context, a: &mut DesignerApp) {
     frame(ctx, a, vec![]);
-    let gap = layout::gaps(&a.session.project, &a.run_id, 0, Length::ZERO, l("36"))[0].clone();
+    let gap = layout::gaps(a.session.project(), &a.run_id, 0, Length::ZERO, l("36"))[0].clone();
     click(
         ctx,
         a,
@@ -149,12 +149,12 @@ fn thirty_inch_space_prompts_before_add_and_cancel_escape_and_undo_are_safe() {
     let ctx = egui::Context::default();
     let mut a = app(project("30"));
     frame(&ctx, &mut a, vec![]);
-    let before = a.session.project.clone();
+    let before = a.session.project().clone();
     choose_preset(&ctx, &mut a, false);
-    assert_eq!(a.session.project, before);
+    assert_eq!(*a.session.project(), before);
     assert!(a.widget_rects.contains_key("insert.width"));
     click(&ctx, &mut a, "insert.cancel");
-    assert_eq!(a.session.project, before);
+    assert_eq!(*a.session.project(), before);
     choose_preset(&ctx, &mut a, false);
     frame(
         &ctx,
@@ -168,13 +168,13 @@ fn thirty_inch_space_prompts_before_add_and_cancel_escape_and_undo_are_safe() {
         }],
     );
     frame(&ctx, &mut a, vec![]);
-    assert_eq!(a.session.project, before);
+    assert_eq!(*a.session.project(), before);
     assert!(!a.widget_rects.contains_key("insert.width"));
     choose_preset(&ctx, &mut a, false);
     click(&ctx, &mut a, "insert.add");
     let cabinet = a
         .session
-        .project
+        .project()
         .cabinet(a.cabinet_id.as_ref().unwrap())
         .unwrap()
         .2;
@@ -182,11 +182,11 @@ fn thirty_inch_space_prompts_before_add_and_cancel_escape_and_undo_are_safe() {
     assert_eq!(cabinet.offset, Length::ZERO);
     assert_eq!(cabinet.sections[0].fronts.len(), 3);
     assert_eq!(
-        persistence::parse_project(&serde_json::to_string(&a.session.project).unwrap()).unwrap(),
-        a.session.project
+        persistence::parse_project(&serde_json::to_string(a.session.project()).unwrap()).unwrap(),
+        a.session.project().clone()
     );
     click(&ctx, &mut a, "undo");
-    assert!(a.session.project.rooms[0].runs[0].cabinets.is_empty());
+    assert!(a.session.project().rooms[0].runs[0].cabinets.is_empty());
 }
 #[test]
 fn narrow_upper_preserves_mount_envelope_and_adjustable_shelf() {
@@ -194,20 +194,20 @@ fn narrow_upper_preserves_mount_envelope_and_adjustable_shelf() {
     let mut a = app(project("30"));
     frame(&ctx, &mut a, vec![]);
     let (expected_z, expected_height) = {
-        let r = &a.session.project.rooms[0].runs[0];
+        let r = &a.session.project().rooms[0].runs[0];
         (
             r.counter_height + r.upper_gap,
-            r.upper_height(a.session.project.rooms[0].ceiling),
+            r.upper_height(a.session.project().rooms[0].ceiling),
         )
     };
-    let before = a.session.project.clone();
+    let before = a.session.project().clone();
     choose_preset(&ctx, &mut a, true);
-    assert_eq!(a.session.project, before);
+    assert_eq!(*a.session.project(), before);
     edit(&ctx, &mut a, "insert.width", "28");
     click(&ctx, &mut a, "insert.add");
     let c = a
         .session
-        .project
+        .project()
         .cabinet(a.cabinet_id.as_ref().unwrap())
         .unwrap()
         .2;
@@ -246,11 +246,13 @@ fn changed_revision_invalidates_width_dialog_without_adding_anything() {
     let mut a = app(project("30"));
     frame(&ctx, &mut a, vec![]);
     choose_preset(&ctx, &mut a, false);
-    a.session.project.revision += 1;
-    let before = a.session.project.clone();
+    let mut next = a.session.project().clone();
+    next.name = "Changed while choosing a width".into();
+    a.session.apply(a.session.preview_project(next)).unwrap();
+    let before = a.session.project().clone();
     frame(&ctx, &mut a, vec![]);
     click(&ctx, &mut a, "insert.add");
-    assert_eq!(a.session.project, before);
+    assert_eq!(*a.session.project(), before);
     assert!(a.widget_rects.contains_key("insert.cancel"));
 }
 #[test]
@@ -269,12 +271,12 @@ fn undercounter_presets_allow_custom_labels_and_dimensions_without_full_height_f
         edit(&ctx, &mut a, "insert.height", "33");
         edit(&ctx, &mut a, "insert.depth", "25");
         assert!(
-            a.session.project.rooms[0].runs[0]
+            a.session.project().rooms[0].runs[0]
                 .appliance_openings
                 .is_empty()
         );
         click(&ctx, &mut a, "insert.add");
-        let o = &a.session.project.rooms[0].runs[0].appliance_openings[0];
+        let o = &a.session.project().rooms[0].runs[0].appliance_openings[0];
         assert_eq!(o.kind, ApplianceKind::Other);
         assert_eq!(o.name, label);
         assert_eq!(o.width, l("30"));
@@ -283,7 +285,7 @@ fn undercounter_presets_allow_custom_labels_and_dimensions_without_full_height_f
         assert!(!o.reserved_space && !o.clearances_verified);
         assert!(
             a.session
-                .design
+                .design()
                 .issues
                 .iter()
                 .any(|i| i.entity_id == o.id && i.severity == Severity::Provisional)
@@ -293,9 +295,9 @@ fn undercounter_presets_allow_custom_labels_and_dimensions_without_full_height_f
                 .contains_key("layout.opening.add_fridge_upper")
         );
         assert_eq!(
-            persistence::parse_project(&serde_json::to_string(&a.session.project).unwrap())
+            persistence::parse_project(&serde_json::to_string(a.session.project()).unwrap())
                 .unwrap(),
-            a.session.project
+            a.session.project().clone()
         );
         assert_eq!(a.workspace, Workspace::Elevation);
     }
@@ -306,17 +308,17 @@ fn failed_vanity_preserves_selected_space_for_the_next_individual_cabinet() {
     let ctx = egui::Context::default();
     let mut a = app(project("60"));
     select_empty(&ctx, &mut a);
-    let before = a.session.project.clone();
+    let before = a.session.project().clone();
     let selected = a.selected.clone();
     click(&ctx, &mut a, "insert.more_layouts");
     click(&ctx, &mut a, "preset.vanity");
-    assert_eq!(a.session.project, before);
+    assert_eq!(*a.session.project(), before);
     assert_eq!(a.selected, selected);
     choose_preset(&ctx, &mut a, false);
     click(&ctx, &mut a, "insert.add");
     let c = a
         .session
-        .project
+        .project()
         .cabinet(a.cabinet_id.as_ref().unwrap())
         .unwrap()
         .2;
@@ -346,19 +348,20 @@ fn changing_bands_never_falls_back_to_an_unrelated_interval() {
         &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
     );
     choose_preset(&ctx, &mut a, false);
-    let before = a.session.project.clone();
+    let before = a.session.project().clone();
     let selected = a.selected.clone();
     click(&ctx, &mut a, "insert.band.upper");
     assert_eq!(
         a.selected, selected,
         "A different band's first free gap is not the selected location"
     );
-    assert_eq!(a.session.project, before);
+    assert_eq!(*a.session.project(), before);
     click(&ctx, &mut a, "insert.add");
     assert_eq!(
-        a.session.project, before,
+        *a.session.project(),
+        before,
         "An unavailable band cannot commit the previous draft"
     );
     click(&ctx, &mut a, "insert.cancel");
-    assert_eq!(a.session.project, before);
+    assert_eq!(*a.session.project(), before);
 }

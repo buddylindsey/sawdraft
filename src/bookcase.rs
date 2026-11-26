@@ -275,7 +275,7 @@ pub fn normalize(p: &mut Project, old: Option<&Project>) -> Result<(), String> {
     Ok(())
 }
 fn finish(previous: &Project, mut next: Project) -> Result<Project, String> {
-    normalize(&mut next, Some(previous))?;
+    next = crate::application::prepare_geometry(previous, next)?;
     let ids: BTreeSet<_> = next
         .rooms
         .iter()

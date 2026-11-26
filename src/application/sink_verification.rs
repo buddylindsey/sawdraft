@@ -1,0 +1,259 @@
+//! Transient checks against the finalized candidate, never persisted approval fingerprints.
+use super::*;
+
+#[derive(Clone, Copy, Debug)]
+pub enum SinkCheck {
+    Installation,
+    Apron,
+    Support,
+}
+#[derive(Clone, Debug)]
+pub struct SinkCheckRequest {
+    pub(super) source_session: uuid::Uuid,
+    pub(super) source_revision: u64,
+    pub(super) sink_id: String,
+    pub(super) check: SinkCheck,
+    pub(super) verified: bool,
+}
+
+// Preserve product/site facts, excluding approvals and illustrative faucet choices.
+fn installation_inputs(sink: &Sink) -> Sink {
+    let mut basis = sink.clone();
+    basis.installation_verified = false;
+    basis.faucet_count = 1;
+    basis.faucet_style = FaucetStyle::Compact;
+    if let Some(a) = &mut basis.apron {
+        a.verified = false;
+    }
+    if let Some(s) = &mut basis.support {
+        s.verified = false;
+    }
+    basis
+}
+fn apron_inputs(sink: &Sink) -> Option<ApronSpec> {
+    sink.apron.clone().map(|mut a| {
+        a.verified = false;
+        a
+    })
+}
+fn support_inputs(sink: &Sink) -> Option<SinkSupport> {
+    sink.support.clone().map(|mut s| {
+        s.verified = false;
+        s
+    })
+}
+
+/// A borrowed view of physical construction inputs; prices and preview appearance are absent.
+#[derive(PartialEq)]
+struct InteriorBasis<'a> {
+    placement: (&'a str, &'a str, Length, Length, i32, Length, u8, Length),
+    dimensions: [Length; 4],
+    recipe: (CabinetKind, bool),
+    slides: Vec<Option<SlideBasis<'a>>>,
+    sections: &'a [Section],
+    profile: Option<InteriorProfile<'a>>,
+    materials: Option<[Option<MaterialBasis<'a>>; 7]>,
+}
+#[derive(PartialEq)]
+struct InteriorProfile<'a> {
+    materials: [&'a str; 7],
+    drawer_bottom: [Length; 2],
+    insets: [Length; 2],
+    frame_widths: [Length; 2],
+    back_setback: Length,
+    case_rabbet_depth: Length,
+    back_groove_depth: Length,
+}
+#[derive(PartialEq)]
+struct SlideBasis<'a> {
+    id: &'a str,
+    revision: u32,
+    rules: &'a Option<SlideRules>,
+}
+#[derive(PartialEq)]
+struct MaterialBasis<'a> {
+    id: &'a str,
+    kind: MaterialKind,
+    thickness: Length,
+}
+
+fn interior_basis<'a>(project: &'a Project, cabinet_id: &str) -> Option<InteriorBasis<'a>> {
+    let (room, run, c) = project.cabinet(cabinet_id)?;
+    let profile = project.profile(c);
+    let material = |id: &str| {
+        project.material(id).map(|m| MaterialBasis {
+            id: &m.id,
+            kind: m.kind,
+            thickness: m.thickness,
+        })
+    };
+    Some(InteriorBasis {
+        placement: (
+            &room.id,
+            &run.id,
+            run.x,
+            run.y,
+            run.rotation,
+            c.offset,
+            c.row,
+            c.mount_height,
+        ),
+        dimensions: [
+            c.width,
+            c.depth,
+            c.height,
+            crate::placement::base_height(run, c),
+        ],
+        recipe: (c.kind, c.omit_tall_middle_shelf),
+        slides: c
+            .sections
+            .iter()
+            .flat_map(|s| &s.fronts)
+            .filter(|f| f.kind == FrontKind::Drawer)
+            .map(|f| {
+                f.slide_id
+                    .as_deref()
+                    .or_else(|| project.effective_hardware_id(c, HardwareKind::Slide))
+                    .and_then(|id| project.hardware_item(id))
+                    .map(|h| SlideBasis {
+                        id: &h.id,
+                        revision: h.revision,
+                        rules: &h.slide,
+                    })
+            })
+            .collect(),
+        sections: &c.sections,
+        profile: profile.map(|p| InteriorProfile {
+            materials: [
+                &p.case_material,
+                &p.back_material,
+                &p.frame_material,
+                &p.drawer_material,
+                &p.drawer_bottom_material,
+                &p.drawer_panel_material,
+                &p.door_panel_material,
+            ],
+            drawer_bottom: [p.drawer_bottom_recess, p.drawer_groove_depth],
+            insets: [p.case_inset_left, p.case_inset_right],
+            frame_widths: [p.frame_width, p.front_frame_width],
+            back_setback: p.back_setback,
+            case_rabbet_depth: p.case_rabbet_depth,
+            back_groove_depth: p.back_groove_depth,
+        }),
+        materials: profile.map(|p| {
+            [
+                material(&p.case_material),
+                material(&p.back_material),
+                material(&p.frame_material),
+                material(&p.drawer_material),
+                material(&p.drawer_bottom_material),
+                material(&p.drawer_panel_material),
+                material(&p.door_panel_material),
+            ]
+        }),
+    })
+}
+
+pub(super) fn invalidate(previous: &Project, next: &mut Project) {
+    let mut flags = Vec::new();
+    for c in next
+        .rooms
+        .iter()
+        .flat_map(|r| &r.runs)
+        .flat_map(|r| &r.cabinets)
+    {
+        let Some((_, _, old_c)) = previous.cabinet(&c.id) else {
+            continue;
+        };
+        let interior_changed = interior_basis(previous, &c.id) != interior_basis(next, &c.id);
+        for s in &c.sinks {
+            let Some(old) = old_c.sinks.iter().find(|old| old.id == s.id) else {
+                continue;
+            };
+            let material_changed = s
+                .support
+                .as_ref()
+                .and_then(|s| next.material(&s.material_id))
+                .map(|m| (&m.id, m.kind, m.thickness))
+                != old
+                    .support
+                    .as_ref()
+                    .and_then(|s| previous.material(&s.material_id))
+                    .map(|m| (&m.id, m.kind, m.thickness));
+            let product_changed = s.name != old.name
+                || s.source != old.source
+                || s.mount != old.mount
+                || s.shape != old.shape
+                || s.width != old.width
+                || s.depth != old.depth
+                || s.bowl_width != old.bowl_width
+                || s.bowl_front_back != old.bowl_front_back
+                || s.bowl_depth != old.bowl_depth
+                || s.center_x != old.center_x
+                || s.center_y != old.center_y
+                || s.clearance != old.clearance;
+            flags.push((
+                c.id.clone(),
+                s.id.clone(),
+                interior_changed
+                    || material_changed
+                    || installation_inputs(s) != installation_inputs(old),
+                interior_changed || product_changed || apron_inputs(s) != apron_inputs(old),
+                interior_changed
+                    || product_changed
+                    || material_changed
+                    || support_inputs(s) != support_inputs(old),
+            ));
+        }
+    }
+    for (cabinet, id, installation, apron, support) in flags {
+        let sink = next
+            .cabinet_mut(&cabinet)
+            .unwrap()
+            .sinks
+            .iter_mut()
+            .find(|s| s.id == id)
+            .unwrap();
+        if installation {
+            sink.installation_verified = false;
+        }
+        if apron && let Some(a) = &mut sink.apron {
+            a.verified = false;
+        }
+        if support && let Some(s) = &mut sink.support {
+            s.verified = false;
+        }
+    }
+}
+
+pub(super) fn apply_requests(
+    project: &mut Project,
+    requests: &[SinkCheckRequest],
+) -> Result<(), String> {
+    for request in requests {
+        let sink = project
+            .rooms
+            .iter_mut()
+            .flat_map(|r| &mut r.runs)
+            .flat_map(|r| &mut r.cabinets)
+            .flat_map(|c| &mut c.sinks)
+            .find(|s| s.id == request.sink_id)
+            .ok_or("The sink to check no longer exists. Review the current design.")?;
+        match request.check {
+            SinkCheck::Installation => sink.installation_verified = request.verified,
+            SinkCheck::Apron => {
+                sink.apron
+                    .as_mut()
+                    .ok_or("The apron opening to check no longer exists.")?
+                    .verified = request.verified
+            }
+            SinkCheck::Support => {
+                sink.support
+                    .as_mut()
+                    .ok_or("The sink support to check no longer exists.")?
+                    .verified = request.verified
+            }
+        }
+    }
+    Ok(())
+}

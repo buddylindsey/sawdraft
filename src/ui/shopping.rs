@@ -10,7 +10,7 @@ pub(super) enum PurchaseBasis {
 }
 #[derive(Clone)]
 pub(super) struct ReportCache {
-    key: (String, u64, String, String),
+    key: (uuid::Uuid, String, u64, String, String),
     pub project: Project,
     pub design: Design,
     pub cuts: CutPlan,
@@ -27,7 +27,7 @@ impl DesignerApp {
         }
     }
     pub(super) fn scope_name(&self) -> String {
-        let p = &self.session.project;
+        let p = self.session.project();
         let id = &self.output_target;
         match self.output_scope {
             OutputScope::Project => Some(p.name.clone()).filter(|_| p.id == *id),
@@ -55,13 +55,14 @@ impl DesignerApp {
     pub(super) fn cached_reports(&mut self, full: bool) -> Result<ReportCache, String> {
         let scope = if full { "project" } else { self.scope_kind() };
         let id = if full {
-            self.session.project.id.clone()
+            self.session.project().id.clone()
         } else {
             self.output_target.clone()
         };
         let key = (
-            self.session.project.id.clone(),
-            self.session.project.revision,
+            self.session.instance_id(),
+            self.session.project().id.clone(),
+            self.session.project().revision,
             scope.into(),
             id.clone(),
         );
@@ -74,8 +75,8 @@ impl DesignerApp {
             return Ok(cache.clone());
         }
         let (project, design) = crate::application::scoped_export(
-            &self.session.project,
-            &self.session.design,
+            self.session.project(),
+            self.session.design(),
             scope,
             &id,
         )?;
@@ -103,7 +104,7 @@ impl DesignerApp {
         ));
         ui.small(format!(
             "Revision {} · quantities belong only to this named buying scope.",
-            self.session.project.revision
+            self.session.project().revision
         ));
         let basis = ui.collapsing("Purchase scope and cost allocation", |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -125,7 +126,7 @@ impl DesignerApp {
         if self.button(ui, "project.catalog", "Materials & prices…") {
             self.show_details = Some(true);
             self.cabinet_id = None;
-            self.selected = self.session.project.id.clone();
+            self.selected = self.session.project().id.clone();
             self.buffers.clear();
         }
         let report = match self.cached_reports(false) {
@@ -231,7 +232,7 @@ impl DesignerApp {
                     if row.planned_owned_quantity>0. {ui.small(format!("Catalog allocation includes {:.2} existing {unit}. Confirm it in the available total below once; catalog entries alone are not receipts.",row.planned_owned_quantity));}
                     ui.label(row.net_cost_cents.map(|c|format!("Estimated remaining cost: {} {:.2}",report.project.currency,c as f64/100.)).unwrap_or_else(||"Price missing · remaining estimate unknown".into()));
                     let supply_panel=ui.collapsing("Record / correct supply for this scope",|ui|{
-                        let old=self.session.project.material_records.iter().find(|r|r.scope_id==scope&&r.basis==row.basis).cloned();
+                        let old=self.session.project().material_records.iter().find(|r|r.scope_id==scope&&r.basis==row.basis).cloned();
                         let key=format!("supply.{}.{}",scope,row.id);
                         let mut values=[old.as_ref().map_or(0.,|r|r.available_quantity),old.as_ref().map_or(0.,|r|r.ordered_quantity),old.as_ref().map_or(0.,|r|r.received_quantity)];
                         for (index,label) in ["Existing supply checked (exclude receipts)","Ordered total (includes received)","Received total from those orders"].iter().enumerate(){ui.horizontal(|ui|{ui.label(*label);let entry=self.buffers.entry(format!("{key}.{index}")).or_insert_with(||values[index].to_string());let response=ui.text_edit_singleline(entry);values[index]=entry.parse().unwrap_or(f64::NAN);self.remember(format!("supply.{}.{}",row.id,index),&response);});}
@@ -239,7 +240,7 @@ impl DesignerApp {
                         let source=self.buffers.entry(format!("{key}.source")).or_insert_with(||old.as_ref().map(|r|r.source.clone()).unwrap_or_default());let response=ui.text_edit_singleline(source);let source=source.clone();self.remember(format!("supply.{}.source",row.id),&response);
                         ui.small("Enter cumulative quantities. A partial receipt increases Received; do not add it to Existing. This explicit action also corrects mistaken entries.");
                         if self.button(ui,&format!("supply.record.{}",row.id),"Record quantities"){
-                            let record=MaterialRecord{id:old.as_ref().map(|r|r.id.clone()).unwrap_or_else(||new_id("supply")),scope_id:scope.clone(),basis:row.basis.clone(),available_quantity:values[0],ordered_quantity:values[1],received_quantity:values[2],source,recorded_revision:self.session.project.revision};
+                            let record=MaterialRecord{id:old.as_ref().map(|r|r.id.clone()).unwrap_or_else(||new_id("supply")),scope_id:scope.clone(),basis:row.basis.clone(),available_quantity:values[0],ordered_quantity:values[1],received_quantity:values[2],source,recorded_revision:self.session.project().revision};
                             self.status=match self.session.record_material(record){Ok(())=>"Project supply recorded. Remaining purchases recalculated.".into(),Err(e)=>e};
                         }
                     });self.remember(format!("supply.options.{}",row.id),&supply_panel.header_response);
@@ -308,8 +309,8 @@ impl DesignerApp {
             )
         } else {
             crate::export::export_project_scope(
-                &self.session.project,
-                &self.session.design,
+                self.session.project(),
+                self.session.design(),
                 &context,
                 dir,
                 self.detailed_output,

@@ -1,0 +1,196 @@
+use cabinet_designer::{
+    application::{Session, SinkCheck},
+    defaults,
+    measure::Length,
+    model::*,
+};
+fn n(s: &str) -> Length {
+    s.parse().unwrap()
+}
+fn fixture() -> Project {
+    let mut p = defaults::empty_project();
+    let mut r = Run::new("Sink wall", RunKind::Wall);
+    r.id = "wall".into();
+    r.length = n("120");
+    let mut c = Cabinet::preset(CabinetKind::Sink, "Sink base");
+    c.id = "base".into();
+    c.width = n("60");
+    let mut s = defaults::example_sink(n("16"), n("24"));
+    s.id = "sink".into();
+    s.center_x = n("30");
+    s.bowl_width = Some(n("12"));
+    s.bowl_front_back = Some(n("8"));
+    s.mount = SinkMount::DropIn;
+    s.source = "Checked product drawing".into();
+    s.installation_verified = true;
+    s.plumbing.push(Zone {
+        name: "Drain".into(),
+        x: n("28"),
+        y: n("12"),
+        z: n("4"),
+        width: n("2"),
+        depth: n("2"),
+        height: n("2"),
+    });
+    s.support = Some(SinkSupport {
+        material_id: "ply34".into(),
+        width: n("1"),
+        thickness: n("3/4"),
+        elevation: n("10"),
+        verified: true,
+        notes: "Product support detail".into(),
+    });
+    s.apron = Some(ApronSpec {
+        opening_width: n("57"),
+        opening_height: n("9"),
+        remove_front_stretcher: false,
+        verified: true,
+    });
+    c.sinks.push(s);
+    r.cabinets.push(c);
+    p.rooms[0].runs = vec![r];
+    p
+}
+fn sink(p: &Project) -> &Sink {
+    &p.cabinet("base").unwrap().2.sinks[0]
+}
+fn sink_mut(p: &mut Project) -> &mut Sink {
+    &mut p.cabinet_mut("base").unwrap().sinks[0]
+}
+#[test]
+fn installation_checks_follow_shared_edits_and_preserve_entered_facts() {
+    let session = Session::new(fixture());
+    let edits: Vec<fn(&mut Sink)> = vec![
+        |s| s.bowl_width = Some(n("11")),
+        |s| s.bowl_front_back = Some(n("7")),
+        |s| s.bowl_depth = Some(n("8")),
+        |s| s.minimum_cabinet = Some(n("25")),
+        |s| s.center_x = n("31"),
+        |s| s.center_y = n("13"),
+        |s| s.clearance = n("3/4"),
+        |s| s.mount = SinkMount::Undermount,
+        |s| s.source = "Replacement product drawing".into(),
+        |s| s.plumbing[0].x = n("27"),
+        |s| s.support.as_mut().unwrap().width = n("2"),
+        |s| s.apron.as_mut().unwrap().opening_height = n("8"),
+    ];
+    for edit in edits {
+        let mut draft = session.project().clone();
+        edit(sink_mut(&mut draft));
+        let expected = sink(&draft).clone();
+        let preview = session.preview_project(draft);
+        let actual = sink(preview.project());
+        assert!(!actual.installation_verified);
+        assert_eq!(actual.source, expected.source);
+        assert_eq!(actual.plumbing, expected.plumbing);
+        let mut facts = actual.clone();
+        facts.installation_verified = expected.installation_verified;
+        facts.support.as_mut().unwrap().verified = expected.support.as_ref().unwrap().verified;
+        facts.apron.as_mut().unwrap().verified = expected.apron.as_ref().unwrap().verified;
+        assert_eq!(facts, expected);
+    }
+    assert!(sink(session.project()).installation_verified);
+}
+#[test]
+fn independent_checks_invalidate_only_when_their_basis_changes() {
+    let session = Session::new(fixture());
+    let mut draft = session.project().clone();
+    sink_mut(&mut draft).support.as_mut().unwrap().width = n("2");
+    let preview = session.preview_project(draft);
+    assert!(!sink(preview.project()).support.as_ref().unwrap().verified);
+    assert!(sink(preview.project()).apron.as_ref().unwrap().verified);
+    let mut draft = session.project().clone();
+    sink_mut(&mut draft).apron.as_mut().unwrap().opening_height = n("8");
+    let preview = session.preview_project(draft);
+    assert!(!sink(preview.project()).apron.as_ref().unwrap().verified);
+    assert!(sink(preview.project()).support.as_ref().unwrap().verified);
+}
+#[test]
+fn physical_interior_changes_clear_checks_but_prices_and_appearance_do_not() {
+    let session = Session::new(fixture());
+    for change in [0, 1, 2] {
+        let mut draft = session.project().clone();
+        match change {
+            0 => draft.cabinet_mut("base").unwrap().depth = n("25"),
+            1 => draft.profiles[0].back_setback = n("1"),
+            _ => {
+                draft
+                    .materials
+                    .iter_mut()
+                    .find(|m| m.id == "ply34")
+                    .unwrap()
+                    .thickness = n("11/16")
+            }
+        }
+        assert!(!sink(session.preview_project(draft).project()).installation_verified);
+    }
+    let mut draft = session.project().clone();
+    draft.stocks[0].price_cents = Some(9000);
+    draft.rooms[0].runs[0].countertop_color = [90, 80, 70];
+    sink_mut(&mut draft).faucet_count = 2;
+    assert!(sink(session.preview_project(draft).project()).installation_verified);
+    let mut p = fixture();
+    p.cabinet_mut("base").unwrap().sections[0].fronts[0].kind = FrontKind::Drawer;
+    let drawer_session = Session::new(p);
+    let mut draft = drawer_session.project().clone();
+    let slide = draft
+        .hardware
+        .iter_mut()
+        .find(|h| h.kind == HardwareKind::Slide)
+        .unwrap();
+    slide.slide.as_mut().unwrap().drawer_length = n("20");
+    assert!(!sink(drawer_session.preview_project(draft).project()).installation_verified);
+    let mut draft = drawer_session.project().clone();
+    draft.profiles[0].drawer_bottom_recess = n("1/2");
+    assert!(!sink(drawer_session.preview_project(draft).project()).installation_verified);
+    assert_eq!(
+        session.preview_project(session.project().clone()).project(),
+        session.project()
+    );
+}
+#[test]
+fn deliberate_checks_apply_after_sizing_and_are_not_retained_after_cancellation() {
+    let session = Session::new(fixture());
+    let mut draft = session.project().clone();
+    draft.cabinet_mut("base").unwrap().width = n("66");
+    let requests = [session.sink_check_request("sink", SinkCheck::Installation, true)];
+    let preview = session.preview_project_with_sink_checks(draft.clone(), &requests);
+    assert_eq!(sink(preview.project()).center_x, n("33"));
+    assert!(sink(preview.project()).installation_verified);
+    drop(preview); // Cancel: no change and no request carried into the next candidate.
+    assert_eq!(sink(session.project()).center_x, n("30"));
+    assert!(!sink(session.preview_project(draft).project()).installation_verified);
+    let preview = session.preview_project_with_sink_checks(
+        session.project().clone(),
+        &[session.sink_check_request("missing", SinkCheck::Support, true)],
+    );
+    assert!(session.validate_change(&preview).is_err());
+}
+
+#[test]
+fn old_check_requests_cannot_approve_a_later_project_or_session() {
+    let mut session = Session::new(fixture());
+    let request = session.sink_check_request("sink", SinkCheck::Installation, true);
+    let mut draft = session.project().clone();
+    sink_mut(&mut draft).bowl_width = Some(n("11"));
+    session.apply(session.preview_project(draft)).unwrap();
+    let preview = session.preview_project_with_sink_checks(
+        session.project().clone(),
+        std::slice::from_ref(&request),
+    );
+    assert!(
+        session
+            .validate_change(&preview)
+            .unwrap_err()
+            .contains("out of date")
+    );
+    assert!(!sink(preview.project()).installation_verified);
+    let other = Session::new(session.project().clone());
+    assert!(
+        other
+            .validate_change(
+                &other.preview_project_with_sink_checks(other.project().clone(), &[request])
+            )
+            .is_err()
+    );
+}

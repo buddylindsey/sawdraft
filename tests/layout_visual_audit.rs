@@ -99,7 +99,11 @@ fn varied_layout_measurements_scale_exactly_and_labels_remain_separate_at_both_s
                 !text.contains("First use of widget ID"),
                 "{name}: duplicate UI IDs"
             );
-            assert_eq!(app.session.project, p, "render must be read-only: {name}");
+            assert_eq!(
+                *app.session.project(),
+                p,
+                "render must be read-only: {name}"
+            );
             let canvas = app.widget_rects["drawing.canvas"];
             let dimensions: Vec<_> = app
                 .widget_rects

@@ -68,14 +68,14 @@ fn hood_and_range_share_horizontal_position_but_not_vertical_space_with_atomic_h
     let hood = appliances::preset(ApplianceKind::RangeHood, &p.rooms[0].runs[0], 0, n("30"));
     let next = appliances::place(&p, "wall", &hood).unwrap();
     s.apply(s.preview_project(next)).unwrap();
-    assert_eq!(s.project.rooms[0].runs[0].appliance_openings.len(), 2);
-    let mut invalid = s.project.clone();
+    assert_eq!(s.project().rooms[0].runs[0].appliance_openings.len(), 2);
+    let mut invalid = s.project().clone();
     invalid.rooms[0].runs[0].appliance_openings[1].mount_height = n("20");
-    let accepted = s.project.clone();
+    let accepted = s.project().clone();
     assert!(s.apply(s.preview_project(invalid)).is_err());
-    assert_eq!(s.project, accepted);
+    assert_eq!(*s.project(), accepted);
     assert!(s.undo());
-    assert_eq!(s.project.rooms[0].runs[0].appliance_openings.len(), 1);
+    assert_eq!(s.project().rooms[0].runs[0].appliance_openings.len(), 1);
     assert!(s.redo());
 }
 #[test]

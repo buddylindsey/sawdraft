@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 pub use crate::upper_layout::square_top_height;
 mod sinks;
 pub use sinks::{
-    add_sink, distribute_sinks, evenly_spaced_sinks, remove_sink, sync_sink_positions,
+    SinkSizeProposal, add_sink, distribute_sinks, evenly_spaced_sinks, propose_sink_size,
+    remove_sink, sync_sink_positions,
 };
 
 /// Add two independently built boxes sharing the existing upper stack identity.

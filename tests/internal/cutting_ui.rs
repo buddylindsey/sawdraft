@@ -1,5 +1,5 @@
 #![cfg(feature = "gui")]
-use cabinet_designer::{
+use crate::{
     persistence,
     ui::{DesignerApp, Destination, WorkshopTab, Workspace},
 };
@@ -106,7 +106,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, size: Vec2, key: &str) {
     }
 }
 
-fn app(project: cabinet_designer::model::Project) -> DesignerApp {
+fn app(project: crate::model::Project) -> DesignerApp {
     let mut app = DesignerApp::new(
         project,
         Some(std::env::temp_dir().join(format!("cut-ui-{}.json", uuid::Uuid::new_v4()))),
@@ -120,18 +120,18 @@ fn app(project: cabinet_designer::model::Project) -> DesignerApp {
 #[test]
 fn material_filter_and_review_keep_scope_totals_and_project_truth_at_both_sizes() {
     for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
-        let p =
-            persistence::parse_project(include_str!("../examples/planning-additions.cabinet.json"))
-                .unwrap();
+        let p = persistence::parse_project(include_str!(
+            "../../examples/planning-additions.cabinet.json"
+        ))
+        .unwrap();
         let mut app = app(p);
         let ctx = egui::Context::default();
         let before = app.session.project.clone();
         let design = serde_json::to_value(&app.session.design).unwrap();
-        let cuts = cabinet_designer::cutting::optimize(&before, &app.session.design);
+        let cuts = crate::cutting::optimize(&before, &app.session.design);
         let original_cuts = serde_json::to_value(&cuts).unwrap();
-        let costs = cabinet_designer::estimate::estimate(&before, &app.session.design, &cuts);
-        let summary =
-            cabinet_designer::workshop::summarize(&before, &app.session.design, &cuts, &costs);
+        let costs = crate::estimate::estimate(&before, &app.session.design, &cuts);
+        let summary = crate::workshop::summarize(&before, &app.session.design, &cuts, &costs);
         let counts = (summary.allocated_blanks, summary.schedule_only_blanks);
         let measured_width = summary.blank_groups[0].batches[0].width;
         for _ in 0..4 {
@@ -150,16 +150,13 @@ fn material_filter_and_review_keep_scope_totals_and_project_truth_at_both_sizes(
             text.contains("buying totals are in Shopping")
                 && text.contains("parts missing from the cut list")
         );
-        assert!(
-            text.contains(&cabinet_designer::measure::DisplayUnits::Inches.format(measured_width))
-        );
+        assert!(text.contains(&crate::measure::DisplayUnits::Inches.format(measured_width)));
         click(&ctx, &mut app, size, "file.menu");
         click(&ctx, &mut app, size, "units.Millimeters");
         let metric_text = frame(&ctx, &mut app, size, vec![]);
         assert!(
-            metric_text.contains(
-                &cabinet_designer::measure::DisplayUnits::Millimeters.format(measured_width)
-            ) && metric_text.contains("mm"),
+            metric_text.contains(&crate::measure::DisplayUnits::Millimeters.format(measured_width))
+                && metric_text.contains("mm"),
             "cut sizes follow selected millimeters: {metric_text}"
         );
         for key in [
@@ -198,7 +195,7 @@ fn material_filter_and_review_keep_scope_totals_and_project_truth_at_both_sizes(
         assert_eq!(app.session.project, before);
         assert_eq!(serde_json::to_value(&app.session.design).unwrap(), design);
         assert_eq!(
-            serde_json::to_value(cabinet_designer::cutting::optimize(
+            serde_json::to_value(crate::cutting::optimize(
                 &app.session.project,
                 &app.session.design
             ))
@@ -208,7 +205,7 @@ fn material_filter_and_review_keep_scope_totals_and_project_truth_at_both_sizes(
     }
 }
 fn limited_stock() -> DesignerApp {
-    use cabinet_designer::{defaults, measure::Length as L, model::*};
+    use crate::{defaults, measure::Length as L, model::*};
     let mut p = defaults::empty_project();
     let mut run = Run::new("Shop test", RunKind::Wall);
     run.id = "run".into();
@@ -266,7 +263,7 @@ fn limited_stock_shows_only_ready_keys_and_map_part_inspection_returns_without_c
         let ctx = egui::Context::default();
         let before = app.session.project.clone();
         let design = serde_json::to_value(&app.session.design).unwrap();
-        let cuts = cabinet_designer::cutting::optimize(&before, &app.session.design);
+        let cuts = crate::cutting::optimize(&before, &app.session.design);
         // Each 24-inch square fits one 20-inch square; only two sheets exist for three blanks.
         assert_eq!(cuts.sheets.len(), 2);
         assert_eq!(cuts.exclusions.iter().map(|x| x.quantity).sum::<u32>(), 1);
@@ -301,8 +298,8 @@ fn limited_stock_shows_only_ready_keys_and_map_part_inspection_returns_without_c
         let metric_map = frame(&ctx, &mut app, size, vec![]);
         assert!(
             metric_map.contains(
-                &cabinet_designer::measure::DisplayUnits::Millimeters
-                    .format(cabinet_designer::measure::Length::whole(24))
+                &crate::measure::DisplayUnits::Millimeters
+                    .format(crate::measure::Length::whole(24))
             ),
             "map dimensions follow selected millimeters: {metric_map}"
         );
@@ -324,7 +321,7 @@ fn limited_stock_shows_only_ready_keys_and_map_part_inspection_returns_without_c
 #[test]
 fn empty_cut_list_keeps_its_controls_and_has_explicit_empty_views() {
     let size = Vec2::new(1000., 700.);
-    let mut app = app(cabinet_designer::defaults::empty_project());
+    let mut app = app(crate::defaults::empty_project());
     let before = app.session.project.clone();
     let ctx = egui::Context::default();
     for _ in 0..4 {
@@ -341,7 +338,7 @@ fn empty_cut_list_keeps_its_controls_and_has_explicit_empty_views() {
 
 #[test]
 fn existing_hardwood_map_and_bulk_remainder_keep_their_distinct_physical_keys() {
-    use cabinet_designer::model::StockKind;
+    use crate::model::StockKind;
     let mut app = limited_stock();
     let stock = &mut app.session.project.stocks[0];
     stock.kind = StockKind::Board;
@@ -349,7 +346,7 @@ fn existing_hardwood_map_and_bulk_remainder_keep_their_distinct_physical_keys() 
     stock.existing = true;
     stock.available = Some(1);
     app.session.design.parts[0].material_id = "poplar".into();
-    let cuts = cabinet_designer::cutting::optimize(&app.session.project, &app.session.design);
+    let cuts = crate::cutting::optimize(&app.session.project, &app.session.design);
     assert_eq!(cuts.boards.len(), 1);
     assert!(cuts.boards[0].existing);
     assert_eq!(

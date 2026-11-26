@@ -8,6 +8,7 @@ enum Step {
     Load(&'static str),
     SelectBookcase,
     SelectShelf,
+    RecordHandoff,
     Click(String),
     Edit(String, String),
     Shot(String),
@@ -90,6 +91,28 @@ fn app(name: &str) -> DesignerApp {
         r.id = "wall".into();
         r.length = cabinet_designer::measure::Length::whole(120);
         p.rooms[0].runs = vec![r];
+        p
+    } else if name == "sink-verified" {
+        use cabinet_designer::{defaults, measure::Length, model::*};
+        let n = Length::whole;
+        let mut p = defaults::empty_project();
+        let mut run = Run::new("Checked sink wall", RunKind::Wall);
+        run.id = "wall".into();
+        run.length = n(120);
+        let mut c = Cabinet::preset(CabinetKind::Base, "Saved sink base");
+        c.id = "base".into();
+        c.width = n(36);
+        c.sections[0].fronts = vec![Front::new(FrontKind::DoorPair)];
+        let mut sink = defaults::example_sink(n(16), n(24));
+        sink.id = "checked-sink".into();
+        sink.mount = SinkMount::DropIn;
+        sink.center_x = n(18);
+        sink.bowl_front_back = Some(n(8));
+        sink.source = "Manufacturer instructions".into();
+        sink.installation_verified = true;
+        c.sinks.push(sink);
+        run.cabinets.push(c);
+        p.rooms[0].runs = vec![run];
         p
     } else if name == "sink-review" {
         use cabinet_designer::{defaults, measure::Length, model::*};
@@ -194,7 +217,40 @@ impl Audit {
         self.drag = None;
     }
     fn check(&self, label: &str) {
-        let p = &self.app.session.project;
+        let p = self.app.session.project();
+        if matches!(
+            label,
+            "architecture-sink-before" | "architecture-sink-edited" | "architecture-sink-rechecked"
+        ) {
+            let sink = &p.cabinet("base").unwrap().2.sinks[0];
+            assert_eq!(
+                sink.installation_verified,
+                label != "architecture-sink-edited"
+            );
+            assert_eq!(
+                sink.bowl_depth,
+                Some(variations::n(if label == "architecture-sink-before" {
+                    "9"
+                } else {
+                    "8"
+                }))
+            );
+        }
+        if label == "architecture-upper-crown" {
+            assert_eq!(p.cabinet("upper").unwrap().2.height, variations::n("50"));
+        }
+        if label == "architecture-local-ceiling" {
+            assert_eq!(p.cabinet("upper").unwrap().2.height, variations::n("38"));
+            assert_eq!(
+                p.rooms[0].runs[0].ceiling_override,
+                Some(variations::n("96"))
+            );
+        }
+        if label == "architecture-stale-preview" {
+            assert!(p.workshop_handoff.is_some());
+            assert_eq!(p.cabinet("sink-base").unwrap().2.width, variations::n("36"));
+        }
+
         if label == "shopping-price-edited" || label == "shopping-invalid-price" {
             assert_eq!(
                 p.hardware_item("blum-38n355b08-v18").unwrap().price_cents,
@@ -275,6 +331,10 @@ impl eframe::App for Audit {
             std::process::exit(0);
         };
         match step {
+            Step::RecordHandoff => {
+                self.app.session.record_handoff().unwrap();
+                self.advance();
+            }
             Step::Scroll(amount) => {
                 let pos = self
                     .app
@@ -296,7 +356,7 @@ impl eframe::App for Audit {
                 self.advance();
             }
             Step::SelectBookcase => {
-                let id = self.app.session.project.rooms[0].runs[0]
+                let id = self.app.session.project().rooms[0].runs[0]
                     .cabinets
                     .iter()
                     .find(|c| {
@@ -314,7 +374,7 @@ impl eframe::App for Audit {
             Step::SelectShelf => {
                 let id = self.app.cabinet_id.as_deref().unwrap();
                 let shelf =
-                    &cabinet_designer::bookcase::shelves(&self.app.session.project, id)[0].0;
+                    &cabinet_designer::bookcase::shelves(self.app.session.project(), id)[0].0;
                 self.steps.pop_front();
                 self.steps
                     .push_front(click(&format!("drawing.shelf.{shelf}")));
@@ -351,7 +411,7 @@ impl eframe::App for Audit {
                     )
                     .unwrap();
                     persistence::save_project(
-                        &self.app.session.project,
+                        self.app.session.project(),
                         &self.output.join(format!("{label}.cabinet.json")),
                     )
                     .unwrap();
@@ -502,7 +562,7 @@ impl eframe::App for Audit {
                     let width = self
                         .app
                         .session
-                        .project
+                        .project()
                         .cabinet(id)
                         .unwrap()
                         .2
@@ -881,6 +941,38 @@ fn main() -> eframe::Result {
             click("sink.propose"),
             shot("deep-sink-proposal"),
             click("preview.cancel"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "architecture") {
+        steps = vec![
+            Step::Load("sink-verified"),
+            click("drawing.base"),
+            click("cabinet.sink_installation"),
+            click("sink.0.drop"),
+            Step::Scroll(-200.),
+            shot("architecture-sink-before"),
+            Step::Edit("sink.0.drop".into(), "8".into()),
+            Step::Scroll(-200.),
+            shot("architecture-sink-edited"),
+            click("sink.checked-sink.check.Installation"),
+            Step::Scroll(-200.),
+            shot("architecture-sink-rechecked"),
+            Step::Load("sink-review"),
+            click("drawing.sink-base"),
+            click("sink.propose"),
+            shot("architecture-sink-size-preview"),
+            Step::RecordHandoff,
+            shot("architecture-stale-preview"),
+            click("preview.cancel"),
+            shot("architecture-cancelled"),
+            Step::Load("crown"),
+            click("drawing.upper"),
+            click("crown.style"),
+            click("crown.style.AngledShaker"),
+            shot("architecture-upper-crown"),
+            Step::Edit("design.ceiling".into(), "96".into()),
+            shot("architecture-local-ceiling"),
         ]
         .into();
     }

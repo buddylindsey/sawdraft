@@ -97,24 +97,24 @@ fn pass_through_keeps_identity_through_rotated_edit_move_delete_and_history() {
         let p = passage(&p);
         let old = p.rooms[0].obstacles[0].clone();
         let mut s = Session::new(p);
-        let next = layout::move_wall_opening(&s.project, "wall", 0, &old.id, n("60")).unwrap();
+        let next = layout::move_wall_opening(s.project(), "wall", 0, &old.id, n("60")).unwrap();
         s.apply(s.preview_project(next)).unwrap();
-        let moved = &s.project.rooms[0].obstacles[0];
+        let moved = &s.project().rooms[0].obstacles[0];
         let local =
-            placement::raw_obstacle_in_run(&s.project, &s.project.rooms[0].runs[0], 0, moved)
+            placement::raw_obstacle_in_run(s.project(), &s.project().rooms[0].runs[0], 0, moved)
                 .unwrap();
         assert_eq!(
             (local.x, local.width, local.height),
             (n("60"), n("36"), n("80"))
         );
         assert_eq!(moved.id, old.id);
-        let next = layout::delete_wall_opening(&s.project, &old.id).unwrap();
+        let next = layout::delete_wall_opening(s.project(), &old.id).unwrap();
         s.apply(s.preview_project(next)).unwrap();
-        assert!(s.project.rooms[0].obstacles.is_empty());
+        assert!(s.project().rooms[0].obstacles.is_empty());
         assert!(s.undo());
-        assert_eq!(s.project.rooms[0].obstacles[0].id, old.id);
+        assert_eq!(s.project().rooms[0].obstacles[0].id, old.id);
         assert!(s.undo());
-        assert_eq!(s.project.rooms[0].obstacles[0], old);
+        assert_eq!(s.project().rooms[0].obstacles[0], old);
     }
 }
 #[test]

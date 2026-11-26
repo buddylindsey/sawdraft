@@ -79,7 +79,7 @@ fn manufactured_drawers_use_exact_2025_hardware_width() {
     let (p, id) = fixture();
     let session = Session::new(p);
     let openings: Vec<_> = session
-        .design
+        .design()
         .openings
         .iter()
         .filter(|o| o.cabinet_id == id && o.drawer_inside_width.is_some())
@@ -101,8 +101,8 @@ fn save_backup_recovery_preserve_last_deliberate_design() {
     let path = dir.join("house.cabinet.json");
     let mut s = Session::new(p);
     s.save_as(&path).unwrap();
-    let saved = s.project.clone();
-    let mut edited = s.project.clone();
+    let saved = s.project().clone();
+    let mut edited = s.project().clone();
     edited.name = "Work in progress".into();
     let preview = s.preview_project(edited);
     s.apply(preview).unwrap();
@@ -120,30 +120,30 @@ fn save_backup_recovery_preserve_last_deliberate_design() {
     );
     let mut reopened = Session::new(defaults::empty_project());
     reopened.open(&path).unwrap();
-    assert_eq!(reopened.project, s.project);
-    assert_eq!(reopened.design.parts, s.design.parts);
+    assert_eq!(*reopened.project(), *s.project());
+    assert_eq!(reopened.design().parts, s.design().parts);
     assert!(s.save_as(&dir.join("missing/failure.json")).is_err());
-    assert_eq!(persistence::load_project(&path).unwrap(), s.project);
+    assert_eq!(persistence::load_project(&path).unwrap(), *s.project());
 }
 #[test]
 fn import_reusable_cabinet_reuses_identical_profiles_and_preserves_existing_rooms() {
     let (p, id) = fixture();
     let mut s = Session::new(p);
-    let room = s.project.rooms[0].id.clone();
-    let run = s.project.rooms[0].runs[0].id.clone();
-    let doc = persistence::cabinet_document(&s.project, &id).unwrap();
+    let room = s.project().rooms[0].id.clone();
+    let run = s.project().rooms[0].runs[0].id.clone();
+    let doc = persistence::cabinet_document(s.project(), &id).unwrap();
     let preview = s
         .preview_import(&serde_json::to_string(&doc).unwrap(), &room, &run)
         .unwrap();
-    assert_eq!(s.project.rooms[0].runs[0].cabinets.len(), 1);
-    assert_eq!(preview.project.rooms[0].runs[0].cabinets.len(), 2);
-    assert_eq!(preview.project.profiles.len(), 1);
+    assert_eq!(s.project().rooms[0].runs[0].cabinets.len(), 1);
+    assert_eq!(preview.project().rooms[0].runs[0].cabinets.len(), 2);
+    assert_eq!(preview.project().profiles.len(), 1);
     s.apply(preview).unwrap();
     assert_ne!(
-        s.project.rooms[0].runs[0].cabinets[0].id,
-        s.project.rooms[0].runs[0].cabinets[1].id
+        s.project().rooms[0].runs[0].cabinets[0].id,
+        s.project().rooms[0].runs[0].cabinets[1].id
     );
-    persistence::validate_references(&s.project).unwrap();
+    persistence::validate_references(s.project()).unwrap();
     let mut foreign = defaults::empty_project();
     foreign.name = "Unrelated house".into();
     assert!(
@@ -169,7 +169,7 @@ fn standalone_duplicate_definitions_are_rejected_before_reconciliation() {
 fn conflicting_imported_material_is_namespaced_not_overwritten() {
     let (p, id) = fixture();
     let s = Session::new(p);
-    let mut doc = persistence::cabinet_document(&s.project, &id).unwrap();
+    let mut doc = persistence::cabinet_document(s.project(), &id).unwrap();
     doc.materials
         .iter_mut()
         .find(|m| m.id == "ply34")
@@ -178,20 +178,20 @@ fn conflicting_imported_material_is_namespaced_not_overwritten() {
     let preview = s
         .preview_import(
             &serde_json::to_string(&doc).unwrap(),
-            &s.project.rooms[0].id,
-            &s.project.rooms[0].runs[0].id,
+            &s.project().rooms[0].id,
+            &s.project().rooms[0].runs[0].id,
         )
         .unwrap();
     assert_eq!(
-        preview.project.material("ply34").unwrap().thickness,
+        preview.project().material("ply34").unwrap().thickness,
         "3/4".parse().unwrap()
     );
-    let imported = preview.project.rooms[0].runs[0].cabinets.last().unwrap();
+    let imported = preview.project().rooms[0].runs[0].cabinets.last().unwrap();
     assert_ne!(imported.profile_id, "house-face-frame-v1");
     assert_eq!(
         preview
-            .project
-            .material(&preview.project.profile(imported).unwrap().case_material)
+            .project()
+            .material(&preview.project().profile(imported).unwrap().case_material)
             .unwrap()
             .thickness,
         "23/32".parse().unwrap()
@@ -202,7 +202,7 @@ fn changes_to_cut_parts_show_physical_dimensions_and_survive_undo() {
     let (p, id) = fixture();
     let mut s = Session::new(p);
     let part = s
-        .design
+        .design()
         .parts
         .iter()
         .find(|p| {
@@ -211,13 +211,13 @@ fn changes_to_cut_parts_show_physical_dimensions_and_survive_undo() {
         .expect("ready cabinet bottom")
         .clone();
     s.mark_progress(&part.id, BuildState::Cut).unwrap();
-    let original = s.project.progress[&part.id].clone();
-    let mut changed = s.project.clone();
+    let original = s.project().progress[&part.id].clone();
+    let mut changed = s.project().clone();
     changed.cabinet_mut(&id).unwrap().width = Length::whole(40);
     let preview = s.preview_project(changed);
-    assert!(preview.impacts.iter().any(|i| i.part_id == part.id));
+    assert!(preview.impacts().iter().any(|i| i.part_id == part.id));
     let impact = preview
-        .impacts
+        .impacts()
         .iter()
         .find(|i| i.part_id == part.id)
         .unwrap();
@@ -227,16 +227,16 @@ fn changes_to_cut_parts_show_physical_dimensions_and_survive_undo() {
         part_fingerprint(impact.after.as_ref().unwrap())
     );
     s.apply(preview).unwrap();
-    assert_eq!(s.project.progress[&part.id], original);
-    assert!(!s.project.build_history.is_empty());
+    assert_eq!(s.project().progress[&part.id], original);
+    assert!(!s.project().build_history.is_empty());
     assert!(s.undo());
-    assert_eq!(s.project.progress[&part.id].state, BuildState::Cut);
+    assert_eq!(s.project().progress[&part.id].state, BuildState::Cut);
     assert_eq!(
-        s.project.progress[&part.id].original.as_ref().unwrap(),
+        s.project().progress[&part.id].original.as_ref().unwrap(),
         &part
     );
     assert!(s.redo());
-    assert_eq!(s.project.progress[&part.id], original);
+    assert_eq!(s.project().progress[&part.id], original);
 }
 #[test]
 fn fitting_preserves_locked_widths_and_accounts_for_allowance() {
@@ -263,15 +263,25 @@ fn all_sides_and_part_drawings_are_derived_and_labeled() {
     p.cabinet_mut(&id).unwrap().name = "<Kitchen & drawers>".into();
     let s = Session::new(p);
     for view in View::ALL {
-        let scene = drawing::cabinet_scene(&s.project, &s.design, &id, view, None, true);
+        let scene = drawing::cabinet_scene(s.project(), s.design(), &id, view, None, true);
         assert!(scene.shapes.len() > 4);
         assert!(scene.width > 0. && scene.height > 0.);
         let svg = drawing::scene_svg(&scene);
         assert!(svg.contains("&lt;Kitchen &amp; drawers&gt;"));
         assert!(!svg.contains("<Kitchen & drawers>"));
     }
-    let part = s.design.parts.iter().find(|p| p.cabinet_id == id).unwrap();
-    let svg = drawing::scene_svg(&drawing::part_scene(&s.project, &s.design, &part.id, true));
+    let part = s
+        .design()
+        .parts
+        .iter()
+        .find(|p| p.cabinet_id == id)
+        .unwrap();
+    let svg = drawing::scene_svg(&drawing::part_scene(
+        s.project(),
+        s.design(),
+        &part.id,
+        true,
+    ));
     assert!(svg.contains(&part.id));
     assert!(svg.contains("RAW"));
     assert!(svg.contains("FINISHED"));
@@ -286,14 +296,14 @@ fn one_invalid_cabinet_does_not_hide_unaffected_valid_parts() {
     let session = Session::new(p);
     assert!(
         session
-            .design
+            .design()
             .issues
             .iter()
             .any(|i| i.severity == Severity::Error)
     );
     assert!(
         session
-            .design
+            .design()
             .parts
             .iter()
             .any(|part| part.cabinet_id == id && part.ready)

@@ -1,5 +1,5 @@
 #![cfg(feature = "gui")]
-use cabinet_designer::{
+use crate::{
     defaults,
     measure::Length,
     model::*,
@@ -376,7 +376,7 @@ fn later_map_link_brings_its_heading_into_view_after_first_layout() {
     app.session.design.parts[0].quantity = 8;
     app.session.design.hardware.clear();
     let before = app.session.project.clone();
-    let cuts = cabinet_designer::cutting::optimize(&app.session.project, &app.session.design);
+    let cuts = crate::cutting::optimize(&app.session.project, &app.session.design);
     assert_eq!(cuts.sheets.len(), 8);
     click(&ctx, &mut app, "destination.Plans");
     click(&ctx, &mut app, "workshop.tab.cutting");
@@ -431,7 +431,7 @@ fn a_material_contributor_map_opens_the_same_target_in_workshop() {
         frame(&ctx, &mut app, vec![]);
     }
     assert_eq!(app.destination, Destination::Plans);
-    assert_eq!(app.workshop_tab, cabinet_designer::ui::WorkshopTab::Cutting);
+    assert_eq!(app.workshop_tab, crate::ui::WorkshopTab::Cutting);
     assert!(app.widget_rects.contains_key(&format!("cutting.map.{map}")));
     let text = frame(&ctx, &mut app, vec![]);
     assert!(text.contains("Cut list for") && text.contains("Our house"));
@@ -693,7 +693,7 @@ fn shopping_row_price_edit_preserves_units_geometry_and_history_and_rejects_inva
     let mut app = fixture();
     app.session.project.cabinet_mut("base").unwrap().sections[0].fronts =
         vec![Front::new(FrontKind::DoorPair)];
-    app.session.design = cabinet_designer::application::calculate_safely(&app.session.project);
+    app.session.design = crate::application::calculate_safely(&app.session.project);
     let h = app
         .session
         .project
@@ -754,10 +754,9 @@ fn shopping_row_price_edit_preserves_units_geometry_and_history_and_rejects_inva
             .price_cents,
         None
     );
-    let reopened = cabinet_designer::persistence::parse_project(
-        &serde_json::to_string(&app.session.project).unwrap(),
-    )
-    .unwrap();
+    let reopened =
+        crate::persistence::parse_project(&serde_json::to_string(&app.session.project).unwrap())
+            .unwrap();
     assert_eq!(reopened, app.session.project);
 }
 

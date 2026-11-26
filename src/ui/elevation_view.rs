@@ -10,7 +10,7 @@ impl DesignerApp {
         self.elevation_preview
             && self.destination == Destination::Design
             && self.workspace == Workspace::Elevation
-            && crate::layout::run(&self.session.project, &self.run_id).is_some()
+            && crate::layout::run(self.session.project(), &self.run_id).is_some()
     }
 
     fn elevation_dimension_label(
@@ -179,7 +179,7 @@ impl DesignerApp {
                     }
                     if self
                         .session
-                        .design
+                        .design()
                         .parts
                         .iter()
                         .any(|p| p.id == self.selected)
@@ -208,8 +208,8 @@ impl DesignerApp {
         let preview = self.clean_elevation_preview();
         let mut scene = if self.workspace == Workspace::Elevation {
             drawing::elevation_scene_band(
-                &self.session.project,
-                &self.session.design,
+                self.session.project(),
+                self.session.design(),
                 &self.run_id,
                 self.face,
                 if preview { None } else { Some(&self.selected) },
@@ -218,15 +218,15 @@ impl DesignerApp {
             )
         } else if self.part_view {
             drawing::part_scene(
-                &self.session.project,
-                &self.session.design,
+                self.session.project(),
+                self.session.design(),
                 &self.selected,
                 self.dimensions,
             )
         } else {
             drawing::cabinet_scene(
-                &self.session.project,
-                &self.session.design,
+                self.session.project(),
+                self.session.design(),
                 self.cabinet_id.as_deref().unwrap_or(""),
                 self.view,
                 Some(&self.selected),
@@ -234,7 +234,7 @@ impl DesignerApp {
             )
         };
         if self.workspace == Workspace::Elevation && !preview {
-            refrigerator_upper_targets(&mut scene, &self.session.project, &self.run_id, self.face);
+            refrigerator_upper_targets(&mut scene, self.session.project(), &self.run_id, self.face);
         }
         if preview {
             scene.shapes.retain(|shape| match shape {
@@ -393,7 +393,7 @@ impl DesignerApp {
                         id.as_deref().is_some_and(|id| id.starts_with("gap:")) || fridge_upper;
                     let platform = id.as_deref().is_some_and(|id| {
                         self.session
-                            .design
+                            .design()
                             .parts
                             .iter()
                             .any(|p| p.id == id && p.role == "platform")
@@ -485,7 +485,7 @@ impl DesignerApp {
                             r,
                             cabinet,
                             project,
-                            &self.session.design,
+                            self.session.design(),
                             !preview
                                 && (id.as_deref() == Some(&self.selected)
                                     || crate::bookcase::group(project, &cabinet.id).is_some_and(
@@ -508,7 +508,7 @@ impl DesignerApp {
                                         .is_some_and(|(_, _, other, _)| g.id == other.id)
                                 });
                             for (sid, shape) in
-                                shelf_rects(r, cabinet, project, &self.session.design)
+                                shelf_rects(r, cabinet, project, self.session.design())
                             {
                                 let hit = shape.expand2(Vec2::new(0., 4.)).intersect(r);
                                 self.widget_rects
@@ -1059,7 +1059,7 @@ impl DesignerApp {
                 .map(|(_, _, id)| id.clone());
             let hit_owner = hit
                 .as_deref()
-                .and_then(|id| hit_cabinet_owner(id, project, &self.session.design));
+                .and_then(|id| hit_cabinet_owner(id, project, self.session.design()));
             if response.clicked()
                 && let Some(hit_id) = hit.clone()
             {

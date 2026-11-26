@@ -15,7 +15,7 @@ impl DesignerApp {
                     let mut sink = default_sink(c.width);
                     if self
                         .session
-                        .project
+                        .project()
                         .rooms
                         .iter()
                         .find(|r| r.id == self.room_id)
@@ -202,14 +202,6 @@ impl DesignerApp {
             );
         });
         self.remember(format!("{prefix}.placement"), &details.header_response);
-        if sink.width != before.width
-            || sink.depth != before.depth
-            || sink.shape != before.shape
-            || sink.center_x != before.center_x
-            || sink.center_y != before.center_y
-        {
-            sink.installation_verified = false;
-        }
     }
     pub(super) fn countertop_dialog(&mut self, ctx: &egui::Context, project: &mut Project) {
         if !self.show_countertop_options {

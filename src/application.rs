@@ -1,4 +1,9 @@
+mod preparation;
+use preparation::prepare_candidate;
+pub(crate) use preparation::prepare_geometry;
+mod sink_verification;
 use crate::{engine, measure::Length, model::*, persistence};
+pub use sink_verification::{SinkCheck, SinkCheckRequest};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -14,26 +19,78 @@ pub struct PartImpact {
 }
 #[derive(Clone, Debug)]
 pub struct ChangePreview {
-    pub project: Project,
-    pub design: Design,
-    pub impacts: Vec<PartImpact>,
-    pub summary: Vec<String>,
-    pub blocking_errors: Vec<String>,
+    source_session: uuid::Uuid,
+    source_revision: u64,
+    project: Project,
+    design: Design,
+    impacts: Vec<PartImpact>,
+    summary: Vec<String>,
+    blocking_errors: Vec<String>,
+}
+impl ChangePreview {
+    pub fn project(&self) -> &Project {
+        &self.project
+    }
+    pub fn design(&self) -> &Design {
+        &self.design
+    }
+    pub fn impacts(&self) -> &[PartImpact] {
+        &self.impacts
+    }
+    pub fn summary(&self) -> &[String] {
+        &self.summary
+    }
+    pub fn blocking_errors(&self) -> &[String] {
+        &self.blocking_errors
+    }
+    /// Presentation annotations cannot change the prepared candidate or physical impacts.
+    pub fn annotate(&mut self, notes: impl IntoIterator<Item = String>) {
+        self.summary.extend(notes);
+    }
 }
 pub struct Session {
-    pub project: Project,
-    pub design: Design,
+    identity: uuid::Uuid,
+    project: Project,
+    design: Design,
     pub dirty: bool,
     pub path: Option<PathBuf>,
     undo: Vec<Project>,
     redo: Vec<Project>,
 }
 impl Session {
+    /// Ephemeral identity separates reopened/recovered Sessions with matching file revisions.
+    pub fn instance_id(&self) -> uuid::Uuid {
+        self.identity
+    }
+
+    pub fn project(&self) -> &Project {
+        &self.project
+    }
+    pub fn design(&self) -> &Design {
+        &self.design
+    }
+    /// A transient confirmation belongs to this accepted Session revision.
+    pub fn sink_check_request(
+        &self,
+        sink_id: &str,
+        check: SinkCheck,
+        verified: bool,
+    ) -> SinkCheckRequest {
+        SinkCheckRequest {
+            source_session: self.identity,
+            source_revision: self.project.revision,
+            sink_id: sink_id.into(),
+            check,
+            verified,
+        }
+    }
+
     pub fn new(mut project: Project) -> Self {
         crate::planning::ensure_glass_catalog(&mut project);
         let _ = crate::bookcase::normalize(&mut project, None);
         let design = calculate_safely(&project);
         Self {
+            identity: uuid::Uuid::new_v4(),
             project,
             design,
             dirty: false,
@@ -42,210 +99,29 @@ impl Session {
             redo: vec![],
         }
     }
-    pub fn preview_project(&self, mut project: Project) -> ChangePreview {
-        let mut operation_errors = vec![];
-        if let Err(error) = crate::planning::sync_stacks(&mut project, Some(&self.project)) {
+    pub fn preview_project(&self, project: Project) -> ChangePreview {
+        self.preview_project_with_sink_checks(project, &[])
+    }
+    /// Check requests are consumed by preparing this one candidate, after all sizing.
+    pub fn preview_project_with_sink_checks(
+        &self,
+        project: Project,
+        checks: &[SinkCheckRequest],
+    ) -> ChangePreview {
+        let prepared = prepare_candidate(&self.project, project);
+        let mut project = prepared.project;
+        let mut operation_errors = prepared.errors;
+        let sizing_notes = prepared.notes;
+        if checks.iter().any(|r| {
+            r.source_session != self.identity || r.source_revision != self.project.revision
+        }) {
+            operation_errors.push(
+                "The sink check is out of date. Review the current inputs and check them again."
+                    .into(),
+            );
+        } else if let Err(error) = sink_verification::apply_requests(&mut project, checks) {
             operation_errors.push(error);
         }
-        // Deleting a cabinet removes its own base only; neighbors retain their geometry and IDs.
-        for run in project.rooms.iter_mut().flat_map(|r| &mut r.runs) {
-            let ids: std::collections::BTreeSet<_> =
-                run.cabinets.iter().map(|c| c.id.clone()).collect();
-            if let Some(spans) = &mut run.platform_spans {
-                spans.retain(|s| s.members.iter().any(|id| ids.contains(id)));
-            }
-        }
-        let live: std::collections::BTreeSet<_> =
-            cabinets(&project).iter().map(|c| c.id.clone()).collect();
-        project
-            .operating_clearances
-            .retain(|c| live.contains(&c.cabinet_id));
-        let adjacent_context: std::collections::BTreeMap<
-            String,
-            std::collections::BTreeSet<String>,
-        > = project
-            .rooms
-            .iter()
-            .flat_map(|room| {
-                room.runs.iter().flat_map(move |run| {
-                    run.cabinets.iter().map(move |owner| {
-                        (
-                            owner.id.clone(),
-                            run.cabinets
-                                .iter()
-                                .filter(|c| c.id != owner.id)
-                                .map(|c| c.id.clone())
-                                .chain(run.appliance_openings.iter().map(|o| o.id.clone()))
-                                .chain(room.obstacles.iter().map(|o| o.id.clone()))
-                                .collect(),
-                        )
-                    })
-                })
-            })
-            .collect();
-        for record in &mut project.operating_clearances {
-            if let Some(adjacent) = record.adjacent_object_id.as_ref()
-                && !adjacent_context
-                    .get(&record.cabinet_id)
-                    .is_some_and(|ids| ids.contains(adjacent))
-            {
-                let name = self
-                    .project
-                    .cabinet(adjacent)
-                    .map(|(_, _, c)| c.name.clone())
-                    .or_else(|| {
-                        self.project
-                            .rooms
-                            .iter()
-                            .flat_map(|room| {
-                                room.obstacles.iter().map(|o| (&o.id, &o.name)).chain(
-                                    room.runs.iter().flat_map(|r| {
-                                        r.appliance_openings.iter().map(|o| (&o.id, &o.name))
-                                    }),
-                                )
-                            })
-                            .find(|(id, _)| *id == adjacent)
-                            .map(|(_, name)| name.clone())
-                    })
-                    .unwrap_or_else(|| adjacent.clone());
-                record.site_condition.push_str(&format!(" Former adjacent object '{name}' was removed or changed scope; verify the new end/site condition."));
-                record.adjacent_object_id = None;
-                record.verified_input_basis = None;
-            }
-        }
-        let added: Vec<_> = cabinets(&project)
-            .iter()
-            .filter(|c| self.project.cabinet(&c.id).is_none() && c.kind != CabinetKind::Upper)
-            .map(|c| c.id.clone())
-            .collect();
-        for id in added {
-            if let Err(error) = crate::layout::add_platform_for_cabinet(&mut project, &id) {
-                operation_errors.push(error);
-            }
-        }
-        let mut sizing_issues = vec![];
-        for room in &project.rooms {
-            for run in &room.runs {
-                if !run.auto_upper_height {
-                    continue;
-                }
-                let old = self
-                    .project
-                    .rooms
-                    .iter()
-                    .find(|r| r.id == room.id)
-                    .and_then(|r| {
-                        r.runs
-                            .iter()
-                            .find(|old| old.id == run.id)
-                            .map(|old| (r, old))
-                    });
-                if old.is_some_and(|(r, old)| {
-                    old.effective_ceiling(r.ceiling) != run.effective_ceiling(room.ceiling)
-                        || old.counter_height != run.counter_height
-                        || old.upper_gap != run.upper_gap
-                        || old.ceiling_allowance != run.ceiling_allowance
-                        || run.cabinets.iter().any(|c| {
-                            old.cabinets
-                                .iter()
-                                .find(|before| before.id == c.id)
-                                .is_some_and(|before| before.crown != c.crown)
-                        })
-                }) {
-                    sizing_issues.push(run.id.clone());
-                }
-            }
-        }
-        let mut sizing_notes = vec![];
-        for id in sizing_issues {
-            if let Err(error) = crate::upper_layout::resize_uppers(&mut project, &id) {
-                sizing_notes.push(error);
-            }
-        }
-
-        let linked_runs: Vec<_> = project
-            .rooms
-            .iter()
-            .flat_map(|r| &r.runs)
-            .filter(|r| r.cabinets.iter().any(|c| c.above_appliance.is_some()))
-            .map(|r| r.id.clone())
-            .collect();
-        for id in linked_runs {
-            if let Err(error) = crate::layout::update_linked_uppers(&mut project, &id) {
-                operation_errors.push(error);
-            }
-        }
-        if let Err(error) = crate::bookcase::normalize(&mut project, Some(&self.project)) {
-            operation_errors.push(error);
-        }
-        let groups: Vec<_> = project
-            .rooms
-            .iter()
-            .flat_map(|r| &r.runs)
-            .flat_map(|r| &r.built_ins)
-            .map(|g| g.id.clone())
-            .collect();
-        for id in groups {
-            match crate::layout::resize_built_in(&project, &id) {
-                Ok(next) => project = next,
-                Err(error) => operation_errors.push(error),
-            }
-        }
-        operation_errors.extend(sizing_notes.iter().cloned());
-        // Numeric edits and group resizing follow the same independent-base changes as dragging.
-        // Keep an explicitly edited base dimension; update only dimensions still equal to their prior snapshot.
-        for run in project.rooms.iter_mut().flat_map(|r| &mut r.runs) {
-            if let Some(spans) = &mut run.platform_spans {
-                for span in spans {
-                    if span.members.len() != 1 {
-                        continue;
-                    }
-                    let id = &span.members[0];
-                    let Some((_, old_run, old)) = self.project.cabinet(id) else {
-                        continue;
-                    };
-                    let Some(cab) = run.cabinets.iter().find(|c| &c.id == id) else {
-                        continue;
-                    };
-                    let Some(before) = old_run
-                        .platform_spans
-                        .as_ref()
-                        .and_then(|v| v.iter().find(|s| s.id == span.id))
-                    else {
-                        continue;
-                    };
-                    if span.offset == before.offset {
-                        span.offset = span.offset + cab.offset - old.offset;
-                    }
-                    if span.width == before.width {
-                        span.width = span.width + cab.width - old.width;
-                    }
-                    if span.depth == before.depth {
-                        span.depth = span.depth + cab.depth - old.depth;
-                    }
-                    if span.row == before.row {
-                        span.row = cab.row;
-                    }
-                    if span.profile_id == before.profile_id
-                        && span.profile_override == before.profile_override
-                    {
-                        span.profile_id = cab.profile_id.clone();
-                        span.profile_override = cab.profile_override.clone();
-                    }
-                }
-            }
-        }
-        for c in project
-            .rooms
-            .iter_mut()
-            .flat_map(|r| &mut r.runs)
-            .flat_map(|r| &mut r.cabinets)
-        {
-            if let Some((_, _, before)) = self.project.cabinet(&c.id) {
-                crate::planning::sync_sink_positions(c, before);
-            }
-        }
-        crate::planning::ensure_glass_catalog(&mut project);
         let design = calculate_safely(&project);
         let mut impacts = vec![];
         for (id, record) in &self.project.progress {
@@ -342,6 +218,8 @@ impl Session {
             summary.push("Material, construction, stock, hardware or pricing settings changed; quantities and costs will be recalculated.".into());
         }
         ChangePreview {
+            source_session: self.identity,
+            source_revision: self.project.revision,
             project,
             design,
             impacts,
@@ -349,7 +227,15 @@ impl Session {
             blocking_errors: operation_errors,
         }
     }
+    pub fn preview_is_current(&self, preview: &ChangePreview) -> bool {
+        preview.source_session == self.identity && preview.source_revision == self.project.revision
+    }
     pub fn validate_change(&self, preview: &ChangePreview) -> Result<(), String> {
+        if preview.source_session != self.identity
+            || preview.source_revision != self.project.revision
+        {
+            return Err("This preview is out of date. Generate a fresh review of the current project before applying it.".into());
+        }
         if !preview.blocking_errors.is_empty() {
             return Err(preview.blocking_errors.join("\n"));
         }
@@ -1197,3 +1083,7 @@ pub fn scoped_export(
     });
     Ok((p, d))
 }
+
+#[cfg(test)]
+#[path = "../tests/internal/mod.rs"]
+mod tests;

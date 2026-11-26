@@ -57,7 +57,7 @@ impl DesignerApp {
         self.clear_appliance_fields();
         self.appliance_dialog = Some(ApplianceDraft {
             run_id: run.id.clone(),
-            revision: self.session.project.revision,
+            revision: self.session.project().revision,
             opening,
             surface,
             just_opened: true,
@@ -132,7 +132,7 @@ impl DesignerApp {
                     let gap = target.clone().unwrap_or(Gap { run_id: run.id.clone(), row: o.row, z: o.mount_height, height: o.height, start: run.filler_left, end: run.length - run.filler_right - run.fitting_allowance });
                     self.insertion_preview(ui, project, &insert::InsertDraft::opening_preview(gap, o.clone(), draft.revision));
                 }
-                let proposed = if draft.revision != self.session.project.revision {
+                let proposed = if draft.revision != self.session.project().revision {
                     Err("The design changed. Cancel and reopen Add appliance.".into())
                 } else if o.name.trim().is_empty() {
                     Err("Enter an appliance label.".into())
@@ -201,7 +201,7 @@ mod tests {
         ] {
             app.select(id.into());
             assert_eq!(app.face, 0);
-            let p = app.session.project.clone();
+            let p = app.session.project().clone();
             app.begin_appliance(&p, kind);
             let draft = app.appliance_dialog.take().unwrap();
             assert_eq!(draft.opening.row, 1);

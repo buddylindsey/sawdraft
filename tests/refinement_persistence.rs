@@ -74,22 +74,23 @@ fn front_and_opening_height_locks_survive_resize_and_impossible_locks_are_visibl
     let id = p.rooms[0].runs[0].cabinets[0].id.clone();
     p.cabinet_mut(&id).unwrap().sections[0].fronts[0].opening_height = Some(l("8"));
     let mut s = Session::new(p);
-    let mut next = s.project.clone();
+    let mut next = s.project().clone();
     next.cabinet_mut(&id).unwrap().height = l("38");
     s.apply(s.preview_project(next)).unwrap();
-    let front = &s.project.cabinet(&id).unwrap().2.sections[0].fronts[0];
+    let front = &s.project().cabinet(&id).unwrap().2.sections[0].fronts[0];
     let opening = s
-        .design
+        .design()
         .openings
         .iter()
         .find(|o| o.front_id == front.id)
         .unwrap();
     assert_eq!(opening.height, l("8"));
-    let fronts = &mut s.project.cabinet_mut(&id).unwrap().sections[0].fronts;
+    let mut invalid_project = s.project().clone();
+    let fronts = &mut invalid_project.cabinet_mut(&id).unwrap().sections[0].fronts;
     for f in fronts {
         f.opening_height = Some(l("30"));
     }
-    let invalid = engine::calculate(&s.project);
+    let invalid = engine::calculate(&invalid_project);
     assert!(
         invalid
             .issues
@@ -131,11 +132,11 @@ fn standalone_import_preserves_custom_and_disabled_base_carcass_height() {
         let preview = session
             .preview_import(&serde_json::to_string(&doc).unwrap(), &roomid, &runid)
             .unwrap();
-        let imported = &preview.project.rooms[0].runs[0].cabinets[0];
+        let imported = &preview.project().rooms[0].runs[0].cabinets[0];
         assert_eq!(
             imported.height
                 - cabinet_designer::placement::base_height(
-                    &preview.project.rooms[0].runs[0],
+                    &preview.project().rooms[0].runs[0],
                     imported
                 ),
             source.cabinet(&id).unwrap().2.height - base.unwrap_or(l("0"))
@@ -181,7 +182,7 @@ fn linked_alignment_persists_and_gap_preview_explains_dimensions_and_costs() {
     session.apply(session.preview_project(next)).unwrap();
     assert_eq!(
         session
-            .project
+            .project()
             .cabinet("example-fridge-upper")
             .unwrap()
             .2
@@ -199,7 +200,7 @@ fn linked_alignment_persists_and_gap_preview_explains_dimensions_and_costs() {
     let preview = Session::new(p).preview_project(proposed);
     assert_eq!(
         preview
-            .summary
+            .summary()
             .iter()
             .filter(|s| s.contains("30 1/2 in wide"))
             .count(),
@@ -207,13 +208,13 @@ fn linked_alignment_persists_and_gap_preview_explains_dimensions_and_costs() {
     );
     assert!(
         preview
-            .summary
+            .summary()
             .iter()
             .any(|s| s.contains("Remaining gaps") && s.contains("none"))
     );
     assert!(
         preview
-            .summary
+            .summary()
             .iter()
             .any(|s| s.contains("purchase estimate") || s.contains("Purchase estimate INCOMPLETE"))
     );

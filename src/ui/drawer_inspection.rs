@@ -31,14 +31,14 @@ impl DesignerApp {
         let selected_pull = front.pull_id.clone();
         let opening = self
             .session
-            .design
+            .design()
             .openings
             .iter()
             .find(|o| o.cabinet_id == cabinet_id && o.front_id == front_id)
             .cloned();
         let parts: Vec<Part> = self
             .session
-            .design
+            .design()
             .parts
             .iter()
             .filter(|p| p.cabinet_id == cabinet_id && p.id.contains(&front_id))

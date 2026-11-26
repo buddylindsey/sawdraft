@@ -1,5 +1,6 @@
+#[path = "../support/mod.rs"]
 mod support;
-use cabinet_designer::{
+use crate::{
     application::{Session, part_fingerprint},
     cutting, defaults, estimate,
     measure::Length,
@@ -273,7 +274,7 @@ fn status_revisions_keep_handoff_current_but_design_changes_are_named() {
     s.record_part_quantities(&part.id, 1, 0).unwrap();
     assert_eq!(basis, project_work::source_basis(&s.project));
     s.project.rooms[0].runs[0].cabinets[0].width = l("37");
-    s.design = cabinet_designer::engine::calculate(&s.project);
+    s.design = crate::engine::calculate(&s.project);
     assert!(!project_work::handoff_is_current(&s.project, &s.design));
     assert!(
         project_work::handoff_changes(&s.project, &s.design)
@@ -363,8 +364,7 @@ fn scoped_confirmations_never_credit_each_child_or_independent_scope() {
     s.record_material(record(&s, row.basis.clone(), 2., 3., 0.))
         .unwrap();
     let (p, d) =
-        cabinet_designer::application::scoped_export(&s.project, &s.design, "cabinet", "cab")
-            .unwrap();
+        crate::application::scoped_export(&s.project, &s.design, "cabinet", "cab").unwrap();
     assert!(p.material_records.is_empty());
     let c = cutting::optimize(&p, &d);
     let e = estimate::estimate(&p, &d, &c);

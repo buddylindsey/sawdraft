@@ -48,10 +48,13 @@ fn adjacent_cabinets_have_independent_bases_and_scopes() {
     let mut session = Session::new(p.clone());
     let next = cabinet_designer::layout::delete_cabinet(&p, "first").unwrap();
     session.apply(session.preview_project(next)).unwrap();
-    assert_eq!(session.project.cabinet("second").unwrap().2.offset, l("30"));
+    assert_eq!(
+        session.project().cabinet("second").unwrap().2.offset,
+        l("30")
+    );
     for part in second {
         let after = session
-            .design
+            .design()
             .parts
             .iter()
             .find(|v| v.id == part.id)
@@ -64,7 +67,7 @@ fn adjacent_cabinets_have_independent_bases_and_scopes() {
         assert_eq!(part.cabinet_id, after.cabinet_id);
     }
     session.undo();
-    assert!(session.project.cabinet("first").is_some());
+    assert!(session.project().cabinet("first").is_some());
 }
 #[test]
 fn base_settings_and_legacy_migration_preserve_neighbor_identity() {

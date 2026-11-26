@@ -139,6 +139,7 @@ pub struct DesignerApp {
     show_house: Option<bool>,
     show_details: Option<bool>,
     pending: Option<ChangePreview>,
+    sink_checks: Vec<crate::application::SinkCheckRequest>,
     save_requested: Option<bool>,
     pending_recovery: bool,
     replace: Option<ReplaceAction>,
@@ -239,6 +240,7 @@ impl DesignerApp {
             show_house: None,
             show_details: None,
             pending: None,
+            sink_checks: vec![],
             save_requested: None,
             pending_recovery: false,
             replace: None,
@@ -259,7 +261,7 @@ impl DesignerApp {
     pub fn set_view_for_capture(&mut self, name: &str) {
         let id = self
             .session
-            .project
+            .project()
             .rooms
             .iter()
             .flat_map(|r| &r.runs)
@@ -283,7 +285,7 @@ impl DesignerApp {
             "part" => {
                 if let Some(id) = self
                     .session
-                    .design
+                    .design()
                     .parts
                     .iter()
                     .find(|p| Some(&p.cabinet_id) == self.cabinet_id.as_ref())
@@ -364,7 +366,7 @@ impl DesignerApp {
             self.buffers.remove("insert.offset");
             self.field_errors.remove("insert.width");
             self.field_errors.remove("insert.offset");
-            let found = self.session.project.rooms.iter().find_map(|room| {
+            let found = self.session.project().rooms.iter().find_map(|room| {
                 room.runs.iter().find_map(|run| {
                     [false, true]
                         .into_iter()
@@ -380,7 +382,7 @@ impl DesignerApp {
                                 run.base_cabinet_height()
                             };
                             [0, 1].into_iter().find_map(|row| {
-                                crate::layout::gaps(&self.session.project, &run.id, row, z, height)
+                                crate::layout::gaps(self.session.project(), &run.id, row, z, height)
                                     .into_iter()
                                     .find(|g| crate::drawing::gap_id(g) == id)
                             })
@@ -398,24 +400,24 @@ impl DesignerApp {
             self.selected = id;
             self.cabinet_id = None;
             self.show_details = Some(false);
-            let project = self.session.project.clone();
+            let project = self.session.project().clone();
             self.begin_add(&project);
             return;
         }
         self.selected = id.clone();
         self.show_details = Some(true);
-        if id == self.session.project.id {
+        if id == self.session.project().id {
             self.cabinet_id = None;
             return;
         }
-        if let Some(p) = self.session.design.parts.iter().find(|p| p.id == id) {
+        if let Some(p) = self.session.design().parts.iter().find(|p| p.id == id) {
             self.room_id = p.room_id.clone();
             self.run_id = p.run_id.clone();
             self.cabinet_id = Some(p.cabinet_id.clone());
             self.part_view = true;
             return;
         }
-        for room in &self.session.project.rooms {
+        for room in &self.session.project().rooms {
             if room.id == id {
                 self.room_id = id;
                 self.cabinet_id = None;
@@ -464,8 +466,11 @@ impl DesignerApp {
         }
     }
     fn proposal(&mut self, project: Project, always: bool) {
-        let preview = self.session.preview_project(project);
-        if always || !preview.impacts.is_empty() {
+        let checks = std::mem::take(&mut self.sink_checks);
+        let preview = self
+            .session
+            .preview_project_with_sink_checks(project, &checks);
+        if always || !preview.impacts().is_empty() {
             self.pending = Some(preview);
             self.buffers.clear();
             self.dirty_fields.clear();
@@ -539,17 +544,17 @@ impl DesignerApp {
             && self
                 .cabinet_id
                 .as_ref()
-                .is_some_and(|id| self.session.project.cabinet(id).is_none())
+                .is_some_and(|id| self.session.project().cabinet(id).is_none())
         {
-            let target = if crate::layout::run(&self.session.project, &self.run_id).is_some() {
+            let target = if crate::layout::run(self.session.project(), &self.run_id).is_some() {
                 self.run_id.clone()
             } else {
                 self.session
-                    .project
+                    .project()
                     .rooms
                     .first()
                     .map(|r| r.id.clone())
-                    .unwrap_or_else(|| self.session.project.id.clone())
+                    .unwrap_or_else(|| self.session.project().id.clone())
             };
             self.cabinet_id = None;
             self.select(target);
@@ -575,11 +580,11 @@ impl DesignerApp {
         if self.input_entity != self.selected {
             self.clear_input_drafts();
             self.input_entity = self.selected.clone();
-        } else if self.input_revision != self.session.project.revision {
+        } else if self.input_revision != self.session.project().revision {
             self.buffers.clear();
             self.dirty_fields.clear();
         }
-        self.input_revision = self.session.project.revision;
+        self.input_revision = self.session.project().revision;
         ctx.request_repaint_after(Duration::from_secs(1));
         let editing_enabled = self.pending.is_none()
             && self.replace.is_none()
@@ -621,7 +626,8 @@ impl DesignerApp {
             self.session.redo();
             self.clear_input_drafts();
         }
-        let mut draft = self.session.project.clone();
+        self.sink_checks.clear();
+        let mut draft = self.session.project().clone();
         let source_revision = draft.revision;
         if keyboard_remove {
             self.remove_selected_cabinet(&mut draft);
@@ -751,7 +757,7 @@ impl DesignerApp {
                                 ui.strong("Cabinet parts");
                                 let parts: Vec<_> = self
                                     .session
-                                    .design
+                                    .design()
                                     .parts
                                     .iter()
                                     .filter(|p| p.cabinet_id == id || p.shared_with.contains(&id))
@@ -877,7 +883,7 @@ impl DesignerApp {
                         self.close_detail();
                     }
                     if let Some(id) = &self.cabinet_id
-                        && let Some((_, _, c)) = self.session.project.cabinet(id)
+                        && let Some((_, _, c)) = self.session.project().cabinet(id)
                     {
                         ui.strong(&c.name);
                     }
@@ -919,14 +925,16 @@ impl DesignerApp {
         if !self.clean_elevation_preview() {
             self.countertop_dialog(ctx, &mut draft);
         }
-        if source_revision != self.session.project.revision {
-            draft.progress = self.session.project.progress.clone();
-            draft.build_history = self.session.project.build_history.clone();
-            draft.material_records = self.session.project.material_records.clone();
-            draft.workshop_handoff = self.session.project.workshop_handoff.clone();
-            draft.revision = self.session.project.revision;
+        if source_revision != self.session.project().revision {
+            draft.progress = self.session.project().progress.clone();
+            draft.build_history = self.session.project().build_history.clone();
+            draft.material_records = self.session.project().material_records.clone();
+            draft.workshop_handoff = self.session.project().workshop_handoff.clone();
+            draft.revision = self.session.project().revision;
         }
-        if draft != self.session.project && self.pending.is_none() {
+        if (draft != *self.session.project() || !self.sink_checks.is_empty())
+            && self.pending.is_none()
+        {
             self.proposal(draft, false);
         }
         self.dialogs(ctx);
@@ -952,7 +960,7 @@ impl DesignerApp {
             .insert("details.viewport".into(), input_fields::scroll_viewport(ui));
         if let Some(part) = self
             .session
-            .design
+            .design()
             .parts
             .iter()
             .find(|p| p.id == self.selected)
@@ -1099,7 +1107,7 @@ impl DesignerApp {
             self.clear_input_drafts();
             self.width_dialog = Some(insert::InsertDraft::sized_cabinet(
                 gap,
-                self.session.project.revision,
+                self.session.project().revision,
                 cab.width,
                 fitted,
             ));
@@ -1174,7 +1182,7 @@ impl DesignerApp {
         }
         if let Some(part) = self
             .session
-            .design
+            .design()
             .parts
             .iter()
             .find(|p| p.id == self.selected)
@@ -1747,7 +1755,7 @@ impl DesignerApp {
     pub(super) fn progress_buttons(&mut self, ui: &mut egui::Ui, id: &str) {
         let parts: Vec<_> = self
             .session
-            .design
+            .design()
             .parts
             .iter()
             .filter(|p| {
@@ -1760,10 +1768,10 @@ impl DesignerApp {
         let quantity = parts.iter().map(|p| u64::from(p.quantity)).sum::<u64>();
         let name = self
             .session
-            .project
+            .project()
             .cabinet(id)
             .map(|(_, _, c)| c.name.clone())
-            .or_else(|| crate::layout::run(&self.session.project, id).map(|(_, r)| r.name.clone()))
+            .or_else(|| crate::layout::run(self.session.project(), id).map(|(_, r)| r.name.clone()))
             .unwrap_or_else(|| "selected part".into());
         ui.label(format!(
             "Record ALL {quantity} physical pieces · {name}. Assembled includes cut."
@@ -1789,7 +1797,7 @@ impl DesignerApp {
         }
         ui.heading(&p.name);
         let aliases =
-            crate::build_packet::AliasMap::new(&self.session.project, &self.session.design);
+            crate::build_packet::AliasMap::new(self.session.project(), self.session.design());
         ui.strong(format!(
             "Part reference: {}",
             aliases.part(&p.id, 1).unwrap_or("See cut list")
@@ -1831,7 +1839,7 @@ impl DesignerApp {
         ui.label(format!(
             "Material: {}",
             self.session
-                .project
+                .project()
                 .material(&p.material_id)
                 .map(|m| m.name.as_str())
                 .unwrap_or("Material unavailable")
@@ -1850,11 +1858,11 @@ impl DesignerApp {
         });
         let cabinet = self
             .session
-            .project
+            .project()
             .cabinet(&p.cabinet_id)
             .map(|(_, _, c)| c.clone());
         if let Some(c) = cabinet {
-            if let Some(o) = self.session.design.openings.iter().find(|o| {
+            if let Some(o) = self.session.design().openings.iter().find(|o| {
                 o.cabinet_id == c.id
                     && p.id.contains(&o.front_id)
                     && o.drawer_outside_width.is_some()
@@ -1872,7 +1880,7 @@ impl DesignerApp {
                 ui.label(format!("Opening: {} wide × {} high. Slide profile {} sets clearances and drawer length.",self.dimension(o.width),self.dimension(o.height),slide_id));
                 if let Some(slide) = self
                     .session
-                    .project
+                    .project()
                     .hardware_item(slide_id)
                     .and_then(|h| h.slide.as_ref())
                 {
@@ -1884,9 +1892,11 @@ impl DesignerApp {
                     ));
                     if let Some(t) = self
                         .session
-                        .project
+                        .project()
                         .profile(&c)
-                        .and_then(|profile| self.session.project.material(&profile.drawer_material))
+                        .and_then(|profile| {
+                            self.session.project().material(&profile.drawer_material)
+                        })
                         .map(|m| m.thickness)
                     {
                         ui.label(format!(
@@ -1918,7 +1928,7 @@ impl DesignerApp {
         if self.destination == Destination::Progress {
             self.progress_buttons(ui, &p.id);
         }
-        if let Some(record) = self.session.project.progress.get(&p.id) {
+        if let Some(record) = self.session.project().progress.get(&p.id) {
             let (cut, assembled) = record.quantities(p.quantity);
             ui.label(format!("Recorded physical work: {cut} cut (including {assembled} assembled), of {} on the recorded basis",record.original.as_ref().map_or(p.quantity,|p|p.quantity)));
             if let Some(old) = &record.original {
@@ -1955,11 +1965,14 @@ impl DesignerApp {
             egui::Window::new("Review proposed change").collapsible(false).resizable(true).default_width(710.).show(ctx,|ui|{
                 let preview=self.pending.as_ref().unwrap();
                 ui.label("Inspect the consequences before applying this design.");
+                if !self.session.preview_is_current(preview) {
+                    ui.colored_label(Color32::RED,"This review is out of date. Cancel and generate a fresh review of the current project.");
+                }
                 egui::ScrollArea::vertical().max_height((ctx.content_rect().height()*0.65).min(500.)).show(ui,|ui|{
-                    for summary in &preview.summary{ui.label(summary);}
-                    for impact in &preview.impacts{
+                    for summary in preview.summary(){ui.label(summary);}
+                    for impact in preview.impacts(){
                         ui.group(|ui|{
-                            let(cut,assembled)=self.session.project.progress.get(&impact.part_id).map_or((0,0),|r|r.quantities(impact.before.quantity));
+                            let(cut,assembled)=self.session.project().progress.get(&impact.part_id).map_or((0,0),|r|r.quantities(impact.before.quantity));
                             ui.strong(format!("{} · recorded {cut} cut / {assembled} assembled",impact.name));
                             let before=&impact.before;ui.label(format!("Before: {} × {} × {} · {}",before.width,before.length,before.thickness,before.material_id));
                             match &impact.after{Some(after)=>{ui.label(format!("After: {} × {} × {} · {}",after.width,after.length,after.thickness,after.material_id));if before.machining!=after.machining{ui.label("Machining changes — inspect the new part drawing before rework.");}},None=>{ui.label("After: removed from this design.");}}
@@ -1967,42 +1980,42 @@ impl DesignerApp {
                         });
                     }
                     let mut grouped=std::collections::BTreeMap::new();
-                    for issue in &preview.design.issues{
+                    for issue in &preview.design().issues{
                         let rank=match issue.severity{Severity::Error=>0,Severity::Provisional=>1,Severity::Warning=>2};
-                        grouped.entry((rank,navigation::issue_owner_for(&preview.project,&issue.entity_id),issue.message.clone())).or_insert_with(Vec::new).push(issue.entity_id.clone());
+                        grouped.entry((rank,navigation::issue_owner_for(preview.project(),&issue.entity_id),issue.message.clone())).or_insert_with(Vec::new).push(issue.entity_id.clone());
                     }
                     for ((rank,id,message),members) in grouped{
                         let count=members.len();
-                        let name=preview.project.cabinet(&id).map(|(_,_,c)|c.name.clone()).or_else(||preview.project.rooms.iter().flat_map(|r|&r.runs).flat_map(|r|r.built_ins.iter().map(|g|(&g.id,&g.name)).chain(r.appliance_openings.iter().map(|o|(&o.id,&o.name)))).find(|(key,_)|**key==id).map(|(_,name)|name.clone())).unwrap_or_else(||"Project / run".into());
+                        let name=preview.project().cabinet(&id).map(|(_,_,c)|c.name.clone()).or_else(||preview.project().rooms.iter().flat_map(|r|&r.runs).flat_map(|r|r.built_ins.iter().map(|g|(&g.id,&g.name)).chain(r.appliance_openings.iter().map(|o|(&o.id,&o.name)))).find(|(key,_)|**key==id).map(|(_,name)|name.clone())).unwrap_or_else(||"Project / run".into());
                         ui.label(format!("{} · {name}: {message}{}",match rank{0=>"Fix",1=>"Verify",_=>"Note"},if count>1{format!(" ({count} occurrences)")}else{String::new()}));
                         if count>1 {egui::CollapsingHeader::new("Affected drawers / parts").id_salt((&id,&message)).show(ui,|ui|{
                             for item in &members {
-                                let label=preview.project.rooms.iter().flat_map(|r|&r.runs).flat_map(|r|&r.cabinets).find_map(|c|c.sections.iter().flat_map(|s|&s.fronts).enumerate().find(|(_,f)|&f.id==item).map(|(index,_)|format!("{} · drawer/front {}",c.name,index+1))).unwrap_or_else(||item.clone());ui.label(label);
+                                let label=preview.project().rooms.iter().flat_map(|r|&r.runs).flat_map(|r|&r.cabinets).find_map(|c|c.sections.iter().flat_map(|s|&s.fronts).enumerate().find(|(_,f)|&f.id==item).map(|(index,_)|format!("{} · drawer/front {}",c.name,index+1))).unwrap_or_else(||item.clone());ui.label(label);
                             }
                         });}
                     }
                 });
-                for error in &preview.blocking_errors { ui.colored_label(Color32::RED,error); }
+                for error in preview.blocking_errors() { ui.colored_label(Color32::RED,error); }
                 let valid=self.session.validate_change(preview).is_ok();
                 ui.horizontal(|ui|{ui.add_enabled_ui(valid,|ui|{apply=self.button(ui,"preview.apply","Apply proposed change");});cancel=self.button(ui,"preview.cancel","Cancel");});
             });
             if apply && let Some(p) = self.pending.take() {
                 if self.pending_recovery {
                     let path = self.session.path.clone();
-                    self.session = Session::new(p.project);
+                    self.session = Session::new(p.project().clone());
                     self.session.path = path;
                     self.session.dirty = true;
                     self.pending_recovery = false;
                     self.room_id = self
                         .session
-                        .project
+                        .project()
                         .rooms
                         .first()
                         .map(|r| r.id.clone())
                         .unwrap_or_default();
                     self.run_id = self
                         .session
-                        .project
+                        .project()
                         .rooms
                         .first()
                         .and_then(|r| r.runs.first())
@@ -2064,7 +2077,7 @@ impl DesignerApp {
                 if let Some(id)=&self.cabinet_id
                     && ui.button("Export selected reusable cabinet JSON").clicked()
                         && let Some(path)=rfd::FileDialog::new().set_file_name("Cabinet.cabinet.json").save_file(){
-                            self.status=match crate::persistence::cabinet_document(&self.session.project,id).and_then(|d|serde_json::to_string_pretty(&d).map_err(|e|e.to_string())).and_then(|s|std::fs::write(path,s).map_err(|e|e.to_string())){Ok(())=>"Reusable cabinet exported.".into(),Err(e)=>e};
+                            self.status=match crate::persistence::cabinet_document(self.session.project(),id).and_then(|d|serde_json::to_string_pretty(&d).map_err(|e|e.to_string())).and_then(|s|std::fs::write(path,s).map_err(|e|e.to_string())){Ok(())=>"Reusable cabinet exported.".into(),Err(e)=>e};
                         }
             });
             self.advanced_open = open;

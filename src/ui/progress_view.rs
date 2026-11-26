@@ -11,8 +11,8 @@ impl DesignerApp {
         };
         ui.small(format!(
             "{} · revision {} · {}",
-            self.session.project.name,
-            self.session.project.revision,
+            self.session.project().name,
+            self.session.project().revision,
             self.scope_name()
         ));
         let supply = crate::project_work::procurement(
@@ -28,11 +28,11 @@ impl DesignerApp {
                 ui.heading("Design & instructions");
                 let errors=report.design.issues.iter().filter(|i|i.severity==Severity::Error).count();let unverified=report.design.issues.iter().filter(|i|i.severity==Severity::Provisional).count();
                 ui.label(format!("{errors} blocking checks · {unverified} unverified construction / site checks"));
-                match self.session.project.workshop_handoff.clone() {
+                match self.session.project().workshop_handoff.clone() {
                     None=>{ui.label("Workshop basis not recorded. Current content is a design preview.");},
-                    Some(h)=>{let current=h.source_basis==crate::project_work::source_basis(&self.session.project);ui.strong(format!("Workshop handoff revision {} · {}",h.recorded_revision,if current{"current source basis"}else{"SOURCE CHANGED · review instructions"}));ui.label(format!("{} unresolved checks recorded at handoff",h.unresolved_checks.len()));
+                    Some(h)=>{let current=h.source_basis==crate::project_work::source_basis(self.session.project());ui.strong(format!("Workshop handoff revision {} · {}",h.recorded_revision,if current{"current source basis"}else{"SOURCE CHANGED · review instructions"}));ui.label(format!("{} unresolved checks recorded at handoff",h.unresolved_checks.len()));
                         let include_removed=self.output_scope==OutputScope::Project;
-                        let mut changes:Vec<_>=crate::project_work::handoff_changes(&self.session.project,&self.session.design).into_iter().filter(|c|include_removed||report.design.parts.iter().any(|p|p.id==c.part_id)||report.project.cabinet(&c.cabinet_id).is_some()).collect();
+                        let mut changes:Vec<_>=crate::project_work::handoff_changes(self.session.project(),self.session.design()).into_iter().filter(|c|include_removed||report.design.parts.iter().any(|p|p.id==c.part_id)||report.project.cabinet(&c.cabinet_id).is_some()).collect();
                         changes.sort_by_key(|c|(std::cmp::Reverse(c.cut_quantity),c.name.clone(),c.part_id.clone()));
                         let started=changes.iter().filter(|c|c.cut_quantity>0).count();
                         let changed=ui.collapsing(format!("Review {} changed part groups · {started} already started",changes.len()),|ui|{
@@ -74,7 +74,7 @@ impl DesignerApp {
                 if production.changed_started_parts>0{ui.strong(format!("{} recorded part groups changed or removed after work started; their original work remains recorded.",production.changed_started_parts));}
                 for cabinet in &production.cabinets{ui.label(format!("{} · {} · cut {}/{} · assembled {}/{} · {} unresolved parts · {} changed started parts",cabinet.name,crate::project_work::production_label(cabinet.state),cabinet.cut_quantity,cabinet.required_quantity,cabinet.assembled_quantity,cabinet.required_quantity,cabinet.unresolved_parts,cabinet.changed_started_parts));}
                 if self.output_scope==OutputScope::Project {
-                    let removed:Vec<_>=self.session.project.progress.iter().filter(|(id,r)|r.quantities(0).0>0&&!self.session.design.parts.iter().any(|p|p.id==**id)).filter_map(|(_,r)|r.original.clone()).collect();
+                    let removed:Vec<_>=self.session.project().progress.iter().filter(|(id,r)|r.quantities(0).0>0&&!self.session.design().parts.iter().any(|p|p.id==**id)).filter_map(|(_,r)|r.original.clone()).collect();
                     if !removed.is_empty(){
                         let history=ui.collapsing(format!("Original recorded work from removed parts ({})",removed.len()),|ui| {
                             ui.small("These pieces remain recorded on their original dimensions.");

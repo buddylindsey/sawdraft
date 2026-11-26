@@ -46,15 +46,15 @@ fn new_invalid_dimension_is_rejected_but_provisional_new_cabinet_can_be_planned(
     let id = run.cabinets[0].id.clone();
     p.rooms[0].runs.push(run);
     let mut s = Session::new(p);
-    let before = s.project.clone();
+    let before = s.project().clone();
     let mut next = before.clone();
     next.cabinet_mut(&id).unwrap().height = Length::whole(1);
     assert!(s.apply(s.preview_project(next)).is_err());
-    assert_eq!(s.project, before);
+    assert_eq!(*s.project(), before);
     let mut bad = before.clone();
     bad.rooms[0].width = Length::whole(-1);
     assert!(s.apply(s.preview_project(bad)).is_err());
-    assert_eq!(s.project, before);
+    assert_eq!(*s.project(), before);
 }
 
 #[test]

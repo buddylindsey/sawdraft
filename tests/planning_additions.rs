@@ -117,31 +117,34 @@ fn stack_width_ceiling_and_drag_apply_atomically_with_history_and_invalid_envelo
     let p = planning::stack_upper(&upper(), "upper", DoorInfill::Wood).unwrap();
     let top_id = p.rooms[0].runs[0].cabinets[1].id.clone();
     let mut s = Session::new(p);
-    let edit = planning::set_stack_width(&s.project, &top_id, n("36")).unwrap();
+    let edit = planning::set_stack_width(s.project(), &top_id, n("36")).unwrap();
     let preview = s.preview_project(edit);
     s.apply(preview).unwrap();
-    assert_eq!(s.project.cabinet("upper").unwrap().2.width, n("36"));
-    assert_eq!(s.project.cabinet(&top_id).unwrap().2.height, n("18 15/16"));
-    let moved = layout::move_cabinet(&s.project, &top_id, n("48")).unwrap();
+    assert_eq!(s.project().cabinet("upper").unwrap().2.width, n("36"));
+    assert_eq!(
+        s.project().cabinet(&top_id).unwrap().2.height,
+        n("18 15/16")
+    );
+    let moved = layout::move_cabinet(s.project(), &top_id, n("48")).unwrap();
     assert_eq!(moved.cabinet("upper").unwrap().2.offset, n("48"));
     s.apply(s.preview_project(moved)).unwrap();
-    let mut edit = s.project.clone();
+    let mut edit = s.project().clone();
     edit.rooms[0].runs[0].ceiling_override = Some(n("96"));
     s.apply(s.preview_project(edit)).unwrap();
-    let lower = s.project.cabinet("upper").unwrap().2;
-    let top = s.project.cabinet(&top_id).unwrap().2;
+    let lower = s.project().cabinet("upper").unwrap().2;
+    let top = s.project().cabinet(&top_id).unwrap().2;
     assert_eq!(lower.height + top.height, n("42"));
     assert_eq!(lower.mount_height + lower.height + top.height, n("96"));
-    let saved = persistence::parse_project(&serde_json::to_string(&s.project).unwrap()).unwrap();
-    assert_eq!(saved, s.project);
-    let before = s.project.clone();
+    let saved = persistence::parse_project(&serde_json::to_string(s.project()).unwrap()).unwrap();
+    assert_eq!(saved, *s.project());
+    let before = s.project().clone();
     let mut edit = before.clone();
     edit.rooms[0].runs[0].ceiling_override = Some(n("72"));
     let preview = s.preview_project(edit);
     assert!(s.apply(preview).is_err());
-    assert_eq!(s.project, before);
+    assert_eq!(*s.project(), before);
     assert!(s.undo());
-    assert_eq!(s.project.rooms[0].runs[0].ceiling_override, None);
+    assert_eq!(s.project().rooms[0].runs[0].ceiling_override, None);
 }
 #[test]
 fn glass_removes_wood_centers_counts_inserts_and_keeps_frame_retention_provisional() {
@@ -234,14 +237,14 @@ fn resized_glass_is_not_credited_as_the_old_checked_insert_product() {
         recorded_revision: p.revision,
     });
     let mut s = Session::new(p);
-    let edit = planning::set_stack_width(&s.project, "upper", n("36")).unwrap();
+    let edit = planning::set_stack_width(s.project(), "upper", n("36")).unwrap();
     s.apply(s.preview_project(edit)).unwrap();
-    let buying = buys(&s.project);
+    let buying = buys(s.project());
     let new = buying
         .rows
         .iter()
         .find(|r| {
-            s.project
+            s.project()
                 .hardware_item(&r.id)
                 .is_some_and(|h| h.kind == HardwareKind::GlassInsert)
         })
@@ -350,14 +353,14 @@ fn changing_glass_frame_width_changes_the_supplier_insert_identity_even_if_leaf_
         .unwrap()
         .id;
     let mut s = Session::new(p);
-    let mut changed = s.project.clone();
+    let mut changed = s.project().clone();
     changed.profiles[0].front_frame_width = n("3");
     s.apply(s.preview_project(changed)).unwrap();
-    let new = buys(&s.project)
+    let new = buys(s.project())
         .rows
         .into_iter()
         .find(|r| {
-            s.project
+            s.project()
                 .hardware_item(&r.id)
                 .is_some_and(|h| h.kind == HardwareKind::GlassInsert)
         })
@@ -404,13 +407,13 @@ fn invalid_stack_sizing_and_orphan_documents_reject_without_panicking_or_moving_
     invalid.cabinet_mut("upper").unwrap().height = Length::ZERO;
     let preview = s.preview_project(invalid);
     assert!(s.apply(preview).is_err());
-    assert_eq!(s.project, p);
+    assert_eq!(*s.project(), p);
     let top_id = p.rooms[0].runs[0].cabinets[1].id.clone();
     let mut invalid = p.clone();
     invalid.cabinet_mut(&top_id).unwrap().width = n("36");
     let preview = s.preview_project(invalid);
     assert!(s.apply(preview).is_err());
-    assert_eq!(s.project, p);
+    assert_eq!(*s.project(), p);
     for kind in ["orphan", "offset", "height", "orders"] {
         let mut invalid = p.clone();
         match kind {

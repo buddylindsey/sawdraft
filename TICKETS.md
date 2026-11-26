@@ -1942,3 +1942,220 @@ Follow the user's request for another practical pass over TICKET-026. Inspect le
 
 
 **Completion (2026-11-26):** Implemented the deeper cleanup in `97f2349`, with preservation fixes in `f4b293e`. Same compact all-side/cabinet editor; grouped wall settings; retired gap manager; named references/materials; clear custom-front/shelf actions and measurement datums; project name/currency and explicit whole-project checks. Sink installation records and deliberate sizing previews remain accessible, including saved Base/Tall cabinets containing sinks. 317 all-feature tests, 211 headless tests, formatting, strict Clippy, release build and native release smoke pass. Nine native states inspected at both supported window sizes; source-navigation equality checked. Standards and Spec reviews have no remaining actionable findings. Evidence and limits: docs/SIMPLE_DESIGN_QA.md, Deeper usability cleanup.
+
+
+---
+
+## TICKET-028: Keep sink installation verification tied to the current inputs
+
+**Status:** in-progress
+**Created:** 2026-11-26
+
+### Problem Statement
+
+An already checked sink can keep its installation approval after bowl, plumbing, mounting or support inputs change. Some GUI controls clear the approval, others do not, and shared project edits can bypass the GUI-specific checks. Geometry is recalculated, but a retained approval can describe an earlier installation. The builder needs truthful evidence that applies to the current design.
+
+### Solution
+
+Make verification invalidation consistent through the shared application operations. Preserve entered product and site facts, but require deliberate checking again when the inputs supporting an approval change. Keep the existing compact sink editor and normal review workflow.
+
+### User Stories
+
+1. As a designer, I want bowl measurement changes to require installation checking again, so that an earlier approval does not describe a different sink envelope.
+2. As a designer, I want sink position and cabinet-interior changes to invalidate affected installation evidence, so that resizing and dragging have consistent consequences.
+3. As a builder, I want changes to mounting, apron openings, supports and plumbing to invalidate the relevant checks, so that those checks remain meaningful.
+4. As a designer, I want the same verification rules for GUI edits, project drafts and imported revisions, so that the editing route cannot bypass them.
+5. As a builder, I want my entered manufacturer references, plumbing records and support dimensions retained, so that rechecking does not mean re-entering facts.
+6. As a designer, I want an explicit way to confirm the current inputs, so that automatic invalidation does not immediately erase a deliberate new confirmation.
+7. As a returning user, I want existing saved designs and physical-work records preserved, so that this correction does not reset my project.
+8. As a developer, I want one shared verification rule with operation-level tests, so that future editors do not each implement their own policy.
+
+### Implementation Decisions
+
+- Use the application preview/acceptance seam as the authoritative before/after comparison point, alongside existing sink-position synchronization. Compare accepted inputs with the fully prepared candidate, including changes caused by linked sizing. Do not rely on a widget reporting that it changed.
+- Cover outside and bowl dimensions, supplied minimum cabinet, shape/mounting, centers, clearance, relevant product/source evidence, plumbing geometry, apron requirements and support arrangement. Include effective cabinet interior and construction/profile/material changes when they change the basis for installation fit or support. Define and document the relevant input comparison explicitly.
+- Clear installation approval when that basis changes. Independent apron/support approvals must clear when their own supporting inputs change. Preserve all entered facts and unrelated approvals; do not delete records or mark anything checked automatically.
+- Route deliberate verification of the current accepted inputs through an explicit application operation. If edits and confirmation happen together, confirmation must refer to the prepared current candidate rather than the previous inputs. Use the existing review/progress safeguards; do not add a second editing pipeline.
+- Remove conflicting GUI-local invalidation policy once the shared rule owns it. Keep ordinary controls, source/verification access and useful feedback in the compact editor.
+- Appearance-only faucet symbols, countertop appearance and ordinary navigation must not invalidate installation evidence. No-op preparation must preserve approvals.
+- Preserve existing JSON contracts and saved flags on unchanged load/save. Older files lack a historical approval basis: do not invent one or bulk-reset all projects merely on opening. Shared edits to existing records must follow the new comparison rules.
+- Preserve exact dimensions, stable sink/part identities, independent kick plates, supply confirmations, physical quantities and original work history. Verification is evidence supplied by the user, not software certification.
+
+### Testing Decisions
+
+- Primary seam: the same Session preview/apply operations used by the GUI, with headless before/after assertions. Extend existing sink-spacing, project-workflow and physical-work tests rather than requiring GUI input for every field.
+- Reproduce the reported defect with a previously checked sink: change a still-fitting bowl dimension and separately change its position through a project draft. Relevant approvals clear even where geometry remains valid; source, plumbing and support facts remain.
+- Exercise mounting, minimum cabinet, bowl depth, clearance, plumbing, support/apron and relevant interior/profile changes, including automatic position/size changes. Assert affected versus unaffected approval behavior explicitly.
+- Verify deliberate confirmation of the current inputs, rejection of confirmation against outdated inputs, unchanged/no-op preparation, appearance-only edits, unrelated cabinet edits, save/reopen and undo/redo under the existing physical-work contract.
+- Add focused actual-input tests for editing and rechecking in the compact sink editor, including a saved Base/Tall cabinet containing sink records. Inspect affected native controls at both supported sizes if feedback or interaction changes.
+- Run affected/full regression tests, formatting, strict lint, headless and release checks, and independent review before completion. Record actual evidence; do not imply manufacturer validation from a passing software test.
+
+### Out of Scope
+
+New sink-sizing rules, manufacturer catalogs, load certification, new joinery, automatic approval, redesigned sink UI, new persistent verification history, or blanket changes to unrelated verification systems.
+
+### Further Notes
+
+This is the architect's highest-priority finding. Collision checks already run; the defect is stale approval. Reuse the existing physical-work decision that design undo cannot erase recorded work. The exact internal input-comparison representation is an implementation detail; a persistence-format change is not required.
+
+---
+
+## TICKET-029: Bind change previews and derived reports to accepted Session state
+
+**Status:** in-progress
+**Created:** 2026-11-26
+
+### Problem Statement
+
+The GUI usually prevents editing while a change review is open, but the shared application contract permits a preview to be applied after the accepted project or recorded work has changed. Its geometry and impact list can then be outdated. Public mutation of accepted project/design also makes report-cache correctness depend on caller discipline.
+
+### Solution
+
+Require a preview to belong to the current accepted Session state. Reject outdated previews without changing anything, and have the caller generate a fresh review. Keep accepted project/design changes behind Session operations so revision-based derived reports remain dependable.
+
+### User Stories
+
+1. As a designer, I want an old preview rejected after another edit, so that applying it cannot restore obsolete geometry.
+2. As a builder, I want recorded work added after a preview to trigger a fresh review, so that impacts include the latest physical quantities.
+3. As a procurement user, I want project supply changes preserved when a design preview is outdated, so that an old candidate cannot replace current facts.
+4. As a designer, I want a clear instruction to regenerate an outdated review, so that I understand why it cannot be applied.
+5. As a user, I want undo, redo, opening and recovery to invalidate incompatible pending previews, so that reviews always describe the active project.
+6. As a user, I want a valid current preview to retain the existing apply/cancel behavior, so that this safeguard does not complicate normal editing.
+7. As a developer, I want read access to accepted state without unrestricted writes, so that application invariants and cache invalidation are enforced consistently.
+8. As a user, I want Shopping, Plans and exports to reflect accepted changes, so that cached results cannot silently describe an earlier design.
+
+### Implementation Decisions
+
+- Bind each ChangePreview to the accepted project identity/revision from which it was prepared. Session replacement/open/recovery must invalidate older candidates even if a replacement file reuses an identity or revision. Choose an internal binding that satisfies this contract without changing portable project/cabinet JSON.
+- Validate the binding at application/validation time before using the candidate, derived design or stored impacts. Reject stale candidates atomically; do not silently rebase or apply them. A regenerated preview must recompute normalization, geometry, validation, impacts and summary from the current accepted state.
+- Cover changes from accepted design edits, undo/redo, physical-progress recording/correction, supply records and workshop handoff operations where those change the current revision/basis. Rejection preserves geometry, revision, dirty state, undo/redo history, supply records, physical quantities and original work/history.
+- Keep accepted Project and Design mutation inside Session. Provide read access and use existing preview/apply, progress, supply and file operations for writes. Adapt production callers and tests to those contracts; a cloned editable project remains a valid input for preparing a candidate.
+- Treat candidate geometry, derived design and physical impacts as a coherent prepared result. Ordinary callers must not mutate one after preparation and apply a mismatched result. Preserve legitimate presentation annotations through a narrow supported interface where needed.
+- Retain the existing project-ID/revision/scope report-cache approach once all accepted mutations honor its invalidation contract. No second cache framework or persisted cache data is needed.
+- Keep current review dialogs and normal apply/cancel flow. Explain stale rejection and require a fresh review; never auto-apply the regenerated candidate. No unrelated navigation redesign.
+- Preserve the existing rule that design edits and undo do not overwrite project-specific supply or physical-work facts. Public Rust API changes are expected within this repository; portable file formats remain compatible.
+
+### Testing Decisions
+
+- Primary seam: Session preview/validate/apply and its existing progress/supply/file operations. Extend project-workflow and physical-work regressions.
+- Prepare two previews from one accepted state, apply one, then attempt the other. The second is rejected and the accepted state and history remain exactly unchanged.
+- Prepare a preview, record cut/assembled quantities, then attempt application. Verify rejection, retained work and a regenerated impact list based on current quantities. Cover undo/redo and supply/handoff revision changes as applicable.
+- Verify project replacement/open/recovery invalidation, including a replacement with matching serialized identity/revision. Verify current preview success, Cancel, no-op preparation and repeated stale rejection.
+- Check public caller compilation and report behavior after accepted edits: no unrestricted accepted-state writes, no stale scoped/full report reuse, preserved save/reopen results and report quantities.
+- Add a focused GUI regression for clear stale-review handling if exposed feedback changes. Run full tests, formatting, strict lint, headless/release checks and independent review; native verification at both supported sizes is required for changed controls or feedback.
+
+### Out of Scope
+
+Concurrent collaboration, networking, background editing, persistent transactions, database adoption, cache redesign, broad identifier-type conversion or changing the user's ordinary review workflow.
+
+### Further Notes
+
+The architect identified a latent shared-API contract weakness; ordinary GUI editing is already restricted during review. Revision binding and Session ownership are one coherent safeguard. This ticket does not claim a reproduced ordinary-click data-loss bug.
+
+---
+
+## TICKET-030: Give candidate preparation one deterministic finalization owner
+
+**Status:** in-progress
+**Created:** 2026-11-26
+
+### Problem Statement
+
+Stacks, refrigerator uppers, bookcases, built-ins, crown, independent bases and sink placement are synchronized through overlapping sequences in application and domain operations. Some paths repeat whole-project normalization, and the order differs between callers. Each new sizing rule therefore risks requiring changes in several places, even though no numerical defect has been established in the reviewed examples.
+
+### Solution
+
+Consolidate accepted-edit candidate finalization under one application owner with a documented order. Reuse the existing domain geometry functions and preserve current results. Start with crown/bookcase/built-in overlap and expand only as needed to make those affected paths coherent.
+
+### User Stories
+
+1. As a designer, I want equivalent contextual edits and numeric project edits to produce the same cabinet arrangement, so that editing route does not affect the result.
+2. As a designer, I want crown, linked uppers and bookcases to compose predictably, so that their height allowances are applied once.
+3. As a builder, I want repeated preparation to preserve dimensions, shelves, modules and IDs, so that reviewing a design cannot fabricate new pieces or change work identity.
+4. As a designer, I want manual dimensions and locks respected through linked sizing, so that automatic preparation cannot undo deliberate choices.
+5. As a user, I want failed operations to leave the project unchanged, so that a partly synchronized design is never accepted.
+6. As a builder, I want each cabinet's independent kick plate and recorded work preserved, so that internal refactoring cannot merge bases or lose progress.
+7. As a developer, I want a single documented finalization sequence, so that a new sizing dependency has one clear integration point.
+8. As a user, I want Plans, Cut list and Shopping to retain their current geometry and quantities, so that architecture work does not alter the cabinets I intend to build.
+
+### Implementation Decisions
+
+- Designate one application candidate-preparation/finalization function as the policy owner for the affected synchronization sequence. Document dependencies and ordering for upper stacks/sizing, refrigerator links, bookcases/built-ins/crown, independent bases, sink synchronization, reference cleanup and necessary catalog normalization.
+- Reuse existing pure geometry/validation helpers. Separate operation-local candidate construction and preconditions from cross-feature finalization. Remove duplicated finalization from the affected contextual paths as they move through the common owner; avoid wrappers that repeatedly finalize the entire project.
+- Begin with the demonstrated application, layout, crown and bookcase overlap. Keep externally used operation APIs functioning or migrate their repository callers deliberately so equivalent operations retain their validation and atomicity.
+- Candidate preparation must be deterministic and idempotent with respect to the same accepted basis and intent. A second preparation must not change dimensions, create/delete modules, renew identities, reserve crown twice or reset approvals again without changed inputs. No-op review must not manufacture a design revision.
+- Preserve true operation intent: adding/splitting/duplicating remains deliberate; normalization cannot silently add shelves/modules or replace existing physical identities. Honor local ceilings, manual/locked sizes, matching-width links and per-cabinet independent bases.
+- Propagate failed synchronization/validation as explicit candidate errors. Keep the accepted project untouched and preserve review, physical-impact and history rules. Integrate with the authoritative verification and preview contracts when those tickets are implemented.
+- Document the resulting ownership/order and significant accepted boundary decisions in the project's existing architecture documentation. Keep modules cohesive; retain the current Rust/egui stack, exact Length calculations and shared reporting seams.
+- No persistent schema or construction-rule changes. Treat any proposed numerical behavior change as a separately identified correctness issue rather than silently including it in this refactor.
+
+### Testing Decisions
+
+- Primary seam: Session candidate preparation/preview/apply, supplemented by the existing public contextual operations to establish parity. Extend existing crown, bookcase, layout and project-workflow tests rather than asserting private helper call counts.
+- Compare equivalent contextual and direct-draft edits using fixtures with stable identities. Assert accepted source geometry, derived parts, relevant checks and quantities agree. Do not compare unrelated newly generated IDs from independent fixture creation.
+- Exercise ordinary and square-door stacked uppers, refrigerator-linked uppers, floor/above-base bookcases, multiple built-in groups, crown addition/removal, independent bases, 108/96-inch local ceilings and manual/locked failures.
+- Repeated preparation must preserve exact output, identities, shelf counts and physical facts. Assert failure atomicity and retained cut/assembled history through change, Cancel, apply and undo/redo.
+- Retain independently worked examples: a 108-inch ceiling and 54-inch mount with 4-inch crown yields a 50-inch upper box; a 35-inch base plus 1-inch top yields a 36-inch bookcase start and a 72-inch envelope beneath a 108-inch ceiling.
+- Compare Plans, cut allocations, purchase totals and readiness for representative unchanged designs. If report/elevation geometry changes, investigate it and inspect affected native/printed outputs before accepting the change.
+- Run full regression, formatting, strict lint, headless/release checks and independent review. Use actual native contextual-versus-numeric workflows at both supported sizes for the affected paths. Do not claim a speed improvement without measurement or make benchmarking a separate feature.
+
+### Out of Scope
+
+A new assembly framework, plugin system, new crates/frameworks, new rendering engine, broad UI state-machine rewrite, redesign of the three destinations, new construction features or sweeping unrelated module reorganization.
+
+### Further Notes
+
+This is bounded architecture work, not evidence that existing dimensions are wrong. Preserve the current calculation/report/persistence strengths. The final exact ordering must be derived from the existing feature dependencies and recorded during implementation rather than guessed in this specification. Reuse the completed architect analysis; seek a focused follow-up only if implementation exposes a new consequential boundary decision.
+
+---
+
+## TICKET-031: Move the existing sink sizing proposal into shared planning operations
+
+**Status:** in-progress
+**Created:** 2026-11-26
+
+### Problem Statement
+
+Existing-cabinet sink sizing calculates required depth and sink centers inside the GUI, while width suggestion already uses shared planning logic. This makes the full proposal unavailable to the primary headless testing seam and ties construction arithmetic to an editor that has already been replaced once.
+
+### Solution
+
+Move the existing sizing calculation unchanged into a pure planning operation. Keep the compact editor's Preview cabinet size for sinks button and the standard application review. Produce the same dimensions and explanations with shared, independently testable calculations.
+
+### User Stories
+
+1. As a designer, I want the existing sink-sizing preview to remain available, so that I can size an already placed sink cabinet.
+2. As a designer, I want a preview to explain width, depth and proposed centers, so that I can review the result before changing the design.
+3. As a designer, I want custom sink positions retained and default spacing handled consistently, so that sizing does not silently rearrange my installation.
+4. As a returning user, I want saved Base/Tall cabinets with sinks supported, so that the operation is based on their sink records rather than only the preset kind.
+5. As a builder, I want missing manufacturer inputs and installation conflicts to remain explicit, so that a size suggestion cannot be mistaken for approval to build.
+6. As a user, I want Cancel and failed application to preserve the source project and recorded work, so that exploring a proposal is safe.
+7. As a developer, I want the full calculation callable without egui, so that profile changes and future editors use the same sizing rule.
+8. As a user, I want the same compact UI and portable files, so that an internal extraction does not create another redesign.
+
+### Implementation Decisions
+
+- Extract the current existing-cabinet width/depth/center calculation into the planning layer as a pure proposal operation with explicit inputs and a candidate plus explanation or a useful missing-input error. Reuse the shared sink-width rule and exact material/profile dimensions.
+- Preserve the current preconditions, conservative width suggestion, grow-only width/depth behavior, back setback/back thickness/frame thickness arithmetic, clearance handling, default horizontal spacing and the special currently centered single-sink front-to-back adjustment. Custom positions remain authoritative; do not generalize the rule into a new automatic fitting algorithm.
+- GUI responsibilities are collecting the request and presenting results through the normal Session preview/review flow. No interior sizing arithmetic remains in the egui sink editor. Candidate application uses the shared validation, evidence invalidation, physical-impact and stale-preview contracts.
+- Retain the existing action for all cabinets with sink records, including saved non-Sink cabinet kinds. Empty or incomplete sink data must produce a useful response without a partial project mutation.
+- Keep missing manufacturer minimum/bowl data, unsupported mounting, brace/drawer interference, operating reserves and support requirements visible through existing checks. A successfully computed size proposal may still be unbuildable; never auto-approve or force Apply past validation.
+- Preserve sink IDs, entered product/site/support/plumbing records, unrelated cabinets and physical-work history. Do not add persistent fields, change file versions or reinterpret old cabinet dimensions.
+- Route any existing caller needing this complete sizing proposal through the shared function. The insertion chooser's existing width-only suggestion need not acquire a new depth-sizing feature as part of this extraction.
+
+### Testing Decisions
+
+- Primary seam: invoke the pure planning proposal and pass its candidate through the same Session preview/validate/apply operations used by the GUI. Extend the existing sink-spacing and saved-sink preview regressions; retain only focused actual-input coverage for the button/review/Cancel behavior.
+- Verify the independently worked existing example: 3/4-inch back setback + 1/4-inch back + 30-inch bowl front-to-back + two 1/2-inch clearances + 3/4-inch frame gives 32 3/4-inch required depth. With a 48-inch required width, default centers are 24 inches from the left and 16 1/2 inches from the rear under the existing single-sink rule.
+- Cover missing minimum/bowl/profile data, non-growing proposals, retained custom centers, multiple evenly spaced sinks, exact fractional dimensions and saved Base/Tall cabinets with sinks. Assert input/source immutability and retained physical identities.
+- For the existing deliberately invalid sink/drawer fixture, assert the proposed measurements while keeping collision/readiness evidence and blocked application. A passing arithmetic test must not mark the cabinet ready to cut.
+- Verify review/cancellation preserves the complete accepted project; valid application follows normal undo/history rules. Compare unchanged report quantities and save/reopen results where the accepted dimensions are unchanged.
+- Inspect the actual sink preview at both supported native sizes, run full tests, formatting, strict lint, headless/release checks and independent review before completion.
+
+### Out of Scope
+
+New sink-sizing mathematics, automatic cabinet placement, new multi-sink fitting behavior, altered manufacturer assumptions, new verification storage, UI redesign, schema migrations or replacement of the engine's independent fit validation.
+
+### Further Notes
+
+Recommended implementation priority is TICKET-028, TICKET-029, TICKET-030, then TICKET-031. This is a priority sequence, not an invented technical dependency. The tickets touch shared application/planning contracts; implement them sequentially or coordinate ownership explicitly. This specification publishes work only; it does not authorize treating unimplemented tickets as complete.

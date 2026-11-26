@@ -93,12 +93,6 @@ pub fn validate(p: &Project) -> Result<(), String> {
 pub fn configure(p: &Project, id: &str, crown: Option<CrownSpec>) -> Result<Project, String> {
     let o = owner(p, id).ok_or("Select a bookcase or upper cabinet for crown")?;
     let mut next = p.clone();
-    let run_id = p
-        .cabinet(&o.cabinet_id)
-        .ok_or("Missing crown top module")?
-        .1
-        .id
-        .clone();
     if o.group {
         next.rooms
             .iter_mut()
@@ -111,18 +105,7 @@ pub fn configure(p: &Project, id: &str, crown: Option<CrownSpec>) -> Result<Proj
         next.cabinet_mut(&o.id).unwrap().crown = crown;
     }
     validate(&next)?;
-    if o.group {
-        next = crate::layout::resize_built_in_geometry(&next, &o.id)?;
-        crate::bookcase::normalize(&mut next, Some(p))?;
-    } else {
-        let (_, run, c) = next.cabinet(&o.id).unwrap();
-        if c.above_appliance.is_some() {
-            crate::layout::update_linked_uppers(&mut next, &run_id)?;
-        } else if run.auto_upper_height {
-            crate::upper_layout::resize_uppers(&mut next, &run_id)?;
-            crate::planning::sync_stacks(&mut next, Some(p))?;
-        }
-    }
+    next = crate::application::prepare_geometry(p, next)?;
     let old_errors = crate::engine::calculate_safely(p).issues;
     let calculated = crate::engine::calculate_safely(&next);
     if let Some(issue) = calculated.issues.iter().find(|i| {

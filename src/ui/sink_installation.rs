@@ -1,64 +1,43 @@
 //! Existing sink installation records, separate from everyday basin dimensions.
 use super::*;
 impl DesignerApp {
-    /// Preserve the existing deliberate width/depth proposal; the caller opens review.
+    fn sink_check(
+        &mut self,
+        ui: &mut egui::Ui,
+        sink_id: &str,
+        check: crate::application::SinkCheck,
+        value: &mut bool,
+        label: &str,
+    ) {
+        let response = ui.checkbox(value, label);
+        self.remember(format!("sink.{sink_id}.check.{check:?}"), &response);
+        if response.changed() {
+            self.sink_checks
+                .push(self.session.sink_check_request(sink_id, check, *value));
+        }
+    }
+
     pub(super) fn sink_size_preview(
         &mut self,
         ui: &mut egui::Ui,
         project: &Project,
         cabinet: &mut Cabinet,
-    ) -> bool {
+    ) -> Option<Vec<String>> {
         if cabinet.sinks.is_empty()
             || !self.button(ui, "sink.propose", "Preview cabinet size for sinks")
         {
-            return false;
+            return None;
         }
-        if cabinet.sinks.iter().any(|sink| {
-            sink.minimum_cabinet.is_none()
-                || sink.bowl_width.is_none()
-                || sink.bowl_front_back.is_none()
-                || sink.bowl_depth.is_none()
-        }) {
-            self.status = "Enter manufacturer minimum and bowl width, front-to-back and depth before requesting a sink proposal.".into();
-            return false;
+        match crate::planning::propose_sink_size(project, cabinet) {
+            Ok(proposal) => {
+                *cabinet = proposal.cabinet;
+                Some(proposal.explanation)
+            }
+            Err(error) => {
+                self.status = error;
+                None
+            }
         }
-        let Some(profile) = project.profile(cabinet) else {
-            self.status = "Choose a construction method before sizing the sink cabinet.".into();
-            return false;
-        };
-        let before = cabinet.clone();
-        let back_t = project
-            .material(&profile.back_material)
-            .map_or(l("1/4"), |m| m.thickness);
-        let frame_t = project
-            .material(&profile.frame_material)
-            .map_or(l("3/4"), |m| m.thickness);
-        let inner_back = profile.back_setback + back_t;
-        let centered_y = cabinet.sinks.len() == 1 && cabinet.sinks[0].center_y == cabinet.depth / 2;
-        cabinet.width = cabinet
-            .width
-            .max(crate::planning::sink_cabinet_width(project, cabinet));
-        let required_depth = cabinet
-            .sinks
-            .iter()
-            .map(|sink| {
-                let bowl_depth = sink.bowl_front_back.expect("checked above");
-                let clear_depth = inner_back + bowl_depth + sink.clearance * 2 + frame_t;
-                let positioned_front = if centered_y {
-                    clear_depth
-                } else {
-                    sink.center_y + bowl_depth / 2 + sink.clearance + frame_t
-                };
-                clear_depth.max(positioned_front)
-            })
-            .max()
-            .unwrap_or(cabinet.depth);
-        cabinet.depth = cabinet.depth.max(required_depth);
-        crate::planning::sync_sink_positions(cabinet, &before);
-        if centered_y {
-            cabinet.sinks[0].center_y = (inner_back + cabinet.depth - frame_t) / 2;
-        }
-        true
     }
     pub(super) fn sink_installation_settings(
         &mut self,
@@ -80,7 +59,7 @@ impl DesignerApp {
                     self.optional_length(ui,&format!("sink.{i}.drop"),"Bowl depth below rim",&mut sink.bowl_depth);
                     self.length(ui,&format!("sink.{i}.clearance"),"Required clearance around bowl",&mut sink.clearance);
                     ui.label("Manufacturer installation instructions / reference");let source=ui.text_edit_singleline(&mut sink.source);self.remember(format!("sink.{i}.source"),&source);
-                    ui.checkbox(&mut sink.installation_verified,"Installation information checked against these instructions");
+                    self.sink_check(ui, &sink.id, crate::application::SinkCheck::Installation, &mut sink.installation_verified, "Installation information checked against these instructions");
                             if sink.mount==SinkMount::Apron{
                                 let mut defined=sink.apron.is_some();
                                 let r=ui.checkbox(&mut defined,"Apron front opening specified");self.remember(format!("sink.{i}.apron.enabled"),&r);
@@ -89,7 +68,7 @@ impl DesignerApp {
                                     self.length(ui,&format!("sink.{i}.apron.width"),"Apron opening width",&mut apron.opening_width);
                                     self.length(ui,&format!("sink.{i}.apron.height"),"Apron opening height",&mut apron.opening_height);
                                     ui.checkbox(&mut apron.remove_front_stretcher,"Manufacturer requires front stretcher omission");
-                                    ui.checkbox(&mut apron.verified,"Apron opening / support instructions checked");
+                                    self.sink_check(ui, &sink.id, crate::application::SinkCheck::Apron, &mut apron.verified, "Apron opening / support instructions checked");
                                 }
                             }
                             let mut support_defined=sink.support.is_some();
@@ -108,7 +87,7 @@ impl DesignerApp {
                                 self.length(ui,&format!("sink.{i}.support.thickness"),"Actual support thickness",&mut support.thickness);
                                 self.length(ui,&format!("sink.{i}.support.elevation"),"Support height above box bottom",&mut support.elevation);
                                 ui.label("Mounting / load / installation reference");ui.text_edit_multiline(&mut support.notes);
-                                ui.checkbox(&mut support.verified,"Manufacturer-approved support arrangement checked");
+                                self.sink_check(ui, &sink.id, crate::application::SinkCheck::Support, &mut support.verified, "Manufacturer-approved support arrangement checked");
                                 ui.small("This records supplied construction instructions; it does not certify a load rating.");
                             }
                             ui.small("Outside width alone does not establish cabinet fit. Enter the manufacturer's minimum and actual bowl envelope.");

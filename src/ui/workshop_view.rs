@@ -840,7 +840,7 @@ impl DesignerApp {
         part: &Part,
     ) {
         let record = project.progress.get(&part.id);
-        let current = self.session.design.parts.iter().any(|p| p.id == part.id);
+        let current = self.session.design().parts.iter().any(|p| p.id == part.id);
         let stale = record.is_some_and(|r| {
             !current || r.fingerprint != crate::application::part_fingerprint(part)
         });

@@ -142,7 +142,7 @@ fn guides_navigate_all_sections_at_both_sizes_and_preserve_source_and_return_con
                     "Hardware click must change the guide: {text}"
                 );
             }
-            assert_eq!(app.session.project, before);
+            assert_eq!(*app.session.project(), before);
         }
         click(&ctx, &mut app, size, "scope.selector");
         click(&ctx, &mut app, size, "target.run.sink-wall");
@@ -163,6 +163,6 @@ fn guides_navigate_all_sections_at_both_sizes_and_preserve_source_and_return_con
         click(&ctx, &mut app, size, "plans.edit");
         assert_eq!(app.destination, Destination::Design);
         assert_eq!(app.cabinet_id.as_deref(), Some("upper-left"));
-        assert_eq!(app.session.project, before);
+        assert_eq!(*app.session.project(), before);
     }
 }

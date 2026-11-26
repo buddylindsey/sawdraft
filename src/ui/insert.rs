@@ -137,7 +137,7 @@ impl DesignerApp {
         let bookcase_on_base = gap.z > Length::ZERO;
         self.width_dialog = Some(InsertDraft {
             target: gap,
-            revision: self.session.project.revision,
+            revision: self.session.project().revision,
             choice: None,
             item: None,
             requested_width: None,
@@ -377,7 +377,7 @@ impl DesignerApp {
                             ) {
                                 self.selected_gap = Some(draft.target.clone());
                                 self.add_vanity(project);
-                                added = *project != self.session.project;
+                                added = *project != *self.session.project();
                                 if added {
                                     self.proposal(project.clone(), true);
                                 }
@@ -722,7 +722,7 @@ impl DesignerApp {
         if let Some(error) = &draft.target_error {
             return Some(Err(error.clone()));
         }
-        if draft.revision != self.session.project.revision {
+        if draft.revision != self.session.project().revision {
             return Some(Err(
                 "The design changed. Reselect empty space before adding.".into(),
             ));
@@ -956,7 +956,7 @@ impl DesignerApp {
         }
         let proposed = if let Some(error) = &draft.target_error {
             Err(error.clone())
-        } else if draft.revision != self.session.project.revision {
+        } else if draft.revision != self.session.project().revision {
             Err("The design changed. Reselect empty space before adding.".into())
         } else if matches!(item,GapItem::Opening(o) if o.name.trim().is_empty()) {
             Err("Enter a label for this opening.".into())

@@ -156,11 +156,11 @@ fn detached_floor_module_import_preserves_parts_without_inventing_a_structural_s
         .preview_import(&serde_json::to_string(&parsed).unwrap(), &room, &run)
         .unwrap();
     assert!(
-        preview.blocking_errors.is_empty(),
+        preview.blocking_errors().is_empty(),
         "{:?}",
-        preview.blocking_errors
+        preview.blocking_errors()
     );
-    let imported = preview.project.rooms[0].runs[0]
+    let imported = preview.project().rooms[0].runs[0]
         .cabinets
         .iter()
         .find(|c| c.omit_tall_middle_shelf)
@@ -186,12 +186,12 @@ fn detached_floor_module_import_preserves_parts_without_inventing_a_structural_s
         parts
     }
     let before = physical_parts(&original, &id);
-    let after = physical_parts(&preview.project, &imported.id);
+    let after = physical_parts(preview.project(), &imported.id);
     assert_eq!(before, after);
     assert!(!after.iter().any(|part| part.role == "fixed-shelf"));
     assert!(
         preview
-            .design
+            .design()
             .issues
             .iter()
             .any(|i| i.entity_id == imported.id
@@ -200,7 +200,7 @@ fn detached_floor_module_import_preserves_parts_without_inventing_a_structural_s
     );
     let mut old_tall = Cabinet::preset(CabinetKind::Tall, "Pantry");
     old_tall.id = "legacy-tall".into();
-    let mut old = session.project.clone();
+    let mut old = session.project().clone();
     old_tall.offset = Length::whole(60);
     old.rooms[0].runs[0].cabinets.push(old_tall);
     assert!(

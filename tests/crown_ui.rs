@@ -8,7 +8,7 @@ use harness::{click, edit, fixture, l, step};
 fn actual_upper_style_picker_changes_all_styles_and_none_restores_height() {
     let ctx = egui::Context::default();
     let mut app = fixture();
-    let mut p = app.session.project.clone();
+    let mut p = app.session.project().clone();
     let mut c = Cabinet::preset(CabinetKind::Upper, "Upper");
     c.id = "upper".into();
     c.offset = l("60");
@@ -26,19 +26,19 @@ fn actual_upper_style_picker_changes_all_styles_and_none_restores_height() {
     ] {
         click(&ctx, &mut app, "crown.style");
         click(&ctx, &mut app, &format!("crown.style.{style:?}"));
-        let c = app.session.project.cabinet("upper").unwrap().2;
+        let c = app.session.project().cabinet("upper").unwrap().2;
         assert_eq!(c.crown.as_ref().unwrap().style, style);
         assert_eq!(c.height, l("50"));
     }
-    let before = app.session.project.clone();
+    let before = app.session.project().clone();
     click(&ctx, &mut app, "drawing.preview");
-    assert_eq!(app.session.project, before);
+    assert_eq!(*app.session.project(), before);
     assert!(!app.widget_rects.contains_key("crown.style"));
     click(&ctx, &mut app, "drawing.preview");
     click(&ctx, &mut app, "crown.style");
     click(&ctx, &mut app, "crown.style.none");
     assert_eq!(
-        app.session.project.cabinet("upper").unwrap().2.height,
+        app.session.project().cabinet("upper").unwrap().2.height,
         l("54")
     );
 }
@@ -53,24 +53,33 @@ fn bookcase_crown_edits_reserve_height_and_use_normal_undo() {
     click(&ctx, &mut app, "crown.style");
     click(&ctx, &mut app, "crown.style.SquareStepped");
     assert_eq!(
-        bookcase::group(&app.session.project, &id).unwrap().3.height,
+        bookcase::group(app.session.project(), &id)
+            .unwrap()
+            .3
+            .height,
         l("68")
     );
     edit(&ctx, &mut app, "crown.height", "6");
     assert_eq!(
-        bookcase::group(&app.session.project, &id).unwrap().3.height,
+        bookcase::group(app.session.project(), &id)
+            .unwrap()
+            .3
+            .height,
         l("66")
     );
     click(&ctx, &mut app, "undo");
     assert_eq!(
-        bookcase::group(&app.session.project, &id).unwrap().3.height,
+        bookcase::group(app.session.project(), &id)
+            .unwrap()
+            .3
+            .height,
         l("68")
     );
     for style in [CrownStyle::AngledShaker, CrownStyle::SoftCove] {
         click(&ctx, &mut app, "crown.style");
         click(&ctx, &mut app, &format!("crown.style.{style:?}"));
         assert_eq!(
-            bookcase::group(&app.session.project, &id)
+            bookcase::group(app.session.project(), &id)
                 .unwrap()
                 .2
                 .crown
@@ -83,24 +92,27 @@ fn bookcase_crown_edits_reserve_height_and_use_normal_undo() {
     click(&ctx, &mut app, "crown.style");
     click(&ctx, &mut app, "crown.style.none");
     assert_eq!(
-        bookcase::group(&app.session.project, &id).unwrap().3.height,
+        bookcase::group(app.session.project(), &id)
+            .unwrap()
+            .3
+            .height,
         l("72")
     );
     click(&ctx, &mut app, "crown.style");
     click(&ctx, &mut app, "crown.style.SquareStepped");
-    let owner = cabinet_designer::crown::owner(&app.session.project, &id).unwrap();
+    let owner = cabinet_designer::crown::owner(app.session.project(), &id).unwrap();
     click(&ctx, &mut app, &format!("drawing.crown:{}", owner.id));
     assert_eq!(
-        cabinet_designer::crown::owner(&app.session.project, app.cabinet_id.as_deref().unwrap())
+        cabinet_designer::crown::owner(app.session.project(), app.cabinet_id.as_deref().unwrap())
             .unwrap()
             .id,
         owner.id
     );
-    let before = app.session.project.clone();
+    let before = app.session.project().clone();
     click(&ctx, &mut app, "destination.Shopping");
     click(&ctx, &mut app, "destination.Plans");
     click(&ctx, &mut app, "destination.Design");
-    assert_eq!(app.session.project, before);
+    assert_eq!(*app.session.project(), before);
 }
 
 #[test]
@@ -108,7 +120,7 @@ fn stacked_lower_and_refrigerator_upper_expose_the_same_working_crown_selector()
     for fridge in [false, true] {
         let ctx = egui::Context::default();
         let mut app = fixture();
-        let mut p = app.session.project.clone();
+        let mut p = app.session.project().clone();
         let selected = if fridge {
             let mut opening = cabinet_designer::appliances::preset(
                 ApplianceKind::Refrigerator,
@@ -143,16 +155,16 @@ fn stacked_lower_and_refrigerator_upper_expose_the_same_working_crown_selector()
         click(&ctx, &mut app, &format!("drawing.{selected}"));
         click(&ctx, &mut app, "crown.style");
         click(&ctx, &mut app, "crown.style.AngledShaker");
-        let owner = cabinet_designer::crown::owner(&app.session.project, &selected).unwrap();
-        assert!(cabinet_designer::crown::spec(&app.session.project, &owner).is_some());
-        let top = app.session.project.cabinet(&owner.cabinet_id).unwrap().2;
+        let owner = cabinet_designer::crown::owner(app.session.project(), &selected).unwrap();
+        assert!(cabinet_designer::crown::spec(app.session.project(), &owner).is_some());
+        let top = app.session.project().cabinet(&owner.cabinet_id).unwrap().2;
         assert_eq!(top.mount_height + top.height + l("4"), l("108"));
         if fridge {
             assert_eq!(top.height, l("20"));
         } else {
             assert!(
                 app.session
-                    .project
+                    .project()
                     .cabinet("upper")
                     .unwrap()
                     .2

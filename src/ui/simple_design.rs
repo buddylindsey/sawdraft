@@ -392,7 +392,7 @@ impl DesignerApp {
                 ui.small("Square top doors · the lower box fills the remaining upper height.");
                 if self
                     .session
-                    .design
+                    .design()
                     .issues
                     .iter()
                     .any(|i| i.entity_id == id && i.field == "hinges_per_door")
@@ -422,12 +422,12 @@ impl DesignerApp {
                 }
             }
         }
-        let mut preview_sink_size = false;
+        let mut sink_size_notes = None;
         if cabinet.kind == CabinetKind::Sink || !cabinet.sinks.is_empty() {
             let before = project.cabinet(&id).unwrap().2;
             crate::planning::sync_sink_positions(&mut cabinet, before);
             self.sink_layout_controls(ui, &mut cabinet, "cabinet.sink");
-            preview_sink_size = self.sink_size_preview(ui, project, &mut cabinet);
+            sink_size_notes = self.sink_size_preview(ui, project, &mut cabinet);
             let suggested = crate::planning::sink_cabinet_width(project, &cabinet);
             if suggested > cabinet.width {
                 ui.small(format!(
@@ -577,13 +577,10 @@ impl DesignerApp {
             });
             self.remember("cabinet.add_above", &additions.header_response);
         }
-        if preview_sink_size {
+        if let Some(notes) = sink_size_notes {
             self.proposal(project.clone(), true);
             if let Some(preview) = &mut self.pending {
-                preview.summary.extend(cabinet.sinks.iter().map(|sink| format!(
-                    "{}: proposed center {} from left / {} from rear. Evenly spaced sinks follow the width; custom positions are retained.",
-                    sink.name, sink.center_x.display(), sink.center_y.display()
-                )));
+                preview.annotate(notes);
             }
         }
     }
@@ -971,7 +968,7 @@ impl DesignerApp {
             rect,
             c,
             project,
-            &self.session.design,
+            self.session.design(),
             false,
             self.walnut_texture.as_ref(),
         );

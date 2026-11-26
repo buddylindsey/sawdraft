@@ -1,5 +1,5 @@
 #![cfg(feature = "gui")]
-use cabinet_designer::{
+use crate::{
     defaults, layout,
     measure::Length,
     model::*,
@@ -250,7 +250,7 @@ fn repeated_front_click_keeps_whole_cabinet_then_deletion_and_refill_use_the_act
     click(
         &ctx,
         &mut app,
-        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+        &format!("drawing.{}", crate::drawing::gap_id(&gap)),
     );
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.ThreeDrawers");
@@ -466,13 +466,13 @@ fn upper_and_lower_empty_areas_have_distinct_targets_and_small_screen_actions_st
     )[0]
     .clone();
     assert_ne!(
-        cabinet_designer::drawing::gap_id(&lower),
-        cabinet_designer::drawing::gap_id(&upper)
+        crate::drawing::gap_id(&lower),
+        crate::drawing::gap_id(&upper)
     );
     click(
         &ctx,
         &mut app,
-        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&upper)),
+        &format!("drawing.{}", crate::drawing::gap_id(&upper)),
     );
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.Upper");
@@ -534,7 +534,7 @@ fn choosing_a_window_from_empty_space_replaces_the_insertion_modal() {
     click(
         &ctx,
         &mut app,
-        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+        &format!("drawing.{}", crate::drawing::gap_id(&gap)),
     );
     click(&ctx, &mut app, "insert.wall.window");
     assert!(
@@ -575,7 +575,7 @@ fn a_thirty_five_inch_sill_preserves_the_clickable_opening_for_thirty_four_and_a
     click(
         &ctx,
         &mut app,
-        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+        &format!("drawing.{}", crate::drawing::gap_id(&gap)),
     );
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.ThreeDrawers");
@@ -592,8 +592,8 @@ fn a_thirty_five_inch_sill_preserves_the_clickable_opening_for_thirty_four_and_a
 
 #[test]
 fn a_120_inch_run_centers_15_and_21_inch_appliance_guides_without_overlapping_or_editing() {
-    let source = cabinet_designer::persistence::parse_project(include_str!(
-        "../examples/layout-refinements.cabinet.json"
+    let source = crate::persistence::parse_project(include_str!(
+        "../../examples/layout-refinements.cabinet.json"
     ))
     .unwrap();
     for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
@@ -613,7 +613,7 @@ fn a_120_inch_run_centers_15_and_21_inch_appliance_guides_without_overlapping_or
         }
         app.cabinet_id = None;
         app.selected = "run".into();
-        app.session.design = cabinet_designer::application::calculate_safely(&app.session.project);
+        app.session.design = crate::application::calculate_safely(&app.session.project);
         let before = app.session.project.clone();
         for _ in 0..4 {
             frame(&ctx, &mut app, vec![], size);
@@ -836,10 +836,8 @@ fn a_round_bathroom_sink_uses_its_diameter_and_one_compact_faucet_by_default() {
     assert_eq!(sink.faucet_count, 1);
     assert_eq!(sink.faucet_style, FaucetStyle::Compact);
     assert_eq!(
-        cabinet_designer::persistence::parse_project(
-            &serde_json::to_string(&app.session.project).unwrap()
-        )
-        .unwrap(),
+        crate::persistence::parse_project(&serde_json::to_string(&app.session.project).unwrap())
+            .unwrap(),
         app.session.project
     );
 }
@@ -884,8 +882,7 @@ fn appliance_first_picker_can_add_a_hood_over_a_range_and_edit_its_height() {
     let mut app = fixture();
     let mut p = app.session.project.clone();
     p.rooms[0].runs[0].cabinets.clear();
-    let range =
-        cabinet_designer::appliances::preset(ApplianceKind::Range, &p.rooms[0].runs[0], 0, l("0"));
+    let range = crate::appliances::preset(ApplianceKind::Range, &p.rooms[0].runs[0], 0, l("0"));
     let range_id = range.id.clone();
     p.rooms[0].runs[0].appliance_openings.push(range);
     app = isolated_appliance_app(p);
@@ -995,7 +992,7 @@ fn pass_through_add_select_edit_delete_and_undo_work_beside_the_existing_door_op
     edit(&ctx, &mut app, "wall.width", "40");
     assert_eq!(app.session.project.rooms[0].obstacles[0].width, l("40"));
     let source = serde_json::to_string(&app.session.project).unwrap();
-    let loaded = cabinet_designer::persistence::parse_project(&source).unwrap();
+    let loaded = crate::persistence::parse_project(&source).unwrap();
     assert_eq!(loaded.rooms[0].obstacles[0].id, opening.id);
     click(&ctx, &mut app, "wall.delete");
     assert!(app.session.project.rooms[0].obstacles.is_empty());
@@ -1006,7 +1003,7 @@ fn pass_through_add_select_edit_delete_and_undo_work_beside_the_existing_door_op
 #[test]
 fn clean_preview_hides_measurements_captions_and_editors_without_changing_the_design() {
     let ctx = egui::Context::default();
-    let p = cabinet_designer::persistence::load_project(
+    let p = crate::persistence::load_project(
         &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("examples/planning-additions.cabinet.json"),
     )
@@ -1099,8 +1096,7 @@ fn clicking_the_actual_empty_space_above_a_fridge_adds_its_linked_upper_and_sele
     run.id = "fridge-wall".into();
     run.length = l("120");
     run.fitting_allowance = Length::ZERO;
-    let mut fridge =
-        cabinet_designer::appliances::preset(ApplianceKind::Refrigerator, &run, 0, l("30"));
+    let mut fridge = crate::appliances::preset(ApplianceKind::Refrigerator, &run, 0, l("30"));
     fridge.id = "fridge".into();
     run.appliance_openings.push(fridge);
     p.rooms[0].runs = vec![run];
@@ -1142,8 +1138,7 @@ fn refrigerator_target_hides_in_preview_returns_after_undo_and_inspector_add_sel
     run.id = "fridge-wall".into();
     run.length = l("120");
     run.fitting_allowance = Length::ZERO;
-    let mut fridge =
-        cabinet_designer::appliances::preset(ApplianceKind::Refrigerator, &run, 0, l("30"));
+    let mut fridge = crate::appliances::preset(ApplianceKind::Refrigerator, &run, 0, l("30"));
     fridge.id = "fridge".into();
     run.appliance_openings.push(fridge);
     p.rooms[0].runs = vec![run];
@@ -1214,7 +1209,7 @@ fn dragging_a_dishwasher_over_a_wider_cabinet_swaps_their_places() {
     c.width = l("36");
     c.offset = l("24");
     run.cabinets.push(c);
-    let mut o = cabinet_designer::appliances::preset(ApplianceKind::Dishwasher, &run, 0, l("0"));
+    let mut o = crate::appliances::preset(ApplianceKind::Dishwasher, &run, 0, l("0"));
     o.id = "dishwasher".into();
     run.appliance_openings.push(o);
     p.rooms[0].runs = vec![run];
@@ -1409,10 +1404,9 @@ fn multiple_sinks_are_added_before_insertion_then_centered_removed_and_customize
         ids
     );
     assert_eq!(c.sections.len(), 1);
-    let reopened = cabinet_designer::persistence::parse_project(
-        &serde_json::to_string(&app.session.project).unwrap(),
-    )
-    .unwrap();
+    let reopened =
+        crate::persistence::parse_project(&serde_json::to_string(&app.session.project).unwrap())
+            .unwrap();
     assert_eq!(reopened, app.session.project);
 }
 

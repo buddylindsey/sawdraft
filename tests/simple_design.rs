@@ -69,11 +69,11 @@ fn equal_and_unequal_reordering_preserves_objects_bases_and_undo() {
         session
             .apply(session.preview_project(candidate.clone()))
             .unwrap();
-        assert_eq!(offset(&session.project, &first), inch(b));
+        assert_eq!(offset(session.project(), &first), inch(b));
         assert!(session.undo());
-        assert_eq!(offset(&session.project, &first), Z);
+        assert_eq!(offset(session.project(), &first), Z);
         assert!(session.redo());
-        assert_eq!(offset(&session.project, &second), Z);
+        assert_eq!(offset(session.project(), &second), Z);
     }
 }
 #[test]
@@ -86,8 +86,8 @@ fn free_move_precedes_reorder_and_invalid_preview_leaves_prior_project() {
     assert_eq!(offset(&candidate, &second), inch(24));
     p.cabinet_mut(&second).unwrap().position_locked = true;
     let mut session = Session::new(p.clone());
-    assert!(layout::move_or_reorder_cabinet(&session.project, &first, inch(36)).is_err());
-    assert_eq!(session.project, p);
+    assert!(layout::move_or_reorder_cabinet(session.project(), &first, inch(36)).is_err());
+    assert_eq!(*session.project(), p);
     assert!(!session.undo());
     assert!(layout::move_or_reorder_cabinet(&p, &second, inch(-100)).is_err());
 }
@@ -189,19 +189,22 @@ fn local_ceiling_resizes_only_its_automatic_upper_and_roundtrips() {
     second.cabinets.push(upper);
     p.rooms[0].runs.push(second);
     let mut session = Session::new(p);
-    let mut candidate = session.project.clone();
+    let mut candidate = session.project().clone();
     candidate.rooms[0].runs[0].ceiling_override = Some(inch(96));
     session.apply(session.preview_project(candidate)).unwrap();
-    assert_eq!(session.project.cabinet(&id).unwrap().2.height, inch(42));
+    assert_eq!(session.project().cabinet(&id).unwrap().2.height, inch(42));
     assert_eq!(
-        session.project.cabinet(&other_id).unwrap().2.height,
+        session.project().cabinet(&other_id).unwrap().2.height,
         inch(54)
     );
-    assert_eq!(session.project.rooms[0].ceiling, inch(108));
-    let saved = serde_json::to_string(&session.project).unwrap();
-    assert_eq!(persistence::parse_project(&saved).unwrap(), session.project);
+    assert_eq!(session.project().rooms[0].ceiling, inch(108));
+    let saved = serde_json::to_string(session.project()).unwrap();
+    assert_eq!(
+        persistence::parse_project(&saved).unwrap(),
+        *session.project()
+    );
     assert!(session.undo());
-    assert_eq!(session.project.cabinet(&id).unwrap().2.height, inch(54));
+    assert_eq!(session.project().cabinet(&id).unwrap().2.height, inch(54));
 }
 #[test]
 fn v3_migration_preserves_physical_facts_inherited_ceiling_and_handoff_basis() {
@@ -210,7 +213,7 @@ fn v3_migration_preserves_physical_facts_inherited_ceiling_and_handoff_basis() {
     p.rooms[0].ceiling = inch(101);
     let mut session = Session::new(p);
     let part = session
-        .design
+        .design()
         .parts
         .iter()
         .find(|part| part.ready)
@@ -219,9 +222,9 @@ fn v3_migration_preserves_physical_facts_inherited_ceiling_and_handoff_basis() {
         .clone();
     session.mark_progress(&part, BuildState::Cut).unwrap();
     session.record_handoff().unwrap();
-    let before = session.project;
-    let basis = project_work::source_basis(&before);
-    let mut value = serde_json::to_value(&before).unwrap();
+    let before = session.project();
+    let basis = project_work::source_basis(before);
+    let mut value = serde_json::to_value(before).unwrap();
     value["format_version"] = 3.into();
     support::pre_v5(&mut value);
     let loaded = persistence::parse_project(&value.to_string()).unwrap();
@@ -392,14 +395,14 @@ fn opposing_face_wall_opening_uses_reversed_run_axis_and_undo() {
     let local = placement::obstacle_in_run(&p, &p.rooms[0].runs[0], 1, o).unwrap();
     assert_eq!((local.x, local.width), (inch(20), inch(30)));
     let mut session = Session::new(p);
-    let moved = layout::move_wall_opening(&session.project, &run, 1, &id, inch(60)).unwrap();
+    let moved = layout::move_wall_opening(session.project(), &run, 1, &id, inch(60)).unwrap();
     session.apply(session.preview_project(moved)).unwrap();
     assert_eq!(
         placement::obstacle_in_run(
-            &session.project,
-            &session.project.rooms[0].runs[0],
+            session.project(),
+            &session.project().rooms[0].runs[0],
             1,
-            &session.project.rooms[0].obstacles[0]
+            &session.project().rooms[0].obstacles[0]
         )
         .unwrap()
         .x,
@@ -408,10 +411,10 @@ fn opposing_face_wall_opening_uses_reversed_run_axis_and_undo() {
     assert!(session.undo());
     assert_eq!(
         placement::obstacle_in_run(
-            &session.project,
-            &session.project.rooms[0].runs[0],
+            session.project(),
+            &session.project().rooms[0].runs[0],
             1,
-            &session.project.rooms[0].obstacles[0]
+            &session.project().rooms[0].obstacles[0]
         )
         .unwrap()
         .x,

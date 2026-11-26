@@ -95,7 +95,7 @@ fn cabinet_selection_is_stable_and_drawer_details_require_the_explicit_editor() 
     let ctx = egui::Context::default();
     let (mut app, lower_id, upper_id) = app_with_lower_and_upper();
     frame(&ctx, &mut app, vec![]);
-    let lower_front = app.session.project.cabinet(&lower_id).unwrap().2.sections[0].fronts[0]
+    let lower_front = app.session.project().cabinet(&lower_id).unwrap().2.sections[0].fronts[0]
         .id
         .clone();
     click_drawing(&ctx, &mut app, &lower_id);
@@ -131,7 +131,7 @@ fn cabinet_selection_is_stable_and_drawer_details_require_the_explicit_editor() 
 fn active_component_selection_keeps_viewport_and_source_placement() {
     let ctx = egui::Context::default();
     let (mut app, lower_id, _) = app_with_lower_and_upper();
-    let before = app.session.project.cabinet(&lower_id).unwrap().2.clone();
+    let before = app.session.project().cabinet(&lower_id).unwrap().2.clone();
     frame(&ctx, &mut app, vec![]);
     let front_id = before.sections[0].fronts[0].id.clone();
     let canvas = app.widget_rects["drawing.canvas"].center();
@@ -200,7 +200,7 @@ fn active_component_selection_keeps_viewport_and_source_placement() {
     click(&ctx, &mut app, "cabinet.drawer_sizes");
     click(&ctx, &mut app, &format!("cabinet.drawer.{front_id}"));
     let viewport_after = app.widget_rects[&format!("drawing.{lower_id}")];
-    let after = app.session.project.cabinet(&lower_id).unwrap().2;
+    let after = app.session.project().cabinet(&lower_id).unwrap().2;
     assert_eq!(after, &before);
     assert!(
         (viewport_after.width() - viewport_before.width()).abs() < 0.1,

@@ -15,7 +15,7 @@ impl DesignerApp {
             Destination::Progress => "Progress for",
             Destination::Design => return,
         };
-        let project = self.session.project.clone();
+        let project = self.session.project().clone();
         let target_label = self.scope_name();
         let mut selected = self.output_target.clone();
         ui.horizontal_wrapped(|ui| {
@@ -113,10 +113,15 @@ impl DesignerApp {
             self.pan = Vec2::ZERO;
         }
         self.select(id.clone());
-        let part = self.session.design.parts.iter().find(|part| part.id == id);
+        let part = self
+            .session
+            .design()
+            .parts
+            .iter()
+            .find(|part| part.id == id);
         let cabinet_id = part.map(|part| part.cabinet_id.clone()).or_else(|| {
             self.session
-                .project
+                .project()
                 .cabinet(&id)
                 .map(|(_, _, cabinet)| cabinet.id.clone())
         });
@@ -353,12 +358,12 @@ impl DesignerApp {
                         if self.button(ui, "redo", "Redo") {
                             self.session.redo();
                             self.clear_input_drafts();
-                            *project = self.session.project.clone();
+                            *project = self.session.project().clone();
                         }
                         if self.button(ui, "undo", "Undo") {
                             self.session.undo();
                             self.clear_input_drafts();
-                            *project = self.session.project.clone();
+                            *project = self.session.project().clone();
                         }
                         ui.small(if self.session.dirty {
                             "Unsaved"
@@ -406,12 +411,12 @@ impl DesignerApp {
     }
     pub(super) fn review_task_count(&self) -> usize {
         self.session
-            .design
+            .design()
             .issues
             .iter()
             .map(|issue| {
                 (
-                    issue_owner_for(&self.session.project, &issue.entity_id),
+                    issue_owner_for(self.session.project(), &issue.entity_id),
                     issue.field.clone(),
                     issue.message.clone(),
                 )
@@ -423,9 +428,9 @@ impl DesignerApp {
         egui::TopBottomPanel::bottom("issues").resizable(true).default_height(if self.show_checks {155.} else {38.}).min_height(35.).max_height(210.).show(ctx,|ui|{
             if !enabled{ui.disable();}
             let mut groups:BTreeMap<(u8,String,String,String,String),Vec<Issue>>=BTreeMap::new();
-            for issue in &self.session.design.issues{
+            for issue in &self.session.design().issues{
                 let severity=match issue.severity{Severity::Error=>0,Severity::Provisional=>1,Severity::Warning=>2};
-                groups.entry((severity,self.object_name(&issue_owner_for(&self.session.project,&issue.entity_id)),issue_owner_for(&self.session.project,&issue.entity_id),issue.field.clone(),issue.message.clone())).or_default().push(issue.clone());
+                groups.entry((severity,self.object_name(&issue_owner_for(self.session.project(),&issue.entity_id)),issue_owner_for(self.session.project(),&issue.entity_id),issue.field.clone(),issue.message.clone())).or_default().push(issue.clone());
             }
             ui.horizontal_wrapped(|ui|{
                 ui.strong(format!("Whole project · {} build checks",groups.len()));
@@ -455,7 +460,7 @@ impl DesignerApp {
     fn issue_item_name(&self, id: &str) -> String {
         for c in self
             .session
-            .project
+            .project()
             .rooms
             .iter()
             .flat_map(|r| &r.runs)
@@ -483,7 +488,7 @@ impl DesignerApp {
         self.object_name(id)
     }
     fn object_name(&self, id: &str) -> String {
-        let p = &self.session.project;
+        let p = self.session.project();
         if p.id == id {
             return p.name.clone();
         }
@@ -517,14 +522,20 @@ impl DesignerApp {
                 }
             }
         }
-        if let Some(part) = self.session.design.parts.iter().find(|part| part.id == id) {
+        if let Some(part) = self
+            .session
+            .design()
+            .parts
+            .iter()
+            .find(|part| part.id == id)
+        {
             return part.name.clone();
         }
         "Project settings".into()
     }
     fn object_target(&self, id: &str) -> String {
         self.session
-            .project
+            .project()
             .rooms
             .iter()
             .flat_map(|r| &r.runs)

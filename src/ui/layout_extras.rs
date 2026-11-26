@@ -2,7 +2,7 @@ use super::*;
 
 impl DesignerApp {
     pub(super) fn normalize_selection(&mut self) {
-        let p = &self.session.project;
+        let p = self.session.project();
         let selected = &self.selected;
         let exists = p.id == *selected
             || p.rooms.iter().any(|r| {
@@ -24,7 +24,7 @@ impl DesignerApp {
             })
             || self
                 .session
-                .design
+                .design()
                 .parts
                 .iter()
                 .any(|part| part.id == *selected);

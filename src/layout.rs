@@ -504,8 +504,7 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
     errors
 }
 fn checked(previous: &Project, mut next: Project, run_id: &str) -> Result<Project, String> {
-    crate::bookcase::normalize(&mut next, Some(previous))?;
-    crate::planning::sync_stacks(&mut next, Some(previous))?;
+    next = crate::application::prepare_geometry(previous, next)?;
     let prior = conflicts(previous, run_id);
     let platforms_changed = run(previous, run_id).map(|(_, r)| &r.platform_spans)
         != run(&next, run_id).map(|(_, r)| &r.platform_spans);
@@ -627,8 +626,7 @@ pub fn delete_cabinet(p: &Project, id: &str) -> Result<Project, String> {
         }
     }
     crate::planning::sync_stacks(&mut next, Some(p))?;
-    crate::bookcase::normalize(&mut next, Some(p))?;
-    Ok(next)
+    crate::application::prepare_geometry(p, next)
 }
 pub fn move_cabinet(p: &Project, id: &str, offset: Length) -> Result<Project, String> {
     if crate::bookcase::group(p, id).is_some() {
@@ -1507,6 +1505,12 @@ pub fn add_fridge_upper(p: &Project, opening_id: &str) -> Result<Project, String
 /// Propagate opening references atomically, preserving independently chosen widths/depths.
 pub fn update_linked_uppers(p: &mut Project, run_id: &str) -> Result<(), String> {
     let mut next = p.clone();
+    update_linked_upper_geometry(&mut next, run_id)?;
+    *p = checked(p, next, run_id)?;
+    Ok(())
+}
+pub(crate) fn update_linked_upper_geometry(p: &mut Project, run_id: &str) -> Result<(), String> {
+    let mut next = p.clone();
     let (room, r) = run(p, run_id).ok_or("Select a run")?;
     for old in r.cabinets.iter().filter(|c| c.above_appliance.is_some()) {
         let link = old.above_appliance.as_ref().unwrap();
@@ -1551,7 +1555,7 @@ pub fn update_linked_uppers(p: &mut Project, run_id: &str) -> Result<(), String>
         c.mount_height = mount;
         resize_height(c, height)?;
     }
-    *p = checked(p, next, run_id)?;
+    *p = next;
     Ok(())
 }
 fn resize_height(c: &mut Cabinet, height: Length) -> Result<(), String> {

@@ -39,20 +39,20 @@ fn linked_108_and_96_inch_ceiling_examples_and_custom_height_follow_real_base_to
     assert_eq!(g.height, n("108"));
     assert_eq!(bookcase::shelves(&p, &id).len(), 4);
     let mut session = Session::new(p);
-    let mut next = session.project.clone();
+    let mut next = session.project().clone();
     next.rooms[0].runs[0].ceiling_override = Some(n("96"));
     let preview = session.preview_project(next);
     assert!(
-        preview.blocking_errors.is_empty(),
+        preview.blocking_errors().is_empty(),
         "{:?}",
-        preview.blocking_errors
+        preview.blocking_errors()
     );
     session.apply(preview).unwrap();
-    let (_, _, g, c) = bookcase::group(&session.project, &id).unwrap();
+    let (_, _, g, c) = bookcase::group(session.project(), &id).unwrap();
     assert_eq!(g.height, n("96"));
     assert_eq!(c.height, n("60"));
     let custom = bookcase::configure(
-        &session.project,
+        session.project(),
         &id,
         n("36"),
         n("12"),
@@ -62,12 +62,12 @@ fn linked_108_and_96_inch_ceiling_examples_and_custom_height_follow_real_base_to
     )
     .unwrap();
     let mut s = Session::new(custom);
-    let mut next = s.project.clone();
+    let mut next = s.project().clone();
     next.cabinet_mut("base").unwrap().height = n("36");
     let v = s.preview_project(next);
-    assert!(v.blocking_errors.is_empty(), "{:?}", v.blocking_errors);
+    assert!(v.blocking_errors().is_empty(), "{:?}", v.blocking_errors());
     s.apply(v).unwrap();
-    let (_, _, g, c) = bookcase::group(&s.project, &id).unwrap();
+    let (_, _, g, c) = bookcase::group(s.project(), &id).unwrap();
     assert_eq!(g.base_height, n("37"));
     assert_eq!(c.height, n("48"));
     assert_eq!(g.height, n("85"));
@@ -142,29 +142,29 @@ fn linked_move_width_delete_and_undo_are_atomic_and_preserve_shelf_ids() {
     assert_eq!(g.offset, n("48"));
     assert_eq!(c.offset, n("48"));
     let mut s = Session::new(moved);
-    let mut candidate = s.project.clone();
+    let mut candidate = s.project().clone();
     candidate.cabinet_mut("base").unwrap().width = n("30");
     let v = s.preview_project(candidate);
-    assert!(v.blocking_errors.is_empty(), "{:?}", v.blocking_errors);
+    assert!(v.blocking_errors().is_empty(), "{:?}", v.blocking_errors());
     s.apply(v).unwrap();
-    assert_eq!(bookcase::group(&s.project, &id).unwrap().2.width, n("30"));
+    assert_eq!(bookcase::group(s.project(), &id).unwrap().2.width, n("30"));
     assert_eq!(
-        bookcase::shelves(&s.project, &id)
+        bookcase::shelves(s.project(), &id)
             .into_iter()
             .map(|s| s.0)
             .collect::<Vec<_>>(),
         before
     );
-    let old = s.project.clone();
-    let removed = layout::delete_cabinet(&s.project, "base").unwrap();
+    let old = s.project().clone();
+    let removed = layout::delete_cabinet(s.project(), "base").unwrap();
     let v = s.preview_project(removed);
     s.apply(v).unwrap();
-    assert!(s.project.cabinet(&id).is_none());
+    assert!(s.project().cabinet(&id).is_none());
     s.undo();
     let mut old = old;
-    old.revision = s.project.revision;
-    assert_eq!(s.project, old);
-    let case_only = layout::delete_cabinet(&s.project, &id).unwrap();
+    old.revision = s.project().revision;
+    assert_eq!(*s.project(), old);
+    let case_only = layout::delete_cabinet(s.project(), &id).unwrap();
     assert!(case_only.cabinet("base").is_some());
     assert!(case_only.cabinet(&id).is_none());
 }
@@ -395,7 +395,7 @@ fn cut_shelf_changes_record_physical_impacts_and_retain_the_original_work() {
         bookcase::set_verification(&p, &id, "Test installation fixture only".into(), true).unwrap();
     let mut session = Session::new(p);
     let shelf = session
-        .design
+        .design()
         .parts
         .iter()
         .find(|part| part.cabinet_id == id && part.role == "shelf")
@@ -404,7 +404,7 @@ fn cut_shelf_changes_record_physical_impacts_and_retain_the_original_work() {
         .clone();
     session.mark_progress(&shelf, BuildState::Cut).unwrap();
     let changed = bookcase::configure(
-        &session.project,
+        session.project(),
         &id,
         n("30"),
         n("12"),
@@ -414,13 +414,18 @@ fn cut_shelf_changes_record_physical_impacts_and_retain_the_original_work() {
     )
     .unwrap();
     let preview = session.preview_project(changed);
-    assert!(preview.impacts.iter().any(|impact| impact.part_id == shelf));
-    let original = session.project.progress[&shelf].clone();
+    assert!(
+        preview
+            .impacts()
+            .iter()
+            .any(|impact| impact.part_id == shelf)
+    );
+    let original = session.project().progress[&shelf].clone();
     session.apply(preview).unwrap();
-    assert_eq!(session.project.progress[&shelf], original);
-    assert!(!session.project.build_history.is_empty());
+    assert_eq!(session.project().progress[&shelf], original);
+    assert!(!session.project().build_history.is_empty());
     assert!(session.undo());
-    assert_eq!(session.project.progress[&shelf], original);
+    assert_eq!(session.project().progress[&shelf], original);
 }
 
 #[test]
@@ -456,7 +461,7 @@ fn shelf_and_edging_cut_progress_follow_cross_box_moves_and_even_spacing() {
     let shelf = bookcase::shelves(&p, &id)[0].0.clone();
     let mut session = Session::new(p);
     let physical = session
-        .design
+        .design()
         .parts
         .iter()
         .find(|part| part.cabinet_id == id && part.role == "shelf" && part.id.contains(&shelf))
@@ -464,7 +469,7 @@ fn shelf_and_edging_cut_progress_follow_cross_box_moves_and_even_spacing() {
         .clone();
     let edge_id = format!("{}/front-edge", physical.id);
     let edging = session
-        .design
+        .design()
         .parts
         .iter()
         .find(|part| part.id == edge_id)
@@ -474,12 +479,12 @@ fn shelf_and_edging_cut_progress_follow_cross_box_moves_and_even_spacing() {
         .mark_progress(&physical.id, BuildState::Cut)
         .unwrap();
     session.mark_progress(&edge_id, BuildState::Cut).unwrap();
-    let records = session.project.progress.clone();
+    let records = session.project().progress.clone();
     let moved =
-        bookcase::edit_shelf(&session.project, &id, &shelf, n("60"), ShelfKind::Fixed).unwrap();
+        bookcase::edit_shelf(session.project(), &id, &shelf, n("60"), ShelfKind::Fixed).unwrap();
     session.apply(session.preview_project(moved)).unwrap();
     let after = session
-        .design
+        .design()
         .parts
         .iter()
         .find(|part| part.id == physical.id)
@@ -489,7 +494,7 @@ fn shelf_and_edging_cut_progress_follow_cross_box_moves_and_even_spacing() {
     assert_eq!(
         part_fingerprint(
             session
-                .design
+                .design()
                 .parts
                 .iter()
                 .find(|part| part.id == edge_id)
@@ -497,21 +502,23 @@ fn shelf_and_edging_cut_progress_follow_cross_box_moves_and_even_spacing() {
         ),
         part_fingerprint(&edging)
     );
-    assert_eq!(session.project.progress, records);
+    assert_eq!(session.project().progress, records);
     let owner = after.cabinet_id.clone();
-    let (_, subset) = scoped_export(&session.project, &session.design, "cabinet", &owner).unwrap();
+    let (_, subset) =
+        scoped_export(session.project(), session.design(), "cabinet", &owner).unwrap();
     assert!(subset.parts.iter().any(|part| part.id == physical.id));
-    let (_, old_subset) = scoped_export(&session.project, &session.design, "cabinet", &id).unwrap();
+    let (_, old_subset) =
+        scoped_export(session.project(), session.design(), "cabinet", &id).unwrap();
     assert!(!old_subset.parts.iter().any(|part| part.id == physical.id));
-    let even = bookcase::space_evenly(&session.project, &id).unwrap();
+    let even = bookcase::space_evenly(session.project(), &id).unwrap();
     session.apply(session.preview_project(even)).unwrap();
-    assert_eq!(session.project.progress, records);
+    assert_eq!(session.project().progress, records);
     assert!(
         session
-            .design
+            .design()
             .parts
             .iter()
             .any(|part| part.id == physical.id)
     );
-    assert!(session.design.parts.iter().any(|part| part.id == edge_id));
+    assert!(session.design().parts.iter().any(|part| part.id == edge_id));
 }

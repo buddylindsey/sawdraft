@@ -32,7 +32,7 @@ fn stacked_uppers_partition_shelves_and_keep_one_automatic_envelope() {
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, &format!("tree.{run_id}"));
     click(&ctx, &mut app, "run.upper_stack");
-    let cabinets = &app.session.project.rooms[0].runs[0].cabinets;
+    let cabinets = &app.session.project().rooms[0].runs[0].cabinets;
     assert_eq!(cabinets.len(), 2);
     let lower = &cabinets[0];
     let top = &cabinets[1];
@@ -60,7 +60,7 @@ fn stacked_uppers_partition_shelves_and_keep_one_automatic_envelope() {
     assert_ne!(lower.sections[0].id, top.sections[0].id);
     click(&ctx, &mut app, &format!("tree.{room_id}"));
     edit(&ctx, &mut app, "room.ceiling", "102");
-    let cabinets = &app.session.project.rooms[0].runs[0].cabinets;
+    let cabinets = &app.session.project().rooms[0].runs[0].cabinets;
     assert_eq!(cabinets[0].height, "24".parse::<Length>().unwrap());
     assert_eq!(cabinets[1].height, "24".parse::<Length>().unwrap());
     assert_eq!(cabinets[0].mount_height, "54".parse::<Length>().unwrap());
@@ -76,7 +76,7 @@ fn stacked_uppers_partition_shelves_and_keep_one_automatic_envelope() {
     click(&ctx, &mut app, &format!("tree.{run_id}"));
     click(&ctx, &mut app, "run.upper_auto");
     assert_eq!(
-        app.session.project.rooms[0].runs[0].cabinets[1].mount_height,
+        app.session.project().rooms[0].runs[0].cabinets[1].mount_height,
         "78".parse::<Length>().unwrap(),
         "Fill keeps the stacked column contiguous instead of putting both boxes at 54"
     );
@@ -104,7 +104,7 @@ fn persisted_hardware_defaults_update_inherited_cabinets_and_keep_overrides() {
     let inherited_id = app.cabinet_id.clone().unwrap();
     assert_eq!(
         app.session
-            .project
+            .project()
             .cabinet(&inherited_id)
             .unwrap()
             .2
@@ -113,7 +113,7 @@ fn persisted_hardware_defaults_update_inherited_cabinets_and_keep_overrides() {
     );
     assert!(
         app.session
-            .project
+            .project()
             .cabinet(&inherited_id)
             .unwrap()
             .2
@@ -137,20 +137,20 @@ fn persisted_hardware_defaults_update_inherited_cabinets_and_keep_overrides() {
         &format!("defaults.pull.option.{}", alternate.id),
     );
     assert_eq!(
-        app.session.project.hardware_defaults.pull_id,
+        app.session.project().hardware_defaults.pull_id,
         Some(alternate.id.clone())
     );
-    let inherited = app.session.project.cabinet(&inherited_id).unwrap().2;
-    let explicit = app.session.project.cabinet(&explicit_id).unwrap().2;
+    let inherited = app.session.project().cabinet(&inherited_id).unwrap().2;
+    let explicit = app.session.project().cabinet(&explicit_id).unwrap().2;
     assert_eq!(
         app.session
-            .project
+            .project()
             .effective_hardware_id(inherited, HardwareKind::Pull),
         Some(alternate.id.as_str())
     );
     assert_eq!(
         app.session
-            .project
+            .project()
             .effective_hardware_id(explicit, HardwareKind::Pull),
         Some(original.id.as_str())
     );
@@ -160,11 +160,11 @@ fn persisted_hardware_defaults_update_inherited_cabinets_and_keep_overrides() {
     }
     click(&ctx, &mut app, "cabinet.pull");
     click(&ctx, &mut app, "cabinet.pull.none");
-    let explicit = app.session.project.cabinet(&explicit_id).unwrap().2;
+    let explicit = app.session.project().cabinet(&explicit_id).unwrap().2;
     assert_eq!(explicit.pull_id, Some(String::new()));
     assert_eq!(
         app.session
-            .project
+            .project()
             .effective_hardware_id(explicit, HardwareKind::Pull),
         None,
         "Explicit no-hardware is distinct from inheritance"
@@ -212,17 +212,21 @@ fn reviewing_recovery_preserves_physical_progress_and_the_deliberate_save() {
     assert!(app.widget_rects.contains_key("recovery.restore"));
     click(&ctx, &mut app, "recovery.restore");
     assert_eq!(
-        app.session.project, saved,
+        *app.session.project(),
+        saved,
         "Review leaves deliberate session untouched"
     );
     click(&ctx, &mut app, "preview.apply");
-    assert_eq!(app.session.project.name, recovered.name);
-    assert_eq!(app.session.project.revision, recovered.revision);
+    assert_eq!(app.session.project().name, recovered.name);
+    assert_eq!(app.session.project().revision, recovered.revision);
     assert_eq!(
-        app.session.project.progress[&part.id].state,
+        app.session.project().progress[&part.id].state,
         BuildState::Cut
     );
-    assert_eq!(app.session.project.progress[&part.id].original, Some(part));
+    assert_eq!(
+        app.session.project().progress[&part.id].original,
+        Some(part)
+    );
     assert!(
         app.session.dirty,
         "Restored recovery requires an explicit deliberate Save"
@@ -246,7 +250,7 @@ fn elevation_drag_snaps_and_zoom_does_not_change_source_dimensions() {
     click(&ctx, &mut app, "add_run");
     add_preset(&ctx, &mut app, "three");
     let id = app.cabinet_id.clone().unwrap();
-    let original = app.session.project.cabinet(&id).unwrap().2.clone();
+    let original = app.session.project().cabinet(&id).unwrap().2.clone();
     click(&ctx, &mut app, "destination.Design");
     assert_eq!(app.workspace, Workspace::Elevation);
     assert!(!app.widget_rects.contains_key("workspace.Plan"));
@@ -283,7 +287,7 @@ fn elevation_drag_snaps_and_zoom_does_not_change_source_dimensions() {
         }],
     );
     frame(&ctx, &mut app, vec![]);
-    let changed = app.session.project.cabinet(&id).unwrap().2;
+    let changed = app.session.project().cabinet(&id).unwrap().2;
     assert_eq!(
         changed.offset,
         original.offset + "7 1/4".parse::<Length>().unwrap(),
@@ -315,7 +319,7 @@ fn elevation_drag_snaps_and_zoom_does_not_change_source_dimensions() {
         "Scroll visibly zooms drawing geometry"
     );
     assert_eq!(
-        app.session.project.cabinet(&id).unwrap().2.width,
+        app.session.project().cabinet(&id).unwrap().2.width,
         original.width,
         "Inspection zoom never changes source dimensions"
     );
@@ -343,10 +347,10 @@ fn generated_cabinet_import_is_validated_previewed_and_cancellable() {
     add_preset(&ctx, &mut app, "three");
     let id = app.cabinet_id.clone().unwrap();
     let json = serde_json::to_string_pretty(
-        &cabinet_designer::persistence::cabinet_document(&app.session.project, &id).unwrap(),
+        &cabinet_designer::persistence::cabinet_document(app.session.project(), &id).unwrap(),
     )
     .unwrap();
-    let before = app.session.project.clone();
+    let before = app.session.project().clone();
     click(&ctx, &mut app, "file.menu");
     click(&ctx, &mut app, "import");
     click(&ctx, &mut app, "import.text");
@@ -355,16 +359,17 @@ fn generated_cabinet_import_is_validated_previewed_and_cancellable() {
     click(&ctx, &mut app, "import.preview");
     assert!(app.widget_rects.contains_key("preview.apply"));
     assert_eq!(
-        app.session.project, before,
+        *app.session.project(),
+        before,
         "Import preview does not mutate the source project"
     );
     click(&ctx, &mut app, "preview.cancel");
-    assert_eq!(app.session.project, before);
+    assert_eq!(*app.session.project(), before);
     click(&ctx, &mut app, "file.menu");
     click(&ctx, &mut app, "import");
     click(&ctx, &mut app, "import.preview");
     click(&ctx, &mut app, "preview.apply");
-    let cabinets = &app.session.project.rooms[0].runs[0].cabinets;
+    let cabinets = &app.session.project().rooms[0].runs[0].cabinets;
     assert_eq!(cabinets.len(), 2);
     assert_ne!(
         cabinets[0].id, cabinets[1].id,
@@ -452,7 +457,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
         if app.destination != cabinet_designer::ui::Destination::Design {
             click(ctx, app, "destination.Design");
         }
-        if app.session.project.rooms.iter().any(|room| room.id == id) {
+        if app.session.project().rooms.iter().any(|room| room.id == id) {
             click(ctx, app, "design.room");
             click(ctx, app, &format!("room.{id}"));
             click(ctx, app, "space.menu");
@@ -461,7 +466,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
         }
         if app
             .session
-            .project
+            .project()
             .rooms
             .iter()
             .flat_map(|room| &room.runs)
@@ -473,7 +478,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
             click(ctx, app, "space.run_details");
             return;
         }
-        if let Some((room, run, _)) = app.session.project.cabinet(id) {
+        if let Some((room, run, _)) = app.session.project().cabinet(id) {
             let room_id = room.id.clone();
             let run_id = run.id.clone();
             if app.room_id != room_id {
@@ -489,7 +494,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
         }
         if app
             .session
-            .project
+            .project()
             .rooms
             .iter()
             .flat_map(|room| &room.runs)
@@ -554,7 +559,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
         click(ctx, app, "cabinet.drawer_sizes");
         let front = app
             .session
-            .project
+            .project()
             .cabinet(app.cabinet_id.as_ref().unwrap())
             .unwrap()
             .2
@@ -834,16 +839,16 @@ fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
     let mut app = isolated_app(project);
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_room");
-    assert_eq!(app.session.project.rooms.len(), 1);
+    assert_eq!(app.session.project().rooms.len(), 1);
     edit(&ctx, &mut app, "room.ceiling", "108");
     click(&ctx, &mut app, "add_run");
-    assert_eq!(app.session.project.rooms[0].runs.len(), 1);
+    assert_eq!(app.session.project().rooms[0].runs.len(), 1);
     add_preset(&ctx, &mut app, "three");
-    assert_eq!(app.session.project.rooms[0].runs[0].cabinets.len(), 1);
+    assert_eq!(app.session.project().rooms[0].runs[0].cabinets.len(), 1);
     assert_eq!(app.workspace, Workspace::Elevation);
     let id = app.cabinet_id.clone().unwrap();
     assert_eq!(
-        app.session.project.cabinet(&id).unwrap().2.sections[0]
+        app.session.project().cabinet(&id).unwrap().2.sections[0]
             .fronts
             .len(),
         3
@@ -852,17 +857,17 @@ fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
     assert!(app.widget_rects.contains_key("view.Front"));
     edit(&ctx, &mut app, "cabinet.width", "42 1/2");
     assert_eq!(
-        app.session.project.cabinet(&id).unwrap().2.width,
+        app.session.project().cabinet(&id).unwrap().2.width,
         "42 1/2".parse::<Length>().unwrap()
     );
     click(&ctx, &mut app, "undo");
     assert_eq!(
-        app.session.project.cabinet(&id).unwrap().2.width,
+        app.session.project().cabinet(&id).unwrap().2.width,
         Length::whole(36)
     );
     click(&ctx, &mut app, "redo");
     assert_eq!(
-        app.session.project.cabinet(&id).unwrap().2.width,
+        app.session.project().cabinet(&id).unwrap().2.width,
         "42 1/2".parse::<Length>().unwrap()
     );
     for name in ["Front", "Back", "Left", "Right", "Top", "Bottom", "Section"] {
@@ -873,7 +878,7 @@ fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
     // A listed physical part opens the same dimensioned part inspection as a drawing hit.
     let part_id = app
         .session
-        .design
+        .design()
         .parts
         .iter()
         .find(|p| p.cabinet_id == id)
@@ -888,7 +893,7 @@ fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
     add_preset(&ctx, &mut app, "sink");
     assert_eq!(
         app.session
-            .project
+            .project()
             .cabinet(app.cabinet_id.as_ref().unwrap())
             .unwrap()
             .2
@@ -896,10 +901,10 @@ fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
         CabinetKind::Sink
     );
     assert!(
-        !app.session.design.issues.is_empty(),
+        !app.session.design().issues.is_empty(),
         "Missing sink data must remain visible"
     );
-    let run = &app.session.project.rooms[0].runs[0];
+    let run = &app.session.project().rooms[0].runs[0];
     let drawers = run.cabinets.iter().find(|c| c.id == id).unwrap();
     let sink = run.cabinets.last().unwrap();
     assert!(
@@ -919,15 +924,15 @@ fn fitting_is_previewed_and_cancel_does_not_change_the_design() {
     add_preset(&ctx, &mut app, "three");
     let run_id = app.run_id.clone();
     click(&ctx, &mut app, &format!("tree.{run_id}"));
-    let before = app.session.project.clone();
+    let before = app.session.project().clone();
     click(&ctx, &mut app, "run.fit");
     assert!(
         app.widget_rects.contains_key("preview.apply"),
         "Run fitting must show a concrete preview"
     );
-    assert_eq!(app.session.project, before);
+    assert_eq!(*app.session.project(), before);
     click(&ctx, &mut app, "preview.cancel");
-    assert_eq!(app.session.project, before);
+    assert_eq!(*app.session.project(), before);
 }
 
 #[test]
@@ -941,17 +946,17 @@ fn appliance_reservation_drawer_inspection_and_deletion_leave_a_real_gap() {
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.Dishwasher");
     assert!(
-        app.session.project.rooms[0].runs[0]
+        app.session.project().rooms[0].runs[0]
             .appliance_openings
             .is_empty()
     );
     click(&ctx, &mut app, "insert.add");
-    let opening = app.session.project.rooms[0].runs[0].appliance_openings[0].clone();
+    let opening = app.session.project().rooms[0].runs[0].appliance_openings[0].clone();
     assert_eq!(opening.width, Length::whole(24));
     add_preset(&ctx, &mut app, "three");
     let id = app.cabinet_id.clone().unwrap();
-    assert!(app.session.project.cabinet(&id).unwrap().2.offset >= opening.offset + opening.width);
-    let front = app.session.project.cabinet(&id).unwrap().2.sections[0].fronts[1]
+    assert!(app.session.project().cabinet(&id).unwrap().2.offset >= opening.offset + opening.width);
+    let front = app.session.project().cabinet(&id).unwrap().2.sections[0].fronts[1]
         .id
         .clone();
     click(&ctx, &mut app, "cabinet.drawer.1");
@@ -959,27 +964,27 @@ fn appliance_reservation_drawer_inspection_and_deletion_leave_a_real_gap() {
     assert!(app.widget_rects.contains_key("drawer.front_height"));
     edit(&ctx, &mut app, "drawer.front_height", "10");
     assert_eq!(
-        app.session.project.cabinet(&id).unwrap().2.sections[0].fronts[1].height,
+        app.session.project().cabinet(&id).unwrap().2.sections[0].fronts[1].height,
         Some(Length::whole(10))
     );
     click(&ctx, &mut app, "drawer.equalize");
     assert!(
-        app.session.project.cabinet(&id).unwrap().2.sections[0]
+        app.session.project().cabinet(&id).unwrap().2.sections[0]
             .fronts
             .iter()
             .all(|f| f.height.is_none() && f.opening_height.is_none())
     );
     click(&ctx, &mut app, "drawer.back");
-    let offset = app.session.project.cabinet(&id).unwrap().2.offset;
+    let offset = app.session.project().cabinet(&id).unwrap().2.offset;
     click(&ctx, &mut app, "cabinet.delete");
-    assert!(app.session.project.cabinet(&id).is_none());
+    assert!(app.session.project().cabinet(&id).is_none());
     assert_eq!(
-        app.session.project.rooms[0].runs[0].appliance_openings[0],
+        app.session.project().rooms[0].runs[0].appliance_openings[0],
         opening
     );
     assert!(
         cabinet_designer::layout::gaps(
-            &app.session.project,
+            app.session.project(),
             &app.run_id,
             0,
             Length::ZERO,
@@ -989,7 +994,7 @@ fn appliance_reservation_drawer_inspection_and_deletion_leave_a_real_gap() {
         .any(|g| g.start <= offset && g.end >= offset + Length::whole(36))
     );
     click(&ctx, &mut app, "undo");
-    assert_eq!(app.session.project.cabinet(&id).unwrap().2.offset, offset);
+    assert_eq!(app.session.project().cabinet(&id).unwrap().2.offset, offset);
 }
 
 #[test]
@@ -1004,7 +1009,7 @@ fn canceling_new_appliance_clears_the_temporary_selection() {
     click(&ctx, &mut app, "insert.choice.Refrigerator");
     click(&ctx, &mut app, "insert.cancel");
     assert!(
-        app.session.project.rooms[0].runs[0]
+        app.session.project().rooms[0].runs[0]
             .appliance_openings
             .is_empty()
     );
@@ -1025,7 +1030,7 @@ fn refrigerator_alignment_control_updates_the_saved_link() {
     click(&ctx, &mut app, "fridge.align.Right");
     let cabinet = app
         .session
-        .project
+        .project()
         .cabinet("example-fridge-upper")
         .unwrap()
         .2;
@@ -1037,7 +1042,7 @@ fn refrigerator_alignment_control_updates_the_saved_link() {
     edit(&ctx, &mut app, "fridge.top_height", "102");
     assert_eq!(
         app.session
-            .project
+            .project()
             .cabinet("example-fridge-upper")
             .unwrap()
             .2
@@ -1149,11 +1154,11 @@ fn rejected_dimensions_restore_accepted_value_and_are_not_retried() {
     edit(&ctx, &mut app, "run.length", "60");
     add_preset(&ctx, &mut app, "three");
     let id = app.cabinet_id.clone().unwrap();
-    let before = app.session.project.clone();
+    let before = app.session.project().clone();
     edit(&ctx, &mut app, "cabinet.width", "80");
-    assert_eq!(app.session.project, before);
+    assert_eq!(*app.session.project(), before);
     assert_eq!(
-        app.session.project.cabinet(&id).unwrap().2.width,
+        app.session.project().cabinet(&id).unwrap().2.width,
         Length::whole(36)
     );
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
@@ -1163,7 +1168,7 @@ fn rejected_dimensions_restore_accepted_value_and_are_not_retried() {
     );
     assert!(!text.contains("Accepted design has no issues"));
     assert!(app.widget_rects.contains_key("error.cabinet.width"));
-    let saved = serde_json::to_string(&app.session.project).unwrap();
+    let saved = serde_json::to_string(app.session.project()).unwrap();
     assert_eq!(
         cabinet_designer::persistence::parse_project(&saved)
             .unwrap()
@@ -1175,16 +1180,16 @@ fn rejected_dimensions_restore_accepted_value_and_are_not_retried() {
     );
     edit(&ctx, &mut app, "cabinet.width", "42");
     assert_eq!(
-        app.session.project.cabinet(&id).unwrap().2.width,
+        app.session.project().cabinet(&id).unwrap().2.width,
         Length::whole(42)
     );
     assert!(!app.widget_rects.contains_key("error.cabinet.width"));
     edit(&ctx, &mut app, "cabinet.depth", "nonsense");
     assert!(app.widget_rects.contains_key("error.cabinet.depth"));
-    let accepted = app.session.project.clone();
+    let accepted = app.session.project().clone();
     let run = app.run_id.clone();
     click(&ctx, &mut app, &format!("tree.{run}"));
-    assert_eq!(accepted, app.session.project);
+    assert_eq!(accepted, *app.session.project());
     assert!(!app.widget_rects.keys().any(|k| k.starts_with("error.")));
 }
 #[test]
@@ -1195,14 +1200,14 @@ fn readable_units_and_untouched_fields_do_not_change_the_exact_design() {
     click(&ctx, &mut app, "add_run");
     add_preset(&ctx, &mut app, "three");
     click(&ctx, &mut app, "cabinet.drawer.1");
-    let before = app.session.project.clone();
+    let before = app.session.project().clone();
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
     assert!(text.contains("Assembled box outside"));
     assert!(text.contains('≈'));
     assert!(!text.contains("303/508"));
     click(&ctx, &mut app, "units.selector");
     click(&ctx, &mut app, "units.Millimeters");
-    assert_eq!(before, app.session.project);
+    assert_eq!(before, *app.session.project());
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
     assert!(text.contains("mm"));
     click(&ctx, &mut app, "drawer.depth");
@@ -1218,7 +1223,7 @@ fn readable_units_and_untouched_fields_do_not_change_the_exact_design() {
             modifiers: Modifiers::NONE,
         }],
     );
-    assert_eq!(before, app.session.project);
+    assert_eq!(before, *app.session.project());
 }
 #[test]
 fn minimum_window_keeps_canvas_and_essential_controls_reachable() {
@@ -1276,7 +1281,7 @@ fn one_contextual_kick_plate_can_be_customized_reset_and_undone() {
     frame(&ctx, &mut app, vec![]);
     let original: Vec<_> = app
         .session
-        .design
+        .design()
         .parts
         .iter()
         .filter(|part| part.cabinet_id == other)
@@ -1293,15 +1298,15 @@ fn one_contextual_kick_plate_can_be_customized_reset_and_undone() {
     edit(&ctx, &mut app, &key, "5");
     assert_eq!(
         cabinet_designer::placement::base_height(
-            &app.session.project.rooms[0].runs[0],
-            app.session.project.cabinet(&first).unwrap().2
+            &app.session.project().rooms[0].runs[0],
+            app.session.project().cabinet(&first).unwrap().2
         ),
         Length::whole(5)
     );
     for (id, fingerprint) in &original {
         let after = app
             .session
-            .design
+            .design()
             .parts
             .iter()
             .find(|part| part.id == *id)
@@ -1315,16 +1320,16 @@ fn one_contextual_kick_plate_can_be_customized_reset_and_undone() {
     click(&ctx, &mut app, "base.reset");
     assert_eq!(
         cabinet_designer::placement::base_height(
-            &app.session.project.rooms[0].runs[0],
-            app.session.project.cabinet(&first).unwrap().2
+            &app.session.project().rooms[0].runs[0],
+            app.session.project().cabinet(&first).unwrap().2
         ),
         Length::whole(4)
     );
     click(&ctx, &mut app, "undo");
     assert_eq!(
         cabinet_designer::placement::base_height(
-            &app.session.project.rooms[0].runs[0],
-            app.session.project.cabinet(&first).unwrap().2
+            &app.session.project().rooms[0].runs[0],
+            app.session.project().cabinet(&first).unwrap().2
         ),
         Length::whole(5)
     );
@@ -1382,16 +1387,16 @@ fn contextual_base_and_drawer_part_follow_selected_display_units() {
     let mut app = isolated_app(p);
     app.set_view_for_capture("front");
     frame(&ctx, &mut app, vec![]);
-    let before = app.session.project.clone();
+    let before = app.session.project().clone();
     click(&ctx, &mut app, "units.selector");
     click(&ctx, &mut app, "units.Millimeters");
     click(&ctx, &mut app, "base.panel");
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
     assert!(text.contains("101.60 mm high"), "{text}");
-    assert_eq!(before, app.session.project);
+    assert_eq!(before, *app.session.project());
     let part = app
         .session
-        .design
+        .design()
         .parts
         .iter()
         .find(|p| p.role == "drawer-side")
@@ -1402,12 +1407,12 @@ fn contextual_base_and_drawer_part_follow_selected_display_units() {
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
     assert!(text.contains("Calculated raw blank") && text.contains("mm"));
     assert!(!text.contains("303/508"));
-    assert_eq!(before, app.session.project);
+    assert_eq!(before, *app.session.project());
 }
 
 fn select_first_empty(ctx: &egui::Context, app: &mut DesignerApp) {
     let gap = cabinet_designer::layout::gaps(
-        &app.session.project,
+        app.session.project(),
         &app.run_id,
         0,
         Length::ZERO,
@@ -1438,7 +1443,7 @@ fn add_here_honors_the_clicked_later_space_and_allows_tweaking_before_commit() {
     app.set_view_for_capture("elevation");
     frame(&ctx, &mut app, vec![]);
     let gap = cabinet_designer::layout::gaps(
-        &app.session.project,
+        app.session.project(),
         &runid,
         0,
         Length::ZERO,
@@ -1452,23 +1457,23 @@ fn add_here_honors_the_clicked_later_space_and_allows_tweaking_before_commit() {
     );
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.Dishwasher");
-    let before = app.session.project.clone();
+    let before = app.session.project().clone();
     edit(&ctx, &mut app, "insert.width", "80");
     click(&ctx, &mut app, "insert.add");
-    assert_eq!(app.session.project, before);
+    assert_eq!(*app.session.project(), before);
     edit(&ctx, &mut app, "insert.width", "24");
     edit(&ctx, &mut app, "insert.offset", "90");
     click(&ctx, &mut app, "insert.add");
-    let o = &app.session.project.rooms[0].runs[0].appliance_openings[0];
+    let o = &app.session.project().rooms[0].runs[0].appliance_openings[0];
     assert_eq!(o.offset, Length::whole(90));
     assert_eq!(o.width, Length::whole(24));
     assert_eq!(
-        app.session.project.rooms[0].runs[0].cabinets,
+        app.session.project().rooms[0].runs[0].cabinets,
         before.rooms[0].runs[0].cabinets
     );
     click(&ctx, &mut app, "undo");
     assert_eq!(
-        app.session.project.rooms[0].runs[0]
+        app.session.project().rooms[0].runs[0]
             .appliance_openings
             .len(),
         0
@@ -1485,9 +1490,9 @@ fn reserved_space_add_here_has_no_appliance_form_or_parts() {
     click(&ctx, &mut app, "insert.choice.Reserved");
     edit(&ctx, &mut app, "insert.width", "24");
     click(&ctx, &mut app, "insert.add");
-    let o = &app.session.project.rooms[0].runs[0].appliance_openings[0];
+    let o = &app.session.project().rooms[0].runs[0].appliance_openings[0];
     assert!(o.reserved_space);
-    assert!(app.session.design.parts.is_empty() && app.session.design.hardware.is_empty());
+    assert!(app.session.design().parts.is_empty() && app.session.design().hardware.is_empty());
     assert!(!app.widget_rects.contains_key("layout.opening.body_width"));
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
     assert!(text.contains("no cabinet parts, hardware, or purchase cost"));
@@ -1511,7 +1516,7 @@ fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
     app.set_view_for_capture("elevation");
     frame(&ctx, &mut app, vec![]);
     let gap = cabinet_designer::layout::gaps(
-        &app.session.project,
+        app.session.project(),
         &runid,
         0,
         Length::ZERO,
@@ -1523,21 +1528,21 @@ fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
         &mut app,
         &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
     );
-    let before = app.session.project.clone();
+    let before = app.session.project().clone();
     choose_preset(&ctx, &mut app, "three");
-    assert_eq!(before, app.session.project);
+    assert_eq!(before, *app.session.project());
     assert!(
         app.widget_rects.contains_key("insert.width"),
         "Narrow selected space opens sizing dialog"
     );
     edit(&ctx, &mut app, "insert.width", "80");
     click(&ctx, &mut app, "insert.add");
-    assert_eq!(before, app.session.project);
+    assert_eq!(before, *app.session.project());
     edit(&ctx, &mut app, "insert.width", "24");
     click(&ctx, &mut app, "insert.add");
     let cab = app
         .session
-        .project
+        .project()
         .cabinet(app.cabinet_id.as_ref().unwrap())
         .unwrap()
         .2;
@@ -1562,7 +1567,7 @@ fn canceling_an_island_draft_allows_a_new_face_without_reusing_its_space() {
     app.set_view_for_capture("elevation");
     frame(&ctx, &mut app, vec![]);
     let gap = cabinet_designer::layout::gaps(
-        &app.session.project,
+        app.session.project(),
         &runid,
         0,
         Length::ZERO,
@@ -1574,13 +1579,13 @@ fn canceling_an_island_draft_allows_a_new_face_without_reusing_its_space() {
         &mut app,
         &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
     );
-    let before = app.session.project.clone();
+    let before = app.session.project().clone();
     click(&ctx, &mut app, "insert.cancel");
     click(&ctx, &mut app, "layout.row.1");
-    assert_eq!(before, app.session.project);
+    assert_eq!(before, *app.session.project());
     // Choosing a new target on Face 2 restores the normal Add here workflow.
     let gap = cabinet_designer::layout::gaps(
-        &app.session.project,
+        app.session.project(),
         &runid,
         1,
         Length::ZERO,
@@ -1597,7 +1602,7 @@ fn canceling_an_island_draft_allows_a_new_face_without_reusing_its_space() {
     click(&ctx, &mut app, "insert.add");
     let c = app
         .session
-        .project
+        .project()
         .cabinet(app.cabinet_id.as_ref().unwrap())
         .unwrap()
         .2;
@@ -1615,7 +1620,7 @@ fn persona_destinations_are_pure_and_keep_tools_in_their_task() {
     let mut app = isolated_app(p);
     let ctx = egui::Context::default();
     frame(&ctx, &mut app, vec![]);
-    let before = app.session.project.clone();
+    let before = app.session.project().clone();
     for (key, destination) in [
         ("Materials", Destination::Shopping),
         ("Workshop", Destination::Plans),
@@ -1625,7 +1630,8 @@ fn persona_destinations_are_pure_and_keep_tools_in_their_task() {
         click(&ctx, &mut app, &format!("destination.{key}"));
         assert_eq!(app.destination, destination);
         assert_eq!(
-            app.session.project, before,
+            *app.session.project(),
+            before,
             "Navigation never changes project data"
         );
         assert!(
@@ -1638,7 +1644,7 @@ fn persona_destinations_are_pure_and_keep_tools_in_their_task() {
         }
         if destination == Destination::Plans {
             click(&ctx, &mut app, "workshop.tab.assembly");
-            assert_eq!(app.session.project, before);
+            assert_eq!(*app.session.project(), before);
         }
         if destination == Destination::Progress {
             let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
@@ -1652,10 +1658,10 @@ fn persona_destinations_are_pure_and_keep_tools_in_their_task() {
     p.rooms.clear();
     app = isolated_app(p);
     frame(&ctx, &mut app, vec![]);
-    let empty = app.session.project.clone();
+    let empty = app.session.project().clone();
     for key in ["Materials", "Workshop", "Progress", "Design"] {
         click(&ctx, &mut app, &format!("destination.{key}"));
-        assert_eq!(app.session.project, empty);
+        assert_eq!(*app.session.project(), empty);
     }
 }
 
@@ -1687,7 +1693,7 @@ fn explicit_inspection_returns_to_workshop_and_design_camera_without_editing() {
         frame(&ctx, &mut app, vec![]);
     }
     let bounds = app.widget_rects[&format!("drawing.{first}")];
-    let before = app.session.project.clone();
+    let before = app.session.project().clone();
     click(&ctx, &mut app, "cabinet.inspect");
     assert_eq!(app.workspace, Workspace::Cabinet);
     click(&ctx, &mut app, "detail.back");
@@ -1700,7 +1706,7 @@ fn explicit_inspection_returns_to_workshop_and_design_camera_without_editing() {
         (restored.width() - bounds.width()).abs() < 0.1,
         "{bounds:?} -> {restored:?}"
     );
-    assert_eq!(app.session.project, before);
+    assert_eq!(*app.session.project(), before);
     click(&ctx, &mut app, "destination.Plans");
     click(&ctx, &mut app, "workshop.tab.assembly");
     click(
@@ -1715,7 +1721,7 @@ fn explicit_inspection_returns_to_workshop_and_design_camera_without_editing() {
         app.workshop_tab,
         cabinet_designer::ui::WorkshopTab::Assembly
     );
-    assert_eq!(app.session.project, before);
+    assert_eq!(*app.session.project(), before);
 }
 
 #[test]
@@ -1734,8 +1740,8 @@ fn deleting_a_report_target_requires_an_explicit_new_target() {
     click(&ctx, &mut app, "destination.Design");
     click(&ctx, &mut app, &format!("tree.{first}"));
     click(&ctx, &mut app, "cabinet.delete");
-    assert!(app.session.project.cabinet(&first).is_none());
-    let after = app.session.project.clone();
+    assert!(app.session.project().cabinet(&first).is_none());
+    let after = app.session.project().clone();
     click(&ctx, &mut app, "destination.Shopping");
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
     assert!(text.contains("Target no longer exists"), "{text}");
@@ -1743,7 +1749,7 @@ fn deleting_a_report_target_requires_an_explicit_new_target() {
     click(&ctx, &mut app, "target.project");
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
     assert!(!text.contains("Target no longer exists"));
-    assert_eq!(app.session.project, after);
+    assert_eq!(*app.session.project(), after);
 }
 
 #[test]
@@ -1753,10 +1759,12 @@ fn changed_handoff_rows_have_unique_controls_and_keep_started_quantities() {
     ))
     .unwrap();
     let mut app = isolated_app(p);
-    let id = app.session.project.rooms[0].runs[0].cabinets[0].id.clone();
+    let id = app.session.project().rooms[0].runs[0].cabinets[0]
+        .id
+        .clone();
     let part = app
         .session
-        .design
+        .design()
         .parts
         .iter()
         .find(|p| p.cabinet_id == id && p.id.ends_with("-front") && p.role == "platform")
@@ -1765,7 +1773,7 @@ fn changed_handoff_rows_have_unique_controls_and_keep_started_quantities() {
         .clone();
     app.session.record_part_quantities(&part, 1, 0).unwrap();
     app.session.record_handoff().unwrap();
-    let mut changed = app.session.project.clone();
+    let mut changed = app.session.project().clone();
     let c = changed.cabinet_mut(&id).unwrap();
     c.width = c.width - Length::whole(1);
     let preview = app.session.preview_project(changed);
@@ -1778,10 +1786,10 @@ fn changed_handoff_rows_have_unique_controls_and_keep_started_quantities() {
     assert!(!text.contains("First use of widget ID"), "{text}");
     assert!(text.contains("SOURCE CHANGED"));
     assert!(text.contains("already started"));
-    assert_eq!(app.session.project.progress[&part].quantities(1), (1, 0));
+    assert_eq!(app.session.project().progress[&part].quantities(1), (1, 0));
     assert!(!cabinet_designer::project_work::handoff_is_current(
-        &app.session.project,
-        &app.session.design
+        app.session.project(),
+        app.session.design()
     ));
 }
 
@@ -1792,22 +1800,24 @@ fn removed_started_parts_remain_visible_to_the_builder_without_a_handoff() {
     ))
     .unwrap();
     let mut app = isolated_app(p);
-    let id = app.session.project.rooms[0].runs[0].cabinets[0].id.clone();
+    let id = app.session.project().rooms[0].runs[0].cabinets[0]
+        .id
+        .clone();
     let part = app
         .session
-        .design
+        .design()
         .parts
         .iter()
         .find(|p| p.cabinet_id == id && p.ready)
         .unwrap()
         .clone();
     app.session.record_part_quantities(&part.id, 1, 0).unwrap();
-    let mut next = app.session.project.clone();
+    let mut next = app.session.project().clone();
     next.rooms[0].runs[0].cabinets.retain(|c| c.id != id);
     app.session
         .apply(app.session.preview_project(next))
         .unwrap();
-    assert!(app.session.project.workshop_handoff.is_none());
+    assert!(app.session.project().workshop_handoff.is_none());
     let ctx = egui::Context::default();
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "destination.Progress");
@@ -1834,8 +1844,8 @@ fn inspecting_an_unconfigured_hardwood_never_changes_the_design() {
     material.purchase_allowance_percent = 300.;
     p.materials.push(material);
     let mut app = isolated_app(p);
-    app.selected = app.session.project.id.clone();
-    let before = app.session.project.clone();
+    app.selected = app.session.project().id.clone();
+    let before = app.session.project().clone();
     let ctx = egui::Context::default();
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "project.materials");
@@ -1843,12 +1853,13 @@ fn inspecting_an_unconfigured_hardwood_never_changes_the_design() {
         frame(&ctx, &mut app, vec![]);
     }
     assert_eq!(
-        app.session.project, before,
+        *app.session.project(),
+        before,
         "Rendering valid material settings must not insert defaults, clamp allowance, or revise the project"
     );
     assert!(
         !app.session
-            .project
+            .project()
             .hardwood_purchasing
             .contains_key("maple")
     );

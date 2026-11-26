@@ -41,15 +41,21 @@ fn all_styles_reserve_exactly_once_and_none_restores_the_automatic_case() {
         let mut session = Session::new(p);
         for _ in 0..3 {
             session
-                .apply(session.preview_project(session.project.clone()))
+                .apply(session.preview_project(session.project().clone()))
                 .unwrap();
         }
-        assert_eq!(session.project.cabinet("upper").unwrap().2.height, n("50"));
-        let mut shorter = session.project.clone();
+        assert_eq!(
+            session.project().cabinet("upper").unwrap().2.height,
+            n("50")
+        );
+        let mut shorter = session.project().clone();
         shorter.rooms[0].runs[0].ceiling_override = Some(n("96"));
         session.apply(session.preview_project(shorter)).unwrap();
-        assert_eq!(session.project.cabinet("upper").unwrap().2.height, n("38"));
-        let none = crown::configure(&session.project, "upper", None).unwrap();
+        assert_eq!(
+            session.project().cabinet("upper").unwrap().2.height,
+            n("38")
+        );
+        let none = crown::configure(session.project(), "upper", None).unwrap();
         assert_eq!(none.cabinet("upper").unwrap().2.height, n("42"));
         assert_eq!(
             none.cabinet("upper").unwrap().2.sections[0].id,
@@ -126,16 +132,16 @@ fn square_door_stacks_and_fridge_uppers_keep_crown_only_at_the_actual_top() {
     .unwrap();
     let p = planning::stack_upper(&p, "upper", DoorInfill::Wood).unwrap();
     let mut s = Session::new(p);
-    s.apply(s.preview_project(s.project.clone())).unwrap();
-    let top = s.project.rooms[0].runs[0]
+    s.apply(s.preview_project(s.project().clone())).unwrap();
+    let top = s.project().rooms[0].runs[0]
         .cabinets
         .iter()
         .find(|c| c.square_top_doors)
         .unwrap();
-    assert!(s.project.cabinet("upper").unwrap().2.crown.is_none());
+    assert!(s.project().cabinet("upper").unwrap().2.crown.is_none());
     assert!(top.crown.is_some());
     assert_eq!(top.height, n("18 15/16"));
-    assert_eq!(s.project.cabinet("upper").unwrap().2.height, n("31 1/16"));
+    assert_eq!(s.project().cabinet("upper").unwrap().2.height, n("31 1/16"));
     assert_eq!(top.mount_height + top.height + n("4"), n("108"));
     let mut p = fixture();
     let mut fridge = cabinet_designer::appliances::preset(
@@ -309,12 +315,12 @@ fn crown_keeps_legacy_group_allowances_and_survives_split_duplicate_and_undo() {
     assert_ne!(g.id, gid);
     assert_eq!(crown::requirements(&copy).len(), 2);
     let mut s = Session::new(p);
-    let old = s.project.clone();
-    let changed = crown::configure(&s.project, &id, None).unwrap();
+    let old = s.project().clone();
+    let changed = crown::configure(s.project(), &id, None).unwrap();
     s.apply(s.preview_project(changed)).unwrap();
-    assert!(bookcase::group(&s.project, &id).unwrap().2.crown.is_none());
+    assert!(bookcase::group(s.project(), &id).unwrap().2.crown.is_none());
     s.undo();
-    assert_eq!(s.project.rooms, old.rooms);
+    assert_eq!(s.project().rooms, old.rooms);
     let mut upper = fixture();
     cabinet_designer::upper_layout::split_uppers(&mut upper, "wall").unwrap();
     let top = upper.rooms[0].runs[0]
@@ -344,7 +350,7 @@ fn trim_requirements_export_without_fabricated_parts_and_started_case_changes_ha
     .unwrap();
     let mut s = Session::new(p);
     let side = s
-        .design
+        .design()
         .parts
         .iter()
         .find(|p| p.cabinet_id == "upper" && p.role == "case-side" && p.ready)
@@ -352,33 +358,33 @@ fn trim_requirements_export_without_fabricated_parts_and_started_case_changes_ha
         .id
         .clone();
     s.mark_progress(&side, BuildState::Cut).unwrap();
-    let record = s.project.progress[&side].clone();
+    let record = s.project().progress[&side].clone();
     let same = crown::configure(
-        &s.project,
+        s.project(),
         "upper",
         Some(CrownSpec::planning(CrownStyle::SoftCove)),
     )
     .unwrap();
     let v = s.preview_project(same);
-    assert!(!v.impacts.iter().any(|i| i.part_id == side));
+    assert!(!v.impacts().iter().any(|i| i.part_id == side));
     s.apply(v).unwrap();
     let mut taller = CrownSpec::planning(CrownStyle::SoftCove);
     taller.height = n("6");
-    let changed = crown::configure(&s.project, "upper", Some(taller)).unwrap();
+    let changed = crown::configure(s.project(), "upper", Some(taller)).unwrap();
     let v = s.preview_project(changed);
-    assert!(v.impacts.iter().any(|i| i.part_id == side));
+    assert!(v.impacts().iter().any(|i| i.part_id == side));
     s.apply(v).unwrap();
-    assert_eq!(s.project.progress[&side], record);
-    let cuts = cutting::optimize(&s.project, &s.design);
-    let estimate = estimate::estimate(&s.project, &s.design, &cuts);
+    assert_eq!(s.project().progress[&side], record);
+    let cuts = cutting::optimize(s.project(), s.design());
+    let estimate = estimate::estimate(s.project(), s.design(), &cuts);
     let dir = std::env::temp_dir().join(format!("crown-export-{}", uuid::Uuid::new_v4()));
-    export::export_all(&s.project, &s.design, &cuts, &estimate, &dir).unwrap();
+    export::export_all(s.project(), s.design(), &cuts, &estimate, &dir).unwrap();
     let csv = std::fs::read_to_string(dir.join("crown-requirements.csv")).unwrap();
     assert!(csv.contains("Soft cove crown"));
     assert!(csv.contains("provisional trim requirement"));
     assert!(csv.contains("6 in"));
     assert!(
-        s.design
+        s.design()
             .parts
             .iter()
             .all(|part| !part.id.ends_with("/crown"))
@@ -495,27 +501,27 @@ fn portable_crown_import_has_a_fresh_owner_and_preserves_the_case_and_top_fit() 
     let input = serde_json::to_string(&doc).unwrap();
     let preview = session.preview_import(&input, &room, "wall").unwrap();
     assert!(
-        preview.blocking_errors.is_empty(),
+        preview.blocking_errors().is_empty(),
         "{:?}",
-        preview.blocking_errors
+        preview.blocking_errors()
     );
     session.apply(preview).unwrap();
-    let imported = session.project.rooms[0].runs[0]
+    let imported = session.project().rooms[0].runs[0]
         .cabinets
         .iter()
         .find(|c| c.id != "upper" && c.crown.is_some())
         .unwrap();
     assert_eq!(imported.height, n("50"));
     assert_eq!(imported.mount_height, n("54"));
-    let owner = crown::owner(&session.project, &imported.id).unwrap();
+    let owner = crown::owner(session.project(), &imported.id).unwrap();
     assert_eq!(owner.id, imported.id);
-    assert_eq!(session.design.crowns.len(), 1);
-    assert_eq!(session.design.crowns[0].cabinet_id, imported.id);
+    assert_eq!(session.design().crowns.len(), 1);
+    assert_eq!(session.design().crowns[0].cabinet_id, imported.id);
     assert_eq!(
-        persistence::parse_project(&serde_json::to_string(&session.project).unwrap())
+        persistence::parse_project(&serde_json::to_string(session.project()).unwrap())
             .unwrap()
             .rooms,
-        session.project.rooms
+        session.project().rooms
     );
     let original = fixture();
     let old_doc = persistence::cabinet_document(&original, "upper").unwrap();

@@ -189,7 +189,7 @@ impl DesignerApp {
                 ref hardware_id, ..
             } => self
                 .session
-                .project
+                .project()
                 .hardware_item(hardware_id)
                 .filter(|h| !h.sku.is_empty())
                 .map(|h| format!("SKU {}", h.sku))

@@ -101,10 +101,10 @@ fn equal_and_unequal_swaps_work_from_either_item_in_both_directions_and_preserve
                 let mut s = Session::new(p.clone());
                 s.apply(s.preview_project(next)).unwrap();
                 assert!(s.undo());
-                assert_eq!(s.project.rooms, p.rooms);
+                assert_eq!(s.project().rooms, p.rooms);
                 assert!(s.redo());
                 assert_eq!(
-                    s.project.cabinet("cab").unwrap().2.offset,
+                    s.project().cabinet("cab").unwrap().2.offset,
                     expected_c.offset
                 );
             }
