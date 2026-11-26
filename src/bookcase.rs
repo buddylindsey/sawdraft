@@ -429,6 +429,7 @@ pub fn add(
         modules.push(c);
     }
     let g = BuiltInGroup {
+        crown: None,
         id: new_id("bookcase"),
         name: "Bookcase".into(),
         row: base.map_or(row, |c| c.row),
@@ -681,7 +682,11 @@ pub fn edit_shelf(
 pub fn split(p: &Project, id: &str) -> Result<Project, String> {
     let (_, run, g, root) = group(p, id).ok_or("Select a bookcase")?;
     let limit = box_limit(p, root)?;
-    let total = g.height - g.base_height - g.top_trim - g.ceiling_allowance;
+    let total = g.height
+        - g.base_height
+        - g.top_trim
+        - g.ceiling_allowance
+        - crate::crown::height(g.crown.as_ref());
     let count = ((total.inches() / limit.inches()).ceil() as usize).max(g.columns[0].modules.len());
     if count > 16 {
         return Err("At most 16 bookcase boxes are supported".into());

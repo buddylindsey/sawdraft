@@ -1889,3 +1889,17 @@ Verify independently: 108-inch ceiling, 35-inch base plus 1-inch top => 36-inch 
 
 
 Completion: implemented in f497e2b with review corrections in e5a8a7c. All 290 tests, strict Clippy, formatting, headless compilation and release/native builds pass. Actual native 1600×1000 and 1000×700 captures and the affected 28-page PDF were inspected. Separate Standards and Spec reviews cleared all four findings. See docs/BOOKCASES_QA.md for worked dimensions, edge cases, source limits and evidence.
+
+
+## TICKET-025: Selectable crown for bookcases and upper cabinets
+
+**Status:** in-progress
+**Created:** 2026-11-26
+
+Add None, Square stepped cap, Angled Shaker crown and Soft cove crown in the ordinary contextual Design editor for bookcases and upper cabinets, including square-door upper stacks and refrigerator-linked uppers. Use the approved walnut comparison from 2026-11-26. Provide compact profile previews, editable installed height and face projection; initial 4-inch/1-inch dimensions are planning defaults, not manufacturer specifications. Selecting any stack/module resolves the one top-crown owner. None preserves old projects exactly.
+
+Keep crown above the actual case/fronts and inside the accepted ceiling/top envelope. Automatic sizing reserves crown height exactly once; preserve manual/locked geometry and reject invalid fit. BuiltInGroup.top_trim remains a separate legacy allowance. A 108-inch ceiling, 54-inch upper mount and 4-inch crown yields a 50-inch case; a 72-inch above-base bookcase envelope yields 68 inches of boxes plus 4 inches of crown. Use one shared configuration/placement rule for native elevation, printed elevation, preview, fit and selection. Split/duplicate/save/import operations preserve or transfer ownership without duplicate trim. Retain physical part identities, profile revisions, original work/history and undo.
+
+Persist optional group/cabinet crown config in versioned strict schemas; freeze v8 project/v5 cabinet and migrate earlier files with no crown. Show crown as a separately named provisional trim requirement with estimated front/return coverage in Plans, Shopping and exports. Exact stock profile, species, joints, fasteners and miter/waste allowance are not established by a style-family mockup: do not invent ready rectangular cut parts, milling or a complete crown cost. Preserve calculable cabinet parts and clearly mark incomplete buying totals. No new joinery engine, inventory or CNC scope.
+
+Use architecture consultation for shared model/sizing boundaries. Verify all three styles/None through actual UI input and project operations; simple, stacked, refrigerator and floor/above-base bookcases; 108/96-inch ceilings; custom/locked rejection and atomicity; repeated normalization; saved identities/migration/portable imports; scoped requirement totals and source immutability during preview. Inspect native 1600×1000 and 1000×700 and affected PDF. Run regressions/lint/headless/release and independent review before marking done.

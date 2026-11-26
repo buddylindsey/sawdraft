@@ -31,8 +31,58 @@ fn click(key: &str) -> Step {
 fn shot(key: &str) -> Step {
     Step::Shot(key.into())
 }
+fn crown_fixture() -> cabinet_designer::model::Project {
+    use cabinet_designer::{bookcase, crown, defaults, measure::Length, model::*};
+    let n = Length::whole;
+    let mut p = defaults::empty_project();
+    p.name = "Walnut crown styles".into();
+    p.rooms[0].name = "Study".into();
+    p.rooms[0].ceiling = n(108);
+    p.rooms[0].width = n(240);
+    p.rooms[0].depth = n(180);
+    let mut r = Run::new("Shaker and bookcase wall", RunKind::Wall);
+    r.id = "wall".into();
+    r.length = n(180);
+    r.fitting_allowance = Length::ZERO;
+    r.external_top_thickness = n(1);
+    for (id, name, offset) in [
+        ("base", "Shaker base", 0),
+        ("bookcase-base", "Office base", 60),
+    ] {
+        let mut c = Cabinet::preset(CabinetKind::Base, name);
+        c.id = id.into();
+        c.offset = n(offset);
+        c.width = n(36);
+        c.height = n(35);
+        c.sections[0].fronts = vec![
+            Front::new(FrontKind::Drawer),
+            Front::new(FrontKind::DoorPair),
+        ];
+        c.sections[0].fronts[0].height = Some(n(6));
+        r.cabinets.push(c);
+    }
+    let mut upper = Cabinet::preset(CabinetKind::Upper, "Shaker upper");
+    upper.id = "upper".into();
+    upper.width = n(36);
+    upper.height = n(54);
+    upper.mount_height = n(54);
+    r.cabinets.push(upper);
+    p.rooms[0].runs = vec![r];
+    let p = crown::configure(
+        &p,
+        "upper",
+        Some(CrownSpec::planning(CrownStyle::SquareStepped)),
+    )
+    .unwrap();
+    let (p, id) = bookcase::add(&p, "wall", 0, n(60), n(36), Some("bookcase-base")).unwrap();
+    let p = crown::configure(&p, &id, Some(CrownSpec::planning(CrownStyle::AngledShaker))).unwrap();
+    let (p, id) = bookcase::add(&p, "wall", 0, n(120), n(36), None).unwrap();
+    crown::configure(&p, &id, Some(CrownSpec::planning(CrownStyle::SoftCove))).unwrap()
+}
 fn app(name: &str) -> DesignerApp {
-    let mut project = if name == "bookcase" {
+    let mut project = if name == "crown" {
+        crown_fixture()
+    } else if name == "bookcase" {
         use cabinet_designer::{bookcase, defaults, measure::Length, model::*};
         let n = |x: i64| Length::whole(x);
         let mut p = defaults::empty_project();
@@ -290,7 +340,10 @@ impl eframe::App for Audit {
                         || key.starts_with("blank.")
                         || key.starts_with("cutting.material.")
                         || key.starts_with("cutting.placement.")
-                        || key.starts_with("cutting.legend."))
+                        || key.starts_with("cutting.legend.")
+                        || key == "crown.style"
+                        || key == "crown.height"
+                        || key == "crown.projection")
                     && let Some(view) = self
                         .app
                         .widget_rects
@@ -634,6 +687,34 @@ fn main() -> eframe::Result {
             shot("bookcase-plans"),
             click("destination.Shopping"),
             shot("bookcase-shopping"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "crown") {
+        steps = vec![
+            Step::Load("crown"),
+            shot("crown-overview"),
+            click("drawing.upper"),
+            shot("crown-upper"),
+            click("crown.style"),
+            shot("crown-picker"),
+            click("crown.style.AngledShaker"),
+            shot("crown-upper-changed"),
+            click("undo"),
+            click("drawing.preview"),
+            shot("crown-preview"),
+            click("drawing.preview"),
+            Step::SelectBookcase,
+            click("crown.style"),
+            click("crown.style.SoftCove"),
+            shot("crown-bookcase"),
+            Step::Edit("crown.height".into(), "6".into()),
+            shot("crown-height-edited"),
+            click("undo"),
+            click("destination.Plans"),
+            shot("crown-plans"),
+            click("destination.Shopping"),
+            shot("crown-shopping"),
         ]
         .into();
     }

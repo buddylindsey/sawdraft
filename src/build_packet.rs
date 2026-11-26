@@ -349,6 +349,13 @@ impl<'a> BuildPacket<'a> {
                             p.cabinet_id == cabinet.id || p.shared_with.contains(&cabinet.id)
                         })
                         .collect();
+                    local_checks.extend(
+                        design
+                            .crowns
+                            .iter()
+                            .filter(|c| c.cabinet_id == cabinet.id)
+                            .map(crate::crown::note),
+                    );
                     local_checks.push(if !applicable_parts.is_empty()&&applicable_parts.iter().all(|p|p.ready){"Parts dimensioned; installation and operating evidence are separate checks.".into()}else{"Parts provisional: resolve the listed construction checks before cutting affected work.".into()});
                     let closed_errors = design
                         .issues

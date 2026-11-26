@@ -41,7 +41,7 @@ fn project_v7_migrates_to_v8_without_changing_geometry() {
     let mut old = serde_json::to_value(&project).unwrap();
     old["format_version"] = 7.into();
     let loaded = persistence::parse_project(&old.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 8);
+    assert_eq!(loaded.format_version, 9);
     assert_eq!(
         loaded.cabinet(&id).unwrap().2,
         project.cabinet(&id).unwrap().2
@@ -59,7 +59,7 @@ fn cabinet_v4_migrates_to_v5_without_changing_geometry() {
         serde_json::to_value(persistence::cabinet_document(&project, &id).unwrap()).unwrap();
     old["format_version"] = 4.into();
     let loaded = persistence::parse_cabinet(&old.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 5);
+    assert_eq!(loaded.format_version, 6);
     assert_eq!(loaded.cabinet.width, project.cabinet(&id).unwrap().2.width);
     assert_eq!(
         loaded.cabinet.height,
@@ -109,7 +109,7 @@ fn cross_run_bookcase_support_is_rejected() {
 fn standalone_export_detaches_bookcase_intent() {
     let (project, root_id) = linked_bookcase();
     let doc = persistence::cabinet_document(&project, &root_id).unwrap();
-    assert_eq!(doc.format_version, 5);
+    assert_eq!(doc.format_version, 6);
     assert_eq!(doc.cabinet.bookcase, None);
     assert_eq!(doc.cabinet.stack_group, None);
 }

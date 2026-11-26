@@ -421,6 +421,43 @@ fn export_with_context(
     let mut out = vec![];
     let workshop = crate::workshop::summarize(p, d, cuts, e);
     shop::csv_summaries(p, &workshop, dir, &mut out)?;
+    write_csv(
+        dir,
+        "crown-requirements.csv",
+        vec![
+            "requirement_id",
+            "owner_id",
+            "cabinet_id",
+            "run_id",
+            "name",
+            "style",
+            "installed_height",
+            "face_projection",
+            "estimated_coverage",
+            "status",
+            "notes",
+        ],
+        d.crowns
+            .iter()
+            .map(|c| {
+                vec![
+                    c.id.clone(),
+                    c.owner_id.clone(),
+                    c.cabinet_id.clone(),
+                    c.run_id.clone(),
+                    c.name.clone(),
+                    c.spec.style.label().into(),
+                    c.spec.height.to_string(),
+                    c.spec.projection.to_string(),
+                    c.coverage.to_string(),
+                    "provisional trim requirement".into(),
+                    crate::crown::note(c),
+                ]
+            })
+            .collect(),
+        p,
+        &mut out,
+    )?;
     let part_rows = |ready_only: bool| {
         d.parts
             .iter()

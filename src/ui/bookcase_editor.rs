@@ -244,6 +244,7 @@ impl DesignerApp {
         }
 
         ui.separator();
+        self.crown_editor(ui, project, &id);
         ui.heading("Shelves");
         let mut count = shelf_list.len();
         ui.horizontal_wrapped(|ui| {

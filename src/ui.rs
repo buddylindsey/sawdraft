@@ -5,6 +5,7 @@ mod appliance_insert;
 mod base_editor;
 mod bookcase_editor;
 mod clearance_editor;
+mod crown_editor;
 mod cutting_maps;
 mod cutting_view;
 mod drawer_inspection;

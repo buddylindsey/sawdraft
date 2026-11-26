@@ -55,7 +55,7 @@ pub fn parse_project(input: &str) -> Result<Project, String> {
             }
         }
     }
-    project.format_version = 8;
+    project.format_version = 9;
     crate::planning::ensure_glass_catalog(&mut project);
     crate::bookcase::normalize(&mut project, None)?;
     validate_references(&project)?;
@@ -93,7 +93,7 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
             .entry(material.id.clone())
             .or_default();
     }
-    doc.format_version = 5;
+    doc.format_version = 6;
     let mut wrapper = crate::defaults::empty_project();
     wrapper.profiles = doc.profiles.clone();
     wrapper.materials = doc.materials.clone();
@@ -116,10 +116,10 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     let version = value.get("format_version").and_then(Value::as_u64);
     if !matches!(
         version,
-        Some(1) | Some(2) | Some(3) | Some(4) | Some(5) | Some(6) | Some(7) | Some(8)
-    ) || (cabinet && version.is_some_and(|v| v > 5))
+        Some(1) | Some(2) | Some(3) | Some(4) | Some(5) | Some(6) | Some(7) | Some(8) | Some(9)
+    ) || (cabinet && version.is_some_and(|v| v > 6))
     {
-        return Err("Unsupported format_version. This application reads project versions 1 through 8 and cabinet versions 1 through 5; keep the original file and use a compatible application.".into());
+        return Err("Unsupported format_version. This application reads project versions 1 through 9 and cabinet versions 1 through 6; keep the original file and use a compatible application.".into());
     }
     static PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -127,6 +127,8 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     static V2_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V3_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V6_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V8_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V5_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V7_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V5_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V4_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -179,6 +181,14 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             &V7_PROJECT,
             include_str!("../schema/project-v7.schema.json"),
         ),
+        (false, Some(8)) => (
+            &V8_PROJECT,
+            include_str!("../schema/project-v8.schema.json"),
+        ),
+        (true, Some(5)) => (
+            &V5_CABINET,
+            include_str!("../schema/cabinet-v5.schema.json"),
+        ),
         (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
         (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),
     };
@@ -200,6 +210,7 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
 pub fn validate_references(p: &Project) -> Result<(), String> {
     crate::upper_layout::validate_square_stacks(p)?;
     crate::bookcase::validate(p)?;
+    crate::crown::validate(p)?;
     let mut ids = BTreeSet::new();
     let mut add = |id: &str| -> Result<(), String> {
         if id.trim().is_empty() {
@@ -844,6 +855,12 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     if c.above_appliance.take().is_some() {
         c.notes.push_str("\nStandalone export detached the refrigerator link; saved cabinet dimensions and mounting elevation are retained. Verify the target appliance opening before installation.");
     }
+    if let Some(owner) = crate::crown::owner(p, id)
+        && owner.group
+        && owner.cabinet_id == id
+    {
+        c.crown = crate::crown::spec(p, &owner).cloned();
+    }
     c.stack_group = None;
     if c.bookcase.take().is_some() {
         c.notes.push_str("\nStandalone export detached this module from its bookcase group and base link; saved dimensions are retained.");
@@ -860,7 +877,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     );
     Ok(CabinetDocument {
         format: "cabinet-designer-cabinet".into(),
-        format_version: 5,
+        format_version: 6,
         hardwood_purchasing: p.materials.iter().filter(|m|m.kind==MaterialKind::Hardwood).map(|m|{let offer=p.hardwood_purchasing.get(&m.id).or_else(||p.bulk_hardwood(&m.id)).cloned().unwrap_or(HardwoodPurchasing{mode:HardwoodMode::MeasuredBoards,..Default::default()});(m.id.clone(),offer)}).collect(),
         operating_clearances: p
             .operating_clearances

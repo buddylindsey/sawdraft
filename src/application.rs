@@ -145,6 +145,12 @@ impl Session {
                         || old.counter_height != run.counter_height
                         || old.upper_gap != run.upper_gap
                         || old.ceiling_allowance != run.ceiling_allowance
+                        || run.cabinets.iter().any(|c| {
+                            old.cabinets
+                                .iter()
+                                .find(|before| before.id == c.id)
+                                .is_some_and(|before| before.crown != c.crown)
+                        })
                 }) {
                     sizing_issues.push(run.id.clone());
                 }
@@ -1126,6 +1132,7 @@ pub fn scoped_export(
                 && part.shared_with.is_empty())
     });
     d.hardware.retain(|h| selected.contains(&h.cabinet_id));
+    d.crowns.retain(|c| selected.contains(&c.cabinet_id));
     d.openings.retain(|o| selected.contains(&o.cabinet_id));
     d.assemblies.retain(|a| selected.contains(&a.cabinet_id));
     let part_ids: BTreeSet<_> = d.parts.iter().map(|p| p.id.clone()).collect();
@@ -1185,6 +1192,7 @@ pub fn scoped_export(
             || runs.contains(&i.entity_id)
             || part_ids.contains(&i.entity_id)
             || layout_ids.contains(&i.entity_id)
+            || d.crowns.iter().any(|c| c.id == i.entity_id)
             || i.entity_id == project.id
     });
     Ok((p, d))

@@ -46,6 +46,14 @@ Set shelf count, use **Space evenly**, or click the bookcase and then a shelf to
 
 Tall bookcases use real stacked boxes chosen against usable stock and panel handling limits. After changing height or stock, **Split modules** deliberately divides them further; ordinary edits retain existing boxes and identities. Confirm module joints, anchoring, loads and installation through **Source & construction checks**. Adjustable pins still need a suitable hardware/drilling profile. Planning previews do not approve construction. Plans and buying/cutting reports use the actual boxes and shelves with the existing readiness rules.
 
+## Crown / top finish
+
+Select a bookcase or upper cabinet and use **Crown / top finish** in Details. Choose **None**, **Square stepped cap**, **Angled Shaker crown** or **Soft cove crown**; small profile pictures help compare them. This also works above refrigerators and on a two-piece upper. Selecting a lower box edits the crown of the complete stack, not an extra trim piece between boxes.
+
+Installed height and face projection are editable. The initial 4-inch height and 1-inch projection are planning defaults. Automatic uppers leave this height above their actual boxes and below the ceiling; bookcase overall height includes crown. A 54-inch mounting height beneath a 108-inch ceiling leaves a 50-inch box plus 4-inch crown. Existing locked/manual boxes must fit or be resized before adding crown. Choose None to restore the available automatic box height. Changing a started box follows the ordinary physical-work preview and undo workflow.
+
+Crown appears in the actual elevation, Preview and printed elevation. Shopping has a separate **Crown trim · specify before buying** section with estimated front/exposed-return coverage. Adjacent matching trim has no double-counted internal returns; measured run boundaries use fitted ends. These are style families, not selected router knives or stock products. Choose a matching profile/species, backing and installation, then allow for miters, available lengths and waste. Crown remains an explicit provisional requirement in Plans and **crown-requirements.csv**; its cost and fabricated pieces are excluded from ready cut parts and priced totals. The cabinet boxes remain calculable.
+
 ## Plans
 
 Choose the project, room, run or cabinet scope, then use **Cabinet guides** or **Cut list**. The cabinet chooser shows its short label, name and walnut identifying preview. Installed height includes its independent kick plate; box height is separate. Depth ends at the face-frame front, with door/drawer fronts projecting beyond it. Upper guides show their mounting height above the floor.

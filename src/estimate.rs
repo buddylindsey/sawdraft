@@ -231,6 +231,8 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
         missing_prices: vec![],
         issues: vec![],
     };
+    e.issues
+        .extend(design.crowns.iter().map(crate::crown::note));
     let mut scopes = BTreeMap::new();
     let incomplete = !cuts.exclusions.is_empty()
         || design.parts.iter().any(|p| !p.ready)

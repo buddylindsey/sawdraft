@@ -81,6 +81,8 @@ pub fn resize_uppers(project: &mut Project, run_id: &str) -> Result<(), String> 
         {
             return Err("Each box in an upper stack needs a distinct stack order".into());
         }
+        let available =
+            available - crate::crown::height(run.cabinets[*indices.last().unwrap()].crown.as_ref());
         let locked = indices
             .iter()
             .filter(|i| run.cabinets[**i].height_locked)
@@ -151,6 +153,7 @@ pub fn split_uppers(project: &mut Project, run_id: &str) -> Result<(), String> {
             return Err("An upper needs positive height before splitting".into());
         }
         let mut top = lower.clone();
+        lower.crown = None;
         let original_height = lower.height;
         let split = original_height / 2;
         let group = new_id("upper-stack");
@@ -270,7 +273,8 @@ pub fn validate_square_stacks(p: &Project) -> Result<(), String> {
                 }
                 if run.auto_upper_height
                     && (lower.mount_height != run.counter_height + run.upper_gap
-                        || lower.height + top.height != run.upper_height(room.ceiling))
+                        || lower.height + top.height + crate::crown::height(top.crown.as_ref())
+                            != run.upper_height(room.ceiling))
                 {
                     return Err("An automatically sized square-door stack must fill its run's upper height envelope.".into());
                 }

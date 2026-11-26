@@ -655,22 +655,55 @@ impl DesignerApp {
                 } => {
                     let points: Vec<_> = points.into_iter().map(|p| point(p[0], p[1])).collect();
                     let r = Rect::from_points(&points);
-                    painter.add(egui::Shape::convex_polygon(
-                        points.clone(),
-                        color(&fill),
-                        Stroke::new(
-                            if self.workspace == Workspace::Elevation {
-                                1.7
-                            } else {
-                                1.
-                            },
-                            color(&stroke),
-                        ),
-                    ));
+                    let crown = self.workspace == Workspace::Elevation
+                        && id.as_deref().is_some_and(|id| id.starts_with("crown:"));
+                    if crown && points.len() == 4 {
+                        if let Some(texture) = &self.walnut_texture {
+                            let mut mesh = egui::Mesh::with_texture(texture.id());
+                            for (pos, uv) in points.iter().copied().zip([
+                                Pos2::new(0., 0.),
+                                Pos2::new(0., 1.),
+                                Pos2::new(1., 1.),
+                                Pos2::new(1., 0.),
+                            ]) {
+                                mesh.vertices.push(egui::epaint::Vertex {
+                                    pos,
+                                    uv,
+                                    color: Color32::from_rgb(225, 205, 180),
+                                });
+                            }
+                            mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+                            painter.add(egui::Shape::mesh(mesh));
+                        } else {
+                            painter.add(egui::Shape::convex_polygon(
+                                points.clone(),
+                                color(&fill),
+                                Stroke::NONE,
+                            ));
+                        }
+                        painter.line_segment(
+                            [points[0], points[1]],
+                            Stroke::new(0.8, Color32::from_rgb(65, 43, 27)),
+                        );
+                    } else {
+                        painter.add(egui::Shape::convex_polygon(
+                            points.clone(),
+                            color(&fill),
+                            Stroke::new(
+                                if self.workspace == Workspace::Elevation {
+                                    1.7
+                                } else {
+                                    1.
+                                },
+                                color(&stroke),
+                            ),
+                        ));
+                    }
                     let _ = label; // Number/name text is emitted once by the shared drawing scene.
                     if let Some(id) = id {
                         self.widget_rects
                             .entry(format!("drawing.{id}"))
+                            .and_modify(|old| *old = old.union(r))
                             .or_insert(r);
                         hits.push((r, points, id));
                     }
@@ -1240,6 +1273,10 @@ impl DesignerApp {
 }
 
 fn hit_cabinet_owner(id: &str, project: &Project, design: &Design) -> Option<(String, bool)> {
+    if let Some(id) = id.strip_prefix("crown:") {
+        return crate::crown::owner(project, id).map(|o| (o.cabinet_id, true));
+    }
+
     if let Some((_, _, cabinet)) = project.cabinet(id) {
         return Some((cabinet.id.clone(), true));
     }

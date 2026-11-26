@@ -58,6 +58,9 @@ pub fn calculate(project: &Project) -> Design {
         }
     }
     b.d.issues.extend(crate::clearance::issues(project));
+    b.d.crowns = crate::crown::requirements(project);
+    b.d.issues
+        .extend(crate::crown::issues(project, &b.d.crowns));
     b.d
 }
 struct Builder<'a> {

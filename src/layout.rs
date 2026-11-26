@@ -54,7 +54,10 @@ fn horizontal(p: &Project, c: &Cabinet) -> (Length, Length) {
     crate::clearance::reserved_interval(p, c)
 }
 /// Full run-elevation footprint, including reserves above or below the opening body.
-fn opening_footprints(p: &Project, o: &ApplianceOpening) -> Vec<(Length, Length, Length, Length)> {
+pub(crate) fn opening_footprints(
+    p: &Project,
+    o: &ApplianceOpening,
+) -> Vec<(Length, Length, Length, Length)> {
     let mut footprints = vec![(
         o.offset,
         o.offset + o.width,
@@ -1513,8 +1516,9 @@ pub fn update_linked_uppers(p: &mut Project, run_id: &str) -> Result<(), String>
             .find(|o| o.id == link.opening_id && o.kind == ApplianceKind::Refrigerator)
             .ok_or("Linked refrigerator opening is missing")?;
         let mount = o.mount_height + o.height;
-        let top =
-            link.top_height.unwrap_or(r.effective_ceiling(room.ceiling)) - link.ceiling_allowance;
+        let top = link.top_height.unwrap_or(r.effective_ceiling(room.ceiling))
+            - link.ceiling_allowance
+            - crate::crown::height(old.crown.as_ref());
         let offset = match link.alignment {
             Alignment::Left => o.offset,
             Alignment::Center => o.offset + (o.width - old.width) / 2,
@@ -1596,6 +1600,7 @@ pub fn add_built_in(p: &Project, run_id: &str) -> Result<Project, String> {
     upper.height = Length::whole(36);
     upper.depth = lower.depth;
     let g = BuiltInGroup {
+        crown: None,
         id: new_id("builtin"),
         name: "Floor-to-ceiling built-in".into(),
         row: 0,
@@ -1640,7 +1645,11 @@ pub(crate) fn resize_built_in_geometry(p: &Project, id: &str) -> Result<Project,
     } else {
         g.height
     };
-    let clear_height = height - g.base_height - g.top_trim - g.ceiling_allowance;
+    let clear_height = height
+        - g.base_height
+        - g.top_trim
+        - g.ceiling_allowance
+        - crate::crown::height(g.crown.as_ref());
     let clear_width = g.width - g.side_allowance * 2;
     if g.offset < Z
         || g.offset + g.width > r.length

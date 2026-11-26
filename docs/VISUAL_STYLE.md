@@ -71,3 +71,9 @@ Physical map cards show actual proportions, stock width/length, a grain/length a
 ## Open bookcases
 
 The [approved bookcase concept](design/bookcase-concept.png) extends the same walnut and green visual language. Recessed walnut backs and actual shelf thicknesses expose the open interior. Draw the accepted geometry, including separate box seams and one floor plinth; do not add decorative books or fictional shelves. First select the whole assembly, then a shelf. Outline all case modules for whole-bookcase selection; use the same green selection for a selected shelf. One contextual header/Close action and fixed Duplicate/Delete actions keep the small-window inspector usable.
+
+## Crown / top finish
+
+The [approved three-profile study](design/crown-styles-concept.png) extends walnut Shaker fronts with restrained square stepped, angled and soft cove top finishes. The selector includes a clear None option and small original vector profile previews. Share the same style-band geometry between the selector, native elevation and printed elevation; the profile drawing is illustrative, not a milling template. Render above the actual case, inside its top/ceiling envelope. Horizontal walnut grain and restrained contour/shadow lines distinguish steps, a planar angled face and a concave cove. Crown click selection returns the owning upper/bookcase editor. Keep height/projection in that contextual editor, retain ordinary scrolling and fixed Duplicate/Delete actions at both supported sizes, and leave Preview free of editing annotations.
+
+Shopping shows provisional crown trim in a warm outlined section with named style, cabinet and estimated linear feet. Existing buying totals remain explicit about exclusions. Do not represent a profile as plain sheet stock or give a fabricated price/machining instruction.

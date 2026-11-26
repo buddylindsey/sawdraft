@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cabinet Designer v5 cabinet",
+  "title": "Cabinet Designer v6 cabinet",
   "$ref": "#/$defs/CabinetDocument",
   "$defs": {
     "Length": {
@@ -615,6 +615,16 @@
             "$ref": "#/$defs/BuiltInColumn"
           },
           "maxItems": 10000
+        },
+        "crown": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CrownSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1231,6 +1241,16 @@
         "omit_tall_middle_shelf": {
           "type": "boolean",
           "default": false
+        },
+        "crown": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CrownSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2270,7 +2290,7 @@
           "const": "cabinet-designer-cabinet"
         },
         "format_version": {
-          "const": 5
+          "const": 6
         },
         "cabinet": {
           "$ref": "#/$defs/Cabinet"
@@ -3001,6 +3021,34 @@
         "match_base_width"
       ],
       "additionalProperties": false
+    },
+    "CrownStyle": {
+      "type": "string",
+      "enum": [
+        "square_stepped",
+        "angled_shaker",
+        "soft_cove"
+      ]
+    },
+    "CrownSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "style",
+        "height",
+        "projection"
+      ],
+      "properties": {
+        "style": {
+          "$ref": "#/$defs/CrownStyle"
+        },
+        "height": {
+          "$ref": "#/$defs/Length"
+        },
+        "projection": {
+          "$ref": "#/$defs/Length"
+        }
+      }
     }
   }
 }

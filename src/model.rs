@@ -113,6 +113,8 @@ pub struct BuiltInGroup {
     pub construction_verified: bool,
     pub source: String,
     pub columns: Vec<BuiltInColumn>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crown: Option<CrownSpec>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -356,6 +358,60 @@ pub struct Cabinet {
     /// Physical box policy, retained when a module is exported outside its planning group.
     #[serde(default, skip_serializing_if = "is_false")]
     pub omit_tall_middle_shelf: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crown: Option<CrownSpec>,
+}
+/// Installed planning profile; product/stock and construction remain explicit requirements.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CrownStyle {
+    SquareStepped,
+    AngledShaker,
+    SoftCove,
+}
+impl CrownStyle {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SquareStepped => "Square stepped cap",
+            Self::AngledShaker => "Angled Shaker crown",
+            Self::SoftCove => "Soft cove crown",
+        }
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct CrownSpec {
+    pub style: CrownStyle,
+    pub height: Length,
+    pub projection: Length,
+}
+impl CrownSpec {
+    pub fn planning(style: CrownStyle) -> Self {
+        Self {
+            style,
+            height: Length::whole(4),
+            projection: Length::whole(1),
+        }
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct CrownRequirement {
+    pub id: String,
+    pub owner_id: String,
+    pub cabinet_id: String,
+    pub run_id: String,
+    pub name: String,
+    pub spec: CrownSpec,
+    pub row: u8,
+    pub offset: Length,
+    pub width: Length,
+    pub depth: Length,
+    pub bottom: Length,
+    pub left_extension: Length,
+    pub right_extension: Length,
+    pub left_return: bool,
+    pub right_return: bool,
+    pub coverage: Length,
 }
 /// Bookcase intent on the first module of a single-column built-in group.
 /// Geometry and member order remain owned by BuiltInGroup, shelves by Section.
@@ -954,6 +1010,8 @@ pub struct Design {
     pub issues: Vec<Issue>,
     pub openings: Vec<Opening>,
     pub assemblies: Vec<Assembly>,
+    #[serde(default)]
+    pub crowns: Vec<CrownRequirement>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Opening {
@@ -1176,6 +1234,7 @@ impl Cabinet {
             above_appliance: None,
             bookcase: None,
             omit_tall_middle_shelf: false,
+            crown: None,
         }
     }
 }

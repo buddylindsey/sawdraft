@@ -1273,6 +1273,33 @@ pub fn elevation_scene_band(
             s.hdim(x, margin + h + 4., c.width.inches(), c.width);
         }
     }
+    for crown in design
+        .crowns
+        .iter()
+        .filter(|c| c.run_id == run_id && c.row == row)
+    {
+        for (index, (a, b, pa, pb)) in crate::crown::profile_bands(crown.spec.style)
+            .into_iter()
+            .enumerate()
+        {
+            let left = margin + crown.offset.inches();
+            let right = left + crown.width.inches();
+            let bottom = margin + h - crown.bottom.inches() - crown.spec.height.inches() * a;
+            let top = margin + h - crown.bottom.inches() - crown.spec.height.inches() * b;
+            s.shapes.push(Shape::Polygon {
+                points: vec![
+                    [left - crown.left_extension.inches() * pa, bottom],
+                    [right + crown.right_extension.inches() * pa, bottom],
+                    [right + crown.right_extension.inches() * pb, top],
+                    [left - crown.left_extension.inches() * pb, top],
+                ],
+                label: format!("Crown {} band {}", crown.spec.style.label(), index),
+                id: Some(format!("crown:{}", crown.owner_id)),
+                fill: if index % 2 == 0 { "#a87849" } else { "#bc9269" }.into(),
+                stroke: "#68472e".into(),
+            });
+        }
+    }
     room_context::add(&mut s, p, run, row, margin, h);
     if dimensions {
         s.hdim(margin, margin - 3., run.length.inches(), run.length);

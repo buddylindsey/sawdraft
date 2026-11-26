@@ -180,6 +180,16 @@ impl DesignerApp {
         ui.add_space(8.);
         self.shopping_summary(ui, &report, &buying);
         self.shopping_before_buy(ui, &report, &buying);
+        if !report.design.crowns.is_empty() {
+            egui::Frame::new().fill(appearance::ROW).stroke(Stroke::new(1.,appearance::BORDER)).corner_radius(8).inner_margin(14.).show(ui,|ui|{
+                ui.heading("Crown trim · specify before buying");
+                for crown in &report.design.crowns {
+                    ui.horizontal_wrapped(|ui| {ui.strong(format!("{} · {}",crown.name,crown.spec.style.label()));ui.label(format!("≈ {:.2} linear ft",crown.coverage.inches()/12.));});
+                    ui.small(format!("{} high · {} projection · front and exposed returns",self.dimension(crown.spec.height),self.dimension(crown.spec.projection)));
+                }
+                ui.colored_label(appearance::AMBER_INK,"Select matching profile/species and allow for miters, stock lengths and waste. Crown cost and cut parts are not included in totals.");
+            });
+        }
         ui.add_space(4.);
         self.shopping_bom(ui, &report, &buying, project);
         self.shopping_price_dialog(ui.ctx(), &buying, project);
@@ -338,7 +348,7 @@ impl DesignerApp {
         }
         if !buying.issues.is_empty() {
             reasons.push(format!(
-                "{} stock {}",
+                "{} supply {}",
                 buying.issues.len(),
                 if buying.issues.len() == 1 {
                     "check"

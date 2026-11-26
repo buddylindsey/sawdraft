@@ -51,6 +51,7 @@ pub fn stack_upper(p: &Project, id: &str, infill: DoorInfill) -> Result<Project,
     lower.height = lower.height - top.height;
     lower.stack_group = Some(group);
     lower.stack_order = 0;
+    lower.crown = None;
     for front in lower.sections.iter_mut().flat_map(|s| &mut s.fronts) {
         front.height = None;
         front.opening_height = None;
@@ -137,7 +138,7 @@ pub fn sync_stacks(p: &mut Project, old: Option<&Project>) -> Result<(), String>
                 top.width = reference.width;
                 let top_height = square_top_height(p, &top)?;
                 let total = if run.auto_upper_height {
-                    run.upper_height(room.ceiling)
+                    run.upper_height(room.ceiling) - crate::crown::height(members[1].crown.as_ref())
                 } else {
                     members.iter().fold(Length::ZERO, |n, c| n + c.height)
                 };

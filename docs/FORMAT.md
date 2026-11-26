@@ -4,8 +4,8 @@
 
 Cabinet Designer uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 8.
-- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 5.
+- A whole-house document has format "cabinet-designer" and format_version 9.
+- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 6.
 
 The public contracts are schema/project.schema.json and schema/cabinet.schema.json. These use JSON Schema Draft 2020-12; the schema dialect, application document version, construction profile revision, hardware profile revision and project edit revision are different concepts.
 
@@ -22,7 +22,7 @@ The GUI, CLI and external tools use the same data. PDF, CSV and SVG previews are
 5. Review the proposed drawing, changed dimensions, issues and cost before applying.
 6. Resolve missing sink/hardware specifications before treating the affected parts as ready to cut.
 
-For example: "Create another 30-inch base with three equal-height drawers, using this example's materials and slides. Keep its construction profile; use null front heights for equal automatic sizing. Return a complete cabinet-designer-cabinet v5 document."
+For example: "Create another 30-inch base with three equal-height drawers, using this example's materials and slides. Keep its construction profile; use null front heights for equal automatic sizing. Return a complete cabinet-designer-cabinet v6 document."
 
 An AI can emit supported parameters, not arbitrary executable formulas or new machining operations. First-release drawers are ordinary self-built rectangular boxes; custom shapes and different drawer construction systems are deferred.
 
@@ -190,3 +190,13 @@ Project v7 and cabinet v4 schemas are frozen and validated before migration. Mig
 `Cabinet.omit_tall_middle_shelf` is a physical box-construction setting, independent of group intent. It defaults false for existing pantry recipes. Bookcase Tall boxes set it true and retain it on standalone export/import so detachment does not invent a fixed middle panel. A detached Tall box using this setting is provisional pending a supported structural/installation method. Shelf elevations are local to each real box; the UI converts these to heights above the complete bookcase box bottom (excluding plinth/support). Custom above-base height is relative to that support; `BuiltInGroup.height` remains an absolute top elevation.
 
 Bookcase shelf part IDs use `<group-id>/shelf/<shelf-id>`, with dependent edging at `/front-edge`. Their actual `cabinet_id` and local origin still identify the box currently containing the shelf. Moving a shelf between boxes or spacing it evenly retains the physical shelf/edging identity and unchanged work fingerprints. Ordinary non-bookcase shelves keep their existing cabinet/section-based IDs; duplication/import create fresh source identities.
+
+## Crown persistence (project v9 / cabinet v6)
+
+Optional `crown` on a `Cabinet` or `BuiltInGroup` contains only `style`, `height` and `projection`. Styles are `square_stepped`, `angled_shaker` and `soft_cove`. Absence/null means None. Height is installed vertical height; projection is the positive outward face projection. Both lengths use the ordinary exact-string contract. Height must be positive and projection nonnegative.
+
+One group owns a bookcase/built-in's crown. An independent upper owns its own crown; in an upper stack only the actual top member may own it. Member cabinets cannot duplicate their group's crown. Selecting another member resolves the common owner. Upper splitting transfers crown to the top member, and duplicated groups/stacks retain their own independent configuration. Standalone export of a group's top box copies its crown intent onto the detached cabinet. A detached Tall bookcase module retains its physical omit-middle setting and remains provisional under the existing construction rules.
+
+Saved cabinet height remains case/installed cabinet height, excluding crown. Group height remains overall top elevation, including crown; `top_trim` and `ceiling_allowance` remain separate older allowances. Automatic sizing reserves crown once. Old project-v8/cabinet-v5 schemas are frozen; migration to v9/v6 supplies no crown and preserves prior geometry, identities, profiles and work.
+
+`Design.crowns` contains derived installed envelopes and provisional front/return coverage. It is not a collection of ready rectangular cut parts. Scoped reports retain each requirement with its actual top-box owner, and exports include `crown-requirements.csv` with project/revision context. Product/stock, miter waste and construction details remain unresolved rather than invented from a visual style.

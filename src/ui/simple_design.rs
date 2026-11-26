@@ -494,6 +494,7 @@ impl DesignerApp {
         if let Some(target) = project.cabinet_mut(&id) {
             *target = cabinet;
         }
+        self.crown_editor(ui, project, &id);
         let details = ui.collapsing("Position & construction", |ui| {
             if let Some(c) = project.cabinet_mut(&id) {
                 self.length(ui, "cabinet.offset", "From run start", &mut c.offset);
