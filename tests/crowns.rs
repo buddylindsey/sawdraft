@@ -415,3 +415,129 @@ fn crown_detects_a_measured_opening_above_a_short_manual_upper() {
     );
     assert_eq!(p, before);
 }
+
+#[test]
+fn close_crowns_and_other_run_geometry_cannot_overlap_accepted_trim() {
+    let mut p = fixture();
+    p.cabinet_mut("upper").unwrap().offset = n("12");
+    let mut b = Cabinet::preset(CabinetKind::Upper, "Neighbor");
+    b.id = "neighbor".into();
+    b.offset = n("49");
+    b.width = n("36");
+    b.mount_height = n("54");
+    b.height = n("54");
+    p.rooms[0].runs[0].cabinets.push(b);
+    let p = crown::configure(
+        &p,
+        "upper",
+        Some(CrownSpec::planning(CrownStyle::SquareStepped)),
+    )
+    .unwrap();
+    let before = p.clone();
+    assert!(
+        crown::configure(
+            &p,
+            "neighbor",
+            Some(CrownSpec::planning(CrownStyle::SquareStepped))
+        )
+        .unwrap_err()
+        .contains("crown envelopes overlap")
+    );
+    assert_eq!(p, before);
+    // A separate run begins one inch from the first case. Its body fits, but crown projection crosses it.
+    let mut p = fixture();
+    let mut second = Run::new("Crossing cabinet", RunKind::Wall);
+    second.id = "second-run".into();
+    second.x = n("49");
+    second.y = n("12");
+    second.length = n("60");
+    second.fitting_allowance = Length::ZERO;
+    let mut c = Cabinet::preset(CabinetKind::Upper, "Other run upper");
+    c.id = "other".into();
+    c.width = n("30");
+    c.mount_height = n("54");
+    c.height = n("54");
+    second.cabinets.push(c);
+    p.rooms[0].runs.push(second);
+    let mut spec = CrownSpec::planning(CrownStyle::SoftCove);
+    spec.projection = n("2");
+    assert!(
+        crown::configure(&p, "upper", Some(spec))
+            .unwrap_err()
+            .contains("Other run upper")
+    );
+    // Neither box is high enough to touch the other crown, but the two crown envelopes overlap.
+    p.rooms[0].runs[1].x = n("49");
+    p.cabinet_mut("other").unwrap().height = n("50");
+    p.cabinet_mut("other").unwrap().crown = Some(CrownSpec::planning(CrownStyle::AngledShaker));
+    let mut spec = CrownSpec::planning(CrownStyle::SoftCove);
+    spec.projection = n("1");
+    p.rooms[0].runs[1].x = n("48 1/2");
+    assert!(
+        crown::configure(&p, "upper", Some(spec))
+            .unwrap_err()
+            .contains("crown envelopes overlap")
+    );
+}
+
+#[test]
+fn portable_crown_import_has_a_fresh_owner_and_preserves_the_case_and_top_fit() {
+    let source = crown::configure(
+        &fixture(),
+        "upper",
+        Some(CrownSpec::planning(CrownStyle::SoftCove)),
+    )
+    .unwrap();
+    let doc = persistence::cabinet_document(&source, "upper").unwrap();
+    let target = fixture();
+    let room = target.rooms[0].id.clone();
+    let mut session = Session::new(target);
+    let input = serde_json::to_string(&doc).unwrap();
+    let preview = session.preview_import(&input, &room, "wall").unwrap();
+    assert!(
+        preview.blocking_errors.is_empty(),
+        "{:?}",
+        preview.blocking_errors
+    );
+    session.apply(preview).unwrap();
+    let imported = session.project.rooms[0].runs[0]
+        .cabinets
+        .iter()
+        .find(|c| c.id != "upper" && c.crown.is_some())
+        .unwrap();
+    assert_eq!(imported.height, n("50"));
+    assert_eq!(imported.mount_height, n("54"));
+    let owner = crown::owner(&session.project, &imported.id).unwrap();
+    assert_eq!(owner.id, imported.id);
+    assert_eq!(session.design.crowns.len(), 1);
+    assert_eq!(session.design.crowns[0].cabinet_id, imported.id);
+    assert_eq!(
+        persistence::parse_project(&serde_json::to_string(&session.project).unwrap())
+            .unwrap()
+            .rooms,
+        session.project.rooms
+    );
+    let original = fixture();
+    let old_doc = persistence::cabinet_document(&original, "upper").unwrap();
+    let mut value = serde_json::to_value(&old_doc).unwrap();
+    value["format_version"] = 5.into();
+    let upgraded = persistence::parse_cabinet(&value.to_string()).unwrap();
+    assert_eq!(upgraded.format_version, 6);
+    assert_eq!(upgraded.cabinet, old_doc.cabinet);
+    let mut floor = fixture();
+    floor.rooms[0].runs[0].cabinets.clear();
+    let (floor, id) = bookcase::add(&floor, "wall", 0, n("12"), n("36"), None).unwrap();
+    let mut locked = floor.clone();
+    for c in &mut locked.rooms[0].runs[0].cabinets {
+        c.height_locked = true;
+    }
+    assert!(
+        crown::configure(
+            &locked,
+            &id,
+            Some(CrownSpec::planning(CrownStyle::SquareStepped))
+        )
+        .is_err()
+    );
+    assert_eq!(floor.rooms[0].runs[0].built_ins[0].crown, None);
+}

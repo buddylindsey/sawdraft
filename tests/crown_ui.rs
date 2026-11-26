@@ -66,6 +66,28 @@ fn bookcase_crown_edits_reserve_height_and_use_normal_undo() {
         bookcase::group(&app.session.project, &id).unwrap().3.height,
         l("68")
     );
+    for style in [CrownStyle::AngledShaker, CrownStyle::SoftCove] {
+        click(&ctx, &mut app, "crown.style");
+        click(&ctx, &mut app, &format!("crown.style.{style:?}"));
+        assert_eq!(
+            bookcase::group(&app.session.project, &id)
+                .unwrap()
+                .2
+                .crown
+                .as_ref()
+                .unwrap()
+                .style,
+            style
+        );
+    }
+    click(&ctx, &mut app, "crown.style");
+    click(&ctx, &mut app, "crown.style.none");
+    assert_eq!(
+        bookcase::group(&app.session.project, &id).unwrap().3.height,
+        l("72")
+    );
+    click(&ctx, &mut app, "crown.style");
+    click(&ctx, &mut app, "crown.style.SquareStepped");
     let owner = cabinet_designer::crown::owner(&app.session.project, &id).unwrap();
     click(&ctx, &mut app, &format!("drawing.crown:{}", owner.id));
     assert_eq!(
@@ -79,4 +101,64 @@ fn bookcase_crown_edits_reserve_height_and_use_normal_undo() {
     click(&ctx, &mut app, "destination.Plans");
     click(&ctx, &mut app, "destination.Design");
     assert_eq!(app.session.project, before);
+}
+
+#[test]
+fn stacked_lower_and_refrigerator_upper_expose_the_same_working_crown_selector() {
+    for fridge in [false, true] {
+        let ctx = egui::Context::default();
+        let mut app = fixture();
+        let mut p = app.session.project.clone();
+        let selected = if fridge {
+            let mut opening = cabinet_designer::appliances::preset(
+                ApplianceKind::Refrigerator,
+                &p.rooms[0].runs[0],
+                0,
+                l("96"),
+            );
+            opening.id = "fridge".into();
+            opening.height = l("84");
+            p.rooms[0].runs[0].appliance_openings.push(opening);
+            p = cabinet_designer::layout::add_fridge_upper(&p, "fridge").unwrap();
+            p.rooms[0].runs[0]
+                .cabinets
+                .iter()
+                .find(|c| c.above_appliance.is_some())
+                .unwrap()
+                .id
+                .clone()
+        } else {
+            let mut c = Cabinet::preset(CabinetKind::Upper, "Stack");
+            c.id = "upper".into();
+            c.offset = l("60");
+            c.width = l("36");
+            c.height = l("54");
+            c.mount_height = l("54");
+            p.rooms[0].runs[0].cabinets.push(c);
+            p = cabinet_designer::planning::stack_upper(&p, "upper", DoorInfill::Wood).unwrap();
+            "upper".into()
+        };
+        app.session = Session::new(p);
+        step(&ctx, &mut app, vec![]);
+        click(&ctx, &mut app, &format!("drawing.{selected}"));
+        click(&ctx, &mut app, "crown.style");
+        click(&ctx, &mut app, "crown.style.AngledShaker");
+        let owner = cabinet_designer::crown::owner(&app.session.project, &selected).unwrap();
+        assert!(cabinet_designer::crown::spec(&app.session.project, &owner).is_some());
+        let top = app.session.project.cabinet(&owner.cabinet_id).unwrap().2;
+        assert_eq!(top.mount_height + top.height + l("4"), l("108"));
+        if fridge {
+            assert_eq!(top.height, l("20"));
+        } else {
+            assert!(
+                app.session
+                    .project
+                    .cabinet("upper")
+                    .unwrap()
+                    .2
+                    .crown
+                    .is_none()
+            );
+        }
+    }
 }

@@ -660,15 +660,10 @@ impl DesignerApp {
                     if crown && points.len() == 4 {
                         if let Some(texture) = &self.walnut_texture {
                             let mut mesh = egui::Mesh::with_texture(texture.id());
-                            for (pos, uv) in points.iter().copied().zip([
-                                Pos2::new(0., 0.),
-                                Pos2::new(0., 1.),
-                                Pos2::new(1., 1.),
-                                Pos2::new(1., 0.),
-                            ]) {
+                            for pos in points.iter().copied() {
                                 mesh.vertices.push(egui::epaint::Vertex {
                                     pos,
-                                    uv,
+                                    uv: Pos2::new(pos.y / 128., pos.x / 512.),
                                     color: Color32::from_rgb(225, 205, 180),
                                 });
                             }
@@ -681,10 +676,12 @@ impl DesignerApp {
                                 Stroke::NONE,
                             ));
                         }
-                        painter.line_segment(
-                            [points[0], points[1]],
-                            Stroke::new(0.8, Color32::from_rgb(65, 43, 27)),
-                        );
+                        if stroke != "none" {
+                            painter.line_segment(
+                                [points[0], points[1]],
+                                Stroke::new(0.8, Color32::from_rgb(65, 43, 27)),
+                            );
+                        }
                     } else {
                         painter.add(egui::Shape::convex_polygon(
                             points.clone(),

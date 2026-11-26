@@ -1,23 +1,29 @@
 use super::*;
 fn profile(ui: &egui::Ui, rect: Rect, style: CrownStyle) {
     let painter = ui.painter();
+    let mut contour = vec![rect.left_bottom()];
     for (a, b, x, y) in crate::crown::profile_bands(style) {
         let bottom = rect.bottom() - rect.height() * a as f32;
         let top = rect.bottom() - rect.height() * b as f32;
+        let lo = Pos2::new(
+            rect.left() + rect.width() * (0.45 + 0.55 * x as f32),
+            bottom,
+        );
+        let hi = Pos2::new(rect.left() + rect.width() * (0.45 + 0.55 * y as f32), top);
         painter.add(egui::Shape::convex_polygon(
             vec![
                 Pos2::new(rect.left(), bottom),
-                Pos2::new(
-                    rect.left() + rect.width() * (0.45 + 0.55 * x as f32),
-                    bottom,
-                ),
-                Pos2::new(rect.left() + rect.width() * (0.45 + 0.55 * y as f32), top),
+                lo,
+                hi,
                 Pos2::new(rect.left(), top),
             ],
             Color32::from_rgb(140, 94, 58),
-            Stroke::new(0.8, appearance::INK),
+            Stroke::NONE,
         ));
+        contour.extend([lo, hi]);
     }
+    contour.extend([rect.left_top(), rect.left_bottom()]);
+    painter.add(egui::Shape::line(contour, Stroke::new(1., appearance::INK)));
 }
 impl DesignerApp {
     pub(super) fn crown_editor(&mut self, ui: &mut egui::Ui, project: &mut Project, id: &str) {

@@ -1295,8 +1295,20 @@ pub fn elevation_scene_band(
                 ],
                 label: format!("Crown {} band {}", crown.spec.style.label(), index),
                 id: Some(format!("crown:{}", crown.owner_id)),
-                fill: if index % 2 == 0 { "#a87849" } else { "#bc9269" }.into(),
-                stroke: "#68472e".into(),
+                fill: if crown.spec.style == CrownStyle::SoftCove && (2..14).contains(&index) {
+                    "#b48a61"
+                } else if index % 2 == 0 {
+                    "#a87849"
+                } else {
+                    "#bc9269"
+                }
+                .into(),
+                stroke: if crown.spec.style == CrownStyle::SoftCove && (2..14).contains(&index) {
+                    "none"
+                } else {
+                    "#68472e"
+                }
+                .into(),
             });
         }
     }

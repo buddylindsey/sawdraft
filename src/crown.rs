@@ -270,6 +270,31 @@ pub fn note(c: &CrownRequirement) -> String {
         c.coverage.inches() / 12.
     )
 }
+fn local_envelope(p: &Project, run: &Run, c: &CrownRequirement) -> Zone {
+    let origin = crate::placement::row_origin(p, run, c.row, c.offset, c.width, Z);
+    Zone {
+        name: c.name.clone(),
+        x: if c.row == 0 {
+            origin[0] - c.left_extension
+        } else {
+            origin[0] - c.right_extension
+        },
+        y: if c.row == 0 {
+            origin[1] - c.spec.projection
+        } else {
+            origin[1]
+        },
+        z: c.bottom,
+        width: c.width + c.left_extension + c.right_extension,
+        depth: c.depth + c.spec.projection,
+        height: c.spec.height,
+    }
+}
+fn intersect_zones(a: &Zone, b: &Zone) -> bool {
+    overlaps(a.x, a.x + a.width, b.x, b.x + b.width)
+        && overlaps(a.y, a.y + a.depth, b.y, b.y + b.depth)
+        && overlaps(a.z, a.z + a.height, b.z, b.z + b.height)
+}
 pub fn issues(p: &Project, requirements: &[CrownRequirement]) -> Vec<Issue> {
     let mut issues = vec![];
     if let Err(message) = validate(p) {
@@ -294,24 +319,7 @@ pub fn issues(p: &Project, requirements: &[CrownRequirement]) -> Vec<Issue> {
         if c.bottom < Z || top > run.effective_ceiling(room.ceiling) - run.ceiling_allowance {
             issues.push(Issue{severity:Severity::Error,entity_id:c.id.clone(),field:"crown.fit".into(),message:format!("{} crown exceeds the ceiling envelope. Reduce case/crown height or use automatic upper sizing.",c.name)});
         }
-        let origin = crate::placement::row_origin(p, run, c.row, c.offset, c.width, Z);
-        let local = Zone {
-            name: c.name.clone(),
-            x: if c.row == 0 {
-                origin[0] - c.left_extension
-            } else {
-                origin[0] - c.right_extension
-            },
-            y: if c.row == 0 {
-                origin[1] - c.spec.projection
-            } else {
-                origin[1]
-            },
-            z: c.bottom,
-            width: c.width + c.left_extension + c.right_extension,
-            depth: c.depth + c.spec.projection,
-            height: c.spec.height,
-        };
+        let local = local_envelope(p, run, c);
         let world = crate::placement::local_to_room(run, &local);
         if world.x < Z
             || world.y < Z
@@ -328,29 +336,32 @@ pub fn issues(p: &Project, requirements: &[CrownRequirement]) -> Vec<Issue> {
                 ),
             });
         }
-        for other in &run.cabinets {
-            let own = other.id == c.cabinet_id
-                || run.built_ins.iter().any(|g| {
-                    g.id == c.owner_id
-                        && g.columns.iter().any(|col| col.modules.contains(&other.id))
-                });
-            if own {
-                continue;
-            }
-            let z = crate::placement::envelope(p, run, other);
-            if overlaps(local.x, local.x + local.width, z.x, z.x + z.width)
-                && overlaps(local.y, local.y + local.depth, z.y, z.y + z.depth)
-                && overlaps(local.z, top, z.z, z.z + z.height)
-            {
-                issues.push(Issue {
-                    severity: Severity::Error,
-                    entity_id: c.id.clone(),
-                    field: "crown.fit".into(),
-                    message: format!(
-                        "{} crown overlaps {}. Adjust the top finish or neighboring cabinet.",
-                        c.name, other.name
-                    ),
-                });
+        for other_run in &room.runs {
+            for other in &other_run.cabinets {
+                let own = other.id == c.cabinet_id
+                    || (other_run.id == run.id
+                        && run.built_ins.iter().any(|g| {
+                            g.id == c.owner_id
+                                && g.columns.iter().any(|col| col.modules.contains(&other.id))
+                        }));
+                if own {
+                    continue;
+                }
+                let zone = crate::placement::local_to_room(
+                    other_run,
+                    &crate::placement::envelope(p, other_run, other),
+                );
+                if intersect_zones(&world, &zone) {
+                    issues.push(Issue {
+                        severity: Severity::Error,
+                        entity_id: c.id.clone(),
+                        field: "crown.fit".into(),
+                        message: format!(
+                            "{} crown overlaps {}. Adjust the top finish or neighboring cabinet.",
+                            c.name, other.name
+                        ),
+                    });
+                }
             }
         }
         for opening in run.appliance_openings.iter().filter(|o| o.row == c.row) {
@@ -396,6 +407,24 @@ pub fn issues(p: &Project, requirements: &[CrownRequirement]) -> Vec<Issue> {
                         c.name, obstacle.name
                     ),
                 });
+            }
+        }
+    }
+    for (i, a) in requirements.iter().enumerate() {
+        let Some((room, ra)) = crate::layout::run(p, &a.run_id) else {
+            continue;
+        };
+        let za = crate::placement::local_to_room(ra, &local_envelope(p, ra, a));
+        for b in requirements.iter().skip(i + 1) {
+            let Some((other_room, rb)) = crate::layout::run(p, &b.run_id) else {
+                continue;
+            };
+            if room.id != other_room.id {
+                continue;
+            }
+            let zb = crate::placement::local_to_room(rb, &local_envelope(p, rb, b));
+            if intersect_zones(&za, &zb) {
+                issues.push(Issue {severity:Severity::Error,entity_id:a.id.clone(),field:"crown.fit".into(),message:format!("{} and {} crown envelopes overlap. Reduce projection or leave space between the finishes.",a.name,b.name)});
             }
         }
     }

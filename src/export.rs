@@ -267,7 +267,13 @@ fn scene_in(c: &mut String, scene: &Scene, bounds: [f64; 4]) {
                         let (x, y) = xy(q[0], q[1]);
                         c.push_str(&format!("{x:.2} {y:.2} l "));
                     }
-                    c.push_str("h B\n");
+                    c.push_str(if stroke == "none" {
+                        if fill == "none" { "h n\n" } else { "h f\n" }
+                    } else if fill == "none" {
+                        "h S\n"
+                    } else {
+                        "h B\n"
+                    });
                 }
             }
             Shape::Line {
