@@ -1,11 +1,9 @@
-use cabinet_designer::{
-    application::calculate_safely, cutting, defaults, estimate, export, persistence,
-};
+use sawdraft::{application::calculate_safely, cutting, defaults, estimate, export, persistence};
 use std::path::PathBuf;
 
 fn main() {
     if let Err(error) = run() {
-        eprintln!("Cabinet Designer: {error}");
+        eprintln!("SawDraft: {error}");
         std::process::exit(1);
     }
 }
@@ -19,7 +17,7 @@ fn run() -> Result<(), String> {
     };
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "Cabinet Designer\n  cabinet-designer [--demo] [--project HOUSE.cabinet.json]\n  cabinet-designer --generate-demo HOUSE.cabinet.json\n  cabinet-designer --validate HOUSE.cabinet.json\n  cabinet-designer --export HOUSE.cabinet.json OUTPUT_FOLDER\n  cabinet-designer --export-cabinet HOUSE.cabinet.json CABINET_ID OUTPUT.cabinet.json\n  cabinet-designer --schema [cabinet]\n  cabinet-designer --demo --snapshot PREVIEW.png [--view front|back|left|right|top|bottom|section|part|plan|elevation|cutting|costs]\n\nNo account or network service is required. Missing sink specifications and prices remain explicit, not assumed."
+            "SawDraft\n  sawdraft [--demo] [--project HOUSE.cabinet.json]\n  sawdraft --generate-demo HOUSE.cabinet.json\n  sawdraft --validate HOUSE.cabinet.json\n  sawdraft --export HOUSE.cabinet.json OUTPUT_FOLDER\n  sawdraft --export-cabinet HOUSE.cabinet.json CABINET_ID OUTPUT.cabinet.json\n  sawdraft --schema [cabinet]\n  sawdraft --demo --snapshot PREVIEW.png [--view front|back|left|right|top|bottom|section|part|plan|elevation|cutting|costs]\n\nNo account or network service is required. Missing sink specifications and prices remain explicit, not assumed."
         );
         return Ok(());
     }
@@ -46,10 +44,10 @@ fn run() -> Result<(), String> {
         let d = calculate_safely(&p);
         let cuts = cutting::optimize(&p, &d);
         let costs = estimate::estimate(&p, &d, &cuts);
-        println!("{}",serde_json::to_string_pretty(&serde_json::json!({"project":p.name,"revision":p.revision,"parts":d.parts.len(),"ready_parts":d.parts.iter().filter(|p|p.ready).count(),"ready_to_cut":!d.parts.is_empty()&&d.parts.iter().all(|p|p.ready)&&cuts.exclusions.is_empty()&&!d.issues.iter().any(|i|i.severity==cabinet_designer::model::Severity::Error),"issues":d.issues,"cutting_issues":cuts.issues,"excluded_parts":cuts.exclusions,"purchase":costs})).map_err(|e|e.to_string())?);
+        println!("{}",serde_json::to_string_pretty(&serde_json::json!({"project":p.name,"revision":p.revision,"parts":d.parts.len(),"ready_parts":d.parts.iter().filter(|p|p.ready).count(),"ready_to_cut":!d.parts.is_empty()&&d.parts.iter().all(|p|p.ready)&&cuts.exclusions.is_empty()&&!d.issues.iter().any(|i|i.severity==sawdraft::model::Severity::Error),"issues":d.issues,"cutting_issues":cuts.issues,"excluded_parts":cuts.exclusions,"purchase":costs})).map_err(|e|e.to_string())?);
         if d.issues
             .iter()
-            .any(|i| i.severity == cabinet_designer::model::Severity::Error)
+            .any(|i| i.severity == sawdraft::model::Severity::Error)
         {
             return Err("Design contains errors; see the report above".into());
         }
@@ -92,7 +90,7 @@ fn run() -> Result<(), String> {
     };
     #[cfg(feature = "gui")]
     {
-        use cabinet_designer::ui::DesignerApp;
+        use sawdraft::ui::DesignerApp;
         let snapshot = value("--snapshot").map(PathBuf::from);
         let view = value("--view").unwrap_or("front").to_string();
         let options = eframe::NativeOptions {
@@ -103,7 +101,7 @@ fn run() -> Result<(), String> {
             ..Default::default()
         };
         eframe::run_native(
-            "Cabinet Designer",
+            "SawDraft",
             options,
             Box::new(move |_cc| {
                 let mut app = DesignerApp::new(project, path);
@@ -133,7 +131,7 @@ fn run() -> Result<(), String> {
 }
 #[cfg(feature = "gui")]
 struct SnapshotApp {
-    inner: cabinet_designer::ui::DesignerApp,
+    inner: sawdraft::ui::DesignerApp,
     path: PathBuf,
     frames: u32,
     requested: bool,

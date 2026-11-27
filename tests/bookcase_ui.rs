@@ -1,9 +1,9 @@
 #![cfg(feature = "gui")]
 #[path = "support/bookcase_ui_harness.rs"]
 mod harness;
-use cabinet_designer::{bookcase, model::*};
 use eframe::egui;
 use harness::{click, edit, fixture, l, step};
+use sawdraft::{bookcase, model::*};
 #[test]
 fn contextual_add_and_navigation_preserve_bookcase_source() {
     let ctx = egui::Context::default();
@@ -126,7 +126,7 @@ fn choosing_another_base_keeps_preview_and_added_position_consistent_with_the_ta
     base.width = l("36");
     base.height = l("35");
     p.rooms[0].runs[0].cabinets.push(base);
-    app.session = cabinet_designer::application::Session::new(p);
+    app.session = sawdraft::application::Session::new(p);
     step(&ctx, &mut app, vec![]);
     let gap = app
         .widget_rects

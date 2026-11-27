@@ -1,6 +1,6 @@
 #![cfg(feature = "gui")]
-use cabinet_designer::{defaults, measure::Length, model::*, ui::DesignerApp};
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
+use sawdraft::{defaults, measure::Length, model::*, ui::DesignerApp};
 fn l(s: &str) -> Length {
     s.parse().unwrap()
 }
@@ -308,14 +308,14 @@ fn choosing_a_shared_construction_method_replaces_a_local_override() {
     alternative.name = "Alternate frame".into();
     let mut p = a.session.project().clone();
     p.profiles.push(alternative);
-    a.session = cabinet_designer::application::Session::new(p);
+    a.session = sawdraft::application::Session::new(p);
     let id = add_drawers(&ctx, &mut a, size);
     let mut local = a.session.project().profiles[0].clone();
     local.name = "Local frame".into();
     local.frame_width = l("2");
     let mut p = a.session.project().clone();
     p.cabinet_mut(&id).unwrap().profile_override = Some(local);
-    a.session = cabinet_designer::application::Session::new(p);
+    a.session = sawdraft::application::Session::new(p);
     click(&ctx, &mut a, size, "cabinet.construction");
     click(&ctx, &mut a, size, "cabinet.profile");
     click(&ctx, &mut a, size, "cabinet.profile.alternate");
@@ -358,7 +358,7 @@ fn wall_fit_is_compact_and_wall_heights_use_the_local_ceiling() {
         let mut a = app();
         let mut p = a.session.project().clone();
         p.rooms[0].runs[0].ceiling_override = Some(l("96"));
-        a.session = cabinet_designer::application::Session::new(p);
+        a.session = sawdraft::application::Session::new(p);
         let before = a.session.project().clone();
         settle(&ctx, &mut a, size);
         click(&ctx, &mut a, size, "layout.fit_details");
@@ -411,7 +411,7 @@ fn all_side_and_part_inspection_share_the_compact_editor_and_return_without_edit
         assert!(a.widget_rects.contains_key("cabinet.drawer_sizes"));
         click(&ctx, &mut a, size, "view.Right");
         click(&ctx, &mut a, size, "detail.back");
-        assert_eq!(a.destination, cabinet_designer::ui::Destination::Design);
+        assert_eq!(a.destination, sawdraft::ui::Destination::Design);
         assert_eq!(a.cabinet_id, Some(id.clone()));
         click(&ctx, &mut a, size, "destination.Plans");
         let part = a
@@ -437,7 +437,7 @@ fn all_side_and_part_inspection_share_the_compact_editor_and_return_without_edit
         );
         assert!(!text.contains("Source specification"));
         click(&ctx, &mut a, size, "detail.back");
-        assert_eq!(a.destination, cabinet_designer::ui::Destination::Plans);
+        assert_eq!(a.destination, sawdraft::ui::Destination::Plans);
         assert_eq!(*a.session.project(), before);
     }
 }
@@ -493,7 +493,7 @@ fn project_rename_is_available_from_shopping_and_a_single_method_is_not_a_fake_c
         edit(&ctx, &mut a, size, "project.name", "Laundry cabinets");
         click(&ctx, &mut a, size, "project.info.close");
         assert_eq!(a.session.project().name, "Laundry cabinets");
-        assert_eq!(a.destination, cabinet_designer::ui::Destination::Shopping);
+        assert_eq!(a.destination, sawdraft::ui::Destination::Shopping);
         assert_eq!(a.session.project().rooms, before.rooms);
         assert!(a.session.project().cabinet(&id).is_some());
     }
@@ -718,7 +718,7 @@ fn replacing_session_with_matching_file_revision_refreshes_shopping_reports() {
         .unwrap()
         .name = "Birch replacement sheets".into();
     let revision = replacement.revision;
-    a.session = cabinet_designer::application::Session::new(replacement);
+    a.session = sawdraft::application::Session::new(replacement);
     assert_eq!(a.session.project().revision, revision);
     let text = settle(&ctx, &mut a, size);
     assert!(text.contains("Birch replacement sheets"), "{text}");

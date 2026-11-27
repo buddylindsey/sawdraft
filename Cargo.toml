@@ -1,9 +1,9 @@
 [package]
-name = "cabinet-designer"
+name = "sawdraft"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95.0"
-description = "Offline cabinet planning, construction drawings and purchasing"
+description = "SawDraft: offline cabinet and built-in design, building plans and shopping lists"
 license = "MIT"
 
 [features]

@@ -1,4 +1,4 @@
-use cabinet_designer::{
+use sawdraft::{
     cutting, defaults, estimate, measure::Length, model::*, persistence, purchasing, workshop,
 };
 fn l(v: &str) -> Length {
@@ -233,7 +233,7 @@ fn bulk_scope_shares_reconcile_and_independent_purchase_recalculates() {
         Some(2100)
     );
     assert_eq!(purchasing::contributors(&p, &d, &c, &e.lines[0]).len(), 2);
-    let (sp, sd) = cabinet_designer::application::scoped_export(&p, &d, "cabinet", "a").unwrap();
+    let (sp, sd) = sawdraft::application::scoped_export(&p, &d, "cabinet", "a").unwrap();
     let se = estimate::estimate(&sp, &sd, &cutting::optimize(&sp, &sd));
     assert_eq!(se.purchase_total_cents, Some(900));
     near(se.lines[0].required, 1.125);

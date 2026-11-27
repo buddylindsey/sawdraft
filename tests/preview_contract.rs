@@ -1,4 +1,4 @@
-use cabinet_designer::{application::Session, defaults, measure::Length, model::*, persistence};
+use sawdraft::{application::Session, defaults, measure::Length, model::*, persistence};
 fn session() -> Session {
     let mut p = defaults::empty_project();
     let mut r = Run::new("Wall", RunKind::Wall);
@@ -85,9 +85,9 @@ fn undo_redo_handoff_and_matching_file_replacement_invalidate_reviews() {
     s.redo();
     assert!(s.validate_change(&old).is_err());
     let old = s.preview_project(resized(&s, 40));
-    let cuts = cabinet_designer::cutting::optimize(s.project(), s.design());
-    let estimate = cabinet_designer::estimate::estimate(s.project(), s.design(), &cuts);
-    let buying = cabinet_designer::project_work::procurement(
+    let cuts = sawdraft::cutting::optimize(s.project(), s.design());
+    let estimate = sawdraft::estimate::estimate(s.project(), s.design(), &cuts);
+    let buying = sawdraft::project_work::procurement(
         s.project(),
         s.design(),
         &cuts,

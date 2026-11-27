@@ -1,7 +1,7 @@
 #![cfg(feature = "gui")]
 #[test]
 fn stacked_uppers_partition_shelves_and_keep_one_automatic_envelope() {
-    use cabinet_designer::model::{Cabinet, Run, RunKind, Shelf, ShelfKind};
+    use sawdraft::model::{Cabinet, Run, RunKind, Shelf, ShelfKind};
     let mut project = defaults::empty_project();
     let room_id = project.rooms[0].id.clone();
     let mut run = Run::new("Upper wall", RunKind::Wall);
@@ -83,7 +83,7 @@ fn stacked_uppers_partition_shelves_and_keep_one_automatic_envelope() {
 }
 #[test]
 fn persisted_hardware_defaults_update_inherited_cabinets_and_keep_overrides() {
-    use cabinet_designer::model::HardwareKind;
+    use sawdraft::model::HardwareKind;
     let mut project = defaults::empty_project();
     let original = project
         .hardware
@@ -173,7 +173,7 @@ fn persisted_hardware_defaults_update_inherited_cabinets_and_keep_overrides() {
 
 #[test]
 fn reviewing_recovery_preserves_physical_progress_and_the_deliberate_save() {
-    use cabinet_designer::{
+    use sawdraft::{
         application::part_fingerprint,
         model::{BuildState, Cabinet, ProgressRecord, Run, RunKind},
         persistence,
@@ -190,7 +190,7 @@ fn reviewing_recovery_preserves_physical_progress_and_the_deliberate_save() {
     let mut recovered = saved.clone();
     recovered.revision = saved.revision + 1;
     recovered.name = "Recovered workshop changes".into();
-    let part = cabinet_designer::engine::calculate(&recovered)
+    let part = sawdraft::engine::calculate(&recovered)
         .parts
         .into_iter()
         .find(|p| p.ready)
@@ -347,7 +347,7 @@ fn generated_cabinet_import_is_validated_previewed_and_cancellable() {
     add_preset(&ctx, &mut app, "three");
     let id = app.cabinet_id.clone().unwrap();
     let json = serde_json::to_string_pretty(
-        &cabinet_designer::persistence::cabinet_document(app.session.project(), &id).unwrap(),
+        &sawdraft::persistence::cabinet_document(app.session.project(), &id).unwrap(),
     )
     .unwrap();
     let before = app.session.project().clone();
@@ -377,18 +377,18 @@ fn generated_cabinet_import_is_validated_previewed_and_cancellable() {
     );
 }
 
-use cabinet_designer::{
+use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
+use sawdraft::{
     defaults,
     measure::Length,
     model::CabinetKind,
     ui::{DesignerApp, Workspace},
 };
-use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
-fn isolated_app(project: cabinet_designer::model::Project) -> DesignerApp {
+fn isolated_app(project: sawdraft::model::Project) -> DesignerApp {
     // Keep unrelated real desktop recovery files out of deterministic UI fixtures.
     let recovery_base = std::env::temp_dir().join(format!(
         "cabinet-ui-{}.json",
-        cabinet_designer::model::new_id("test")
+        sawdraft::model::new_id("test")
     ));
     let mut app = DesignerApp::new(project, Some(recovery_base));
     app.session.path = None;
@@ -454,7 +454,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
             click(ctx, app, "setup.close");
         }
 
-        if app.destination != cabinet_designer::ui::Destination::Design {
+        if app.destination != sawdraft::ui::Destination::Design {
             click(ctx, app, "destination.Design");
         }
         if app.session.project().rooms.iter().any(|room| room.id == id) {
@@ -983,7 +983,7 @@ fn appliance_reservation_drawer_inspection_and_deletion_leave_a_real_gap() {
         opening
     );
     assert!(
-        cabinet_designer::layout::gaps(
+        sawdraft::layout::gaps(
             app.session.project(),
             &app.run_id,
             0,
@@ -1018,7 +1018,7 @@ fn canceling_new_appliance_clears_the_temporary_selection() {
 
 #[test]
 fn refrigerator_alignment_control_updates_the_saved_link() {
-    let project = cabinet_designer::persistence::parse_project(include_str!(
+    let project = sawdraft::persistence::parse_project(include_str!(
         "../examples/layout-refinements.cabinet.json"
     ))
     .unwrap();
@@ -1037,7 +1037,7 @@ fn refrigerator_alignment_control_updates_the_saved_link() {
     assert_eq!(cabinet.offset, Length::whole(102));
     assert_eq!(
         cabinet.above_appliance.as_ref().unwrap().alignment,
-        cabinet_designer::model::Alignment::Right
+        sawdraft::model::Alignment::Right
     );
     edit(&ctx, &mut app, "fridge.top_height", "102");
     assert_eq!(
@@ -1053,7 +1053,7 @@ fn refrigerator_alignment_control_updates_the_saved_link() {
 
 #[test]
 fn shopping_scope_stays_stable_until_an_explicit_target_is_chosen() {
-    let project = cabinet_designer::persistence::parse_project(include_str!(
+    let project = sawdraft::persistence::parse_project(include_str!(
         "../examples/layout-refinements.cabinet.json"
     ))
     .unwrap();
@@ -1170,7 +1170,7 @@ fn rejected_dimensions_restore_accepted_value_and_are_not_retried() {
     assert!(app.widget_rects.contains_key("error.cabinet.width"));
     let saved = serde_json::to_string(app.session.project()).unwrap();
     assert_eq!(
-        cabinet_designer::persistence::parse_project(&saved)
+        sawdraft::persistence::parse_project(&saved)
             .unwrap()
             .cabinet(&id)
             .unwrap()
@@ -1232,7 +1232,7 @@ fn minimum_window_keeps_canvas_and_essential_controls_reachable() {
         Vec2::new(1280., 800.),
         Vec2::new(1600., 1000.),
     ] {
-        let project = cabinet_designer::persistence::parse_project(include_str!(
+        let project = sawdraft::persistence::parse_project(include_str!(
             "../examples/layout-refinements.cabinet.json"
         ))
         .unwrap();
@@ -1269,7 +1269,7 @@ fn minimum_window_keeps_canvas_and_essential_controls_reachable() {
 
 #[test]
 fn one_contextual_kick_plate_can_be_customized_reset_and_undone() {
-    let p = cabinet_designer::persistence::parse_project(include_str!(
+    let p = sawdraft::persistence::parse_project(include_str!(
         "../examples/layout-refinements.cabinet.json"
     ))
     .unwrap();
@@ -1288,7 +1288,7 @@ fn one_contextual_kick_plate_can_be_customized_reset_and_undone() {
         .map(|part| {
             (
                 part.id.clone(),
-                cabinet_designer::application::part_fingerprint(part),
+                sawdraft::application::part_fingerprint(part),
             )
         })
         .collect();
@@ -1297,7 +1297,7 @@ fn one_contextual_kick_plate_can_be_customized_reset_and_undone() {
     let key = format!("layout.platform.platform-{first}.height");
     edit(&ctx, &mut app, &key, "5");
     assert_eq!(
-        cabinet_designer::placement::base_height(
+        sawdraft::placement::base_height(
             &app.session.project().rooms[0].runs[0],
             app.session.project().cabinet(&first).unwrap().2
         ),
@@ -1311,15 +1311,12 @@ fn one_contextual_kick_plate_can_be_customized_reset_and_undone() {
             .iter()
             .find(|part| part.id == *id)
             .unwrap();
-        assert_eq!(
-            *fingerprint,
-            cabinet_designer::application::part_fingerprint(after)
-        );
+        assert_eq!(*fingerprint, sawdraft::application::part_fingerprint(after));
     }
     assert!(app.widget_rects["drawing.canvas"].height() > 400.);
     click(&ctx, &mut app, "base.reset");
     assert_eq!(
-        cabinet_designer::placement::base_height(
+        sawdraft::placement::base_height(
             &app.session.project().rooms[0].runs[0],
             app.session.project().cabinet(&first).unwrap().2
         ),
@@ -1327,7 +1324,7 @@ fn one_contextual_kick_plate_can_be_customized_reset_and_undone() {
     );
     click(&ctx, &mut app, "undo");
     assert_eq!(
-        cabinet_designer::placement::base_height(
+        sawdraft::placement::base_height(
             &app.session.project().rooms[0].runs[0],
             app.session.project().cabinet(&first).unwrap().2
         ),
@@ -1336,7 +1333,7 @@ fn one_contextual_kick_plate_can_be_customized_reset_and_undone() {
 }
 #[test]
 fn guided_appliance_controls_do_not_offer_duplicate_refrigerator_uppers() {
-    let p = cabinet_designer::persistence::parse_project(include_str!(
+    let p = sawdraft::persistence::parse_project(include_str!(
         "../examples/layout-refinements.cabinet.json"
     ))
     .unwrap();
@@ -1371,18 +1368,18 @@ fn accepted_save_does_not_capture_a_rejected_dimension() {
     app.session.path = Some(path.clone());
     edit(&ctx, &mut app, "cabinet.width", "80");
     click(&ctx, &mut app, "save");
-    let saved = cabinet_designer::persistence::load_project(&path).unwrap();
+    let saved = sawdraft::persistence::load_project(&path).unwrap();
     assert_eq!(saved.cabinet(&id).unwrap().2.width, Length::whole(36));
     std::fs::remove_file(path).unwrap();
 }
 
 #[test]
 fn contextual_base_and_drawer_part_follow_selected_display_units() {
-    let mut p = cabinet_designer::persistence::parse_project(include_str!(
+    let mut p = sawdraft::persistence::parse_project(include_str!(
         "../examples/layout-refinements.cabinet.json"
     ))
     .unwrap();
-    cabinet_designer::layout::materialize_platforms(&mut p);
+    sawdraft::layout::materialize_platforms(&mut p);
     let ctx = egui::Context::default();
     let mut app = isolated_app(p);
     app.set_view_for_capture("front");
@@ -1411,7 +1408,7 @@ fn contextual_base_and_drawer_part_follow_selected_display_units() {
 }
 
 fn select_first_empty(ctx: &egui::Context, app: &mut DesignerApp) {
-    let gap = cabinet_designer::layout::gaps(
+    let gap = sawdraft::layout::gaps(
         app.session.project(),
         &app.run_id,
         0,
@@ -1422,13 +1419,13 @@ fn select_first_empty(ctx: &egui::Context, app: &mut DesignerApp) {
     click(
         ctx,
         app,
-        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+        &format!("drawing.{}", sawdraft::drawing::gap_id(&gap)),
     );
 }
 
 #[test]
 fn add_here_honors_the_clicked_later_space_and_allows_tweaking_before_commit() {
-    use cabinet_designer::model::{Cabinet, Run, RunKind};
+    use sawdraft::model::{Cabinet, Run, RunKind};
     let mut p = defaults::empty_project();
     let mut run = Run::new("Chosen run", RunKind::Wall);
     run.fitting_allowance = Length::ZERO;
@@ -1442,7 +1439,7 @@ fn add_here_honors_the_clicked_later_space_and_allows_tweaking_before_commit() {
     let mut app = isolated_app(p);
     app.set_view_for_capture("elevation");
     frame(&ctx, &mut app, vec![]);
-    let gap = cabinet_designer::layout::gaps(
+    let gap = sawdraft::layout::gaps(
         app.session.project(),
         &runid,
         0,
@@ -1453,7 +1450,7 @@ fn add_here_honors_the_clicked_later_space_and_allows_tweaking_before_commit() {
     click(
         &ctx,
         &mut app,
-        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+        &format!("drawing.{}", sawdraft::drawing::gap_id(&gap)),
     );
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.Dishwasher");
@@ -1500,7 +1497,7 @@ fn reserved_space_add_here_has_no_appliance_form_or_parts() {
 
 #[test]
 fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
-    use cabinet_designer::model::{Cabinet, Run, RunKind};
+    use sawdraft::model::{Cabinet, Run, RunKind};
     let mut p = defaults::empty_project();
     let mut run = Run::new("Measured run", RunKind::Wall);
     run.length = Length::whole(132);
@@ -1515,7 +1512,7 @@ fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
     let mut app = isolated_app(p);
     app.set_view_for_capture("elevation");
     frame(&ctx, &mut app, vec![]);
-    let gap = cabinet_designer::layout::gaps(
+    let gap = sawdraft::layout::gaps(
         app.session.project(),
         &runid,
         0,
@@ -1526,7 +1523,7 @@ fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
     click(
         &ctx,
         &mut app,
-        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+        &format!("drawing.{}", sawdraft::drawing::gap_id(&gap)),
     );
     let before = app.session.project().clone();
     choose_preset(&ctx, &mut app, "three");
@@ -1552,7 +1549,7 @@ fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
 
 #[test]
 fn canceling_an_island_draft_allows_a_new_face_without_reusing_its_space() {
-    use cabinet_designer::model::{Cabinet, Run, RunKind};
+    use sawdraft::model::{Cabinet, Run, RunKind};
     let mut p = defaults::empty_project();
     let mut run = Run::new("Island", RunKind::Island);
     run.length = Length::whole(144);
@@ -1566,7 +1563,7 @@ fn canceling_an_island_draft_allows_a_new_face_without_reusing_its_space() {
     let mut app = isolated_app(p);
     app.set_view_for_capture("elevation");
     frame(&ctx, &mut app, vec![]);
-    let gap = cabinet_designer::layout::gaps(
+    let gap = sawdraft::layout::gaps(
         app.session.project(),
         &runid,
         0,
@@ -1577,14 +1574,14 @@ fn canceling_an_island_draft_allows_a_new_face_without_reusing_its_space() {
     click(
         &ctx,
         &mut app,
-        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+        &format!("drawing.{}", sawdraft::drawing::gap_id(&gap)),
     );
     let before = app.session.project().clone();
     click(&ctx, &mut app, "insert.cancel");
     click(&ctx, &mut app, "layout.row.1");
     assert_eq!(before, *app.session.project());
     // Choosing a new target on Face 2 restores the normal Add here workflow.
-    let gap = cabinet_designer::layout::gaps(
+    let gap = sawdraft::layout::gaps(
         app.session.project(),
         &runid,
         1,
@@ -1595,7 +1592,7 @@ fn canceling_an_island_draft_allows_a_new_face_without_reusing_its_space() {
     click(
         &ctx,
         &mut app,
-        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+        &format!("drawing.{}", sawdraft::drawing::gap_id(&gap)),
     );
     click(&ctx, &mut app, "insert.choice");
     click(&ctx, &mut app, "insert.choice.ThreeDrawers");
@@ -1612,8 +1609,8 @@ fn canceling_an_island_draft_allows_a_new_face_without_reusing_its_space() {
 
 #[test]
 fn persona_destinations_are_pure_and_keep_tools_in_their_task() {
-    use cabinet_designer::ui::Destination;
-    let p = cabinet_designer::persistence::parse_project(include_str!(
+    use sawdraft::ui::Destination;
+    let p = sawdraft::persistence::parse_project(include_str!(
         "../examples/layout-refinements.cabinet.json"
     ))
     .unwrap();
@@ -1667,7 +1664,7 @@ fn persona_destinations_are_pure_and_keep_tools_in_their_task() {
 
 #[test]
 fn explicit_inspection_returns_to_workshop_and_design_camera_without_editing() {
-    let p = cabinet_designer::persistence::parse_project(include_str!(
+    let p = sawdraft::persistence::parse_project(include_str!(
         "../examples/layout-refinements.cabinet.json"
     ))
     .unwrap();
@@ -1716,17 +1713,14 @@ fn explicit_inspection_returns_to_workshop_and_design_camera_without_editing() {
     );
     assert_eq!(app.workspace, Workspace::Cabinet);
     click(&ctx, &mut app, "detail.back");
-    assert_eq!(app.destination, cabinet_designer::ui::Destination::Plans);
-    assert_eq!(
-        app.workshop_tab,
-        cabinet_designer::ui::WorkshopTab::Assembly
-    );
+    assert_eq!(app.destination, sawdraft::ui::Destination::Plans);
+    assert_eq!(app.workshop_tab, sawdraft::ui::WorkshopTab::Assembly);
     assert_eq!(*app.session.project(), before);
 }
 
 #[test]
 fn deleting_a_report_target_requires_an_explicit_new_target() {
-    let p = cabinet_designer::persistence::parse_project(include_str!(
+    let p = sawdraft::persistence::parse_project(include_str!(
         "../examples/layout-refinements.cabinet.json"
     ))
     .unwrap();
@@ -1754,7 +1748,7 @@ fn deleting_a_report_target_requires_an_explicit_new_target() {
 
 #[test]
 fn changed_handoff_rows_have_unique_controls_and_keep_started_quantities() {
-    let p = cabinet_designer::persistence::parse_project(include_str!(
+    let p = sawdraft::persistence::parse_project(include_str!(
         "../examples/layout-refinements.cabinet.json"
     ))
     .unwrap();
@@ -1787,7 +1781,7 @@ fn changed_handoff_rows_have_unique_controls_and_keep_started_quantities() {
     assert!(text.contains("SOURCE CHANGED"));
     assert!(text.contains("already started"));
     assert_eq!(app.session.project().progress[&part].quantities(1), (1, 0));
-    assert!(!cabinet_designer::project_work::handoff_is_current(
+    assert!(!sawdraft::project_work::handoff_is_current(
         app.session.project(),
         app.session.design()
     ));
@@ -1795,7 +1789,7 @@ fn changed_handoff_rows_have_unique_controls_and_keep_started_quantities() {
 
 #[test]
 fn removed_started_parts_remain_visible_to_the_builder_without_a_handoff() {
-    let p = cabinet_designer::persistence::parse_project(include_str!(
+    let p = sawdraft::persistence::parse_project(include_str!(
         "../examples/layout-refinements.cabinet.json"
     ))
     .unwrap();

@@ -1,4 +1,4 @@
-use cabinet_designer::{
+use sawdraft::{
     build_packet::{AliasMap, BuildPacket, MeasurementKind, format_measurement},
     defaults,
     measure::Length,
@@ -151,7 +151,7 @@ fn measurement_format_never_hides_rational_precision_or_metric_basis() {
 
 #[test]
 fn ordinary_three_drawer_packet_keeps_three_build_pages_and_every_physical_key() {
-    use cabinet_designer::{application, cutting, estimate, export, persistence};
+    use sawdraft::{application, cutting, estimate, export, persistence};
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/three-drawer.cabinet.json");
     let project = persistence::load_project(&path).unwrap();
@@ -192,7 +192,7 @@ fn ordinary_three_drawer_packet_keeps_three_build_pages_and_every_physical_key()
 
 #[test]
 fn section_views_use_actual_case_and_kick_envelopes_and_keep_front_members_separate() {
-    use cabinet_designer::{
+    use sawdraft::{
         application,
         drawing::{self, Shape, View},
         persistence,
@@ -306,7 +306,7 @@ fn section_views_use_actual_case_and_kick_envelopes_and_keep_front_members_separ
 
 #[test]
 fn inset_case_and_upper_views_do_not_use_nominal_width_or_mounting_height() {
-    use cabinet_designer::{
+    use sawdraft::{
         application,
         drawing::{self, Shape, View},
         persistence,

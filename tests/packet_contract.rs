@@ -1,4 +1,4 @@
-use cabinet_designer::{
+use sawdraft::{
     build_packet::{AliasMap, BuildPacket},
     defaults, engine,
     model::*,
@@ -66,9 +66,9 @@ fn pocket_joint_recipe_never_tells_a_builder_to_drill_zero_depth() {
         .parts
         .iter()
         .find(|p| {
-            p.machining.iter().any(|m| {
-                m.kind == "pocket_holes" && m.depth == cabinet_designer::measure::Length::ZERO
-            })
+            p.machining
+                .iter()
+                .any(|m| m.kind == "pocket_holes" && m.depth == sawdraft::measure::Length::ZERO)
         })
         .unwrap();
     let operation = part
@@ -76,9 +76,9 @@ fn pocket_joint_recipe_never_tells_a_builder_to_drill_zero_depth() {
         .iter()
         .find(|m| m.kind == "pocket_holes")
         .unwrap();
-    let text = cabinet_designer::build_packet::format_machining(part, operation);
+    let text = sawdraft::build_packet::format_machining(part, operation);
     assert!(text.contains("jig"));
     assert!(text.contains("Bore depth follows"));
     assert!(!text.contains("x 0"));
-    assert_eq!(operation.depth, cabinet_designer::measure::Length::ZERO);
+    assert_eq!(operation.depth, sawdraft::measure::Length::ZERO);
 }

@@ -1,6 +1,4 @@
-use cabinet_designer::{
-    application, cutting, defaults, engine, estimate, measure::Length, model::*,
-};
+use sawdraft::{application, cutting, defaults, engine, estimate, measure::Length, model::*};
 fn fixture() -> Project {
     let mut p = defaults::empty_project();
     for offer in p.hardwood_purchasing.values_mut() {

@@ -1,4 +1,4 @@
-use cabinet_designer::{clearance, defaults, layout, measure::Length, model::*};
+use sawdraft::{clearance, defaults, layout, measure::Length, model::*};
 fn l(s: &str) -> Length {
     s.parse().unwrap()
 }
@@ -245,7 +245,7 @@ fn fitting_never_shares_reserve_from_an_unrelated_upper_band() {
 }
 #[test]
 fn deleting_a_referenced_neighbor_preserves_owner_and_requires_new_site_check() {
-    use cabinet_designer::application::Session;
+    use sawdraft::application::Session;
     let (mut p, id, _) = fixture();
     let mut neighbor = Cabinet::preset(CabinetKind::Base, "Former neighbor");
     neighbor.offset = l("60");
@@ -268,7 +268,7 @@ fn deleting_a_referenced_neighbor_preserves_owner_and_requires_new_site_check() 
 }
 #[test]
 fn cabinet_build_scope_preserves_whole_design_operating_evidence() {
-    use cabinet_designer::{
+    use sawdraft::{
         application,
         build_packet::{AliasMap, BuildPacket},
         engine,

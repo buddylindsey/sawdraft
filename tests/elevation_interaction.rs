@@ -1,12 +1,12 @@
 #![cfg(feature = "gui")]
 
-use cabinet_designer::{
+use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
+use sawdraft::{
     defaults,
     measure::Length,
     model::{Cabinet, CabinetKind, Run, RunKind},
     ui::{DesignerApp, Workspace},
 };
-use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 
 fn app_with_lower_and_upper() -> (DesignerApp, String, String) {
     let mut project = defaults::empty_project();
@@ -25,7 +25,7 @@ fn app_with_lower_and_upper() -> (DesignerApp, String, String) {
     (app, lower_id, upper_id)
 }
 
-fn isolated_app(project: cabinet_designer::model::Project) -> DesignerApp {
+fn isolated_app(project: sawdraft::model::Project) -> DesignerApp {
     let path =
         std::env::temp_dir().join(format!("cabinet-elevation-{}.json", uuid::Uuid::new_v4()));
     let mut app = DesignerApp::new(project, Some(path));

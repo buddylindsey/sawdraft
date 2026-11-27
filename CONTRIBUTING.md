@@ -1,4 +1,4 @@
-# Contributing to Cabinet Designer
+# Contributing to SawDraft
 
 Start with the elevation → building plans → shopping workflow. Keep changes focused on making it easier for a DIYer to plan and build the cabinets in their house.
 

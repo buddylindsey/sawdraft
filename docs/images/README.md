@@ -1,6 +1,6 @@
 # Native app screenshot
 
-`design.png` is an unmodified native screenshot of Cabinet Designer, captured on 2026-11-26 from the tracked crown/bookcase example. The project dimensions and names are illustrative.
+`design.png` is an unmodified native screenshot of SawDraft, captured on 2026-11-26 from the tracked crown/bookcase example. The project dimensions and names are illustrative.
 
 Recreate it on a graphical desktop:
 

@@ -1,11 +1,11 @@
-use cabinet_designer::{
+use sawdraft::{
     bookcase, defaults,
     measure::Length,
     model::{Cabinet, CabinetKind, Run, RunKind},
     persistence,
 };
 
-fn project_with_cabinet() -> (cabinet_designer::model::Project, String) {
+fn project_with_cabinet() -> (sawdraft::model::Project, String) {
     let mut project = defaults::empty_project();
     let mut run = Run::new("Test run", RunKind::Wall);
     let cabinet = Cabinet::preset(CabinetKind::Base, "Base");
@@ -15,7 +15,7 @@ fn project_with_cabinet() -> (cabinet_designer::model::Project, String) {
     (project, id)
 }
 
-fn linked_bookcase() -> (cabinet_designer::model::Project, String) {
+fn linked_bookcase() -> (sawdraft::model::Project, String) {
     let (mut project, base_id) = project_with_cabinet();
     {
         let base = project.cabinet_mut(&base_id).unwrap();
@@ -129,7 +129,7 @@ fn malformed_bookcase_metadata_is_rejected_by_schema() {
 
 #[test]
 fn detached_floor_module_import_preserves_parts_without_inventing_a_structural_shelf() {
-    use cabinet_designer::{application::Session, engine, model::*};
+    use sawdraft::{application::Session, engine, model::*};
     let (mut original, _) = project_with_cabinet();
     original.rooms[0].runs[0].length = Length::whole(180);
     original.rooms[0].width = Length::whole(240);

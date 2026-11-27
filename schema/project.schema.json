@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cabinet Designer v9 project",
+  "title": "SawDraft v9 project",
   "$ref": "#/$defs/Project",
   "$defs": {
     "Length": {

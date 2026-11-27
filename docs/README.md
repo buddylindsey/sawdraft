@@ -1,4 +1,4 @@
-# Cabinet Designer documentation
+# SawDraft documentation
 
 Start with the guide for the job you are doing. The product workflow is **Design → Plans → Shopping**: plan the space visually, prepare cabinet/cut guides, then understand what to buy.
 

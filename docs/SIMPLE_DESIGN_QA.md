@@ -1,5 +1,26 @@
 # Simple cabinet planning verification
 
+## SawDraft branding verification — 2026-11-26
+
+The product header, native window title and command-line help now use SawDraft;
+the Cargo package, library and executable are `sawdraft`. Existing document
+format identifiers and recovery paths remain compatible with Cabinet Designer.
+
+- `make verify` passed: formatting, strict all-target/all-feature Clippy, 337
+  all-feature tests, 229 headless tests and the release build.
+- Release CLI smoke checks passed for help, both schema commands, demo save/load
+  and calculation. Saved project JSON retains its existing format and version.
+- Refreshed [the actual native README screenshot](images/design.png) at
+  1600×1000 from `examples/crown-styles.cabinet.json`.
+- Ran the existing native crown audit at 1000×700 with
+  `cargo run --locked --example layout_visual_audit -- 1000 700 output/ui/sawdraft/1000 crown`.
+  Inspected the Design editor, Plans and Shopping captures: the SawDraft header
+  remains readable and separate from project navigation, destination tabs and
+  save controls. Local audit captures and project states are under the ignored
+  `output/ui/sawdraft/1000/` directory.
+
+## Original verification
+
 Developer verification for TICKET-013, 2026-11-24. These are developer-created sample layouts and developer-operated input checks, not the user's measured house, a physical cabinet build or an independent usability study.
 
 ## Result

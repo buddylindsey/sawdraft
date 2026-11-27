@@ -1,12 +1,12 @@
 #![cfg(feature = "gui")]
-use cabinet_designer::{
+use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
+use sawdraft::{
     defaults, layout,
     measure::Length,
     model::*,
     persistence,
     ui::{DesignerApp, Workspace},
 };
-use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 fn project(width: &str) -> Project {
     let mut p = defaults::empty_project();
     let mut r = Run::new("Measured wall", RunKind::Wall);
@@ -141,7 +141,7 @@ fn select_empty(ctx: &egui::Context, a: &mut DesignerApp) {
     click(
         ctx,
         a,
-        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+        &format!("drawing.{}", sawdraft::drawing::gap_id(&gap)),
     );
 }
 #[test]
@@ -345,7 +345,7 @@ fn changing_bands_never_falls_back_to_an_unrelated_interval() {
     click(
         &ctx,
         &mut a,
-        &format!("drawing.{}", cabinet_designer::drawing::gap_id(&gap)),
+        &format!("drawing.{}", sawdraft::drawing::gap_id(&gap)),
     );
     choose_preset(&ctx, &mut a, false);
     let before = a.session.project().clone();

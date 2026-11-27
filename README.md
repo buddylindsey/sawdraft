@@ -1,8 +1,8 @@
 <div align="center">
 
-# Cabinet Designer 🪵🛠️
+# SawDraft 🪵🛠️
 
-**Plan the cabinets. See the room. Know what to buy and build.**
+**Design your space. Build it yourself.**
 
 An offline Rust desktop app for DIYers designing cabinets for their own homes.
 
@@ -13,10 +13,10 @@ An offline Rust desktop app for DIYers designing cabinets for their own homes.
 
 </div>
 
-Cabinet Designer takes room measurements and cabinet choices through three steps: **Design → Plans → Shopping**. Arrange walnut Shaker cabinets in an elevation, inspect their dimensions, then prepare building guides, grain-aware cut layouts and a material list.
+SawDraft takes room measurements and cabinet choices through three steps: **Design → Plans → Shopping**. Arrange walnut Shaker cabinets in an elevation, inspect their dimensions, then prepare building guides, grain-aware cut layouts and a material list.
 
 <p align="center">
-  <img src="docs/images/design.png" width="1080" alt="Actual Cabinet Designer desktop app showing walnut Shaker cabinets, uppers and open bookcases" />
+  <img src="docs/images/design.png" width="1080" alt="Actual SawDraft desktop app showing walnut Shaker cabinets, uppers and open bookcases" />
 </p>
 
 *The native app with illustrative project data. The walnut preview is a visual finish; actual materials and prices come from the project.*
@@ -79,7 +79,7 @@ Build the executable:
 
 ```sh
 make build
-./target/release/cabinet-designer
+./target/release/sawdraft
 ```
 
 There is no account, API key or server to configure. Projects are local files. See [the user guide](docs/USER_GUIDE.md) for the design and building workflow.

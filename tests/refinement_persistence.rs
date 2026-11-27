@@ -1,4 +1,4 @@
-use cabinet_designer::{application::Session, engine, layout, model::*, persistence};
+use sawdraft::{application::Session, engine, layout, model::*, persistence};
 #[test]
 fn version_two_layout_intent_survives_save_reopen_and_rejects_bad_links() {
     let mut p =
@@ -123,7 +123,7 @@ fn standalone_import_preserves_custom_and_disabled_base_carcass_height() {
             doc.source_platform.as_ref().unwrap().enabled,
             base.is_some()
         );
-        let mut target = cabinet_designer::defaults::empty_project();
+        let mut target = sawdraft::defaults::empty_project();
         let run = Run::new("Import target", RunKind::Wall);
         let runid = run.id.clone();
         let roomid = target.rooms[0].id.clone();
@@ -135,10 +135,7 @@ fn standalone_import_preserves_custom_and_disabled_base_carcass_height() {
         let imported = &preview.project().rooms[0].runs[0].cabinets[0];
         assert_eq!(
             imported.height
-                - cabinet_designer::placement::base_height(
-                    &preview.project().rooms[0].runs[0],
-                    imported
-                ),
+                - sawdraft::placement::base_height(&preview.project().rooms[0].runs[0], imported),
             source.cabinet(&id).unwrap().2.height - base.unwrap_or(l("0"))
         );
     }
@@ -189,7 +186,7 @@ fn linked_alignment_persists_and_gap_preview_explains_dimensions_and_costs() {
             .offset,
         l("102")
     );
-    let mut p = cabinet_designer::defaults::empty_project();
+    let mut p = sawdraft::defaults::empty_project();
     let mut run = Run::new("Gap", RunKind::Wall);
     run.length = l("61");
     run.fitting_allowance = l("0");

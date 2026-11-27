@@ -1,4 +1,4 @@
-use cabinet_designer::{
+use sawdraft::{
     defaults, drawing, engine,
     measure::{DisplayUnits, Length},
     model::*,
@@ -38,7 +38,7 @@ fn dimensioned_scene_uses_typed_measurements_in_either_unit() {
 }
 #[test]
 fn new_invalid_dimension_is_rejected_but_provisional_new_cabinet_can_be_planned() {
-    use cabinet_designer::application::Session;
+    use sawdraft::application::Session;
     let mut p = defaults::empty_project();
     let mut run = Run::new("Measured wall", RunKind::Wall);
     run.cabinets
@@ -74,7 +74,7 @@ fn provisional_drawer_warnings_keep_each_front_identity_in_scoped_reports() {
             && i.field == "slide_id"
             && i.severity == Severity::Provisional));
     }
-    let (_, scoped) = cabinet_designer::application::scoped_export(&p, &d, "cabinet", &id).unwrap();
+    let (_, scoped) = sawdraft::application::scoped_export(&p, &d, "cabinet", &id).unwrap();
     for front in fronts {
         assert!(
             scoped

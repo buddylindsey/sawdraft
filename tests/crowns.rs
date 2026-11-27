@@ -1,4 +1,4 @@
-use cabinet_designer::{
+use sawdraft::{
     application::{Session, calculate_safely, scoped_export},
     bookcase, crown, defaults, layout,
     measure::Length,
@@ -144,12 +144,8 @@ fn square_door_stacks_and_fridge_uppers_keep_crown_only_at_the_actual_top() {
     assert_eq!(s.project().cabinet("upper").unwrap().2.height, n("31 1/16"));
     assert_eq!(top.mount_height + top.height + n("4"), n("108"));
     let mut p = fixture();
-    let mut fridge = cabinet_designer::appliances::preset(
-        ApplianceKind::Refrigerator,
-        &p.rooms[0].runs[0],
-        0,
-        n("96"),
-    );
+    let mut fridge =
+        sawdraft::appliances::preset(ApplianceKind::Refrigerator, &p.rooms[0].runs[0], 0, n("96"));
     fridge.id = "fridge".into();
     fridge.height = n("84");
     p.rooms[0].runs[0].appliance_openings.push(fridge);
@@ -204,7 +200,7 @@ fn manual_locks_and_projection_conflicts_reject_without_partial_changes() {
 }
 #[test]
 fn adjacent_matching_crowns_count_exposed_returns_once_and_remain_provisional() {
-    use cabinet_designer::{cutting, drawing, estimate};
+    use sawdraft::{cutting, drawing, estimate};
     let mut p = fixture();
     p.cabinet_mut("upper").unwrap().offset = n("12");
     let mut second = p.cabinet("upper").unwrap().2.clone();
@@ -322,7 +318,7 @@ fn crown_keeps_legacy_group_allowances_and_survives_split_duplicate_and_undo() {
     s.undo();
     assert_eq!(s.project().rooms, old.rooms);
     let mut upper = fixture();
-    cabinet_designer::upper_layout::split_uppers(&mut upper, "wall").unwrap();
+    sawdraft::upper_layout::split_uppers(&mut upper, "wall").unwrap();
     let top = upper.rooms[0].runs[0]
         .cabinets
         .iter()
@@ -341,7 +337,7 @@ fn crown_keeps_legacy_group_allowances_and_survives_split_duplicate_and_undo() {
 }
 #[test]
 fn trim_requirements_export_without_fabricated_parts_and_started_case_changes_have_impacts() {
-    use cabinet_designer::{cutting, estimate, export};
+    use sawdraft::{cutting, estimate, export};
     let p = crown::configure(
         &fixture(),
         "upper",

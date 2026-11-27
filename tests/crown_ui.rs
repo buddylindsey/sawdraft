@@ -1,9 +1,9 @@
 #![cfg(feature = "gui")]
 #[path = "support/bookcase_ui_harness.rs"]
 mod harness;
-use cabinet_designer::{application::Session, bookcase, model::*};
 use eframe::egui;
 use harness::{click, edit, fixture, l, step};
+use sawdraft::{application::Session, bookcase, model::*};
 #[test]
 fn actual_upper_style_picker_changes_all_styles_and_none_restores_height() {
     let ctx = egui::Context::default();
@@ -100,10 +100,10 @@ fn bookcase_crown_edits_reserve_height_and_use_normal_undo() {
     );
     click(&ctx, &mut app, "crown.style");
     click(&ctx, &mut app, "crown.style.SquareStepped");
-    let owner = cabinet_designer::crown::owner(app.session.project(), &id).unwrap();
+    let owner = sawdraft::crown::owner(app.session.project(), &id).unwrap();
     click(&ctx, &mut app, &format!("drawing.crown:{}", owner.id));
     assert_eq!(
-        cabinet_designer::crown::owner(app.session.project(), app.cabinet_id.as_deref().unwrap())
+        sawdraft::crown::owner(app.session.project(), app.cabinet_id.as_deref().unwrap())
             .unwrap()
             .id,
         owner.id
@@ -122,7 +122,7 @@ fn stacked_lower_and_refrigerator_upper_expose_the_same_working_crown_selector()
         let mut app = fixture();
         let mut p = app.session.project().clone();
         let selected = if fridge {
-            let mut opening = cabinet_designer::appliances::preset(
+            let mut opening = sawdraft::appliances::preset(
                 ApplianceKind::Refrigerator,
                 &p.rooms[0].runs[0],
                 0,
@@ -131,7 +131,7 @@ fn stacked_lower_and_refrigerator_upper_expose_the_same_working_crown_selector()
             opening.id = "fridge".into();
             opening.height = l("84");
             p.rooms[0].runs[0].appliance_openings.push(opening);
-            p = cabinet_designer::layout::add_fridge_upper(&p, "fridge").unwrap();
+            p = sawdraft::layout::add_fridge_upper(&p, "fridge").unwrap();
             p.rooms[0].runs[0]
                 .cabinets
                 .iter()
@@ -147,7 +147,7 @@ fn stacked_lower_and_refrigerator_upper_expose_the_same_working_crown_selector()
             c.height = l("54");
             c.mount_height = l("54");
             p.rooms[0].runs[0].cabinets.push(c);
-            p = cabinet_designer::planning::stack_upper(&p, "upper", DoorInfill::Wood).unwrap();
+            p = sawdraft::planning::stack_upper(&p, "upper", DoorInfill::Wood).unwrap();
             "upper".into()
         };
         app.session = Session::new(p);
@@ -155,8 +155,8 @@ fn stacked_lower_and_refrigerator_upper_expose_the_same_working_crown_selector()
         click(&ctx, &mut app, &format!("drawing.{selected}"));
         click(&ctx, &mut app, "crown.style");
         click(&ctx, &mut app, "crown.style.AngledShaker");
-        let owner = cabinet_designer::crown::owner(app.session.project(), &selected).unwrap();
-        assert!(cabinet_designer::crown::spec(app.session.project(), &owner).is_some());
+        let owner = sawdraft::crown::owner(app.session.project(), &selected).unwrap();
+        assert!(sawdraft::crown::spec(app.session.project(), &owner).is_some());
         let top = app.session.project().cabinet(&owner.cabinet_id).unwrap().2;
         assert_eq!(top.mount_height + top.height + l("4"), l("108"));
         if fridge {

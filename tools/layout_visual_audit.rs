@@ -1,8 +1,8 @@
 //! Developer-operated native visual audit. See docs/SIMPLE_DESIGN_QA.md for invocation.
 #[path = "../tests/support/layout_variations.rs"]
 mod variations;
-use cabinet_designer::{persistence, ui::DesignerApp};
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2};
+use sawdraft::{persistence, ui::DesignerApp};
 use std::{collections::VecDeque, path::PathBuf};
 enum Step {
     Load(&'static str),
@@ -32,8 +32,8 @@ fn click(key: &str) -> Step {
 fn shot(key: &str) -> Step {
     Step::Shot(key.into())
 }
-fn crown_fixture() -> cabinet_designer::model::Project {
-    use cabinet_designer::{bookcase, crown, defaults, measure::Length, model::*};
+fn crown_fixture() -> sawdraft::model::Project {
+    use sawdraft::{bookcase, crown, defaults, measure::Length, model::*};
     let n = Length::whole;
     let mut p = defaults::empty_project();
     p.name = "Walnut crown styles".into();
@@ -82,18 +82,15 @@ fn crown_fixture() -> cabinet_designer::model::Project {
 }
 fn app(name: &str) -> DesignerApp {
     let mut project = if name == "cleanup" {
-        let mut p = cabinet_designer::defaults::empty_project();
+        let mut p = sawdraft::defaults::empty_project();
         p.name = "My cabinets".into();
-        let mut r = cabinet_designer::model::Run::new(
-            "Kitchen wall",
-            cabinet_designer::model::RunKind::Wall,
-        );
+        let mut r = sawdraft::model::Run::new("Kitchen wall", sawdraft::model::RunKind::Wall);
         r.id = "wall".into();
-        r.length = cabinet_designer::measure::Length::whole(120);
+        r.length = sawdraft::measure::Length::whole(120);
         p.rooms[0].runs = vec![r];
         p
     } else if name == "sink-verified" {
-        use cabinet_designer::{defaults, measure::Length, model::*};
+        use sawdraft::{defaults, measure::Length, model::*};
         let n = Length::whole;
         let mut p = defaults::empty_project();
         let mut run = Run::new("Checked sink wall", RunKind::Wall);
@@ -115,7 +112,7 @@ fn app(name: &str) -> DesignerApp {
         p.rooms[0].runs = vec![run];
         p
     } else if name == "sink-review" {
-        use cabinet_designer::{defaults, measure::Length, model::*};
+        use sawdraft::{defaults, measure::Length, model::*};
         let mut p = defaults::empty_project();
         let mut run = Run::new("Existing sink study", RunKind::Wall);
         run.id = "wall".into();
@@ -135,7 +132,7 @@ fn app(name: &str) -> DesignerApp {
     } else if name == "crown" {
         crown_fixture()
     } else if name == "bookcase" {
-        use cabinet_designer::{bookcase, defaults, measure::Length, model::*};
+        use sawdraft::{bookcase, defaults, measure::Length, model::*};
         let n = |x: i64| Length::whole(x);
         let mut p = defaults::empty_project();
         p.name = "Bookcase study".into();
@@ -158,7 +155,7 @@ fn app(name: &str) -> DesignerApp {
         bookcase::add(&p, "wall", 0, n(60), n(36), None).unwrap().0
     } else if name.starts_with("shopping") || name.starts_with("plans") {
         if name == "shopping-empty" || name == "plans-empty" {
-            cabinet_designer::defaults::empty_project()
+            sawdraft::defaults::empty_project()
         } else {
             let mut p = persistence::load_project(std::path::Path::new(
                 "examples/planning-additions.cabinet.json",
@@ -174,7 +171,7 @@ fn app(name: &str) -> DesignerApp {
                 stock.price_cents = Some(7500);
             }
             for h in &mut p.hardware {
-                h.price_cents = if h.kind == cabinet_designer::model::HardwareKind::Pull {
+                h.price_cents = if h.kind == sawdraft::model::HardwareKind::Pull {
                     None
                 } else {
                     Some(600)
@@ -373,8 +370,7 @@ impl eframe::App for Audit {
             }
             Step::SelectShelf => {
                 let id = self.app.cabinet_id.as_deref().unwrap();
-                let shelf =
-                    &cabinet_designer::bookcase::shelves(self.app.session.project(), id)[0].0;
+                let shelf = &sawdraft::bookcase::shelves(self.app.session.project(), id)[0].0;
                 self.steps.pop_front();
                 self.steps
                     .push_front(click(&format!("drawing.shelf.{shelf}")));
@@ -982,7 +978,7 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "Cabinet Designer · layout audit",
+        "SawDraft · layout audit",
         options,
         Box::new(move |_| {
             Ok(Box::new(Audit {

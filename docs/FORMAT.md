@@ -2,10 +2,14 @@
 
 ## Two document kinds
 
-Cabinet Designer uses readable JSON:
+SawDraft uses readable JSON:
 
 - A whole-house document has format "cabinet-designer" and format_version 9.
 - A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 6.
+
+SawDraft was previously named Cabinet Designer. The existing format identifiers,
+`.cabinet.json` files and unsaved-project recovery location are retained for
+compatibility; the product rename does not require converting your projects.
 
 The public contracts are schema/project.schema.json and schema/cabinet.schema.json. These use JSON Schema Draft 2020-12; the schema dialect, application document version, construction profile revision, hardware profile revision and project edit revision are different concepts.
 

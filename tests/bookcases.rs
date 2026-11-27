@@ -1,4 +1,4 @@
-use cabinet_designer::{
+use sawdraft::{
     application::{Session, calculate_safely},
     bookcase, defaults, layout,
     measure::Length,
@@ -295,7 +295,7 @@ fn splitting_respects_panel_limits_locks_and_mixed_shelf_kinds() {
 
 #[test]
 fn bookcase_parts_flow_to_cuts_buying_and_printed_elevation_without_counting_the_base_twice() {
-    use cabinet_designer::{cutting, drawing, estimate};
+    use sawdraft::{cutting, drawing, estimate};
     let (p, id) = bookcase::add(&fixture(), "wall", 0, n("0"), n("36"), Some("base")).unwrap();
     let design = calculate_safely(&p);
     assert!(
@@ -355,7 +355,7 @@ fn bookcase_parts_flow_to_cuts_buying_and_printed_elevation_without_counting_the
 
 #[test]
 fn dragging_either_floor_module_swaps_the_entire_case_with_an_appliance() {
-    use cabinet_designer::appliances;
+    use sawdraft::appliances;
     let (mut p, id) = bookcase::add(&fixture(), "wall", 0, n("60"), n("36"), None).unwrap();
     let second = bookcase::group(&p, &id).unwrap().2.columns[0].modules[1].clone();
     let mut appliance =
@@ -446,7 +446,7 @@ fn count_edits_preserve_existing_shelf_support_choices() {
 
 #[test]
 fn shelf_and_edging_cut_progress_follow_cross_box_moves_and_even_spacing() {
-    use cabinet_designer::application::{part_fingerprint, scoped_export};
+    use sawdraft::application::{part_fingerprint, scoped_export};
     let (mut p, id) = bookcase::add(&fixture(), "wall", 0, n("60"), n("36"), None).unwrap();
     let mut edge = p.material("ply34").unwrap().clone();
     edge.id = "test-edge".into();

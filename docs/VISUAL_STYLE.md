@@ -1,4 +1,4 @@
-# Cabinet Designer visual style
+# SawDraft visual style
 
 The approved walnut Shaker concept in [the reference image](design/simple-cabinet-designer-walnut-shaker.png) sets the direction. The implemented Design screen is the baseline for new elements: warm surfaces, tactile cabinet fronts, strong readable outlines and clear green actions. Preserve the simple Design → Plans → Shopping journey.
 

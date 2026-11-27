@@ -1,6 +1,6 @@
-# Cabinet Designer custom agents
+# SawDraft custom agents
 
-These project-scoped Codex roles support development and verification of Cabinet Designer.
+These project-scoped Codex roles support development and verification of SawDraft.
 
 | Agent | Model | Reasoning | Use it for |
 | --- | --- | --- | --- |

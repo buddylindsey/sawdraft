@@ -157,16 +157,14 @@ impl DesignerApp {
                     ui.disable();
                 }
                 ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new("Cabinet Designer").font(appearance::bold(
-                            ui.ctx(),
-                            if ctx.content_rect().width() < 1200. {
-                                22.
-                            } else {
-                                28.
-                            },
-                        )),
-                    );
+                    ui.label(egui::RichText::new("SawDraft").font(appearance::bold(
+                        ui.ctx(),
+                        if ctx.content_rect().width() < 1200. {
+                            22.
+                        } else {
+                            28.
+                        },
+                    )));
                     ui.separator();
                     let mut project_label = project.name.clone();
                     let mut short: String = project.name.chars().take(32).collect();

@@ -1,5 +1,5 @@
 name = "cabinet_architect"
-description = "Review significant cross-module changes, domain boundaries, schema evolution, and extension design before Cabinet Designer accumulates architectural debt."
+description = "Review significant cross-module changes, domain boundaries, schema evolution, and extension design before SawDraft accumulates architectural debt."
 model = "gpt-6.1-sol"
 model_reasoning_effort = "medium"
 model_verbosity = "low"

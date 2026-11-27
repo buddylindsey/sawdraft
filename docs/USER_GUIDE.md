@@ -1,4 +1,4 @@
-# Cabinet Designer
+# SawDraft
 
 Design your cabinet runs visually, get illustrated building plans, and see what to buy. The everyday tabs are **Design**, **Plans** and **Shopping**. No production handoff, order or progress setup is needed to use them.
 
@@ -103,7 +103,7 @@ Native cut sizes and maps follow the selected inches/mm display. ≈ marks a pre
 
 ## Finding the deeper settings
 
-The project-name menu (beside Cabinet Designer) contains **Project name & currency…** and explicit Advanced tools. **Project checks** always covers the whole project, even while a single wall is selected.
+The project-name menu (beside SawDraft) contains **Project name & currency…** and explicit Advanced tools. **Project checks** always covers the whole project, even while a single wall is selected.
 
 **Wall fit** summarizes free width for the selected Bases/Uppers band and retains the detailed width breakdown. Use **Fitting settings** for fillers and the right-end fitting allowance; click the elevation's empty areas to add objects. **Wall settings** groups fitting, counter/upper heights, default independent kick plates and advanced room placement. Upper-height explanations use that wall's local ceiling override when set.
 

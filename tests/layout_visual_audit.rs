@@ -1,8 +1,8 @@
 #![cfg(feature = "gui")]
 #[path = "support/layout_variations.rs"]
 mod variations;
-use cabinet_designer::{layout, measure::Length, model::Severity, persistence, ui::DesignerApp};
 use eframe::egui::{self, Pos2, RawInput, Rect, Vec2};
+use sawdraft::{layout, measure::Length, model::Severity, persistence, ui::DesignerApp};
 
 fn render(ctx: &egui::Context, app: &mut DesignerApp, size: Vec2) -> String {
     let output = ctx.run(

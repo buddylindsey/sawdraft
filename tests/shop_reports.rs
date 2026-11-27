@@ -1,4 +1,4 @@
-use cabinet_designer::{cutting, defaults, estimate, export, measure::Length, model::*, workshop};
+use sawdraft::{cutting, defaults, estimate, export, measure::Length, model::*, workshop};
 fn fixture() -> Project {
     let mut p = defaults::empty_project();
     p.hardwood_purchasing.get_mut("poplar").unwrap().mode = HardwoodMode::MeasuredBoards;
@@ -332,7 +332,7 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
         c.offset = l("36") * index;
         p.rooms[0].runs[0].cabinets.push(c);
     }
-    let d = cabinet_designer::engine::calculate(&p);
+    let d = sawdraft::engine::calculate(&p);
     let cuts = cutting::optimize(&p, &d);
     let e = estimate::estimate(&p, &d, &cuts);
     let dir = std::env::temp_dir().join(format!("cabinet-overview-{}", new_id("test")));

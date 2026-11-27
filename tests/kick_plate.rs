@@ -1,4 +1,4 @@
-use cabinet_designer::{
+use sawdraft::{
     application::{self, Session},
     defaults, engine,
     model::*,
@@ -19,7 +19,7 @@ fn project() -> Project {
     p.rooms[0].runs = vec![run];
     p
 }
-use cabinet_designer::measure::Length;
+use sawdraft::measure::Length;
 #[test]
 fn adjacent_cabinets_have_independent_bases_and_scopes() {
     let p = project();
@@ -46,7 +46,7 @@ fn adjacent_cabinets_have_independent_bases_and_scopes() {
     let (_, scoped) = application::scoped_export(&p, &d, "cabinet", "second").unwrap();
     assert!(scoped.parts.iter().all(|part| part.cabinet_id == "second"));
     let mut session = Session::new(p.clone());
-    let next = cabinet_designer::layout::delete_cabinet(&p, "first").unwrap();
+    let next = sawdraft::layout::delete_cabinet(&p, "first").unwrap();
     session.apply(session.preview_project(next)).unwrap();
     assert_eq!(
         session.project().cabinet("second").unwrap().2.offset,
@@ -72,7 +72,7 @@ fn adjacent_cabinets_have_independent_bases_and_scopes() {
 #[test]
 fn base_settings_and_legacy_migration_preserve_neighbor_identity() {
     let mut p = project();
-    cabinet_designer::layout::materialize_platforms(&mut p);
+    sawdraft::layout::materialize_platforms(&mut p);
     let run = &mut p.rooms[0].runs[0];
     let bases = run.platform_spans.as_mut().unwrap();
     assert_eq!(bases.len(), 2);
