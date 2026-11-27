@@ -10,6 +10,8 @@ An offline Rust desktop app for DIYers designing cabinets for their own homes.
 ![egui](https://img.shields.io/badge/GUI-egui-25633D)
 ![Linux](https://img.shields.io/badge/Linux-desktop-FCC624?logo=linux&logoColor=black)
 ![JSON](https://img.shields.io/badge/Projects-portable_JSON-64748B)
+[![CI](https://github.com/buddylindsey/sawdraft/actions/workflows/verify.yml/badge.svg)](https://github.com/buddylindsey/sawdraft/actions/workflows/verify.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 </div>
 
@@ -32,6 +34,7 @@ SawDraft takes room measurements and cabinet choices through three steps: **Desi
 - [Scope](#-scope)
 - [Docs](#-docs)
 - [Contributing / Next Steps](#-contributing--next-steps)
+- [License](#-license)
 
 ## 💡 Why I Built This
 
@@ -54,6 +57,13 @@ The app is actively developed for DIY cabinet planning. Missing manufacturer, ha
 ## 🚀 Quickstart
 
 Prerequisites: Linux, Rust **1.95.0** with rustfmt/Clippy, Make and the native graphics build dependencies. Follow [the contributor setup](CONTRIBUTING.md#-set-up-your-checkout) for Ubuntu-compatible package commands.
+
+Clone the repository:
+
+```sh
+git clone https://github.com/buddylindsey/sawdraft.git
+cd sawdraft
+```
 
 From the repository root:
 
@@ -195,3 +205,9 @@ The focus is straight cabinet runs and islands, 2D elevations, ordinary self-bui
 Keep changes focused on the design → plans → shopping journey, include meaningful checks and document consequential tradeoffs. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and run `make verify` before handing work over.
 
 The [joint TDD/architecture review](docs/TEST_ARCHITECTURE_REVIEW.md) identifies the next test-hardening work: reconciling cuts with original part demand, comparing raw prepared results, and covering explicit apron/support confirmation lifecycles. Those are open recommendations, separate from the implemented architecture cleanup.
+
+## 📄 License
+
+SawDraft is licensed under the [MIT License](LICENSE). Bundled Liberation Sans
+fonts retain their [SIL Open Font License and attribution](assets/fonts/LICENSE.txt).
+The [asset notes](assets/README.md) document the bundled artwork and fonts.

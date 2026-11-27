@@ -14,7 +14,7 @@ Raw blanks add the profile edge allowance to each edge, leaving finished size se
 
 ## Reference base and fronts
 
-The local [Standard Cabinet Plans](/home/buddy/Downloads/Standard+Cabinet+Plans.pdf) establishes the separate leveled platform, open-top base, bottom rabbets, grooved back, braces, face frame and self-built fronts. Its stock sizes are nominal examples. The engine adapts side depth to the accepted frame-front reference plane and uses actual material thickness in joints.
+The separately obtained *Standard Cabinet Plans* reference informed the separate leveled platform, open-top base, bottom rabbets, grooved back, braces, face frame and self-built fronts. That reference PDF is not redistributed with SawDraft and is not needed to build or run the app. Its stock sizes are nominal examples. The engine adapts side depth to the accepted frame-front reference plane and uses actual material thickness in joints.
 
 Sides extend the full carcass height. Bottom blanks include the engagement into both side rabbets. Frame stiles extend full height; frame rails butt between stiles. Intermediate section stiles coordinate with full-height partitions. Shelves span their actual supporting case/partition faces rather than stopping at the narrower face-frame opening. Fixed shelves require positive attachment to those supports.
 
