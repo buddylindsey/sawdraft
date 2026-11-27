@@ -2,6 +2,10 @@
 
 Start with the elevation → building plans → shopping workflow. Keep changes focused on making it easier for a DIYer to plan and build the cabinets in their house.
 
+The [release guide](docs/RELEASING.md) describes automated Linux/Windows downloads.
+Linux remains the manually exercised development platform; Windows packaging
+does not establish tested Windows application support.
+
 ## 🚀 Set up your checkout
 
 The supported development target is Linux with an X11 or Wayland desktop. The current Rust baseline is **1.95.0**, declared in `Cargo.toml` under `package.rust-version`; CI reads that value too. Install Rust through [rustup](https://rustup.rs/) and include rustfmt and Clippy:

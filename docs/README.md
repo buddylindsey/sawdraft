@@ -8,6 +8,7 @@ Start with the guide for the job you are doing. The product workflow is **Design
 | --- | --- |
 | Run the app and see what it does | [Project README](../README.md) |
 | Set up a development checkout and verify a change | [Contributing](../CONTRIBUTING.md) |
+| Build downloads or publish a version | [Releasing SawDraft](RELEASING.md) |
 | Design a room or work through Plans/Shopping | [User guide](USER_GUIDE.md) |
 | Find a working project to try | [Example projects](../examples/README.md) |
 | Assign work to an agent | [Agent guidance](../AGENTS.md) and [role catalog](../.codex/agents/README.md) |

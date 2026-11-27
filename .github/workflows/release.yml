@@ -1,0 +1,170 @@
+name: Build release downloads
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build / ${{ matrix.platform }} x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+            target: x86_64-unknown-linux-gnu
+            executable: sawdraft
+            rustflags: ''
+          - os: windows-2022
+            platform: windows
+            target: x86_64-pc-windows-msvc
+            executable: sawdraft.exe
+            rustflags: '-C target-feature=+crt-static'
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      BUILD_TARGET: ${{ matrix.target }}
+      RUSTFLAGS: ${{ matrix.rustflags }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up packaging Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libwayland-dev
+
+      - name: Install the project's Rust baseline
+        id: rust
+        run: |
+          version="$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["rust-version"])')"
+          rustup toolchain install "$version" --profile minimal --target "$BUILD_TARGET"
+          rustup default "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache dependency downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
+
+      - name: Test Linux release source
+        if: runner.os == 'Linux'
+        run: cargo test --locked --all-features --no-fail-fast --target "$BUILD_TARGET"
+
+      # Windows is compile-only: do not present a build as Windows GUI validation.
+      - name: Build executable
+        run: cargo build --locked --release --target "$BUILD_TARGET"
+
+      - name: Package executable, examples, notices and checksum
+        env:
+          BUILD_PLATFORM: ${{ matrix.platform }}
+          BUILD_EXECUTABLE: ${{ matrix.executable }}
+        run: |
+          python tools/package_release.py \
+            --platform "$BUILD_PLATFORM" \
+            --binary "target/$BUILD_TARGET/release/$BUILD_EXECUTABLE" \
+            --tag "$RELEASE_TAG"
+
+      - name: Record Windows build limitation
+        if: runner.os == 'Windows'
+        run: cat docs/releases/WINDOWS_NOTICE.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save release packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.platform }}-x86_64
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  publish:
+    name: Attach downloads to published release
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Check out release notices
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download both packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Verify checksums and attach release downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          cat ./*.sha256 > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          gh release upload "$RELEASE_TAG" ./*.zip ./*.tar.gz SHA256SUMS.txt --clobber
+
+      - name: Add Windows notice without replacing release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release view "$RELEASE_TAG" --json body --jq .body > "$RUNNER_TEMP/sawdraft-release-notes.md"
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          path = Path(os.environ["RUNNER_TEMP"]) / "sawdraft-release-notes.md"
+          body = path.read_text(encoding="utf-8")
+          start = "<!-- sawdraft-windows-notice:start -->"
+          end = "<!-- sawdraft-windows-notice:end -->"
+          notice = Path("docs/releases/WINDOWS_NOTICE.md").read_text(encoding="utf-8").strip()
+          block = f"{start}\n{notice}\n{end}"
+          pattern = re.escape(start) + r".*?" + re.escape(end)
+          if re.search(pattern, body, flags=re.DOTALL):
+              body = re.sub(pattern, lambda _: block, body, flags=re.DOTALL)
+          else:
+              body = body.rstrip() + "\n\n" + block
+          path.write_text(body.rstrip() + "\n", encoding="utf-8")
+          PY
+          gh release edit "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/sawdraft-release-notes.md"

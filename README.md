@@ -27,6 +27,7 @@ SawDraft takes room measurements and cabinet choices through three steps: **Desi
 
 - [Why I Built This](#-why-i-built-this)
 - [What Works Today](#-what-works-today)
+- [Downloads](#-downloads)
 - [Quickstart](#-quickstart)
 - [Useful Commands](#-useful-commands)
 - [Architecture](#-architecture)
@@ -53,6 +54,25 @@ That is the goal here: a visual design surface, understandable plans and a shopp
 - **Portable projects:** readable, versioned JSON; save/reopen, undo/redo and reusable cabinet import/export with a review step.
 
 The app is actively developed for DIY cabinet planning. Missing manufacturer, hardware or installation facts remain visible in the plans; a sizing preview does not approve construction. Sample dimensions and prices are examples to replace with your own measurements and quotes.
+
+## 📦 Downloads
+
+[GitHub Releases](https://github.com/buddylindsey/sawdraft/releases) provides
+download packages after a release is published and its build workflow finishes:
+
+- **Windows x86_64:** ZIP containing `sawdraft.exe`, examples and licenses.
+- **Linux x86_64:** tarball containing `sawdraft`, examples and licenses; built
+  on Ubuntu 24.04 for a compatible Linux desktop.
+
+**Windows downloads are automated, experimental builds without manual Windows
+testing.** The maintainer does not have a Windows computer. The release workflow
+compiles Windows code but does not run Windows tests or validate its GUI and
+save/recovery behavior. Read the [Windows build notice](docs/releases/WINDOWS_NOTICE.md).
+
+Archives include launch instructions; releases include `SHA256SUMS.txt`. Linux
+packages require compatible system libraries. If no packaged release is listed,
+use the source quickstart below. See [Releasing SawDraft](docs/RELEASING.md) for
+the maintainer workflow and manual build-only runs.
 
 ## 🚀 Quickstart
 
