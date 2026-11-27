@@ -56,3 +56,6 @@ jobs:
 
       - name: Verify
         run: make verify
+
+      - name: Verify release packaging
+        run: python3 -m unittest discover -s tools/tests -v

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=SawDraft
+Comment=Design cabinets, building plans and shopping lists
+Exec=sawdraft
+TryExec=sawdraft
+Icon=io.github.buddylindsey.sawdraft
+Terminal=false
+Categories=Graphics;2DGraphics;
+Keywords=Cabinets;Woodworking;DIY;Millwork;

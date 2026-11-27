@@ -2,7 +2,8 @@
 
 Start with the elevation → building plans → shopping workflow. Keep changes focused on making it easier for a DIYer to plan and build the cabinets in their house.
 
-The [release guide](docs/RELEASING.md) describes automated Linux/Windows downloads.
+The [release guide](docs/RELEASING.md) describes Linux/Windows archives and the
+Debian installer, including clean-container installation and native GUI checks.
 Linux remains the manually exercised development platform; Windows packaging
 does not establish tested Windows application support.
 

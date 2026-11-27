@@ -63,6 +63,9 @@ download packages after a release is published and its build workflow finishes:
 - **Windows x86_64:** ZIP containing `sawdraft.exe`, examples and licenses.
 - **Linux x86_64:** tarball containing `sawdraft`, examples and licenses; built
   on Ubuntu 24.04 for a compatible Linux desktop.
+- **Debian amd64:** `.deb` installer built on Debian 12, with APT dependencies,
+  an application-menu launcher, examples and licenses. Install the downloaded
+  file with `sudo apt install ./sawdraft_0.1.0_amd64.deb` (use its actual filename).
 
 **Windows downloads are automated, experimental builds without manual Windows
 testing.** The maintainer does not have a Windows computer. The release workflow

@@ -12,6 +12,27 @@ import tomllib
 import zipfile
 
 
+def release_metadata(root, requested_tag):
+    """Keep archive and installer versions tied to the same checked-out source."""
+    with (root / "Cargo.toml").open("rb") as source:
+        version = tomllib.load(source)["package"]["version"]
+    if requested_tag and requested_tag not in (version, f"v{version}"):
+        raise ValueError(f"Release tag must be {version} or v{version}, matching Cargo.toml")
+    commit = os.environ.get("GITHUB_SHA", "")
+    if commit and not re.fullmatch(r"[0-9a-fA-F]{40,64}", commit):
+        raise ValueError("GITHUB_SHA must be a hexadecimal commit ID")
+    tag = requested_tag or f"v{version}-build-{commit[:7] or 'local'}"
+    return version, tag, commit
+
+
+def write_checksum(archive):
+    with archive.open("rb") as source:
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+    archive.with_name(archive.name + ".sha256").write_text(
+        f"{digest}  {archive.name}\n", encoding="utf-8"
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", choices=("windows", "linux"), required=True)
@@ -21,14 +42,10 @@ def main():
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[1]
-    with (root / "Cargo.toml").open("rb") as source:
-        version = tomllib.load(source)["package"]["version"]
-    if args.tag and args.tag not in (version, f"v{version}"):
-        parser.error(f"Release tag must be {version} or v{version}, matching Cargo.toml")
-    commit = os.environ.get("GITHUB_SHA", "")
-    if commit and not re.fullmatch(r"[0-9a-fA-F]{40,64}", commit):
-        parser.error("GITHUB_SHA must be a hexadecimal commit ID")
-    tag = args.tag or f"v{version}-build-{commit[:7] or 'local'}"
+    try:
+        version, tag, commit = release_metadata(root, args.tag)
+    except ValueError as error:
+        parser.error(str(error))
     name = f"SawDraft-{tag}-{args.platform}-x86_64"
     executable = "sawdraft.exe" if args.platform == "windows" else "sawdraft"
     expected_magic = b"MZ" if args.platform == "windows" else b"\x7fELF"
@@ -69,11 +86,7 @@ def main():
             with tarfile.open(archive, "w:gz") as output:
                 output.add(package, arcname=name)
 
-    with archive.open("rb") as source:
-        digest = hashlib.file_digest(source, "sha256").hexdigest()
-    archive.with_name(archive.name + ".sha256").write_text(
-        f"{digest}  {archive.name}\n", encoding="utf-8"
-    )
+    write_checksum(archive)
     print(archive)
 
 
