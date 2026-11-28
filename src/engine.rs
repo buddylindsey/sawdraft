@@ -1827,7 +1827,11 @@ impl Builder<'_> {
             [Axis::X, Axis::Y],
             5,
         );
-        self.d.parts[i].notes.push(format!("Inside drawer width {} = clear opening {} minus slide deduction {}. Outside width {} adds twice actual side {}.",iw,o.width,slide.inside_width_deduction,ow,dt));
+        self.d.parts[i].notes.push(if side_mount {
+            format!("Outside drawer width {} = clear opening {} minus side-mount allowance {}. Inside width {} subtracts twice actual side {}.",ow,o.width,slide.outside_width_deduction.unwrap_or(Z),iw,dt)
+        } else {
+            format!("Inside drawer width {} = clear opening {} minus slide deduction {}. Outside width {} adds twice actual side {}.",iw,o.width,slide.inside_width_deduction,ow,dt)
+        });
         if !ready {
             self.block_since(start);
         }

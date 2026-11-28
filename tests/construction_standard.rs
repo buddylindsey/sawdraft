@@ -249,6 +249,13 @@ fn side_mount_changes_width_without_undermount_machining_and_remains_honest_abou
     let o = &s.design().openings[0];
     assert_eq!(o.drawer_outside_width, Some(n("31 7/16")));
     assert_eq!(o.drawer_inside_width, Some(n("31 7/16") - n("23/16")));
+    let note = &part(s.design(), &id, "box-bottom").notes;
+    assert!(
+        note.iter()
+            .any(|n| n.contains("Outside drawer width 31 7/16")
+                && n.contains("side-mount allowance 1 9/16")
+                && n.contains("Inside width 30"))
+    );
     for part in s
         .design()
         .parts
