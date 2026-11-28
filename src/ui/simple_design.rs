@@ -13,98 +13,128 @@ pub(super) struct WallDraft {
 impl DesignerApp {
     pub(super) fn simple_run_toolbar(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         ui.horizontal_wrapped(|ui| {
+            ui.label("Room");
             let rooms = project.rooms.clone();
             let room_name = rooms
                 .iter()
                 .find(|r| r.id == self.room_id)
                 .map(|r| r.name.as_str())
                 .unwrap_or("Choose room");
-            let r = egui::ComboBox::from_id_salt("design_room")
-                .width(if ui.ctx().content_rect().width() < 1200. {
-                    120.
-                } else {
-                    165.
+            let r = ui
+                .scope(|ui| {
+                    ui.set_max_width(if ui.ctx().content_rect().width() < 1200. {
+                        120.
+                    } else {
+                        165.
+                    });
+                    egui::ComboBox::from_id_salt("design_room")
+                        .truncate()
+                        .width(if ui.ctx().content_rect().width() < 1200. {
+                            120.
+                        } else {
+                            165.
+                        })
+                        .selected_text(room_name)
+                        .show_ui(ui, |ui| {
+                            for room in &rooms {
+                                let r = ui.selectable_label(
+                                    room.id == self.room_id,
+                                    format!("{} · {}", room.name, navigation::room_areas(room)),
+                                );
+                                self.remember(format!("room.{}", room.id), &r);
+                                if r.clicked() {
+                                    self.select(room.id.clone());
+                                    self.workspace = Workspace::Elevation;
+                                    self.show_details = Some(false);
+                                }
+                            }
+                            if self.clean_elevation_preview() {
+                                return;
+                            }
+                            ui.separator();
+                            if self.button(ui, "space.add_room", "+ New room") {
+                                self.status = "add-room-request".into();
+                            }
+                        })
                 })
-                .selected_text(room_name)
-                .show_ui(ui, |ui| {
-                    for room in &rooms {
-                        let r = ui.selectable_label(room.id == self.room_id, &room.name);
-                        self.remember(format!("room.{}", room.id), &r);
-                        if r.clicked() {
-                            self.select(room.id.clone());
-                            self.workspace = Workspace::Elevation;
-                            self.show_details = Some(false);
-                        }
-                    }
-                    if self.clean_elevation_preview() {
-                        return;
-                    }
-                    ui.separator();
-                    if self.button(ui, "space.add_room", "+ New room") {
-                        self.status = "add-room-request".into();
-                    }
-                });
+                .inner;
             self.remember("design.room", &r.response);
+            r.response.on_hover_text(room_name);
             if let Some(room) = rooms.iter().find(|r| r.id == self.room_id) {
                 let run_name = room
                     .runs
                     .iter()
                     .find(|r| r.id == self.run_id)
-                    .map(|r| r.name.as_str())
-                    .unwrap_or("Choose run");
-                let r = egui::ComboBox::from_id_salt("design_run")
-                    .width(if ui.ctx().content_rect().width() < 1200. {
-                        130.
-                    } else {
-                        170.
+                    .map(|r| format!("{} · {}", navigation::area_kind(r.kind), r.name))
+                    .unwrap_or_else(|| "Choose wall or island".into());
+                ui.label("›");
+                let r = ui
+                    .scope(|ui| {
+                        ui.set_max_width(if ui.ctx().content_rect().width() < 1200. {
+                            170.
+                        } else {
+                            225.
+                        });
+                        egui::ComboBox::from_id_salt("design_run")
+                            .truncate()
+                            .width(if ui.ctx().content_rect().width() < 1200. {
+                                170.
+                            } else {
+                                225.
+                            })
+                            .selected_text(&run_name)
+                            .show_ui(ui, |ui| {
+                                ui.label(format!(
+                                    "In {} · {}",
+                                    room.name,
+                                    navigation::room_areas(room)
+                                ));
+                                ui.separator();
+                                for run in &room.runs {
+                                    let r = ui.selectable_label(
+                                        run.id == self.run_id,
+                                        format!(
+                                            "{} · {}",
+                                            navigation::area_kind(run.kind),
+                                            run.name
+                                        ),
+                                    );
+                                    self.remember(format!("run.{}", run.id), &r);
+                                    if r.clicked() {
+                                        self.select(run.id.clone());
+                                        self.workspace = Workspace::Elevation;
+                                        self.show_details = Some(false);
+                                    }
+                                }
+                                if self.clean_elevation_preview() {
+                                    return;
+                                }
+                                ui.separator();
+                                if self.button(ui, "space.add_run", "+ Add wall") {
+                                    self.status = "add-run-request".into();
+                                }
+                                if self.button(ui, "space.add_island", "+ Add island") {
+                                    self.status = "add-island-request".into();
+                                }
+                            })
                     })
-                    .selected_text(run_name)
-                    .show_ui(ui, |ui| {
-                        for run in &room.runs {
-                            let r = ui.selectable_label(run.id == self.run_id, &run.name);
-                            self.remember(format!("run.{}", run.id), &r);
-                            if r.clicked() {
-                                self.select(run.id.clone());
-                                self.workspace = Workspace::Elevation;
-                                self.show_details = Some(false);
-                            }
-                        }
-                        if self.clean_elevation_preview() {
-                            return;
-                        }
-                        ui.separator();
-                        if self.button(ui, "space.add_run", "+ Straight run") {
-                            self.status = "add-run-request".into();
-                        }
-                        if self.button(ui, "space.add_island", "+ Island") {
-                            self.status = "add-island-request".into();
-                        }
-                    });
+                    .inner;
                 self.remember("design.run", &r.response);
+                r.response.on_hover_text(&run_name);
             }
             if self.clean_elevation_preview() {
                 return;
             }
-            let setup = ui.menu_button("Room setup", |ui| {
-                if self.button(ui, "space.room_details", "Room measurements") {
-                    self.select(self.room_id.clone());
-                    self.show_details = Some(true);
-                    ui.close();
-                }
-                if self.button(ui, "space.add_room", "+ New room") {
-                    self.status = "add-room-request".into();
-                    ui.close();
-                }
-                if self.button(ui, "space.add_run", "+ Straight run") {
-                    self.status = "add-run-request".into();
-                    ui.close();
-                }
-                if self.button(ui, "space.add_island", "+ Island") {
-                    self.status = "add-island-request".into();
-                    ui.close();
-                }
-            });
-            self.remember("setup.room", &setup.response);
+            if self.button(ui, "space.add_wall_direct", "+ Wall") {
+                self.status = "add-run-request".into();
+            }
+            if self.button(ui, "space.add_island_direct", "+ Island") {
+                self.status = "add-island-request".into();
+            }
+            if self.button(ui, "setup.room", "Room settings") {
+                self.select(self.room_id.clone());
+                self.show_details = Some(true);
+            }
             if self.button(ui, "setup.materials", "Materials & hardware") {
                 self.project_setup_open = true;
             }
@@ -119,9 +149,23 @@ impl DesignerApp {
                 }
                 let inherited = room.ceiling;
                 let run_id = run.id.clone();
+                let settings_label = if run.kind == RunKind::Island {
+                    "Island settings"
+                } else {
+                    "Wall settings"
+                };
                 let mut length = run.length;
                 let mut ceiling = run.effective_ceiling(inherited);
-                self.length(ui, "design.run_length", "Run length", &mut length);
+                self.length(
+                    ui,
+                    "design.run_length",
+                    if run.kind == RunKind::Island {
+                        "Island length"
+                    } else {
+                        "Wall length"
+                    },
+                    &mut length,
+                );
                 if ceiling.inches() % 12. == 0. {
                     self.buffers
                         .entry("design.ceiling".into())
@@ -173,12 +217,12 @@ impl DesignerApp {
                     },
                 );
                 self.remember("opening.menu", &add.response);
-                let more = ui.menu_button("Wall settings", |ui| {
+                let more = ui.menu_button(settings_label, |ui| {
                     if self.button(ui, "design.countertop", "Countertop look…") {
                         self.show_countertop_options = true;
                         ui.close();
                     }
-                    if self.button(ui, "space.run_details", "Wall name & fitting") {
+                    if self.button(ui, "space.run_details", "Name & fitting") {
                         self.select(self.run_id.clone());
                         self.show_details = Some(true);
                         ui.close();
@@ -198,9 +242,6 @@ impl DesignerApp {
                     }
                 });
                 self.remember("space.menu", &more.response);
-            } else if self.button(ui, "guide.run", "+ Add your first run") {
-                self.add_run(project, RunKind::Wall);
-                self.show_details = Some(false);
             }
         });
     }
@@ -681,7 +722,7 @@ impl DesignerApp {
             }
         }
         self.status =
-            "No empty opening fits this duplicate. Make space or add a longer run first.".into();
+            "No empty opening fits this duplicate. Make space or add a longer wall or island first.".into();
     }
 
     pub(super) fn start_wall_opening(&mut self, kind: ObstacleKind) {
@@ -708,7 +749,12 @@ impl DesignerApp {
             .show(ctx, |ui| {
                 let r = ui.text_edit_singleline(&mut draft.name);
                 self.remember("wall.name", &r);
-                self.length(ui, "wall.offset", "From run start", &mut draft.offset);
+                self.length(
+                    ui,
+                    "wall.offset",
+                    "From wall / island start",
+                    &mut draft.offset,
+                );
                 self.length(ui, "wall.width", "Width", &mut draft.width);
                 self.length(ui, "wall.height", "Height", &mut draft.height);
                 if draft.kind == ObstacleKind::Window {
@@ -836,7 +882,7 @@ impl DesignerApp {
             self.length(
                 ui,
                 "layout.opening.offset",
-                "From run start",
+                "From wall / island start",
                 &mut item.offset,
             );
         }
@@ -917,7 +963,7 @@ impl DesignerApp {
         let mut width = zone.width;
         let mut height = obstacle.height;
         let mut sill = obstacle.z;
-        self.length(ui, "wall.offset", "From run start", &mut offset);
+        self.length(ui, "wall.offset", "From wall / island start", &mut offset);
         self.length(ui, "wall.width", "Width", &mut width);
         self.length(ui, "wall.height", "Height", &mut height);
         if obstacle.kind == ObstacleKind::Window {

@@ -58,7 +58,7 @@ impl DesignerApp {
             ).id_salt(("base_panel",&cabinet_id)).show(ui, |ui| {
                     ui.heading(format!("{cabinet_name} kick plate"));
                     if matches_defaults {
-                        ui.label("Matches current run defaults (saved snapshot)");
+                        ui.label("Matches this wall or island’s defaults (saved snapshot)");
                     } else {
                         ui.label("Saved custom settings · later run-default changes do not alter this kick plate");
                     }

@@ -9,7 +9,7 @@ impl DesignerApp {
             return;
         }
         let panel=ui.collapsing("Opening clearance",|ui|{
-            ui.small("Closed fit and opening/access are separate. The run’s ½-inch total right reserve is not a universal wall gap. Enter applicable hardware/site evidence.");
+            ui.small("Closed fit and opening/access are separate. The ½-inch total right fitting reserve is not a universal wall gap. Enter applicable hardware/site evidence.");
             for side in [ClearanceSide::Left,ClearanceSide::Right,ClearanceSide::Front] {
                 let current=p.operating_clearances.iter().position(|r|r.cabinet_id==id&&r.side==side);
                 if let Some(index)=current {
@@ -28,7 +28,7 @@ impl DesignerApp {
                         let mut adjacent=record.adjacent_object_id.clone().unwrap_or_default();
                         let adjacent_name=p.rooms.iter().flat_map(|r|r.runs.iter()).flat_map(|r|r.cabinets.iter().map(|c|(&c.id,&c.name)).chain(r.appliance_openings.iter().map(|o|(&o.id,&o.name)))).chain(p.rooms.iter().flat_map(|r|r.obstacles.iter().map(|o|(&o.id,&o.name)))).find(|(id,_)|**id==adjacent).map(|(_,name)|name.as_str()).unwrap_or(if adjacent.is_empty(){"Wall end / site"}else{"Reference unavailable"});
                         let chooser=egui::ComboBox::from_id_salt(("clearance.adjacent",side as u8)).width((ui.available_width()-8.).max(100.)).truncate().selected_text(adjacent_name).show_ui(ui,|ui|{
-                            ui.selectable_value(&mut adjacent,String::new(),"Run end / site");
+                            ui.selectable_value(&mut adjacent,String::new(),"Wall / island end");
                             if let Some((room,run,_))=p.cabinet(&id){for c in run.cabinets.iter().filter(|c|c.id!=id){ui.selectable_value(&mut adjacent,c.id.clone(),&c.name);}for o in &run.appliance_openings{ui.selectable_value(&mut adjacent,o.id.clone(),&o.name);}for o in &room.obstacles{ui.selectable_value(&mut adjacent,o.id.clone(),&o.name);}}
                         });self.remember(format!("clearance.{side:?}.adjacent"),&chooser.response);record.adjacent_object_id=(!adjacent.is_empty()).then_some(adjacent);
                         p.operating_clearances[index]=record.clone();
@@ -65,7 +65,7 @@ impl DesignerApp {
         let Some(chain) = crate::clearance::width_chain(p, &run.id, self.face, z, h) else {
             return;
         };
-        ui.collapsing(format!("Wall fit · {} measured · {} unused",self.dimension(chain.measured),self.dimension(chain.remaining)),|ui|{
+        ui.collapsing(format!("{} fit · {} measured · {} unused",navigation::area_kind(run.kind),self.dimension(chain.measured),self.dimension(chain.remaining)),|ui|{
             for term in chain.terms{ui.label(format!("{} · {} → {} · {}",term.name,self.dimension(term.start),self.dimension(term.end),self.dimension(term.end-term.start)));}
             ui.small("Overlapping reserves share the same space (counted once). Raw stile milling/scribe stock is extra cut stock, not additional installed width.");
             ui.small("Example: 120 in − ½ in total RIGHT fitting reserve − two ¾ in applied ends = 118 in cabinet bodies.");

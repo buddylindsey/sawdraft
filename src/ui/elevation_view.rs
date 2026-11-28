@@ -140,7 +140,14 @@ impl DesignerApp {
                             if checks.clicked() {
                                 self.show_checks = !self.show_checks;
                             }
-                            let details = ui.selectable_label(self.show_fit_details, "Wall fit");
+                            let details = ui.selectable_label(
+                                self.show_fit_details,
+                                if run.kind == RunKind::Island {
+                                    "Island fit"
+                                } else {
+                                    "Wall fit"
+                                },
+                            );
                             self.remember("layout.fit_details", &details);
                             if details.clicked() {
                                 self.show_fit_details = !self.show_fit_details;

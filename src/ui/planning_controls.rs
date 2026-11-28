@@ -214,7 +214,7 @@ impl DesignerApp {
             self.length(ui,"countertop.thickness","Thickness",&mut run.external_top_thickness);
             ui.horizontal(|ui|{ui.label("Color");let r=ui.color_edit_button_srgb(&mut run.countertop_color);self.remember("countertop.color",&r);});
             ui.label("For the room preview. Countertop materials and fabrication are handled separately.");
-            ui.small("Existing cabinet heights stay fixed; the preview rests on their actual tops. New base sizes use the run's height reference minus this thickness.");
+            ui.small("Existing cabinet heights stay fixed; the preview rests on their actual tops. New base sizes use this wall or island's height reference minus this thickness.");
             if self.button(ui,"countertop.close","Done"){self.show_countertop_options=false;}
         });
         self.show_countertop_options &= open;

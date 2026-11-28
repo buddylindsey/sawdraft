@@ -256,7 +256,7 @@ impl DesignerApp {
                         egui::Frame::new().fill(ROW).stroke(Stroke::new(1.,BORDER)).corner_radius(6).inner_margin(12.).show(ui,|ui|{
                             ui.horizontal_wrapped(|ui|{
                                 heading(ui,&format!("{} × {}",uncut.quantity,uncut.part.name),18.);
-                                ui.label(format!("{} · {}",aliases.cabinet(&uncut.part.cabinet_id).unwrap_or("Run"),crate::workshop::cabinet_name(&report.project,uncut.part)));
+                                ui.label(format!("{} · {}",aliases.cabinet(&uncut.part.cabinet_id).unwrap_or("Wall / island"),crate::workshop::cabinet_name(&report.project,uncut.part)));
                             });
                             ui.colored_label(AMBER_INK,&uncut.reason);
                             if self.button(ui,&format!("cutting.excluded.{}",uncut.part.id),"Inspect part →"){self.open_detail(uncut.part.id.clone());}
@@ -482,7 +482,7 @@ impl DesignerApp {
                                                     "{} · {}",
                                                     aliases
                                                         .cabinet(&m.part.cabinet_id)
-                                                        .unwrap_or("Run"),
+                                                        .unwrap_or("Wall / island"),
                                                     crate::workshop::cabinet_name(
                                                         &report.project,
                                                         m.part

@@ -4,9 +4,13 @@ Design your cabinet runs visually, get illustrated building plans, and see what 
 
 ## Design the space
 
-Choose a room and run above the elevation. Their dropdowns also let you add rooms, straight runs and islands. Use **Room setup** for room measurements and **Wall settings** for the selected run’s name and fitting details. Enter the measured **Run length** and **Ceiling height**. New rooms start at 9 ft; setting one run to 8 ft leaves other runs unchanged. The ceiling line and upper-height calculations use that run's effective ceiling. Cabinet heights and mounting positions remain editable; automatic uppers use their configured installation references.
+A **room** contains one or more **walls and islands**. For example, Kitchen can contain Sink wall, Range wall and Kitchen island; Library can contain three named walls. Choose **Room**, then the named **Wall** or **Island** beside it to change elevations. The room dropdown shows how many walls and islands belong to each room.
 
-Use **Room setup** to enter room measurements, add a room, add a straight run or add an island. **Wall settings** holds the selected wall’s fitting allowance and height references. The room and wall selectors remain for switching views.
+Use **+ Wall** or **+ Island** above the elevation to add one to the selected room. New areas receive distinct names such as Wall 1 and Wall 2. Rename them under **Wall settings → Name & fitting** or **Island settings → Name & fitting**. Existing project names are preserved. The internal/save-file term for either kind is still `run`.
+
+**Room settings** opens the room editor directly. Its **Walls & islands in this room** list shows the complete room organization; click an item to open its elevation, or add another wall/island there. Use **Room → New room** to add another room. Set room width, depth and default ceiling below that list. Enter the selected **Wall length** or **Island length** and **Ceiling height** above the elevation. A local 8-foot ceiling leaves other walls unchanged. Walls remain independent elevations; this does not automatically connect corners.
+
+Plans and Shopping let you choose the whole project, one room, one named wall/island or one cabinet. Choosing Kitchen includes all its walls and islands. Choosing Sink wall includes only that wall.
 
 Click **Add cabinet**, or click an empty area in the elevation. Choose an illustrated item under Cabinets, Appliances or Bookcase / space, enter its width, and add it. The fitting equation explains the right-end allowance; Change fitting allowance returns to the wall settings. Fill this space uses the maximum available width, not a standard cabinet size. You can edit the width first. A partial fill leaves the rest clickable. The target is the opening you selected; an invalid or stale target never redirects the cabinet into a different gap. Upper empty areas offer upper cabinets. Island faces use their own row.
 

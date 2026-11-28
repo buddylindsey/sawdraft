@@ -237,7 +237,7 @@ impl DesignerApp {
                 changed |= self.edit_length(
                     ui,
                     "layout.builtin.offset",
-                    "Run position",
+                    "Position on wall / island",
                     &mut item.offset,
                 );
                 changed |=

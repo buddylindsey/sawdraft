@@ -312,3 +312,43 @@ Rerun after `cargo build --locked --example layout_visual_audit`:
 xvfb-run -a -s '-screen 0 1600x1000x24' env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 target/debug/examples/layout_visual_audit 1600 1000 output/ui/drawer-rails/1600 drawer-rails
 xvfb-run -a -s '-screen 0 1000x700x24' env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 target/debug/examples/layout_visual_audit 1000 700 output/ui/drawer-rails/1000 drawer-rails
 ```
+
+
+## Rooms, walls and islands (TICKET-034, 2026-11-27)
+
+The everyday hierarchy is Room → named Wall or Island. The underlying Run model,
+portable schemas and existing saved names/geometry are retained. New areas receive
+distinct numbered names; navigation shows area kinds and room counts. Room settings
+opens directly, lists that room's walls/islands before measurements, and offers
+contextual creation. Wall/island length, settings, fit and report-scope captions use
+the same vocabulary. Empty rooms offer both creation choices. This is organization
+of independent elevations, not connected-corner or horseshoe construction support.
+
+Added actual-input tests in `tests/usability_cleanup_ui.rs`: create two additional
+walls plus an island in one room, preserve the original wall and other room,
+rename areas, navigate from the room's list, create the first wall in an empty
+room, switch rooms without carrying the wrong wall, choose a room-wide shopping
+scope, and round-trip the saved project. Navigation compares complete accepted
+projects including revision. A narrow-window regression checks that a long area
+name cannot wrap the navigation/creation/settings controls onto another row.
+
+Native `layout_visual_audit` mode **rooms** exercises the actual application at
+1600×1000 and 1000×700, with two rooms, two kitchen walls, an island and an initially
+empty Library. Thirteen captures per size cover room/area menus, island settings,
+room organization, long names, empty-room guidance, first-wall creation/Undo and
+room-wide Shopping. Captures and matching projects are in `/tmp/sawdraft-rooms-1600`
+and `/tmp/sawdraft-rooms-1000` for this session. Native inspection caught and fixed
+an expanding long-name selector, a redundant room-settings menu and old Run wording
+in the empty-room prompts. Full selected names remain available on hover.
+
+Reproduce after building the example:
+
+```sh
+xvfb-run -a -s '-screen 0 1600x1000x24' env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1   target/debug/examples/layout_visual_audit 1600 1000 output/ui/rooms/1600 rooms
+```
+
+Repeat at 1000×700. No PDF, purchasing arithmetic, construction rule or schema was
+changed by this UI pass. Physical room coordinates and corner fitting still require
+the existing explicit planning controls; the new labels do not position walls.
+
+Final `make verify` passed: **359 all-feature tests, 245 headless tests**, formatting, strict all-target/all-feature Clippy and release build. The rebuilt release also passed an actual native launch/elevation snapshot at 1000×700. The coordinator reviewed the focused UI/wording diff; no domain/schema migration or separate architecture review was needed.

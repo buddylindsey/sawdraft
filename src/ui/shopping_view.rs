@@ -127,7 +127,7 @@ impl DesignerApp {
                 let label = match self.scope_kind() {
                     "project" => "Whole project",
                     "room" => "Room",
-                    "run" => "Run",
+                    "run" => "Wall / island",
                     "cabinet" => "Cabinet",
                     _ => "Built-in",
                 };
@@ -144,7 +144,7 @@ impl DesignerApp {
                 let label = match self.scope_kind() {
                     "project" => "Whole project",
                     "room" => "Room",
-                    "run" => "Run",
+                    "run" => "Wall / island",
                     "cabinet" => "Cabinet",
                     _ => "Built-in",
                 };

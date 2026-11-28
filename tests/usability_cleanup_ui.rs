@@ -79,6 +79,16 @@ fn click(ctx: &egui::Context, a: &mut DesignerApp, size: Vec2, key: &str) {
                 && !key.ends_with(".inherit")
             || key.starts_with("wall.")
             || key.starts_with("run.")
+            || key.starts_with("room.area.")
+            || matches!(
+                key,
+                "room.name"
+                    | "room.width"
+                    | "room.depth"
+                    | "room.ceiling"
+                    | "room.add_wall"
+                    | "room.add_island"
+            )
             || key.starts_with("sink.")
             || key.starts_with("front.")
             || key.starts_with("section.")
@@ -280,17 +290,16 @@ fn room_creation_and_fitting_settings_have_named_visible_routes() {
     let ctx = egui::Context::default();
     let mut a = app();
     settle(&ctx, &mut a, size);
-    click(&ctx, &mut a, size, "setup.room");
+    click(&ctx, &mut a, size, "design.room");
     click(&ctx, &mut a, size, "space.add_room");
     assert_eq!(a.session.project().rooms.len(), 2);
     let text = settle(&ctx, &mut a, size);
     assert!(
-        text.contains("Room setup")
+        text.contains("Room settings")
             && !text.contains("in Layout")
             && !text.contains("Source specification")
     );
-    click(&ctx, &mut a, size, "setup.room");
-    click(&ctx, &mut a, size, "space.add_run");
+    click(&ctx, &mut a, size, "space.add_wall_direct");
     edit(&ctx, &mut a, size, "design.run_length", "120");
     click(&ctx, &mut a, size, "design.add");
     click(&ctx, &mut a, size, "insert.edit_fitting");
@@ -841,4 +850,107 @@ fn new_drawer_can_select_side_mount_and_return_to_default_without_undermount_ope
         a.session.project().cabinet(&id).unwrap().2.sections[0].fronts[0].slide_id,
         None
     );
+}
+
+#[test]
+fn room_navigation_exposes_multiple_walls_and_an_island_without_changing_source() {
+    for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
+        let ctx = egui::Context::default();
+        let mut a = app();
+        let room_id = a.session.project().rooms[0].id.clone();
+        let original_wall = a.session.project().rooms[0].runs[0].clone();
+        settle(&ctx, &mut a, size);
+        click(&ctx, &mut a, size, "space.add_wall_direct");
+        click(&ctx, &mut a, size, "space.add_wall_direct");
+        click(&ctx, &mut a, size, "space.add_island_direct");
+        let room = &a.session.project().rooms[0];
+        assert_eq!(room.runs.len(), 4);
+        assert_eq!(room.runs[0], original_wall);
+        assert_eq!(room.runs[1].name, "Wall 1");
+        assert_eq!(room.runs[2].name, "Wall 2");
+        assert_eq!(room.runs[3].name, "Island 1");
+        assert_eq!(room.runs[3].kind, RunKind::Island);
+        let text = settle(&ctx, &mut a, size);
+        assert!(text.contains("Island length") && text.contains("Island settings"));
+        edit(&ctx, &mut a, size, "run.name", "Work island");
+        let before = a.session.project().clone();
+        click(&ctx, &mut a, size, "design.room");
+        assert!(settle(&ctx, &mut a, size).contains("3 walls · 1 island"));
+        click(&ctx, &mut a, size, &format!("room.{room_id}"));
+        click(&ctx, &mut a, size, "setup.room");
+        let text = settle(&ctx, &mut a, size);
+        assert!(text.contains("Walls & islands in this room"));
+        assert!(text.contains("Work island"));
+        click(&ctx, &mut a, size, "room.area.wall");
+        assert_eq!(a.run_id, "wall");
+        assert_eq!(a.room_id, room_id);
+        assert_eq!(a.session.project(), &before);
+        let reopened =
+            sawdraft::persistence::parse_project(&serde_json::to_string(&before).unwrap()).unwrap();
+        assert_eq!(reopened, before);
+    }
+}
+
+#[test]
+fn an_empty_room_can_add_its_first_wall_and_room_switching_keeps_areas_in_their_room() {
+    let size = Vec2::new(1000., 700.);
+    let ctx = egui::Context::default();
+    let mut a = app();
+    let first_room = a.session.project().rooms[0].clone();
+    settle(&ctx, &mut a, size);
+    click(&ctx, &mut a, size, "design.room");
+    click(&ctx, &mut a, size, "space.add_room");
+    edit(&ctx, &mut a, size, "room.name", "Library");
+    assert!(settle(&ctx, &mut a, size).contains("Add a wall or island"));
+    click(&ctx, &mut a, size, "room.add_wall");
+    let library_id = a.room_id.clone();
+    assert_eq!(a.session.project().rooms[0], first_room);
+    assert_eq!(a.session.project().rooms[1].runs[0].name, "Wall 1");
+    let library_wall = a.run_id.clone();
+    let before = a.session.project().clone();
+    click(&ctx, &mut a, size, "design.room");
+    click(&ctx, &mut a, size, &format!("room.{}", first_room.id));
+    assert_eq!(a.run_id, "wall");
+    click(&ctx, &mut a, size, "design.room");
+    click(&ctx, &mut a, size, &format!("room.{library_id}"));
+    assert_eq!(a.run_id, library_wall);
+    click(&ctx, &mut a, size, "destination.Shopping");
+    click(&ctx, &mut a, size, "scope.selector");
+    click(&ctx, &mut a, size, &format!("target.room.{library_id}"));
+    let text = settle(&ctx, &mut a, size);
+    assert!(text.contains("Library") && text.contains("Room"));
+    assert_eq!(a.session.project(), &before);
+}
+
+#[test]
+fn long_area_names_keep_room_navigation_and_creation_actions_on_one_row() {
+    let size = Vec2::new(1000., 700.);
+    let ctx = egui::Context::default();
+    let mut a = app();
+    settle(&ctx, &mut a, size);
+    click(&ctx, &mut a, size, "space.menu");
+    click(&ctx, &mut a, size, "space.run_details");
+    edit(
+        &ctx,
+        &mut a,
+        size,
+        "run.name",
+        "Range wall with a deliberately long descriptive name",
+    );
+    let before = a.session.project().clone();
+    settle(&ctx, &mut a, size);
+    let y = a.widget_rects["design.room"].center().y;
+    for key in [
+        "design.run",
+        "space.add_wall_direct",
+        "space.add_island_direct",
+        "setup.room",
+        "setup.materials",
+    ] {
+        assert!(
+            (a.widget_rects[key].center().y - y).abs() < 3.,
+            "{key} wrapped below room navigation"
+        );
+    }
+    assert_eq!(a.session.project(), &before);
 }

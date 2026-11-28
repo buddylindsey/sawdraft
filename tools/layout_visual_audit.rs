@@ -152,6 +152,42 @@ fn app(name: &str) -> DesignerApp {
         }
         p.rooms[0].runs = vec![run];
         p
+    } else if name == "rooms" {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = defaults::empty_project();
+        p.name = "House of cabinets".into();
+        p.rooms[0].id = "kitchen".into();
+        p.rooms[0].width = Length::whole(360);
+        p.rooms[0].depth = Length::whole(300);
+        for (id, name, kind, y) in [
+            ("wall", "Sink wall", RunKind::Wall, 12),
+            (
+                "range-wall",
+                "Range wall with a deliberately long descriptive name",
+                RunKind::Wall,
+                96,
+            ),
+            ("island", "Kitchen island", RunKind::Island, 180),
+        ] {
+            let mut r = Run::new(name, kind);
+            r.id = id.into();
+            r.length = Length::whole(120);
+            r.y = Length::whole(y);
+            for index in 0..3 {
+                let mut c = Cabinet::preset(
+                    CabinetKind::Base,
+                    &format!("{} cabinet {}", name, index + 1),
+                );
+                c.width = Length::whole(30);
+                c.offset = Length::whole(index * 30);
+                r.cabinets.push(c);
+            }
+            p.rooms[0].runs.push(r);
+        }
+        let mut library = Room::new("Library");
+        library.id = "library".into();
+        p.rooms.push(library);
+        p
     } else if name == "cleanup" {
         let mut p = sawdraft::defaults::empty_project();
         p.name = "My cabinets".into();
@@ -553,6 +589,12 @@ impl eframe::App for Audit {
                     "crown.",
                     "wall.",
                     "run.",
+                    "room.area.",
+                    "room.add_",
+                    "room.name",
+                    "room.width",
+                    "room.depth",
+                    "room.ceiling",
                     "front.",
                     "section.",
                     "sink.",
@@ -581,6 +623,12 @@ impl eframe::App for Audit {
                             "construction.",
                             "wall.",
                             "run.",
+                            "room.area.",
+                            "room.add_",
+                            "room.name",
+                            "room.width",
+                            "room.depth",
+                            "room.ceiling",
                             "front.",
                             "section.",
                             "sink.",
@@ -972,7 +1020,6 @@ fn main() -> eframe::Result {
             shot("cleanup-overview"),
             click("setup.room"),
             shot("cleanup-room-menu"),
-            click("space.room_details"),
             shot("cleanup-room"),
             click("details.close"),
             click("design.add"),
@@ -1107,6 +1154,43 @@ fn main() -> eframe::Result {
             click("front.rail-front-0.rail_width.auto"),
             Step::Edit("front.rail-front-0.height".into(), "8".into()),
             shot("drawer-rails-taller"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "rooms") {
+        steps = vec![
+            Step::Load("rooms"),
+            shot("rooms-overview"),
+            click("design.room"),
+            shot("rooms-menu"),
+            click("room.kitchen"),
+            click("design.run"),
+            shot("walls-menu"),
+            click("run.island"),
+            shot("island-view"),
+            click("space.menu"),
+            click("space.run_details"),
+            shot("island-settings"),
+            click("setup.room"),
+            shot("room-organization"),
+            click("room.area.range-wall"),
+            shot("long-wall-name"),
+            click("design.room"),
+            click("room.library"),
+            shot("empty-room"),
+            click("setup.room"),
+            shot("empty-room-organization"),
+            click("room.add_wall"),
+            shot("library-first-wall"),
+            click("undo"),
+            shot("library-wall-undo"),
+            click("design.room"),
+            click("room.kitchen"),
+            click("destination.Shopping"),
+            click("scope.selector"),
+            shot("room-shopping-menu"),
+            click("target.room.kitchen"),
+            shot("room-shopping"),
         ]
         .into();
     }

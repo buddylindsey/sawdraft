@@ -16,7 +16,7 @@ pub(super) struct ApplianceDraft {
 impl DesignerApp {
     pub(super) fn begin_appliance(&mut self, project: &Project, kind: ApplianceKind) {
         let Some((_, run)) = layout::run(project, &self.run_id) else {
-            self.status = "Add a measured run first.".into();
+            self.status = "Add a wall or island first.".into();
             return;
         };
         let cabinet = run.cabinets.iter().find(|c| c.id == self.selected);
@@ -119,7 +119,7 @@ impl DesignerApp {
                 self.length(ui, "appliance.width", "Opening width", &mut o.width);
                 self.length(ui, "appliance.height", "Opening height", &mut o.height);
                 self.length(ui, "appliance.depth", "Opening depth", &mut o.depth);
-                self.length(ui, "appliance.offset", "From run start", &mut o.offset);
+                self.length(ui, "appliance.offset", "From wall / island start", &mut o.offset);
                 self.length(ui, "appliance.bottom", "Bottom above floor", &mut o.mount_height);
                 ui.small("Editable planning sizes. Enter your appliance model and installation clearances in Details before building.");
                 if o.kind == ApplianceKind::Cooktop {

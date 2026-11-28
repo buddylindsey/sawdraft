@@ -125,10 +125,33 @@ impl DesignerApp {
         let Some(room) = project.rooms.iter_mut().find(|r| r.id == self.selected) else {
             return false;
         };
-        ui.heading("Room setup");
+        ui.heading("Room settings");
+        ui.small("Design each wall or island separately. Choose Room in Plans or Shopping to combine them.");
         ui.label("Room name");
         let r = ui.text_edit_singleline(&mut room.name);
         self.remember("room.name", &r);
+        ui.heading("Walls & islands in this room");
+        ui.small(navigation::room_areas(room));
+        if room.runs.is_empty() {
+            ui.label("Add a wall or island to start designing this room.");
+        }
+        for run in &room.runs {
+            let label = format!("{} · {}", navigation::area_kind(run.kind), run.name);
+            if self.button(ui, &format!("room.area.{}", run.id), &label) {
+                self.select(run.id.clone());
+                self.workspace = Workspace::Elevation;
+                self.show_details = Some(false);
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            if self.button(ui, "room.add_wall", "+ Add wall") {
+                self.status = "add-run-request".into();
+            }
+            if self.button(ui, "room.add_island", "+ Add island") {
+                self.status = "add-island-request".into();
+            }
+        });
+        ui.separator();
         self.length(ui, "room.width", "Room width", &mut room.width);
         self.length(ui, "room.depth", "Room depth", &mut room.depth);
         self.length(
@@ -139,7 +162,9 @@ impl DesignerApp {
         );
         ui.small("Measure your room first. You can set a different ceiling height for each wall above the elevation.");
         ui.separator();
-        ui.label("Add doors, windows and appliances on the elevation with Add opening.");
+        ui.label(
+            "Add doors, windows and appliances to the selected wall or island with Add opening.",
+        );
         if !room.obstacles.is_empty() {
             ui.collapsing("Existing room site records", |ui| {
                 ui.small("Older projects can contain site records positioned in room coordinates.");

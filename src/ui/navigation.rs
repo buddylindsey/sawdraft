@@ -39,7 +39,8 @@ impl DesignerApp {
                         self.remember(format!("target.room.{}", room.id), &response);
                         for run in &room.runs {
                             let run_id = run.id.clone();
-                            let label = format!("Run · {} / {}", room.name, run.name);
+                            let label =
+                                format!("{} · {} / {}", area_kind(run.kind), room.name, run.name);
                             let response = ui.selectable_value(&mut selected, run_id, label);
                             self.remember(format!("target.run.{}", run.id), &response);
                             for cabinet in &run.cabinets {
@@ -94,7 +95,7 @@ impl DesignerApp {
             self.output_target = selected;
         }
         if target_label.starts_with("Target no longer exists") {
-            ui.colored_label(Color32::from_rgb(160, 70, 30), "This saved target no longer exists. Choose a valid project, room, run, cabinet or built-in above.");
+            ui.colored_label(Color32::from_rgb(160, 70, 30), "This saved target no longer exists. Choose a valid project, room, wall, island, cabinet or built-in above.");
         }
     }
 
@@ -385,22 +386,23 @@ impl DesignerApp {
         }
         let Some((_, run)) = crate::layout::run(p, &self.run_id) else {
             ui.horizontal_wrapped(|ui| {
-                ui.label("Next: enter your room measurements in Details, then add a run.");
+                ui.label("This room is empty. Add a wall or island to start designing.");
                 if self.button(ui, "guide.details", "Room measurements") {
                     self.show_details = Some(true);
                     self.selected = self.room_id.clone();
                 }
-                if self.button(ui, "guide.run", "Add straight run") {
+                if self.button(ui, "guide.run", "+ Add wall") {
                     self.add_run(p, RunKind::Wall);
+                }
+                if self.button(ui, "guide.island", "+ Add island") {
+                    self.add_run(p, RunKind::Island);
                 }
             });
             return;
         };
         let empty = run.cabinets.is_empty() && run.appliance_openings.is_empty();
         if empty {
-            ui.label(
-                "Choose a cabinet for this run with Add, or click an empty area in the elevation.",
-            );
+            ui.label("Choose Add cabinet, or click an empty area in this elevation.");
         } else if run.cabinets.is_empty() {
             ui.label(
                 "Choose a cabinet for an open area with Add, or click that area in the elevation.",
@@ -584,4 +586,24 @@ pub(super) fn issue_action(issue: &Issue) -> &'static str {
     } else {
         "Review this build detail"
     }
+}
+
+/// Everyday labels; portable files and project operations retain their run identities.
+pub(super) fn area_kind(kind: RunKind) -> &'static str {
+    match kind {
+        RunKind::Wall => "Wall",
+        RunKind::Island => "Island",
+    }
+}
+
+pub(super) fn room_areas(room: &Room) -> String {
+    let walls = room.runs.iter().filter(|r| r.kind == RunKind::Wall).count();
+    let islands = room.runs.len() - walls;
+    format!(
+        "{} wall{} · {} island{}",
+        walls,
+        if walls == 1 { "" } else { "s" },
+        islands,
+        if islands == 1 { "" } else { "s" }
+    )
 }

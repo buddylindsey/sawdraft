@@ -742,7 +742,7 @@ impl DesignerApp {
                             ui.separator();
                             ui.strong("Add to this room");
                             ui.horizontal(|ui| {
-                                if self.button(ui, "add_run", "+ Straight run") {
+                                if self.button(ui, "add_run", "+ Add wall") {
                                     self.add_run(&mut draft, RunKind::Wall);
                                 }
                                 if self.button(ui, "add_island", "+ Island") {
@@ -986,14 +986,15 @@ impl DesignerApp {
             .position(|r| r.id == self.room_id)
             .unwrap_or(0);
         let room = &mut project.rooms[idx];
-        let run = Run::new(
-            if kind == RunKind::Island {
-                "Island"
-            } else {
-                "Straight run"
-            },
-            kind,
-        );
+        let mut number = 1;
+        let name = loop {
+            let name = format!("{} {number}", navigation::area_kind(kind));
+            if !room.runs.iter().any(|run| run.name == name) {
+                break name;
+            }
+            number += 1;
+        };
+        let run = Run::new(&name, kind);
         self.run_id = run.id.clone();
         self.zoom = 1.;
         self.pan = Vec2::ZERO;
@@ -1293,11 +1294,25 @@ impl DesignerApp {
                 .find(|run| run.id == self.selected)
                 .map(|run| (ceiling, run))
         }) {
-            ui.heading("Wall settings");
-            ui.label("Wall name");
+            let island = run.kind == RunKind::Island;
+            ui.heading(if island {
+                "Island settings"
+            } else {
+                "Wall settings"
+            });
+            ui.label(if island { "Island name" } else { "Wall name" });
             let name = ui.text_edit_singleline(&mut run.name);
             self.remember("run.name", &name);
-            self.length(ui, "run.length", "Measured wall length", &mut run.length);
+            self.length(
+                ui,
+                "run.length",
+                if island {
+                    "Island length"
+                } else {
+                    "Measured wall length"
+                },
+                &mut run.length,
+            );
             let fitting=egui::CollapsingHeader::new("Width & fitting space").default_open(true).show(ui,|ui| {
             self.length(ui, "run.filler_left", "Left filler", &mut run.filler_left);
             self.length(
@@ -1374,7 +1389,7 @@ impl DesignerApp {
             }
             });
             self.remember("wall.upper_construction",&sizing.header_response);
-            ui.small("Automatic sizing treats a stacked column as one envelope. Manual cabinet height edits require switching this run to manual.");
+            ui.small("Automatic sizing treats a stacked column as one envelope. Manual cabinet height edits require switching this wall or island to manual.");
             });
             self.remember("wall.heights", &heights.header_response);
             let bases=ui.collapsing("Default kick plates",|ui| {
@@ -1419,7 +1434,7 @@ impl DesignerApp {
                 self.status=match result{Ok(())=>if splitting{"Upper columns split. Shelves stay in their correct box; a shelf at the split becomes the new box boundary."}else{"Upper columns follow the available envelope; stack height shares and local shelf positions are preserved."}.into(),Err(e)=>e};
                 self.buffers.clear();
             }
-            if self.button(ui, "run.fit", "Preview fit to run") {
+            if self.button(ui, "run.fit", "Preview cabinet fit") {
                 match fit_run(project, &self.run_id) {
                     Ok(p) => self.proposal(p, true),
                     Err(e) => self.status = e,
@@ -1992,7 +2007,7 @@ impl DesignerApp {
                     }
                     for ((rank,id,message),members) in grouped{
                         let count=members.len();
-                        let name=preview.project().cabinet(&id).map(|(_,_,c)|c.name.clone()).or_else(||preview.project().rooms.iter().flat_map(|r|&r.runs).flat_map(|r|r.built_ins.iter().map(|g|(&g.id,&g.name)).chain(r.appliance_openings.iter().map(|o|(&o.id,&o.name)))).find(|(key,_)|**key==id).map(|(_,name)|name.clone())).unwrap_or_else(||"Project / run".into());
+                        let name=preview.project().cabinet(&id).map(|(_,_,c)|c.name.clone()).or_else(||preview.project().rooms.iter().flat_map(|r|&r.runs).flat_map(|r|r.built_ins.iter().map(|g|(&g.id,&g.name)).chain(r.appliance_openings.iter().map(|o|(&o.id,&o.name)))).find(|(key,_)|**key==id).map(|(_,name)|name.clone())).unwrap_or_else(||"Project / wall / island".into());
                         ui.label(format!("{} · {name}: {message}{}",match rank{0=>"Fix",1=>"Verify",_=>"Note"},if count>1{format!(" ({count} occurrences)")}else{String::new()}));
                         if count>1 {egui::CollapsingHeader::new("Affected drawers / parts").id_salt((&id,&message)).show(ui,|ui|{
                             for item in &members {

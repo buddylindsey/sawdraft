@@ -106,7 +106,7 @@ impl InsertDraft {
 impl DesignerApp {
     pub(super) fn begin_add(&mut self, project: &Project) {
         let Some((room, run)) = crate::layout::run(project, &self.run_id) else {
-            self.status = "Add a measured run before adding cabinets.".into();
+            self.status = "Add a wall or island before adding cabinets.".into();
             return;
         };
         let z = if self.layout_band_upper {
@@ -734,7 +734,7 @@ impl DesignerApp {
             return Some(Err("Choose a base cabinet for this bookcase.".into()));
         }
         let Some((_, run)) = crate::layout::run(project, &draft.target.run_id) else {
-            return Some(Err("Selected run no longer exists.".into()));
+            return Some(Err("Selected wall or island no longer exists.".into()));
         };
         if let Some(base) = draft
             .bookcase_base
@@ -886,7 +886,7 @@ impl DesignerApp {
                 self.length(
                     ui,
                     "insert.offset",
-                    "Position from run start",
+                    "Position from wall / island start",
                     &mut c.offset,
                 );
                 crate::planning::sync_sink_positions(c, &before);
@@ -946,7 +946,7 @@ impl DesignerApp {
                 self.length(
                     ui,
                     "insert.offset",
-                    "Position from run start",
+                    "Position from wall / island start",
                     &mut o.offset,
                 );
                 if !o.reserved_space {

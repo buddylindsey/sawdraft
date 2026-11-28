@@ -23,7 +23,7 @@ Green communicates action/selection. Construction readiness uses the existing ex
 
 ## Hierarchy and density
 
-Design gives most space to the elevation. Keep room/run, run length, ceiling and Add actions above it. Use prominent bold titles and dimensions, ordinary readable labels, and smaller muted helper text. Primary actions and tabs have generous click targets; secondary settings belong in the contextual editor or a disclosure.
+Design gives most space to the elevation. Keep the labeled Room → Wall/Island navigation, contextual wall/island length, ceiling and Add actions above it. Use prominent bold titles and dimensions, ordinary readable labels, and smaller muted helper text. Primary actions and tabs have generous click targets; secondary settings belong in the contextual editor or a disclosure.
 
 The inspector shows a cabinet preview beside its main measurements, then fronts and optional detail disclosures. Keep Duplicate/Delete visible at its bottom. Use the same control shapes, typography and color roles for windows, appliances and future objects.
 
@@ -86,3 +86,8 @@ The insertion chooser groups small illustrative wood/appliance tiles under Cabin
 
 
 Deeper editors follow the same compact inspector in Design and all-side inspection. Keep fixed whole-cabinet Duplicate/Delete actions, a clear Back to task path and named part references/materials. Wall fit is a short band/free-width summary with Fitting settings; the former gap-management form is retired. Group wall settings by measurement purpose. Custom fronts/shelves use type/position headings and readable Remove actions, with explicit measurement datums. Use object and material names in selected controls; a single available construction method is a label, with Customize construction available. Keep source JSON in explicit Advanced tools and label global checks as project-wide. Small appliance labels truncate on one line rather than splitting words into fragments.
+
+
+## Room organization
+
+Use Room for the physical room and Wall/Island for its independently edited elevations. Show the area kind beside its name, keep direct + Wall/+ Island actions visible, and list the room's areas together before its measurements in Room settings. Retain full names on hover when a selected label is shortened. Report scope uses the same everyday labels; internal Run IDs and saved names are preserved.

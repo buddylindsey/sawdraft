@@ -2311,3 +2311,37 @@ and inspection fixes through `fab8de0`. Final `make verify`: 356 all-feature tes
 screens at both supported sizes, final release launch, and rendered PDF packets
 inspected. Independent Standards and Spec reviews have no remaining actionable
 findings. Evidence and physical/provisional limits: docs/CONSTRUCTION_QA.md.
+
+
+---
+
+## TICKET-034: Make rooms, walls and islands understandable in everyday navigation
+
+**Status:** done
+**Created:** 2026-11-27
+
+A room can contain several straight walls and an island, but unnamed dropdowns
+and the term Run obscure that relationship. Make the everyday hierarchy explicit:
+Room → named Wall or Island. Expose direct wall/island creation, list a room's
+walls/islands together in Room settings, and give new areas distinct numbered
+names. Contextual length/settings and report-scope labels must distinguish walls
+and islands. Preserve existing saved names, IDs, geometry, selection semantics,
+project operations and schemas. Run remains the internal/file term. This does
+not connect corners or create a horseshoe layout tool.
+
+Verify actual input for multiple walls plus an island, room switching, area-list
+navigation, naming/rename and save/reopen; navigation must not mutate geometry or
+revision. Inspect native layouts at both supported window sizes, including long
+names, empty rooms, island settings and room-wide report selection. Run appropriate
+regression/lint checks and record actual evidence before done.
+
+
+**Completion (2026-11-27):** Added explicit Room → Wall/Island navigation,
+room-level area counts/list, direct creation and room settings, distinct new names,
+contextual settings/fit/scope vocabulary and clearer empty-room guidance. Existing
+names, IDs, geometry and portable contracts stay intact. Actual-input tests cover
+multiple walls plus island, empty-room creation, room switching, source-preserving
+navigation, rename/save/reopen and long-name layout. Final `make verify` passed
+359 all-feature and 245 headless tests, formatting, strict lint and release build;
+13 native states per supported window size and final release launch were checked.
+Evidence: docs/SIMPLE_DESIGN_QA.md, Rooms, walls and islands.
