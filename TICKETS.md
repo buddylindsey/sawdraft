@@ -2222,7 +2222,7 @@ commands: docs/SIMPLE_DESIGN_QA.md. Remaining joinery decisions are unchanged.
 
 ## TICKET-033: Consolidate and implement the approved DIY construction standard
 
-**Status:** in-progress
+**Status:** done
 **Created:** 2026-11-27
 
 ### Problem and outcome
@@ -2297,3 +2297,17 @@ undo/save/reopen, invalid fit atomicity and started-stock impacts. Inspect nativ
 Design/Plans/Shopping at 1600x1000 and 1000x700 plus affected rendered PDF pages.
 Run full GUI/headless regression, formatting, strict lint, release/native smoke;
 complete independent Standards and Spec review and resolve findings before done.
+
+
+**Completion (2026-11-27):** Implemented the explicit DIY recipe, measured-stock
+Blum F and provisional side-mount selection, captured backs/rear mounting rails,
+walnut floating Shaker fronts and milled pull spacers. New projects opt in;
+legacy recipes, catalogs, prices and physical history remain intact until an
+explicit preview/apply upgrade. Shopping/Plans/PDF/CSV share calculated dimensions
+and named unresolved fastener requirements. Consolidated construction/format/user
+guidance and added a current generated example. Implementation `07ea821`, review
+and inspection fixes through `fab8de0`. Final `make verify`: 356 all-feature tests,
+245 headless tests, strict lint, formatting and release build passed; actual native
+screens at both supported sizes, final release launch, and rendered PDF packets
+inspected. Independent Standards and Spec reviews have no remaining actionable
+findings. Evidence and physical/provisional limits: docs/CONSTRUCTION_QA.md.

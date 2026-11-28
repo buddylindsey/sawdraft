@@ -6,7 +6,7 @@ TICKET-033 implements the construction decisions consolidated in [CONSTRUCTION.m
 
 `tests/construction_standard.rs` uses current defaults and independently worked dimensions: a 36-inch case with actual 3/4-inch sides has a 34 1/2-inch bottom; two 4-inch mounting rails sit behind the back. F drawer widths use 49 mm deduction, measured 19 mm walls fit, and 19.05 mm walls do not. A 6-inch drawer front has a 3 11/16-inch panel blank and 9.35 mm fitted spacer with the selected frame/panel/setback. Raw stock and finished thickness remain distinct. Side-mount outside width is opening minus 1 9/16 inches, without undermount machining.
 
-Session checks cover explicit adoption, catalog conflicts without overwritten prices/products, started-stock impacts, undo/redo, save/reopen, standalone export, prototype assembly rejection without mutation, and invalid saved finished thickness. Pull/knob selection determines two/one pending bolts, while an unselected handle invents no count. Modified F geometry does not inherit verified readiness.
+Session checks cover explicit adoption, catalog conflicts without overwritten prices/products, started-stock impacts, undo/redo, save/reopen, standalone export, prototype assembly rejection without mutation, invalid saved finished thickness, exact drawer-front identities when IDs share prefixes, and rejection of back grooves outside rear-brace stock. The exact 3 3/4 + 1/4 = 4-inch groove boundary remains valid. Pull/knob selection determines two/one pending bolts, while an unselected handle invents no count. Modified F geometry does not inherit verified readiness.
 
 Historical numerical test fixtures explicitly use `legacy_project`/`legacy_demo_project`, retaining their original expected dimensions. Current beginner workflow tests and the new construction tests use current defaults. Actual-input UI tests cover slide switching and upgrade Preview/Cancel/Apply/Undo at both supported sizes.
 
@@ -31,4 +31,18 @@ These are software checks, not a physical cabinet build. Pull-bolt-only front at
 
 ## Automated verification
 
-Final checks passed: 355 all-feature tests, 244 headless tests, `cargo fmt --all -- --check`, strict all-target/all-feature Clippy, and optimized all-feature release build. The independent Standards/Spec review result is recorded with the ticket completion after review.
+Final checks passed: 356 all-feature tests, 245 headless tests, `cargo fmt --all -- --check`, strict all-target/all-feature Clippy, and optimized all-feature release build. The independent Standards/Spec review result is recorded with the ticket completion after review.
+
+
+## Standards
+
+Independent review against `ae2647c3de07b75825b8cd686b74408ec4d549f2` found one concrete side-mount explanation mismatch; corrected in `0db8696`. Focused follow-ups through `fab8de0` report **no unresolved actionable Standards findings**. Advisory ownership points were recorded: pending-fastener classification shares one prose constant, and explicit adoption reuses the existing application remapper rather than duplicating import compatibility logic. These are bounded maintainability observations, not correctness or documented-standard failures.
+
+## Spec
+
+Independent review of TICKET-032/033 found an invalid customized back-groove extent could be released. `dbc2e4e` validates the complete groove and prevents overlapping flat top braces; its independent focused regression passed. Follow-up `60ca918` prevents similarly named door IDs from receiving the drawer prototype restriction; its independent regression also passed. **No remaining actionable Spec findings or confirmed scope creep.**
+
+The coordinator also verified the upper-top pocket joint appears in calculated machining (`4878d46`). Physical prototype/site/product limitations remain explicit and are not treated as completed construction tests.
+
+
+Final packet follow-up `fab8de0` replaces zero-valued undermount fields in side-mount summaries and includes front-scoped prototype/backing checks on the cabinet's own checklist. Both independent reviewers found no concrete issue in that follow-up. Exported the final reviewed release for both F and side-mount fixtures and inspected rendered summary/checklist/upper-joint pages under `/tmp/sawdraft-build-packet-final` and `/tmp/sawdraft-side-packet-final`. Final `make verify` passed with 356 all-feature and 245 headless tests, strict lint, formatting and release build; the rebuilt release also passed native elevation launch/snapshot. No physical prototype was represented as complete.

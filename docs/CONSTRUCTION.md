@@ -38,6 +38,26 @@ Legacy [Blum TANDEM 563H5330B brochure v15](https://d2.blum.com/services/BEC003/
 
 Prototype attachment is pull bolts alone through drawer box, fitted walnut spacer and recessed plywood center into handle; no separate frame screws. Spacer is a real part filling measured gap; plane finished thickness to fit and retain raw-stock thickness. Bolt allowance is named but unresolved: two per pull, one per knob; actual product, hole spacing, thread and length unknown. No grade, length or drilling pattern is inferred. Bench-test retention/alignment before approving installation. Cuttable front stock cannot be marked installation assembled. Glue, stock-appropriate pocket screws, drawer brad nails and visible-pocket plugs are separate named checklist consumables without invented counts/spacing.
 
+## Worked measurements
+
+These examples use zero case insets and no blank-edge allowance. Changing actual
+stock thickness changes the coordinated sizes; nominal labels are not inputs.
+
+| Example | Independent result |
+| --- | --- |
+| 36-inch base, 30 1/2-inch case height, actual 3/4-inch sides, 24-inch depth to frame front | Side panels 23 1/4 × 30 1/2; bottom 34 1/2 × 23 1/4, flush underneath |
+| Same base, 1/4-inch back and 1/4-inch groove engagement | Back 35 × 29 1/2; width = 36 − 2×3/4 + 2×1/4; height = 30 1/2 − 2×3/4 + 2×1/4 |
+| Same base, rear setback 3/4 | Back occupies Y=3/4 to 1; vertical rails occupy Y=0 to 3/4, behind the back. The groove remains within the 4-inch rear top strip. |
+| 36-inch upper, 54-inch case height, 12-inch depth, actual 3/4 case/frame and 1/4 back | Top/bottom 34 1/2 × 11 1/4; back 35 × 53; two mounting rails 34 1/2 × 4 |
+| 33-inch clear drawer opening, F runner and actual 23/32-inch walls | Inside = 838.2 − 49 = 789.2 mm; outside = 789.2 + 2×18.25625 = 825.7125 mm |
+| 34 × 6-inch visible drawer front, 2 1/4-inch stiles, 1 1/2-inch rails, 3/8 tenons and 1/16 total fit | Floating panel blank 30 3/16 × 3 11/16. Panel origin is centered with 1/32 allowance at each edge. |
+| 3/4 frame, centered 1/4 panel, box front 3 mm behind front-frame rear plane | Fitted spacer thickness = (19.05 − 6.35)/2 + 3 = 9.35 mm; plane from 3/4 walnut. Bolts/drilling and attachment stability still need a physical prototype. |
+
+The approved base requires enough depth for two nonoverlapping 4-inch top strips.
+The complete rear groove must fit in its strip: rear setback plus actual back
+thickness cannot exceed 4 inches. Impossible customized geometry is an error and
+cannot release the affected case stock.
+
 ## Readiness and unresolved scope
 
 Readiness is per affected assembly. Missing price is purchasing-only; unresolved hardware/fit must not falsely certify its operation or block unrelated ready carcass stock. Keep exclusions and profile revisions in reports. Sink outside size is planning only; ready fit requires maker cabinet minimum, measured bowl envelope/drop, mounting clearance/source, support where needed and plumbing reserves. Outside-size fallback conflicts are provisional envelopes; explicit measured conflicts are errors. Apron fronts remain provisional without sink-specific rail detail. Supports gain no load rating from dimensions.
