@@ -232,6 +232,18 @@ physical-work impacts and undo/redo, retaining physical part keys.
 
 Project v10 and cabinet v7 schemas are frozen alongside v9/v6 and older schemas. Missing new recipe fields preserve legacy construction; newly created projects opt into DIY 2026. The profile, measured-thickness planning fields and hardware rules travel with standalone cabinet documents. Adoption is explicit and uses standard Session preview, apply, cancel and undo/redo. Existing material choices, prices, SKUs, physical part identities and recorded progress remain protected.
 
-Parts retain raw stock `thickness` and may have optional `finished_thickness` for planned milling. For DIY nominal 3/4 and 1/4 plywood, planning examples are 9.35 mm and 3 mm. Measure actual stock before joints or slide fit; raw buying/volume and finished planing volume use their respective thickness basis. Do not turn a nominal label into a measured value.
+Parts retain raw stock `thickness` and may have optional `finished_thickness` for planned milling. For example, a drawer-front spacer cut from 3/4-inch walnut is planed to 9.35 mm with a 3/4-inch frame, centered 1/4-inch panel and 3 mm box/front setback. These are spacer geometry and a slide setback, not plywood thicknesses. Measure actual stock before joints or slide fit; raw buying/volume and finished planing volume use their respective thickness basis. Do not turn a nominal label into a measured value.
 
 The pull-bolt-only front attachment is prototype status pending a physical test. Required bolt product/thread/length/hole spacing remain unknown; do not infer grade, length or drill pattern. Front stock may be cut while the app prevents this prototype from being marked installation-assembled. Unquantified glue, pocket screws, brad nails and visible-pocket plugs are named checklist consumables, not made-up package counts. Tall/bookcase/stacked/glass/crown joinery and site-specific mounting remain unresolved, without invented loads or certified hanging counts.
+
+
+`ConstructionProfile.recipe` is `legacy` (omitted by default) or `diy2026`.
+`panel_fit_clearance` is the total panel-blank allowance across each dimension;
+missing means zero for legacy. `pull_bolt_id` optionally references unresolved
+front-attachment hardware. `SlideRules.mount` defaults to `undermount`;
+`side_mount` uses `outside_width_deduction`, with optional `front_setback`.
+`Hardware.pull` can specify `fixing_count` (one or two), optional measured
+`hole_spacing`, and `bolt_hardware_id`. Missing product measurements stay unknown.
+`Part.finished_thickness` is optional and must be positive and no greater than
+raw `thickness` in saved physical-work snapshots. An absent value retains the
+legacy physical fingerprint; a present value participates in physical identity.

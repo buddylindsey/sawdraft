@@ -244,14 +244,17 @@ pub fn adopt(p: &Project, cabinet_id: &str) -> Result<Project, String> {
 
 /// Prototype attachment can be cut but cannot be recorded as approved installation.
 pub fn prototype_front_part(p: &Project, part: &Part) -> bool {
-    p.cabinet(&part.cabinet_id).is_some_and(|(_, _, c)| {
+    p.cabinet(&part.cabinet_id).is_some_and(|(_, run, c)| {
         p.profile(c)
             .is_some_and(|r| r.recipe == ConstructionRecipe::Diy2026)
             && part.role.starts_with("front-")
-            && c.sections
-                .iter()
-                .flat_map(|s| &s.fronts)
-                .any(|f| f.kind == FrontKind::Drawer && part.id.contains(&f.id))
+            && c.sections.iter().flat_map(|s| &s.fronts).any(|f| {
+                f.kind == FrontKind::Drawer
+                    && part.id.starts_with(&format!(
+                        "{}/",
+                        crate::bookcase::part_id(run, c, &format!("{}/front", f.id))
+                    ))
+            })
     })
 }
 

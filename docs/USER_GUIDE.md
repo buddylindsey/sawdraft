@@ -112,3 +112,25 @@ The project-name menu (beside SawDraft) contains **Project name & currency…** 
 Sink installation checks follow the current measurements and installation records. Changing relevant bowl, plumbing, support or cabinet-interior inputs clears affected checkboxes while retaining the entered facts. Check the updated instructions and deliberately check them again. Preview cabinet size for sinks remains a suggestion, with the same Apply/Cancel review and fit checks.
 
 If a review becomes outdated after the project or recorded work changes, Cancel it and generate a fresh review. Applying an outdated review is disabled; the accepted design and recorded work remain intact.
+
+
+## Approved DIY construction
+
+New projects use walnut Shaker fronts, pocket-screwed case/face-frame joints,
+measured nominal 3/4-inch case and drawer stock, captured backs, and 1/2-inch
+drawer bottoms. Measure plywood before final cuts: the default 23/32-inch planning
+thickness fits the selected Blum 563F drawer rules; exact 3/4-inch (19.05 mm) walls
+exceed that runner's 19 mm limit.
+
+An older saved cabinet retains its original recipe. Select a base, sink or upper,
+open **Construction & hardware**, and choose **Preview approved DIY build method**.
+Review changed parts and any started work, then Apply or Cancel. Undo restores the
+prior design. Existing catalog products and prices are retained.
+
+Select drawer slides in that panel or an individual drawer's details. The
+Accuride side-mount alternative resizes the box but remains provisional until its
+face-frame installation is specified. Drawer-front pull bolts alone are a
+prototype attachment: Plans includes a fitted spacer, and Shopping lists pending
+bolts separately. Choose the actual handle/bolts and physically test the attachment
+before building them all. See [Construction](CONSTRUCTION.md) for the full recipe
+and unresolved details.

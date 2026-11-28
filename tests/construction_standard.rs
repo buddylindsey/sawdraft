@@ -182,7 +182,18 @@ fn floating_panels_spacers_and_pending_bolts_have_coherent_raw_and_finished_size
         Front::new(FrontKind::DoorPair),
     ];
     c.sections[0].fronts[0].height = Some(n("6"));
+    c.sections[0].fronts[0].id = "shared".into();
+    c.sections[0].fronts[1].id = "shared-door".into();
     let mut s = Session::new(p);
+    let door = s
+        .design()
+        .parts
+        .iter()
+        .find(|p| p.id.contains("shared-door/") && p.role == "front-stile")
+        .unwrap()
+        .clone();
+    assert!(!construction::prototype_front_part(s.project(), &door));
+    s.mark_progress(&door.id, BuildState::Assembled).unwrap();
     let d = s.design();
     let spacer = part(d, &id, "pull-spacer");
     let panel = d
