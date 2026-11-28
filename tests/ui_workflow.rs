@@ -172,7 +172,7 @@ fn persisted_hardware_defaults_update_inherited_cabinets_and_keep_overrides() {
 }
 
 #[test]
-fn reviewing_recovery_preserves_physical_progress_and_the_deliberate_save() {
+fn restoring_recovery_preserves_exact_physical_progress_and_the_deliberate_save() {
     use sawdraft::{
         application::part_fingerprint,
         model::{BuildState, Cabinet, ProgressRecord, Run, RunKind},
@@ -212,11 +212,11 @@ fn reviewing_recovery_preserves_physical_progress_and_the_deliberate_save() {
     assert!(app.widget_rects.contains_key("recovery.restore"));
     click(&ctx, &mut app, "recovery.restore");
     assert_eq!(
-        *app.session.project(),
-        saved,
-        "Review leaves deliberate session untouched"
+        app.session.project(),
+        &recovered,
+        "Restore opens the exact checkpoint in one step"
     );
-    click(&ctx, &mut app, "preview.apply");
+    assert!(!app.widget_rects.contains_key("preview.apply"));
     assert_eq!(app.session.project().name, recovered.name);
     assert_eq!(app.session.project().revision, recovered.revision);
     assert_eq!(

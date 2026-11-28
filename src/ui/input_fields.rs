@@ -75,7 +75,7 @@ impl DesignerApp {
             let prominent=basic||key.starts_with("design.");
             let r=ui.add(egui::TextEdit::singleline(text).id_salt(key).hint_text(hint).desired_width(width).font(egui::FontId::proportional(if basic{18.}else if prominent{16.}else{14.})).margin(if prominent{egui::Margin::symmetric(8,7)}else{egui::Margin::symmetric(6,3)}));
             if r.changed(){self.dirty_fields.insert(key.into());}
-            if (r.lost_focus()||r.has_focus()&&ui.input(|i|i.key_pressed(egui::Key::Enter))) && self.dirty_fields.remove(key){commit=Some(text.clone());}
+            if (r.lost_focus()||r.has_focus()&&ui.input(|i|i.key_pressed(egui::Key::Enter))) && (self.dirty_fields.remove(key) || r.has_focus() && ui.input(|i|i.key_pressed(egui::Key::Enter)) && self.field_errors.contains_key(key)){commit=Some(text.clone());}
             self.remember(key,&r);
             if value.is_some_and(|v|self.units.format(v).starts_with('≈')) {ui.small("≈").on_hover_text(format!("Display approximation. Exact stored value: {exact}. No rounding is applied to construction."));}
             r.on_hover_text(format!("Exact stored value: {exact}. Enter fractions, inches or mm. Only deliberately edited text is applied."));

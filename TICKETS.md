@@ -2345,3 +2345,48 @@ navigation, rename/save/reopen and long-name layout. Final `make verify` passed
 359 all-feature and 245 headless tests, formatting, strict lint and release build;
 13 native states per supported window size and final release launch were checked.
 Evidence: docs/SIMPLE_DESIGN_QA.md, Rooms, walls and islands.
+
+
+---
+
+## TICKET-035: Make saving, file locations and recovery predictable
+
+**Status:** done
+**Created:** 2026-11-27
+
+Validate the existing beginner journey from new project to saved/reopened design
+and usable Plans/Shopping. Prioritize the reported confusing Save/Save As/file
+locations. Show the current file/folder, copyable location and discoverable Save As;
+seed native choices with the actual current folder/name or a portable project name.
+Save As makes the chosen file current and retains the original.
+
+Centralize checkpoint location and lifecycle in Session/persistence. Compare actual
+normalized saved/recovered content, not revision ordering. Successful saves retire
+only observed/owned exact checkpoints after safe writing; failures/cancellation
+preserve data. Keep saved/discard must stop stale prompts. New must not rediscover
+old checkpoints. Restore the exact validated snapshot, including physical history,
+in one deliberate recovery decision, leaving the saved file intact until Save.
+Corrupt/unrelated/changed checkpoints remain preserved with useful visible feedback;
+never overwrite unrelated shared-slot data. Retain legacy unsaved location and public
+formats. Save commits valid focused measurement input; rejected/pending drafts must
+not silently pass Save & continue. Include drafts in unsaved-change protection.
+
+Architecture consultation approved the bounded lifecycle changes. Test Session and
+real egui input for save/reopen/backup, Save As, cancellation/failure/cleanup errors,
+same/lower-revision content, unrelated checkpoint protection, discard/New/failed
+Open, recovery exactness and keyboard Save. Inspect native file/recovery UI at both
+supported sizes and run regression/lint/release checks. Preserve existing projects,
+construction calculations and the unrelated local AGENTS.md edit.
+
+
+**Completion (2026-11-27):** Implemented discoverable Save As and current file/folder
+information, sensible native chooser defaults, focused Ctrl+S submission and draft
+replacement protection. Session now owns observed checkpoint lifecycle; exact
+one-step restore, content-based detection, safe discard/save cleanup and visible
+preservation warnings replace stale prompts and silent errors. Architecture review
+and focused follow-up have no remaining concrete findings; its legacy identical
+checkpoint issue was fixed with a regression. Final verification: 373 all-feature
+and 252 headless tests, formatting, strict lint, release build and native release
+smoke passed. Seventeen native states at each supported size include fresh-project
+creation, exact save/reopen and recovery/error paths; PDF/CSV export was checked.
+Native OS chooser interaction was not automated. Evidence: docs/SIMPLE_DESIGN_QA.md.

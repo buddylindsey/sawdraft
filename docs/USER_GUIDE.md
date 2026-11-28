@@ -92,7 +92,15 @@ Saved checked supply and pending orders continue to affect remaining purchases c
 
 Enter lengths such as `30`, `34 1/2 in`, `533 mm` or `8 ft`. Edit a field and press Enter or leave it to apply. Rejected input keeps accepted geometry intact and explains the problem beside the field. Merely opening or focusing a rounded display never changes the stored exact dimension. Display units are in the project menu.
 
-Save/Ctrl+S writes the editable JSON project. Save As keeps an alternative. Atomic replacement, previous-save backups and a separate recovery file protect work. Older supported files migrate in memory; opening does not rewrite them. Keep the project in addition to exported paper/CSV snapshots. AI cabinet imports and source JSON remain under Advanced tools.
+**Save / Ctrl+S** writes the current project file. The first save asks for a name and folder, using your project name as the suggestion. Later saves update that same file. **Save As**, under **… beside Save** or the project-name menu, creates another file and makes it current; the original stays where it was. The chooser starts in the current file's folder with its filename. Ctrl+Shift+S also opens Save As.
+
+Open **… beside Save** to see the actual **File** and **Folder**, or choose **Copy file location**. The project title can differ from the filename. **Open project** starts in the current file's folder. Keep the editable project file as well as exported plans and shopping packets.
+
+Valid measurements still being typed are submitted before Ctrl+S. Rejected or unapplied text is never written as design data: ordinary Save saves the accepted design and states that those inputs were not included. **Save & continue** requires you to correct or confirm marked inputs first; **Keep editing** returns to them.
+
+Recovery copies are written periodically while there are unsaved changes. They protect work but do not replace choosing a project file with Save. **Restore changes** opens a checkpoint directly as unsaved work. Your saved file is unchanged until Save; use Save As to keep both alternatives. **Keep saved project** discards that checkpoint so it will not keep prompting. **Not now** preserves it for later. New starts a fresh project. Saving or explicitly discarding changes retires an observed checkpoint only after the file operation succeeds. Changed, unrelated or unreadable recovery data is kept with an explanation.
+
+Atomic replacement and previous-save backups remain in place. Older supported files migrate in memory; opening does not rewrite them. AI cabinet imports and source JSON remain under Advanced tools.
 
 Expand **Show checks** for affected-object fit, construction, hardware and installation details. A closed fit does not establish door/drawer operating clearance or mounting/sink support. Site/product evidence remains necessary where indicated. Parts dimensioned and installation verified are different facts. No universal wall gap is assumed.
 

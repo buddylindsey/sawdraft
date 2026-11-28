@@ -11,6 +11,7 @@ mod cutting_maps;
 mod cutting_view;
 mod drawer_inspection;
 mod elevation_view;
+mod files;
 mod input_fields;
 mod insert;
 mod layout_editor;
@@ -141,7 +142,6 @@ pub struct DesignerApp {
     pending: Option<ChangePreview>,
     sink_checks: Vec<crate::application::SinkCheckRequest>,
     save_requested: Option<bool>,
-    pending_recovery: bool,
     replace: Option<ReplaceAction>,
     allow_close: bool,
     import_open: bool,
@@ -154,9 +154,13 @@ pub struct DesignerApp {
     drag_start: Option<(String, Length, Pos2)>,
     last_recovery: Instant,
     recovery: Option<Project>,
+    recovery_problem: Option<String>,
 }
 impl DesignerApp {
     pub fn new(project: Project, path: Option<PathBuf>) -> Self {
+        Self::new_with_recovery(project, path, true)
+    }
+    fn new_with_recovery(project: Project, path: Option<PathBuf>, discover: bool) -> Self {
         let room_id = project
             .rooms
             .first()
@@ -173,16 +177,14 @@ impl DesignerApp {
         let output_target = project.id.clone();
         let mut session = Session::new(project);
         session.path = path.clone();
-        let recovery_base = path.clone().unwrap_or_else(|| {
-            std::env::var_os("XDG_STATE_HOME")
-                .map(PathBuf::from)
-                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
-                .unwrap_or_else(std::env::temp_dir)
-                .join("cabinet-designer/unsaved.cabinet.json")
-        });
-        let recovery = crate::persistence::read_recovery(&recovery_base)
-            .ok()
-            .flatten();
+        let (recovery, recovery_problem) = if discover {
+            match session.discover_recovery() {
+                Ok(p) => (p, None),
+                Err(e) => (None, Some(e)),
+            }
+        } else {
+            (None, None)
+        };
         Self {
             session,
             selected: room_id.clone(),
@@ -242,7 +244,6 @@ impl DesignerApp {
             pending: None,
             sink_checks: vec![],
             save_requested: None,
-            pending_recovery: false,
             replace: None,
             allow_close: false,
             import_open: false,
@@ -255,6 +256,7 @@ impl DesignerApp {
             drag_start: None,
             last_recovery: Instant::now(),
             recovery,
+            recovery_problem,
         }
     }
     /// Select a representative real object for native screenshot verification.
@@ -485,59 +487,6 @@ impl DesignerApp {
             }
         }
     }
-    fn save(&mut self, as_new: bool) -> bool {
-        let result = if as_new || self.session.path.is_none() {
-            match rfd::FileDialog::new()
-                .add_filter("Cabinet project", &["json"])
-                .set_file_name("House.cabinet.json")
-                .save_file()
-            {
-                Some(path) => self.session.save_as(&path),
-                None => return false,
-            }
-        } else {
-            self.session.save()
-        };
-        match result {
-            Ok(()) => {
-                self.status = if self.dirty_fields.is_empty() && self.field_errors.is_empty() {
-                    "Project saved; previous deliberate save kept as a backup.".into()
-                } else {
-                    "Accepted design saved; unapplied or rejected field text is not included."
-                        .into()
-                };
-                true
-            }
-            Err(e) => {
-                self.status = e;
-                false
-            }
-        }
-    }
-    fn request_replace(&mut self, action: ReplaceAction) {
-        if self.session.dirty {
-            self.replace = Some(action);
-        } else {
-            self.perform_replace(action);
-        }
-    }
-    fn perform_replace(&mut self, action: ReplaceAction) {
-        match action {
-            ReplaceAction::Quit => {
-                self.allow_close = true;
-            }
-            ReplaceAction::New => {
-                *self = Self::new(defaults::empty_project(), None);
-            }
-            ReplaceAction::Open(path) => match crate::persistence::load_project(&path) {
-                Ok(project) => {
-                    *self = Self::new(project, Some(path));
-                    self.status = "Opened saved project.".into();
-                }
-                Err(e) => self.status = e,
-            },
-        }
-    }
     /// Render one egui frame. Tests call this through Context::run with real pointer/key events.
     pub fn show(&mut self, ctx: &egui::Context) {
         if self.width_dialog.is_none()
@@ -589,6 +538,7 @@ impl DesignerApp {
         let editing_enabled = self.pending.is_none()
             && self.replace.is_none()
             && self.recovery.is_none()
+            && self.recovery_problem.is_none()
             && !self.import_open
             && !self.advanced_open
             && !self.project_info_open
@@ -616,7 +566,12 @@ impl DesignerApp {
                 && self.pending.is_none(),
         );
         if editing_enabled && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S)) {
-            self.save_requested = Some(false);
+            ctx.memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
+            self.save_requested = Some(ctx.input(|i| i.modifiers.shift));
         }
         if editing_enabled && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) {
             self.session.undo();
@@ -2021,45 +1976,17 @@ impl DesignerApp {
                 ui.horizontal(|ui|{ui.add_enabled_ui(valid,|ui|{apply=self.button(ui,"preview.apply","Apply proposed change");});cancel=self.button(ui,"preview.cancel","Cancel");});
             });
             if apply && let Some(p) = self.pending.take() {
-                if self.pending_recovery {
-                    let path = self.session.path.clone();
-                    self.session = Session::new(p.project().clone());
-                    self.session.path = path;
-                    self.session.dirty = true;
-                    self.pending_recovery = false;
-                    self.room_id = self
-                        .session
-                        .project()
-                        .rooms
-                        .first()
-                        .map(|r| r.id.clone())
-                        .unwrap_or_default();
-                    self.run_id = self
-                        .session
-                        .project()
-                        .rooms
-                        .first()
-                        .and_then(|r| r.runs.first())
-                        .map(|r| r.id.clone())
-                        .unwrap_or_default();
-                    self.selected = self.room_id.clone();
-                    self.cabinet_id = None;
-                    self.workspace = Workspace::Elevation;
-                    self.status="Recovered snapshot opened with its physical progress/history. Deliberate save is unchanged until you Save.".into();
-                } else {
-                    self.status = match self.session.apply(p) {
-                        Ok(()) => {
-                            "Applied. Previous physical dimensions remain in build history.".into()
-                        }
-                        Err(e) => e,
-                    };
-                }
+                self.status = match self.session.apply(p) {
+                    Ok(()) => {
+                        "Applied. Previous physical dimensions remain in build history.".into()
+                    }
+                    Err(e) => e,
+                };
                 self.clear_input_drafts();
                 self.normalize_selection();
             }
             if cancel {
                 self.pending = None;
-                self.pending_recovery = false;
                 self.clear_input_drafts();
                 self.normalize_selection();
                 self.status = "Proposal cancelled. Original design retained.".into();
@@ -2130,32 +2057,28 @@ impl DesignerApp {
             if cancel {
                 self.replace = None;
             }
-            if (discard || (save && self.save(false)))
+            let save_ready = self.dirty_fields.is_empty()
+                && self.field_errors.is_empty()
+                && self.pending.is_none();
+            if save && !save_ready {
+                self.status =
+                    "Keep editing to correct or confirm the marked inputs before Save & continue."
+                        .into();
+            }
+            if (discard || (save && save_ready && self.save(false)))
                 && let Some(action) = self.replace.take()
             {
-                self.perform_replace(action);
+                self.perform_replace(action, discard);
             }
         }
-        if self.recovery.is_some() {
-            let mut recover = false;
-            let mut ignore = false;
-            egui::Window::new("Recovery available").collapsible(false).show(ctx,|ui|{
-                let p=self.recovery.as_ref().unwrap();ui.label(format!("A recovery snapshot exists for {} at revision {}. Your deliberate save will remain intact.",p.name,p.revision));
-                ui.horizontal(|ui|{recover=self.button(ui,"recovery.restore","Review recovered design");ignore=self.button(ui,"recovery.ignore","Keep saved version");});
-            });
-            if recover && let Some(p) = self.recovery.take() {
-                self.pending_recovery = true;
-                self.proposal(p, true);
-            }
-            if ignore {
-                self.recovery = None;
-            }
-        }
+        self.recovery_dialog(ctx);
     }
 }
 impl eframe::App for DesignerApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if ctx.input(|i| i.viewport().close_requested()) && self.session.dirty && !self.allow_close
+        if ctx.input(|i| i.viewport().close_requested())
+            && self.has_unsaved_changes()
+            && !self.allow_close
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.replace = Some(ReplaceAction::Quit);

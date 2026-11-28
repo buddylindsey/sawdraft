@@ -86,6 +86,7 @@ Repeat with `1000 700` for the smaller window. Keep generated packets, captures 
 | Cutting and buying | `src/cutting.rs`, `src/estimate.rs`, `src/purchasing.rs`, `src/project_work.rs` | Allocation, costs, scope and project supply/work facts |
 | Drawings and packets | `src/drawing.rs`, `src/build_packet.rs`, `src/export.rs` | Derived elevations, cabinet guides, PDF/CSV output |
 | Native interface | `src/ui.rs`, `src/ui/` | Contextual controls, navigation and drawing adapters |
+| File workflow | `src/ui/files.rs`, `src/application.rs` | File choices, draft protection and observed recovery lifecycle |
 | Saving and compatibility | `src/persistence.rs`, `schema/` | Strict versioned documents, references and migrations |
 | Tests | `tests/`, inline Rust tests | Domain, Session, persistence, output and UI contracts |
 

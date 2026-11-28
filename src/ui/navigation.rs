@@ -193,14 +193,14 @@ impl DesignerApp {
                                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
                             )
                             .ui(ui, |ui| {
+                                self.file_details(ui);
+                                ui.separator();
                                 if self.button(ui, "new", "New project") {
                                     self.request_replace(ReplaceAction::New);
                                     ui.close();
                                 }
                                 if self.button(ui, "open", "Open project…") {
-                                    if let Some(path) = rfd::FileDialog::new()
-                                        .add_filter("Cabinet JSON", &["json"])
-                                        .pick_file()
+                                    if let Some(path) = self.open_dialog().pick_file()
                                     {
                                         self.request_replace(ReplaceAction::Open(path));
                                     }
@@ -341,6 +341,17 @@ impl DesignerApp {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let menu = ui.menu_button("…", |ui| {
+                            self.file_details(ui);
+                            ui.separator();
+                            ui.small("Save As creates another file and makes it the current project file.");
+                            if self.button(ui, "save_as", "Save As…") {
+                                self.save_requested = Some(true);
+                                ui.close();
+                            }
+                        });
+                        self.remember("save.menu", &menu.response);
+                        menu.response.on_hover_text("Save options and file location");
                         let r = ui.add(
                             egui::Button::new(
                                 egui::RichText::new("Save")
@@ -364,7 +375,9 @@ impl DesignerApp {
                             self.clear_input_drafts();
                             *project = self.session.project().clone();
                         }
-                        ui.small(if self.session.dirty {
+                        ui.small(if !self.dirty_fields.is_empty() || !self.field_errors.is_empty() {
+                            "Check input"
+                        } else if self.session.dirty {
                             "Unsaved"
                         } else if self.session.path.is_none() {
                             "Not saved"

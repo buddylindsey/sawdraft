@@ -352,3 +352,64 @@ changed by this UI pass. Physical room coordinates and corner fitting still requ
 the existing explicit planning controls; the new labels do not position walls.
 
 Final `make verify` passed: **359 all-feature tests, 245 headless tests**, formatting, strict all-target/all-feature Clippy and release build. The rebuilt release also passed an actual native launch/elevation snapshot at 1000×700. The coordinator reviewed the focused UI/wording diff; no domain/schema migration or separate architecture review was needed.
+
+
+## Save, file locations and recovery (TICKET-035, 2026-11-27)
+
+Walked the existing beginner journey through edit → Save → Plans → Shopping,
+then New/Keep editing/Discard and startup recovery. Save As is now directly beside
+Save under **…**; both file menus show actual filename/folder and copyable location.
+The native chooser is configured from the active filename/folder, or a sanitized
+project title for the first save. Its OS-provided selection/cancellation UI was
+not driven in the virtual desktop; path selection outcomes are checked through
+Session save/open operations, and chooser naming rules have a focused unit test.
+No custom file browser or new project schema was introduced.
+
+Actual key-input tests reproduce focused measurement → Ctrl+S without Enter,
+and confirm the new measurement is in the saved file. Ordinary Save still saves
+the accepted design with a clear warning for rejected/unapplied text; Save & continue
+cannot silently discard that text. Navigation/file menus preserve project contents.
+Tests cover exact save/reopen and backup behavior, Save As changing the active file
+while retaining the original, failed Save As/Open preservation, Keep editing,
+discard/New, checkpoint dismissal without a repeated prompt, same/lower revision
+recovery differences, exact recovery of physical progress, and preservation of
+changed/unrelated recovery data. Cleanup failures report a successful save with a
+kept-checkpoint warning rather than reporting the deliberate write as failed.
+
+The read-only architecture follow-up caught an identical legacy checkpoint that
+silently disabled later autosaves. Discovery now records observation independently
+from whether a prompt is needed, with a reproducing regression. Follow-up inspection
+found no further concrete issue. Legacy shared unsaved location is retained; an
+unrelated checkpoint is preserved and the user is directed to Save As. This work
+does not provide simultaneous multi-process editing or a new autosave-history UI.
+
+Native audit **files** captured 17 states at each of 1600×1000 and 1000×700, under
+`/tmp/sawdraft-files-1600` and `/tmp/sawdraft-files-1000`. Inspected actual Save/menu
+paths, edited/saved states, Plans/Shopping, unsaved choices, fresh New, one-step
+restore, recovered Save and a corrupt-checkpoint error/dismissal. A missing-font
+arrow was replaced with the existing supported ellipsis. Recovery error text is
+bounded and includes the file path; decision buttons remain reachable.
+
+Exported the captured saved design (108-inch wall, one 36-inch cabinet) via the CLI
+to `/tmp/sawdraft-files-packet`: PDF/CSV export succeeded, 51 source-part rows refer
+to the single cabinet, and the rendered elevation agrees with the saved design.
+No construction or purchasing formula changed. This is software/visual QA, not a
+physical build or Windows desktop test.
+
+Reproduce the native flow after building the example:
+
+```sh
+xvfb-run -a -s '-screen 0 1000x700x24' env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1   target/debug/examples/layout_visual_audit 1000 700 output/ui/files/1000 files
+```
+
+Repeat at 1600×1000. All generated fixtures, saves, checkpoints and corrupted test
+files were isolated under temporary directories; no user recovery file was removed.
+
+
+The final native pass also starts a fresh project, adds Wall 1 and a 30-inch cabinet
+on a 96-inch wall, then saves/reopens an isolated scratch file through the same
+Session operations used for native picker outcomes. Saved and reopened JSON match
+exactly at both sizes. The real OS picker itself remains outside the driven audit.
+Final checks: **373 all-feature tests, 252 headless tests**, formatting, strict
+all-target/all-feature Clippy, optimized build and native release smoke passed.
+After extending the audit, its native build and strict lint were rerun successfully.

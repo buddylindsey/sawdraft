@@ -18,9 +18,18 @@ fn app() -> DesignerApp {
     a
 }
 fn frame(ctx: &egui::Context, a: &mut DesignerApp, size: Vec2, events: Vec<Event>) -> String {
+    let modifiers = events
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            Event::Key { modifiers, .. } => Some(*modifiers),
+            _ => None,
+        })
+        .unwrap_or_default();
     let out = ctx.run(
         RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+            modifiers,
             events,
             ..Default::default()
         },
@@ -953,4 +962,142 @@ fn long_area_names_keep_room_navigation_and_creation_actions_on_one_row() {
         );
     }
     assert_eq!(a.session.project(), &before);
+}
+
+#[test]
+fn save_menu_shows_current_file_folder_and_save_as_without_changing_the_design() {
+    for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
+        let ctx = egui::Context::default();
+        let mut a = app();
+        let path = std::env::temp_dir().join(format!(
+            "sawdraft-location-{}.cabinet.json",
+            uuid::Uuid::new_v4()
+        ));
+        a.session.save_as(&path).unwrap();
+        let before = a.session.project().clone();
+        settle(&ctx, &mut a, size);
+        click(&ctx, &mut a, size, "save.menu");
+        let text = settle(&ctx, &mut a, size);
+        assert!(text.contains(path.file_name().unwrap().to_str().unwrap()));
+        assert!(
+            text.contains("Folder:")
+                && text.contains("Save As")
+                && text.contains("Copy file location")
+        );
+        assert_eq!(a.session.project(), &before);
+        assert!(a.widget_rects["save.menu"].right() <= size.x);
+        std::fs::remove_file(path).unwrap();
+    }
+}
+#[test]
+fn keyboard_save_submits_the_current_measurement_before_writing_the_file() {
+    let size = Vec2::new(1000., 700.);
+    let ctx = egui::Context::default();
+    let mut a = app();
+    let path = std::env::temp_dir().join(format!("sawdraft-keysave-{}.json", uuid::Uuid::new_v4()));
+    a.session.save_as(&path).unwrap();
+    settle(&ctx, &mut a, size);
+    click(&ctx, &mut a, size, "design.run_length");
+    let command = Modifiers {
+        command: true,
+        ctrl: true,
+        ..Modifiers::NONE
+    };
+    frame(
+        &ctx,
+        &mut a,
+        size,
+        vec![
+            Event::Key {
+                key: Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: command,
+            },
+            Event::Text("108".into()),
+        ],
+    );
+    assert_eq!(a.session.project().rooms[0].runs[0].length, l("120"));
+    frame(
+        &ctx,
+        &mut a,
+        size,
+        vec![Event::Key {
+            key: Key::S,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: command,
+        }],
+    );
+    settle(&ctx, &mut a, size);
+    assert_eq!(
+        sawdraft::persistence::load_project(&path).unwrap().rooms[0].runs[0].length,
+        l("108")
+    );
+    assert!(!a.session.dirty);
+    std::fs::remove_file(path).unwrap();
+}
+#[test]
+fn keeping_saved_project_retires_recovery_and_does_not_prompt_again() {
+    let size = Vec2::new(1000., 700.);
+    let ctx = egui::Context::default();
+    let p = defaults::empty_project();
+    let path = std::env::temp_dir().join(format!("sawdraft-dismiss-{}.json", uuid::Uuid::new_v4()));
+    sawdraft::persistence::save_project(&p, &path).unwrap();
+    let mut recovered = p.clone();
+    recovered.name = "Recovered changes".into();
+    sawdraft::persistence::save_recovery(&recovered, &path).unwrap();
+    let mut a = DesignerApp::new(p.clone(), Some(path.clone()));
+    settle(&ctx, &mut a, size);
+    click(&ctx, &mut a, size, "recovery.ignore");
+    assert!(!sawdraft::persistence::recovery_path(&path).exists());
+    assert_eq!(a.session.project(), &p);
+    let mut reopened = DesignerApp::new(p.clone(), Some(path.clone()));
+    settle(&ctx, &mut reopened, size);
+    assert!(!reopened.widget_rects.contains_key("recovery.restore"));
+    std::fs::remove_file(path).unwrap();
+}
+#[test]
+fn discard_and_new_do_not_bring_back_the_outgoing_recovery() {
+    let size = Vec2::new(1000., 700.);
+    let ctx = egui::Context::default();
+    let mut a = app();
+    let path = std::env::temp_dir().join(format!("sawdraft-new-{}.json", uuid::Uuid::new_v4()));
+    a.session.save_as(&path).unwrap();
+    settle(&ctx, &mut a, size);
+    edit(&ctx, &mut a, size, "design.run_length", "108");
+    a.session.save_recovery().unwrap();
+    click(&ctx, &mut a, size, "file.menu");
+    click(&ctx, &mut a, size, "new");
+    click(&ctx, &mut a, size, "unsaved.cancel");
+    assert!(sawdraft::persistence::recovery_path(&path).exists());
+    click(&ctx, &mut a, size, "file.menu");
+    click(&ctx, &mut a, size, "new");
+    click(&ctx, &mut a, size, "unsaved.discard");
+    assert!(!a.widget_rects.contains_key("recovery.restore"));
+    assert!(!sawdraft::persistence::recovery_path(&path).exists());
+    assert!(a.session.path.is_none());
+    assert!(a.session.project().rooms[0].runs.is_empty());
+    std::fs::remove_file(path).unwrap();
+}
+#[test]
+fn rejected_input_cannot_silently_pass_save_and_continue() {
+    let size = Vec2::new(1000., 700.);
+    let ctx = egui::Context::default();
+    let mut a = app();
+    let path = std::env::temp_dir().join(format!("sawdraft-draft-{}.json", uuid::Uuid::new_v4()));
+    a.session.save_as(&path).unwrap();
+    settle(&ctx, &mut a, size);
+    edit(&ctx, &mut a, size, "design.run_length", "invalid");
+    let before = a.session.project().clone();
+    click(&ctx, &mut a, size, "file.menu");
+    click(&ctx, &mut a, size, "new");
+    assert!(a.widget_rects.contains_key("unsaved.save"));
+    click(&ctx, &mut a, size, "unsaved.save");
+    assert_eq!(a.session.project(), &before);
+    assert_eq!(sawdraft::persistence::load_project(&path).unwrap(), before);
+    assert!(a.widget_rects.contains_key("unsaved.cancel"));
+    std::fs::remove_file(path).unwrap();
 }

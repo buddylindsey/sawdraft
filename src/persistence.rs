@@ -829,6 +829,7 @@ pub fn load_project(path: &Path) -> Result<Project, String> {
         return Err("Project exceeds the 32 MiB document limit".into());
     }
     parse_project(&fs::read_to_string(path).map_err(|e| format!("Read {}: {e}", path.display()))?)
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 pub fn save_project(project: &Project, path: &Path) -> Result<(), String> {
     validate_references(project)?;
@@ -837,22 +838,72 @@ pub fn save_project(project: &Project, path: &Path) -> Result<(), String> {
     parse_project(&data)?;
     atomic_write(path, data.as_bytes(), true)
 }
-pub fn recovery_path(path: &Path) -> PathBuf {
-    PathBuf::from(format!("{}.recovery.json", path.display()))
+/// Legacy unsaved location retained so existing recovery files remain discoverable.
+pub fn unsaved_project_path() -> PathBuf {
+    std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
+        .unwrap_or_else(std::env::temp_dir)
+        .join("cabinet-designer/unsaved.cabinet.json")
 }
-pub fn read_recovery(path: &Path) -> Result<Option<Project>, String> {
+pub fn recovery_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".recovery.json");
+    PathBuf::from(name)
+}
+pub struct RecoveryFile {
+    pub project: Project,
+    pub needs_restore: bool,
+}
+/// Keep observation separate from prompting: an identical old copy is still owned.
+pub fn inspect_recovery(path: &Path) -> Result<Option<RecoveryFile>, String> {
     let recovery = recovery_path(path);
-    if !recovery.exists() {
+    if !recovery
+        .try_exists()
+        .map_err(|e| format!("Check recovery {}: {e}", recovery.display()))?
+    {
         return Ok(None);
     }
-    let recovered = load_project(&recovery)?;
-    if path.exists() {
+    let project = load_project(&recovery)?;
+    let needs_restore = if path.exists() {
         let saved = load_project(path)?;
-        if saved.id != recovered.id || saved.revision >= recovered.revision {
-            return Ok(None);
+        if saved.id != project.id {
+            return Err(format!(
+                "Recovery at {} belongs to another project and was kept. Your saved file is unchanged.",
+                recovery.display()
+            ));
         }
+        saved != project
+    } else {
+        true
+    };
+    Ok(Some(RecoveryFile {
+        project,
+        needs_restore,
+    }))
+}
+pub fn read_recovery(path: &Path) -> Result<Option<Project>, String> {
+    Ok(inspect_recovery(path)?
+        .filter(|r| r.needs_restore)
+        .map(|r| r.project))
+}
+/// Remove only the exact checkpoint the caller inspected; never another writer's data.
+pub fn remove_recovery(path: &Path, expected: &Project) -> Result<(), String> {
+    let recovery = recovery_path(path);
+    if !recovery
+        .try_exists()
+        .map_err(|e| format!("Check recovery: {e}"))?
+    {
+        return Ok(());
     }
-    Ok(Some(recovered))
+    let actual = load_project(&recovery)?;
+    if actual != *expected {
+        return Err(format!(
+            "Recovery at {} changed and was kept. Save As can keep your current design separately.",
+            recovery.display()
+        ));
+    }
+    fs::remove_file(&recovery).map_err(|e| format!("Remove recovery {}: {e}", recovery.display()))
 }
 pub fn save_recovery(project: &Project, path: &Path) -> Result<PathBuf, String> {
     let recovery = recovery_path(path);

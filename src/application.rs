@@ -48,6 +48,11 @@ impl ChangePreview {
         self.summary.extend(notes);
     }
 }
+#[derive(Clone)]
+struct RecoveryCheckpoint {
+    base: PathBuf,
+    project: Project,
+}
 pub struct Session {
     identity: uuid::Uuid,
     project: Project,
@@ -56,6 +61,8 @@ pub struct Session {
     pub path: Option<PathBuf>,
     undo: Vec<Project>,
     redo: Vec<Project>,
+    checkpoint: Option<RecoveryCheckpoint>,
+    save_warning: Option<String>,
 }
 impl Session {
     /// Ephemeral identity separates reopened/recovered Sessions with matching file revisions.
@@ -97,6 +104,8 @@ impl Session {
             path: None,
             undo: vec![],
             redo: vec![],
+            checkpoint: None,
+            save_warning: None,
         }
     }
     pub fn preview_project(&self, project: Project) -> ChangePreview {
@@ -360,19 +369,84 @@ impl Session {
             false
         }
     }
+    pub fn recovery_base(&self) -> PathBuf {
+        self.path
+            .clone()
+            .unwrap_or_else(persistence::unsaved_project_path)
+    }
+    pub fn discover_recovery(&mut self) -> Result<Option<Project>, String> {
+        let base = self.recovery_base();
+        let found = persistence::inspect_recovery(&base)?;
+        self.checkpoint = found.as_ref().map(|r| RecoveryCheckpoint {
+            base,
+            project: r.project.clone(),
+        });
+        Ok(found.filter(|r| r.needs_restore).map(|r| r.project))
+    }
+    pub fn restore_recovery(&mut self) -> Result<(), String> {
+        let checkpoint = self.checkpoint.as_ref().ok_or("No recovery is selected")?;
+        persistence::validate_references(&checkpoint.project)?;
+        self.project = checkpoint.project.clone();
+        self.design = calculate_safely(&self.project);
+        self.identity = uuid::Uuid::new_v4();
+        self.undo.clear();
+        self.redo.clear();
+        self.dirty = true;
+        Ok(())
+    }
+    pub fn discard_recovery(&mut self) -> Result<(), String> {
+        if let Some(checkpoint) = &self.checkpoint {
+            persistence::remove_recovery(&checkpoint.base, &checkpoint.project)?;
+            self.checkpoint = None;
+        }
+        Ok(())
+    }
+    pub fn defer_recovery(&mut self) {
+        self.checkpoint = None;
+    }
+    pub fn discard_changes(&mut self) -> Result<(), String> {
+        if self
+            .checkpoint
+            .as_ref()
+            .is_some_and(|c| c.project.id == self.project.id)
+        {
+            self.discard_recovery()?;
+        }
+        Ok(())
+    }
+    pub fn save_warning(&self) -> Option<&str> {
+        self.save_warning.as_deref()
+    }
     pub fn save(&mut self) -> Result<(), String> {
         let path = self
             .path
             .clone()
             .ok_or("Choose Save As for a new project")?;
-        persistence::save_project(&self.project, &path)?;
-        self.dirty = false;
-        Ok(())
+        self.save_as(&path)
     }
     pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
         persistence::save_project(&self.project, path)?;
         self.path = Some(path.to_owned());
         self.dirty = false;
+        self.save_warning = self.discard_changes().err();
+        // An identical destination checkpoint is redundant; different data is preserved.
+        let target = persistence::recovery_path(path);
+        if target.exists() && self.checkpoint.as_ref().is_none_or(|c| c.base != path) {
+            match persistence::load_project(&target) {
+                Ok(snapshot) if snapshot == self.project => {
+                    if let Err(e) = persistence::remove_recovery(path, &snapshot) {
+                        self.save_warning = Some(e);
+                    }
+                }
+                Ok(_) => {
+                    self.save_warning = Some(format!(
+                        "Different recovery data at {} was kept.",
+                        target.display()
+                    ))
+                }
+                Err(e) => self.save_warning = Some(format!("Recovery file was kept: {e}")),
+            }
+        }
         Ok(())
     }
     pub fn open(&mut self, path: &Path) -> Result<(), String> {
@@ -381,22 +455,33 @@ impl Session {
         self.path = Some(path.to_owned());
         Ok(())
     }
-    pub fn save_recovery(&self) -> Result<Option<PathBuf>, String> {
+    pub fn save_recovery(&mut self) -> Result<Option<PathBuf>, String> {
         if !self.dirty {
             return Ok(None);
         }
-        let path = if let Some(p) = &self.path {
-            p.clone()
-        } else {
-            let root = std::env::var_os("XDG_STATE_HOME")
-                .map(PathBuf::from)
-                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
-                .unwrap_or_else(std::env::temp_dir)
-                .join("cabinet-designer");
-            std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-            root.join("unsaved.cabinet.json")
-        };
-        persistence::save_recovery(&self.project, &path).map(Some)
+        let base = self.recovery_base();
+        let file = persistence::recovery_path(&base);
+        if file.exists() {
+            let actual = persistence::load_project(&file)?;
+            let observed = self
+                .checkpoint
+                .as_ref()
+                .is_some_and(|c| c.base == base && c.project == actual);
+            if actual.id != self.project.id || (!observed && actual != self.project) {
+                return Err("An existing recovery copy was kept. Use Save As to save your current project to a chosen file.".into());
+            }
+        }
+        if self.path.is_none()
+            && let Some(parent) = base.parent()
+        {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let file = persistence::save_recovery(&self.project, &base)?;
+        self.checkpoint = Some(RecoveryCheckpoint {
+            base,
+            project: self.project.clone(),
+        });
+        Ok(Some(file))
     }
     /// Record cumulative instance counts against the original physical dimensions.
     pub fn record_part_quantities(

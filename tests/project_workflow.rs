@@ -334,3 +334,146 @@ fn upper_height_uses_reference_measurements_only() {
     run.ceiling_allowance = Length::whole(3);
     assert_eq!(run.upper_height(Length::whole(108)), Length::whole(51));
 }
+
+#[test]
+fn recovery_detection_compares_content_even_at_equal_or_lower_revisions() {
+    let dir = temp();
+    let path = dir.join("house.cabinet.json");
+    let (mut p, _) = fixture();
+    p.revision = 10;
+    persistence::save_project(&p, &path).unwrap();
+    for revision in [10, 9] {
+        let mut changed = p.clone();
+        changed.revision = revision;
+        changed.name = "Unsaved changes".into();
+        persistence::save_recovery(&changed, &path).unwrap();
+        assert_eq!(persistence::read_recovery(&path).unwrap(), Some(changed));
+    }
+    persistence::save_recovery(&p, &path).unwrap();
+    assert!(persistence::read_recovery(&path).unwrap().is_none());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+#[test]
+fn save_as_retires_owned_checkpoint_and_changes_current_file_without_rewriting_original() {
+    let dir = temp();
+    let old = dir.join("original.cabinet.json");
+    let next = dir.join("alternative.cabinet.json");
+    let (p, _) = fixture();
+    let mut s = Session::new(p);
+    s.save_as(&old).unwrap();
+    let original = persistence::load_project(&old).unwrap();
+    let mut draft = s.project().clone();
+    draft.name = "Alternative".into();
+    s.apply(s.preview_project(draft)).unwrap();
+    let checkpoint = s.save_recovery().unwrap().unwrap();
+    s.save_as(&next).unwrap();
+    assert!(!checkpoint.exists());
+    assert_eq!(s.path.as_ref(), Some(&next));
+    assert!(!s.dirty);
+    assert_eq!(persistence::load_project(&next).unwrap(), *s.project());
+    assert_eq!(persistence::load_project(&old).unwrap(), original);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+#[test]
+fn failed_save_as_preserves_current_file_dirty_design_and_checkpoint() {
+    let dir = temp();
+    let path = dir.join("house.json");
+    let (p, _) = fixture();
+    let mut s = Session::new(p);
+    s.save_as(&path).unwrap();
+    let saved = persistence::load_project(&path).unwrap();
+    let mut draft = s.project().clone();
+    draft.name = "Unsaved".into();
+    s.apply(s.preview_project(draft)).unwrap();
+    let checkpoint = s.save_recovery().unwrap().unwrap();
+    let before = s.project().clone();
+    assert!(s.save_as(&dir.join("missing/file.json")).is_err());
+    assert!(s.dirty && checkpoint.exists());
+    assert_eq!(s.path.as_ref(), Some(&path));
+    assert_eq!(s.project(), &before);
+    assert_eq!(persistence::load_project(&path).unwrap(), saved);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+#[test]
+fn changed_checkpoint_is_preserved_during_autosave_and_successful_save_cleanup() {
+    let dir = temp();
+    let path = dir.join("house.json");
+    let (p, _) = fixture();
+    let mut s = Session::new(p);
+    s.save_as(&path).unwrap();
+    let mut next = s.project().clone();
+    next.name = "Current changes".into();
+    s.apply(s.preview_project(next)).unwrap();
+    s.save_recovery().unwrap();
+    let mut other = s.project().clone();
+    other.name = "Another writer".into();
+    persistence::save_recovery(&other, &path).unwrap();
+    assert!(s.save_recovery().is_err());
+    s.save().unwrap();
+    assert!(!s.dirty && s.save_warning().is_some());
+    assert_eq!(
+        persistence::load_project(&persistence::recovery_path(&path)).unwrap(),
+        other
+    );
+    assert_eq!(persistence::load_project(&path).unwrap(), *s.project());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+#[test]
+fn exact_recovery_restore_and_dismissal_do_not_prepare_or_overwrite_the_saved_design() {
+    let dir = temp();
+    let path = dir.join("house.json");
+    let (saved, id) = fixture();
+    persistence::save_project(&saved, &path).unwrap();
+    let mut checkpoint = saved.clone();
+    checkpoint.revision = 0;
+    checkpoint.cabinet_mut(&id).unwrap().width = Length::whole(1); // structurally valid JSON, invalid design still recoverable
+    persistence::save_recovery(&checkpoint, &path).unwrap();
+    let mut s = Session::new(saved.clone());
+    s.path = Some(path.clone());
+    s.discover_recovery().unwrap();
+    s.restore_recovery().unwrap();
+    assert_eq!(s.project(), &checkpoint);
+    assert!(s.dirty);
+    assert_eq!(persistence::load_project(&path).unwrap(), saved);
+    s.discard_recovery().unwrap();
+    assert!(!persistence::recovery_path(&path).exists());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+#[test]
+fn autosave_does_not_overwrite_an_unrelated_checkpoint() {
+    let dir = temp();
+    let path = dir.join("unsaved.json");
+    let (p, _) = fixture();
+    let other = defaults::legacy_project();
+    persistence::save_recovery(&other, &path).unwrap();
+    let mut s = Session::new(p);
+    s.path = Some(path.clone());
+    s.dirty = true;
+    assert!(s.save_recovery().unwrap_err().contains("Save As"));
+    assert_eq!(
+        persistence::load_project(&persistence::recovery_path(&path)).unwrap(),
+        other
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn an_identical_legacy_checkpoint_is_observed_without_prompt_and_can_autosave_new_edits() {
+    let dir = temp();
+    let path = dir.join("house.json");
+    let (p, _) = fixture();
+    persistence::save_project(&p, &path).unwrap();
+    persistence::save_recovery(&p, &path).unwrap();
+    let mut s = Session::new(p);
+    s.path = Some(path.clone());
+    assert!(s.discover_recovery().unwrap().is_none());
+    let mut next = s.project().clone();
+    next.name = "New edits".into();
+    s.apply(s.preview_project(next)).unwrap();
+    s.save_recovery().unwrap();
+    assert_eq!(
+        persistence::read_recovery(&path).unwrap(),
+        Some(s.project().clone())
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

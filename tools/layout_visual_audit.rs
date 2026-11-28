@@ -9,6 +9,9 @@ enum Step {
     SelectBookcase,
     SelectShelf,
     RecordHandoff,
+    RecordRecovery,
+    SaveScratch,
+    ReopenScratch,
     Click(String),
     Edit(String, String),
     Shot(String),
@@ -81,6 +84,7 @@ fn crown_fixture() -> sawdraft::model::Project {
     crown::configure(&p, &id, Some(CrownSpec::planning(CrownStyle::SoftCove))).unwrap()
 }
 fn app(name: &str) -> DesignerApp {
+    let mut project_path = None;
     let mut project = if matches!(name, "build-standard" | "build-legacy") {
         use sawdraft::{defaults, measure::Length, model::*};
         let mut p = if name == "build-legacy" {
@@ -151,6 +155,31 @@ fn app(name: &str) -> DesignerApp {
             run.cabinets.push(c);
         }
         p.rooms[0].runs = vec![run];
+        p
+    } else if name.starts_with("files-") {
+        use sawdraft::{defaults, measure::Length, model::*, persistence};
+        let mut p = defaults::empty_project();
+        p.name = "Workshop cabinets".into();
+        let mut run = Run::new("Sink wall", RunKind::Wall);
+        run.id = "wall".into();
+        run.length = Length::whole(120);
+        let mut c = Cabinet::preset(CabinetKind::Base, "Drawer cabinet");
+        c.id = "file-base".into();
+        run.cabinets.push(c);
+        p.rooms[0].runs.push(run);
+        let dir = std::env::temp_dir().join(new_id("sawdraft-files-audit"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Workshop cabinets.cabinet.json");
+        persistence::save_project(&p, &path).unwrap();
+        if name == "files-recovery" {
+            let mut recovered = p.clone();
+            recovered.name = "Recovered workshop cabinets".into();
+            recovered.cabinet_mut("file-base").unwrap().width = Length::whole(30);
+            persistence::save_recovery(&recovered, &path).unwrap();
+        } else if name == "files-corrupt" {
+            std::fs::write(persistence::recovery_path(&path), b"{ interrupted recovery").unwrap();
+        }
+        project_path = Some(path);
         p
     } else if name == "rooms" {
         use sawdraft::{defaults, measure::Length, model::*};
@@ -301,11 +330,13 @@ fn app(name: &str) -> DesignerApp {
     }
     let mut app = DesignerApp::new(
         project,
-        Some(
-            std::env::temp_dir().join(format!("native-layout-audit-{}.json", uuid::Uuid::new_v4())),
-        ),
+        Some(project_path.unwrap_or_else(|| {
+            std::env::temp_dir().join(format!("native-layout-audit-{}.json", uuid::Uuid::new_v4()))
+        })),
     );
-    app.session.path = None;
+    if !name.starts_with("files-") {
+        app.session.path = None;
+    }
     app.set_view_for_capture("elevation");
     if !(name.starts_with("shopping") || name.starts_with("plans")) {
         app.cabinet_id = None;
@@ -477,6 +508,22 @@ impl eframe::App for Audit {
             std::process::exit(0);
         };
         match step {
+            Step::SaveScratch => {
+                self.app
+                    .session
+                    .save_as(&self.output.join("My first project.cabinet.json"))
+                    .unwrap();
+                self.advance();
+            }
+            Step::ReopenScratch => {
+                let path = self.output.join("My first project.cabinet.json");
+                self.app = DesignerApp::new(persistence::load_project(&path).unwrap(), Some(path));
+                self.advance();
+            }
+            Step::RecordRecovery => {
+                self.app.session.save_recovery().unwrap();
+                self.advance();
+            }
             Step::RecordHandoff => {
                 self.app.session.record_handoff().unwrap();
                 self.advance();
@@ -1154,6 +1201,58 @@ fn main() -> eframe::Result {
             click("front.rail-front-0.rail_width.auto"),
             Step::Edit("front.rail-front-0.height".into(), "8".into()),
             shot("drawer-rails-taller"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "files") {
+        steps = vec![
+            Step::Load("files-saved"),
+            shot("files-opened"),
+            click("save.menu"),
+            shot("files-save-menu"),
+            click("file.copy_path"),
+            Step::Edit("design.run_length".into(), "108".into()),
+            shot("files-edited"),
+            click("save"),
+            shot("files-saved"),
+            click("destination.Plans"),
+            shot("files-plans"),
+            click("destination.Shopping"),
+            shot("files-shopping"),
+            click("destination.Design"),
+            Step::Edit("design.run_length".into(), "114".into()),
+            Step::RecordRecovery,
+            click("file.menu"),
+            click("new"),
+            shot("files-unsaved-choice"),
+            click("unsaved.cancel"),
+            shot("files-kept-editing"),
+            click("file.menu"),
+            click("new"),
+            click("unsaved.discard"),
+            shot("files-new"),
+            click("guide.run"),
+            Step::Edit("design.run_length".into(), "96".into()),
+            click("design.add"),
+            click("insert.choice"),
+            click("insert.choice.ThreeDrawers"),
+            Step::Edit("insert.width".into(), "30".into()),
+            click("insert.add"),
+            shot("files-first-cabinet"),
+            Step::SaveScratch,
+            shot("files-first-project-saved"),
+            Step::ReopenScratch,
+            shot("files-first-project-reopened"),
+            Step::Load("files-recovery"),
+            shot("files-recovery-choice"),
+            click("recovery.restore"),
+            shot("files-restored"),
+            click("save"),
+            shot("files-recovery-saved"),
+            Step::Load("files-corrupt"),
+            shot("files-recovery-error"),
+            click("recovery.error_dismiss"),
+            shot("files-recovery-error-dismissed"),
         ]
         .into();
     }
