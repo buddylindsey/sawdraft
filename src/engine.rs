@@ -656,6 +656,9 @@ impl Builder<'_> {
                 g,
                 "Back top groove.",
             );
+            if approved {
+                self.mach(i,"pocket_holes","top",Z,Z,t,d,Z,"Glue and pocket-screw top ends between full-height sides. Conceal holes on the case exterior; set jig and screws for actual stock.");
+            }
             let rail_width = if approved { inch(4, 1) } else { inch(7, 2) };
             for (name, z) in [("upper", h - t - rail_width), ("lower", t)] {
                 let i = self.part(

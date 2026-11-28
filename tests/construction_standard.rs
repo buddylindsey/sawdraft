@@ -74,6 +74,12 @@ fn base_and_upper_use_between_side_panels_and_four_inch_rails_behind_back() {
         }
         if kind == CabinetKind::Upper {
             assert_eq!(part(d, &id, "case-top").finished_width, n("34 1/2"));
+            assert!(
+                part(d, &id, "case-top")
+                    .machining
+                    .iter()
+                    .any(|m| m.kind == "pocket_holes" && m.face == "top")
+            );
             assert_eq!(side.finished_length, n("36"));
         } else {
             assert_eq!(
