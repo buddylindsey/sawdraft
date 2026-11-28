@@ -91,3 +91,12 @@ Deeper editors follow the same compact inspector in Design and all-side inspecti
 ## Room organization
 
 Use Room for the physical room and Wall/Island for its independently edited elevations. Show the area kind beside its name, keep direct + Wall/+ Island actions visible, and list the room's areas together before its measurements in Room settings. Retain full names on hover when a selected label is shortened. Report scope uses the same everyday labels; internal Run IDs and saved names are preserved.
+
+
+## Recovery choices
+
+Keep recovery as one compact comparison: why it appeared, saved filename/project,
+automatic copy and useful change highlights. Place the decision buttons and short
+keep/delete explanations outside bounded scrolling content. Exact internal paths
+and additional differences belong in disclosures. Do not imply that a crash was
+detected or that an automatic copy is necessarily newer or preferable.

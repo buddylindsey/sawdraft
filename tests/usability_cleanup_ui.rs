@@ -1101,3 +1101,34 @@ fn rejected_input_cannot_silently_pass_save_and_continue() {
     assert!(a.widget_rects.contains_key("unsaved.cancel"));
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn recovery_choice_explains_why_which_changes_and_each_choice_at_both_sizes() {
+    for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
+        let ctx = egui::Context::default();
+        let mut original = app();
+        let path = std::env::temp_dir().join(format!(
+            "sawdraft-recovery-explanation-{}.json",
+            uuid::Uuid::new_v4()
+        ));
+        original.session.save_as(&path).unwrap();
+        let saved = original.session.project().clone();
+        let mut copy = saved.clone();
+        copy.rooms[0].runs[0].length = l("108");
+        sawdraft::persistence::save_recovery(&copy, &path).unwrap();
+        let mut a = DesignerApp::new(saved.clone(), Some(path.clone()));
+        let text = settle(&ctx, &mut a, size);
+        assert!(text.contains("Why this appeared") && text.contains("30 seconds"));
+        assert!(text.contains("Kitchen wall length: 120 in → 108 in"));
+        for key in ["recovery.restore", "recovery.ignore", "recovery.later"] {
+            assert!(Rect::from_min_size(Pos2::ZERO, size).contains_rect(a.widget_rects[key]));
+        }
+        assert_eq!(a.session.project(), &saved);
+        assert_eq!(sawdraft::persistence::load_project(&path).unwrap(), saved);
+        click(&ctx, &mut a, size, "recovery.later");
+        assert!(sawdraft::persistence::recovery_path(&path).exists());
+        assert_eq!(a.session.project(), &saved);
+        std::fs::remove_file(sawdraft::persistence::recovery_path(&path)).unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+}

@@ -2390,3 +2390,38 @@ and 252 headless tests, formatting, strict lint, release build and native releas
 smoke passed. Seventeen native states at each supported size include fresh-project
 creation, exact save/reopen and recovery/error paths; PDF/CSV export was checked.
 Native OS chooser interaction was not automated. Evidence: docs/SIMPLE_DESIGN_QA.md.
+
+
+---
+
+## TICKET-036: Explain why recovery is offered and what each copy contains
+
+**Status:** done
+**Created:** 2026-11-27
+
+Explain that automatic copies are written about every 30 seconds while accepted
+changes are unsaved, and opening a project compares that copy with its saved file.
+The dialog must identify saved and automatic versions, summarize meaningful
+changes, and explain what Open automatic copy, Use saved file/discard, and Decide
+later preserve or remove. Treat projects with no chosen saved file separately.
+Do not imply a crash was detected or that the copy is necessarily preferable/newer.
+Keep the decision usable at both window sizes with bounded scrolling and visible
+actions. Provide optional exact file locations.
+
+Ignore only root Project.revision for prompt comparison: a revision-only change
+has no recoverable design/work difference. Keep the exact observed checkpoint for
+ownership, cleanup and restore; all other profile/work/history/supply/settings
+changes remain meaningful. Architecture consultation approved this narrow rule.
+Verify both revision directions, real differences/exact restore, meaningful UI
+comparison text, data-preserving navigation and native screens. Keep public formats
+and the underlying recovery lifecycle unchanged.
+
+
+**Completion (2026-11-27):** Added a compact reason/version/change comparison and
+explicit keep/delete choice explanations, with file-location and extra-difference
+disclosures. Exact checkpoint ownership/restore remain unchanged; root revision
+alone no longer triggers a prompt. Architecture consultation approved the narrow
+comparison rule; regressions cover observation/autosave and real differences.
+Final `make verify` passed 375 all-feature and 253 headless tests, formatting,
+strict lint and release build. Native file/recovery walkthroughs at both sizes
+and final release launch passed. Evidence: docs/SIMPLE_DESIGN_QA.md.

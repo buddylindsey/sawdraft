@@ -873,7 +873,10 @@ pub fn inspect_recovery(path: &Path) -> Result<Option<RecoveryFile>, String> {
                 recovery.display()
             ));
         }
-        saved != project
+        // Revision alone is bookkeeping, not recoverable design or workshop work.
+        let mut comparison = project.clone();
+        comparison.revision = saved.revision;
+        saved != comparison
     } else {
         true
     };

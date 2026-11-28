@@ -413,3 +413,37 @@ exactly at both sizes. The real OS picker itself remains outside the driven audi
 Final checks: **373 all-feature tests, 252 headless tests**, formatting, strict
 all-target/all-feature Clippy, optimized build and native release smoke passed.
 After extending the audit, its native build and strict lint were rerun successfully.
+
+
+## Recovery explanation and comparison (TICKET-036, 2026-11-27)
+
+The prompt now explains its trigger: opening a project discovers an automatic copy
+with different saved information. It names the saved file and automatic project,
+shows room/cabinet summaries and highlights such as wall length changes, cabinet
+sizes, additions/removals and changed workshop records. The first three highlights
+lead; additional differences and exact file locations are disclosures. This is a
+summary, not an exhaustive JSON diff. Copy creation is described as about every
+30 seconds while design changes are unsaved, using the same interval constant as
+the timer. No crash, preferred version or newer timestamp is inferred.
+
+Choices explain their effects: Open automatic copy leaves the saved file intact
+until Save; Use saved file deletes that automatic checkpoint; Decide later retains
+it, with Save As advised for further work. A project without a chosen saved file
+has its own explanation and Discard label. Decision buttons and their concise
+explanations sit outside the scrolling body. Long comparisons cannot hide actions.
+
+Architecture consultation approved ignoring only root Project.revision for the
+prompt comparison. A raw exact snapshot remains observed for cleanup/restore;
+profile revisions, history, physical progress, supply and all other values still
+participate. Operation tests cover both revision directions, quiet observation,
+subsequent autosave and exact restoration after real differences. Actual-input
+checks verify the trigger text, worked 120 → 108-inch wall comparison, visible
+choices at both sizes, and source/file preservation while deciding/later.
+
+The **files** native audit was rerun at 1600×1000 and 1000×700; captures are in
+`/tmp/sawdraft-recovery-dialog-1600` and `/tmp/sawdraft-recovery-dialog-1000`. The
+named-file recovery comparison was visually inspected. Existing full file-workflow
+states still cover Save, New, restore and error paths. This pass changes explanation
+and prompt filtering, not checkpoint format or the safe lifecycle from TICKET-035.
+
+Final verification: **375 all-feature tests, 253 headless tests**, formatting, strict all-target/all-feature Clippy and release build passed. The final native file walkthrough completed 17 states per supported size; the optimized release passed launch/elevation smoke.

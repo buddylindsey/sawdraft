@@ -477,3 +477,33 @@ fn an_identical_legacy_checkpoint_is_observed_without_prompt_and_can_autosave_ne
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn revision_only_recovery_does_not_prompt_but_keeps_exact_checkpoint_ownership() {
+    let dir = temp();
+    let path = dir.join("house.json");
+    let (mut saved, _) = fixture();
+    saved.revision = 10;
+    persistence::save_project(&saved, &path).unwrap();
+    for revision in [9, 11] {
+        let mut checkpoint = saved.clone();
+        checkpoint.revision = revision;
+        persistence::save_recovery(&checkpoint, &path).unwrap();
+        let mut s = Session::new(saved.clone());
+        s.path = Some(path.clone());
+        assert!(s.discover_recovery().unwrap().is_none());
+        let mut next = s.project().clone();
+        next.name = "Real edits".into();
+        s.apply(s.preview_project(next)).unwrap();
+        s.save_recovery().unwrap();
+        let expected = s.project().clone();
+        assert_eq!(
+            persistence::read_recovery(&path).unwrap(),
+            Some(expected.clone())
+        );
+        s.discover_recovery().unwrap();
+        s.restore_recovery().unwrap();
+        assert_eq!(s.project(), &expected);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -900,7 +900,9 @@ impl DesignerApp {
                 self.status = "Review or cancel the proposed change before saving.".into();
             }
         }
-        if self.last_recovery.elapsed() > Duration::from_secs(30) && self.session.dirty {
+        if self.last_recovery.elapsed() > Duration::from_secs(files::RECOVERY_INTERVAL_SECS)
+            && self.session.dirty
+        {
             if let Err(e) = self.session.save_recovery() {
                 self.status = format!("Recovery write failed: {e}");
             }
