@@ -416,3 +416,36 @@ fn persisted_progress_rejects_impossible_finished_thickness_and_custom_f_rules_r
     );
     assert!(part(&d, &id, "case-bottom").ready);
 }
+
+#[test]
+fn captured_back_groove_and_top_braces_must_fit_their_actual_blanks() {
+    let (mut p, id) = fixture(CabinetKind::Base);
+    p.cabinet_mut(&id).unwrap().sections[0].fronts = vec![Front::new(FrontKind::Open)];
+    let mut s = Session::new(p);
+    let before = s.project().clone();
+    for (setback, depth) in [("5", "24"), ("23/32", "8")] {
+        let mut next = before.clone();
+        next.profiles[0].back_setback = n(setback);
+        next.cabinet_mut(&id).unwrap().depth = n(depth);
+        let d = engine::calculate(&next);
+        assert!(
+            d.issues
+                .iter()
+                .any(|i| i.field == "joinery" && i.severity == Severity::Error)
+        );
+        assert!(!part(&d, &id, "brace-top-back").ready);
+        assert!(!part(&d, &id, "case-back").ready);
+        let preview = s.preview_project(next);
+        assert!(s.apply(preview).is_err());
+        assert_eq!(s.project(), &before);
+    }
+    let mut boundary = before;
+    boundary.profiles[0].back_setback = n("3 3/4");
+    let d = engine::calculate(&boundary);
+    assert!(
+        !d.issues
+            .iter()
+            .any(|i| i.field == "joinery" && i.severity == Severity::Error)
+    );
+    assert!(part(&d, &id, "brace-top-back").ready);
+}

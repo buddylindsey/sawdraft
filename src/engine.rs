@@ -558,6 +558,9 @@ impl Builder<'_> {
             self.issue(Severity::Error, &c.id, "joinery", "The approved recipe needs room for both 4-inch mounting rails and a rear recess at least as thick as the rails.");
         }
         let enclosed = matches!(c.kind, CabinetKind::Upper | CabinetKind::Tall);
+        if approved && !enclosed && (inner_back > inch(4, 1) || d < inch(8, 1)) {
+            self.issue(Severity::Error, &c.id, "joinery", "The captured-back groove must fit completely within the 4-inch rear top brace, and the front/rear top braces must not overlap.");
+        }
         for (side, x) in [("left", il), ("right", il + cw - t)] {
             let i = self.part(
                 room,
