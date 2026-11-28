@@ -39,6 +39,7 @@ pub struct BlankBatch<'a> {
     pub length: Length,
     pub finished_width: Length,
     pub finished_length: Length,
+    pub finished_thickness: Length,
     pub grain: Grain,
     pub allow_rotation: bool,
     pub quantity: u64,
@@ -317,6 +318,7 @@ pub fn summarize<'a>(
                 && b.length == part.length
                 && b.finished_width == part.finished_width
                 && b.finished_length == part.finished_length
+                && b.finished_thickness == part.assembled_thickness()
                 && b.grain == part.grain
                 && b.allow_rotation == part.allow_rotation
                 && b.members
@@ -337,6 +339,7 @@ pub fn summarize<'a>(
                 length: part.length,
                 finished_width: part.finished_width,
                 finished_length: part.finished_length,
+                finished_thickness: part.assembled_thickness(),
                 grain: part.grain,
                 allow_rotation: part.allow_rotation,
                 quantity: u64::from(quantity),

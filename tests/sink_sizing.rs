@@ -3,7 +3,7 @@ fn n(s: &str) -> Length {
     s.parse().unwrap()
 }
 fn fixture() -> (Project, Cabinet) {
-    let p = defaults::empty_project();
+    let p = defaults::legacy_project();
     let mut c = Cabinet::preset(CabinetKind::Base, "Existing sink base");
     c.id = "base".into();
     c.width = n("36");

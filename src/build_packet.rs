@@ -190,6 +190,7 @@ impl<'a> BuildChunk<'a> {
                     && a.finished_width == part.finished_width
                     && a.finished_length == part.finished_length
                     && a.thickness == part.thickness
+                    && a.assembled_thickness() == part.assembled_thickness()
                     && a.grain == part.grain
                     && a.allow_rotation == part.allow_rotation
                     && a.axes == part.axes

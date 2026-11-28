@@ -8,7 +8,7 @@ fn n(v: &str) -> Length {
     v.parse().unwrap()
 }
 fn fixture() -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     p.rooms[0].ceiling = n("108");
     p.rooms[0].width = n("240");
     p.rooms[0].depth = n("180");

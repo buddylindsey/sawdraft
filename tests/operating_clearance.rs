@@ -3,7 +3,7 @@ fn l(s: &str) -> Length {
     s.parse().unwrap()
 }
 fn fixture() -> (Project, String, String) {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut r = Run::new("Straight", RunKind::Wall);
     r.x = l("12");
     r.y = l("36");

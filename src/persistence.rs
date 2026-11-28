@@ -55,7 +55,7 @@ pub fn parse_project(input: &str) -> Result<Project, String> {
             }
         }
     }
-    project.format_version = 9;
+    project.format_version = 11;
     crate::planning::ensure_glass_catalog(&mut project);
     crate::bookcase::normalize(&mut project, None)?;
     validate_references(&project)?;
@@ -93,7 +93,7 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
             .entry(material.id.clone())
             .or_default();
     }
-    doc.format_version = 6;
+    doc.format_version = 8;
     let mut wrapper = crate::defaults::empty_project();
     wrapper.profiles = doc.profiles.clone();
     wrapper.materials = doc.materials.clone();
@@ -116,11 +116,25 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     let version = value.get("format_version").and_then(Value::as_u64);
     if !matches!(
         version,
-        Some(1) | Some(2) | Some(3) | Some(4) | Some(5) | Some(6) | Some(7) | Some(8) | Some(9)
-    ) || (cabinet && version.is_some_and(|v| v > 6))
+        Some(1)
+            | Some(2)
+            | Some(3)
+            | Some(4)
+            | Some(5)
+            | Some(6)
+            | Some(7)
+            | Some(8)
+            | Some(9)
+            | Some(10)
+            | Some(11)
+    ) || (cabinet && version.is_some_and(|v| v > 8))
     {
-        return Err("Unsupported format_version. This application reads project versions 1 through 9 and cabinet versions 1 through 6; keep the original file and use a compatible application.".into());
+        return Err("Unsupported format_version. This application reads project versions 1 through 11 and cabinet versions 1 through 8; keep the original file and use a compatible application.".into());
     }
+    static V9_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V6_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V10_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V7_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V2_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -188,6 +202,22 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
         (true, Some(5)) => (
             &V5_CABINET,
             include_str!("../schema/cabinet-v5.schema.json"),
+        ),
+        (false, Some(9)) => (
+            &V9_PROJECT,
+            include_str!("../schema/project-v9.schema.json"),
+        ),
+        (true, Some(6)) => (
+            &V6_CABINET,
+            include_str!("../schema/cabinet-v6.schema.json"),
+        ),
+        (false, Some(10)) => (
+            &V10_PROJECT,
+            include_str!("../schema/project-v10.schema.json"),
+        ),
+        (true, Some(7)) => (
+            &V7_CABINET,
+            include_str!("../schema/cabinet-v7.schema.json"),
         ),
         (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
         (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),
@@ -437,6 +467,14 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
                         {
                             return Err("Glass infill is supported only on doors.".into());
                         }
+                        if front.drawer_rail_width.is_some_and(|width| {
+                            front.kind != FrontKind::Drawer
+                                || width <= crate::measure::Length::ZERO
+                                || p.profile(cabinet)
+                                    .is_some_and(|profile| width > profile.front_frame_width)
+                        }) {
+                            return Err("Drawer rail width must be positive, apply to a drawer, and not exceed the standard front frame width.".into());
+                        }
                         for id in [&front.slide_id, &front.hinge_id, &front.pull_id]
                             .into_iter()
                             .flatten()
@@ -551,6 +589,10 @@ pub fn validate_project_facts(p: &Project) -> Result<(), String> {
             );
         }
     }
+    let milled_thickness_valid = |part: &Part| {
+        part.finished_thickness
+            .is_none_or(|t| t > crate::measure::Length::ZERO && t <= part.thickness)
+    };
     for (id, record) in &p.progress {
         if id.trim().is_empty() || record.fingerprint.trim().is_empty() {
             return Err("Progress needs a physical identity and fingerprint".into());
@@ -561,6 +603,7 @@ pub fn validate_project_facts(p: &Project) -> Result<(), String> {
                 || !positive(original.width)
                 || !positive(original.length)
                 || !positive(original.thickness)
+                || !milled_thickness_valid(original)
                 || crate::application::part_fingerprint(original) != record.fingerprint
             {
                 return Err(format!(
@@ -595,7 +638,12 @@ pub fn validate_project_facts(p: &Project) -> Result<(), String> {
                 } else {
                     0
                 });
-        if change.revision > p.revision
+        if !milled_thickness_valid(&change.before)
+            || change
+                .after
+                .as_ref()
+                .is_some_and(|part| !milled_thickness_valid(part))
+            || change.revision > p.revision
             || change.before.id != change.part_id
             || change
                 .after
@@ -624,6 +672,7 @@ pub fn validate_project_facts(p: &Project) -> Result<(), String> {
                 || !positive(part.width)
                 || !positive(part.length)
                 || !positive(part.thickness)
+                || !milled_thickness_valid(part)
             {
                 return Err(
                     "Handoff contains an invalid or duplicate physical part snapshot".into(),
@@ -714,6 +763,29 @@ fn validate_accessory_graph(p: &Project) -> Result<(), String> {
         memo.insert(id.to_owned(), (height, units));
         Ok((height, units))
     }
+    for h in &p.hardware {
+        if let Some(pull) = &h.pull {
+            if !(1..=2).contains(&pull.fixing_count)
+                || pull
+                    .hole_spacing
+                    .is_some_and(|v| v <= crate::measure::Length::ZERO)
+            {
+                return Err(
+                    "Pull fixing count must be one or two; entered hole spacing must be positive."
+                        .into(),
+                );
+            }
+            need_hardware(p, &pull.bolt_hardware_id)?;
+        }
+        if let Some(slide) = &h.slide
+            && slide.mount == SlideMount::SideMount
+            && slide
+                .outside_width_deduction
+                .is_none_or(|v| v <= crate::measure::Length::ZERO)
+        {
+            return Err("Side mounts need a positive outside-box width deduction.".into());
+        }
+    }
     let mut memo = BTreeMap::new();
     for h in &p.hardware {
         visit(p, &h.id, &mut BTreeSet::new(), &mut memo, 0)?;
@@ -732,6 +804,9 @@ fn check_profile(p: &Project, v: &ConstructionProfile) -> Result<(), String> {
         &v.door_panel_material,
     ] {
         need_material(p, id)?;
+    }
+    if let Some(id) = &v.pull_bolt_id {
+        need_hardware(p, id)?;
     }
     if let Some(id) = &v.edge_material {
         need_material(p, id)?;
@@ -877,7 +952,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     );
     Ok(CabinetDocument {
         format: "cabinet-designer-cabinet".into(),
-        format_version: 6,
+        format_version: 8,
         hardwood_purchasing: p.materials.iter().filter(|m|m.kind==MaterialKind::Hardwood).map(|m|{let offer=p.hardwood_purchasing.get(&m.id).or_else(||p.bulk_hardwood(&m.id)).cloned().unwrap_or(HardwoodPurchasing{mode:HardwoodMode::MeasuredBoards,..Default::default()});(m.id.clone(),offer)}).collect(),
         operating_clearances: p
             .operating_clearances

@@ -432,6 +432,12 @@ impl Session {
         }
         .ok_or("Select a current part or an original recorded part for correction")?
         .clone();
+        if !correction
+            && assembled > 0
+            && crate::construction::prototype_front_part(&self.project, &part)
+        {
+            return Err("Drawer-front attachment is a prototype pending physical test; cut stock may be recorded, but final attachment cannot be marked assembled.".into());
+        }
         if assembled > cut || cut > part.quantity {
             return Err(
                 "Assembled quantity must be at most cut quantity, within the original part count"
@@ -559,6 +565,11 @@ impl Session {
         }
         // Validate the entire broad action before mutating any factual record.
         for part in &parts {
+            if state == BuildState::Assembled
+                && crate::construction::prototype_front_part(&self.project, part)
+            {
+                return Err("Drawer-front attachment is a prototype pending physical test; final installation cannot be marked assembled.".into());
+            }
             if state != BuildState::Planned && !part.ready {
                 return Err(
                     "Resolve provisional construction before marking these parts cut or assembled"
@@ -860,7 +871,7 @@ impl Session {
         Ok(preview)
     }
 }
-fn remap_document(
+pub(crate) fn remap_document(
     doc: &CabinetDocument,
     map: &BTreeMap<String, String>,
 ) -> Result<CabinetDocument, String> {
@@ -923,7 +934,12 @@ pub fn part_fingerprint(part: &Part) -> String {
         &part.axes,
         &part.machining,
     );
-    let bytes = serde_json::to_vec(&physical).expect("serializable physical part");
+    let bytes = if let Some(thickness) = part.finished_thickness {
+        serde_json::to_vec(&("milled-thickness-v1", physical, thickness))
+    } else {
+        serde_json::to_vec(&physical)
+    }
+    .expect("serializable physical part");
     let mut hash = 0xcbf29ce484222325u64;
     for b in bytes {
         hash ^= b as u64;

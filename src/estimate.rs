@@ -341,7 +341,7 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
                 .map(|p| {
                     p.finished_width.inches()
                         * p.finished_length.inches()
-                        * p.thickness.inches()
+                        * p.assembled_thickness().inches()
                         * p.quantity as f64
                         / 144.
                 })

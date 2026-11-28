@@ -18,6 +18,7 @@ fn part(id: &str, material: &str, w: &str, lng: &str, quantity: u32) -> Part {
         thickness: l("3/4"),
         finished_width: l(w),
         finished_length: l(lng),
+        finished_thickness: None,
         quantity,
         grain: Grain::AlongLength,
         allow_rotation: false,
@@ -31,7 +32,7 @@ fn part(id: &str, material: &str, w: &str, lng: &str, quantity: u32) -> Part {
     }
 }
 fn fixture() -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     for offer in p.hardwood_purchasing.values_mut() {
         offer.mode = HardwoodMode::MeasuredBoards;
     }

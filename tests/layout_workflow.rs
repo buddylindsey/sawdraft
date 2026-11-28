@@ -4,7 +4,7 @@ fn inches(n: i64) -> Length {
     Length::whole(n)
 }
 fn project(length: i64) -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut r = Run::new("Measured run", RunKind::Wall);
     r.length = inches(length);
     r.fitting_allowance = Z;

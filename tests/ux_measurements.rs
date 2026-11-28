@@ -15,7 +15,7 @@ fn display_precision_is_explicit_and_does_not_change_native_values() {
 }
 #[test]
 fn dimensioned_scene_uses_typed_measurements_in_either_unit() {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut run = Run::new("Measured wall", RunKind::Wall);
     run.fitting_allowance = Length::ZERO;
     run.cabinets
@@ -39,7 +39,7 @@ fn dimensioned_scene_uses_typed_measurements_in_either_unit() {
 #[test]
 fn new_invalid_dimension_is_rejected_but_provisional_new_cabinet_can_be_planned() {
     use sawdraft::application::Session;
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut run = Run::new("Measured wall", RunKind::Wall);
     run.cabinets
         .push(Cabinet::preset(CabinetKind::Base, "Drawers"));
@@ -59,7 +59,7 @@ fn new_invalid_dimension_is_rejected_but_provisional_new_cabinet_can_be_planned(
 
 #[test]
 fn provisional_drawer_warnings_keep_each_front_identity_in_scoped_reports() {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     p.hardware_defaults.slide_id = None;
     let mut run = Run::new("Measured run", RunKind::Wall);
     let mut c = Cabinet::preset(CabinetKind::Base, "Three drawers");

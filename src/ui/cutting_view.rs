@@ -450,6 +450,12 @@ impl DesignerApp {
                                             batch.grain,
                                             batch.allow_rotation,
                                         ));
+                                        if batch.finished_thickness != group.thickness {
+                                            ui.small(format!(
+                                                "Plane to {} finished thickness",
+                                                self.measure(batch.finished_thickness)
+                                            ));
+                                        }
                                         if batch.width != batch.finished_width
                                             || batch.length != batch.finished_length
                                         {

@@ -9,7 +9,7 @@ fn n(s: &str) -> Length {
     s.parse().unwrap()
 }
 fn fixture() -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     p.rooms[0].width = n("240");
     p.rooms[0].depth = n("180");
     p.rooms[0].ceiling = n("108");
@@ -34,7 +34,8 @@ fn all_styles_reserve_exactly_once_and_none_restores_the_automatic_case() {
         CrownStyle::AngledShaker,
         CrownStyle::SoftCove,
     ] {
-        let original = fixture();
+        let mut original = fixture();
+        original.profiles[0].drawer_rail_default = DrawerRailDefault::FullWidth;
         let p = crown::configure(&original, "upper", Some(CrownSpec::planning(style))).unwrap();
         assert_eq!(original.cabinet("upper").unwrap().2.height, n("54"));
         assert_eq!(p.cabinet("upper").unwrap().2.height, n("50"));
@@ -253,11 +254,12 @@ fn adjacent_matching_crowns_count_exposed_returns_once_and_remain_provisional() 
 }
 #[test]
 fn old_contracts_migrate_without_crown_and_new_contract_roundtrips_strictly() {
-    let original = fixture();
+    let mut original = fixture();
+    original.profiles[0].drawer_rail_default = DrawerRailDefault::FullWidth;
     let mut old = serde_json::to_value(&original).unwrap();
     old["format_version"] = 8.into();
     let parsed = persistence::parse_project(&old.to_string()).unwrap();
-    assert_eq!(parsed.format_version, 9);
+    assert_eq!(parsed.format_version, 11);
     assert_eq!(parsed.rooms, original.rooms);
     let p = crown::configure(
         &original,
@@ -270,7 +272,7 @@ fn old_contracts_migrate_without_crown_and_new_contract_roundtrips_strictly() {
         p
     );
     let doc = persistence::cabinet_document(&p, "upper").unwrap();
-    assert_eq!(doc.format_version, 6);
+    assert_eq!(doc.format_version, 8);
     assert_eq!(
         persistence::parse_cabinet(&serde_json::to_string(&doc).unwrap())
             .unwrap()
@@ -519,12 +521,13 @@ fn portable_crown_import_has_a_fresh_owner_and_preserves_the_case_and_top_fit() 
             .rooms,
         session.project().rooms
     );
-    let original = fixture();
+    let mut original = fixture();
+    original.profiles[0].drawer_rail_default = DrawerRailDefault::FullWidth;
     let old_doc = persistence::cabinet_document(&original, "upper").unwrap();
     let mut value = serde_json::to_value(&old_doc).unwrap();
     value["format_version"] = 5.into();
     let upgraded = persistence::parse_cabinet(&value.to_string()).unwrap();
-    assert_eq!(upgraded.format_version, 6);
+    assert_eq!(upgraded.format_version, 8);
     assert_eq!(upgraded.cabinet, old_doc.cabinet);
     let mut floor = fixture();
     floor.rooms[0].runs[0].cabinets.clear();

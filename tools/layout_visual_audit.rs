@@ -81,7 +81,78 @@ fn crown_fixture() -> sawdraft::model::Project {
     crown::configure(&p, &id, Some(CrownSpec::planning(CrownStyle::SoftCove))).unwrap()
 }
 fn app(name: &str) -> DesignerApp {
-    let mut project = if name == "cleanup" {
+    let mut project = if matches!(name, "build-standard" | "build-legacy") {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = if name == "build-legacy" {
+            defaults::legacy_project()
+        } else {
+            defaults::empty_project()
+        };
+        p.name = "Construction standard · example prices".into();
+        let mut run = Run::new("Kitchen build", RunKind::Wall);
+        run.id = "wall".into();
+        run.length = Length::whole(90);
+        run.fitting_allowance = Length::ZERO;
+        let mut base = Cabinet::preset(CabinetKind::Base, "Drawer above doors");
+        base.id = "build-base".into();
+        base.sections[0].fronts = vec![
+            Front::new(FrontKind::Drawer),
+            Front::new(FrontKind::DoorPair),
+        ];
+        base.sections[0].fronts[0].id = "build-drawer".into();
+        base.sections[0].fronts[0].height = Some(Length::whole(6));
+        let mut upper = Cabinet::preset(CabinetKind::Upper, "Full-height upper");
+        upper.id = "build-upper".into();
+        upper.height = Length::whole(54);
+        upper.sections[0].fronts[0].hinges_per_door = 3;
+        upper.sections[0].shelves = vec![
+            Shelf {
+                id: "shelf-1".into(),
+                kind: ShelfKind::Adjustable,
+                elevation: Length::whole(17),
+                depth: Length::whole(10),
+            },
+            Shelf {
+                id: "shelf-2".into(),
+                kind: ShelfKind::Adjustable,
+                elevation: Length::whole(34),
+                depth: Length::whole(10),
+            },
+        ];
+        run.cabinets = vec![base, upper];
+        p.rooms[0].runs = vec![run];
+        for stock in &mut p.stocks {
+            stock.price_cents = Some(if stock.price_unit == PriceUnit::BoardFoot {
+                1500
+            } else {
+                10000
+            });
+            stock.source = "Synthetic QA price, not a quote".into();
+        }
+        p
+    } else if name == "drawer-rails" {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = defaults::empty_project();
+        p.name = "Walnut drawer rail proportions".into();
+        p.profiles[0].front_frame_width = Length::inch(9, 4);
+        let mut run = Run::new("Drawer fronts", RunKind::Wall);
+        run.id = "wall".into();
+        run.length = Length::whole(90);
+        run.fitting_allowance = Length::ZERO;
+        for (index, height) in [6, 8, 10].into_iter().enumerate() {
+            let mut c = Cabinet::preset(CabinetKind::Base, &format!("{}-inch drawer", height));
+            c.id = format!("rails-{index}");
+            c.width = Length::whole(30);
+            c.offset = Length::whole(index as i64 * 30);
+            let mut front = Front::new(FrontKind::Drawer);
+            front.id = format!("rail-front-{index}");
+            front.height = Some(Length::whole(height));
+            c.sections[0].fronts = vec![front, Front::new(FrontKind::DoorPair)];
+            run.cabinets.push(c);
+        }
+        p.rooms[0].runs = vec![run];
+        p
+    } else if name == "cleanup" {
         let mut p = sawdraft::defaults::empty_project();
         p.name = "My cabinets".into();
         let mut r = sawdraft::model::Run::new("Kitchen wall", sawdraft::model::RunKind::Wall);
@@ -215,6 +286,48 @@ impl Audit {
     }
     fn check(&self, label: &str) {
         let p = self.app.session.project();
+        if label.starts_with("standard-upgrade-") {
+            let c = p.cabinet("build-base").unwrap().2;
+            assert_eq!(
+                p.profile(c).unwrap().recipe,
+                if label == "standard-upgrade-applied" {
+                    sawdraft::model::ConstructionRecipe::Diy2026
+                } else {
+                    sawdraft::model::ConstructionRecipe::Legacy
+                }
+            );
+        }
+        if label == "standard-side-mount" {
+            let o = self
+                .app
+                .session
+                .design()
+                .openings
+                .iter()
+                .find(|o| o.front_id == "build-drawer")
+                .unwrap();
+            assert_eq!(o.drawer_outside_width, Some("31 7/16".parse().unwrap()));
+        }
+        if label.starts_with("drawer-rails-") {
+            use sawdraft::measure::Length;
+            let front = &p.cabinet("rails-0").unwrap().2.sections[0].fronts[0];
+            let rail = self
+                .app
+                .session
+                .design()
+                .parts
+                .iter()
+                .find(|p| p.id.contains(&front.id) && p.id.ends_with("rail-top"))
+                .unwrap();
+            let expected = if label == "drawer-rails-full" {
+                Length::inch(9, 4)
+            } else if label == "drawer-rails-taller" {
+                Length::whole(2)
+            } else {
+                Length::inch(3, 2)
+            };
+            assert_eq!(rail.finished_width, expected);
+        }
         if matches!(
             label,
             "architecture-sink-before" | "architecture-sink-edited" | "architecture-sink-rechecked"
@@ -435,6 +548,8 @@ impl eframe::App for Audit {
                     "insert.viewport"
                 } else if [
                     "cabinet.",
+                    "drawer.",
+                    "construction.",
                     "crown.",
                     "wall.",
                     "run.",
@@ -455,9 +570,15 @@ impl eframe::App for Audit {
                 if self.phase == 0
                     && !matches!(key.as_str(), "cabinet.delete" | "cabinet.duplicate")
                     && !key.starts_with("insert.category.")
+                    // Popup options can intentionally extend outside the inspector.
+                    && !key.contains(".rail_width.")
+                    && !key.contains(".option.")
+                    && !key.ends_with(".inherit")
                     && (key.starts_with("cabinet.")
                         || [
                             "crown.",
+                            "drawer.",
+                            "construction.",
                             "wall.",
                             "run.",
                             "front.",
@@ -969,6 +1090,68 @@ fn main() -> eframe::Result {
             shot("architecture-upper-crown"),
             Step::Edit("design.ceiling".into(), "96".into()),
             shot("architecture-local-ceiling"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "drawer-rails") {
+        steps = vec![
+            Step::Load("drawer-rails"),
+            click("drawing.rails-0"),
+            click("cabinet.drawer_sizes"),
+            shot("drawer-rails-auto"),
+            click("front.rail-front-0.rail_width"),
+            shot("drawer-rails-options"),
+            click("front.rail-front-0.rail_width.full"),
+            shot("drawer-rails-full"),
+            click("front.rail-front-0.rail_width"),
+            click("front.rail-front-0.rail_width.auto"),
+            Step::Edit("front.rail-front-0.height".into(), "8".into()),
+            shot("drawer-rails-taller"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "construction") {
+        steps = vec![
+            Step::Load("build-standard"),
+            click("drawing.build-base"),
+            shot("standard-design"),
+            click("destination.Plans"),
+            click("workshop.tab.assembly"),
+            click("plans.section.1"),
+            shot("standard-box"),
+            click("plans.section.2"),
+            shot("standard-frame"),
+            click("plans.section.3"),
+            shot("standard-drawers"),
+            click("plans.section.4"),
+            shot("standard-fronts"),
+            Step::Scroll(-360.),
+            shot("standard-spacer-parts"),
+            click("plans.cabinet.chooser"),
+            click("plans.cabinet.build-upper"),
+            click("plans.section.1"),
+            shot("standard-upper"),
+            click("destination.Shopping"),
+            shot("standard-shopping"),
+            Step::Scroll(-320.),
+            shot("standard-requirements"),
+            Step::Load("build-standard"),
+            click("drawing.build-base"),
+            click("cabinet.drawer_sizes"),
+            click("cabinet.drawer.build-drawer"),
+            click("drawer.slide"),
+            click("drawer.slide.option.accuride-3634ec-22"),
+            shot("standard-side-mount"),
+            Step::Load("build-legacy"),
+            click("drawing.build-base"),
+            click("cabinet.construction"),
+            click("construction.upgrade"),
+            shot("standard-upgrade-review"),
+            click("preview.cancel"),
+            shot("standard-upgrade-cancelled"),
+            click("construction.upgrade"),
+            click("preview.apply"),
+            shot("standard-upgrade-applied"),
         ]
         .into();
     }

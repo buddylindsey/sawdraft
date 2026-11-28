@@ -8,7 +8,7 @@ use sawdraft::{
     ui::{DesignerApp, Workspace},
 };
 fn project(width: &str) -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut r = Run::new("Measured wall", RunKind::Wall);
     r.length = l(width);
     r.fitting_allowance = Length::ZERO;

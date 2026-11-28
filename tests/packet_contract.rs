@@ -5,7 +5,7 @@ use sawdraft::{
 };
 #[test]
 fn shared_build_patterns_preserve_sources_and_separate_changed_machining() {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut r = Run::new("Test", RunKind::Wall);
     let c = Cabinet::preset(CabinetKind::Base, "Drawers");
     let id = c.id.clone();
@@ -51,7 +51,7 @@ fn shared_build_patterns_preserve_sources_and_separate_changed_machining() {
 }
 #[test]
 fn zero_quantity_does_not_invent_a_physical_label() {
-    let p = defaults::demo_project();
+    let p = defaults::legacy_demo_project();
     let mut d = engine::calculate(&p);
     d.parts.truncate(1);
     d.parts[0].quantity = 0;
@@ -60,7 +60,7 @@ fn zero_quantity_does_not_invent_a_physical_label() {
 }
 #[test]
 fn pocket_joint_recipe_never_tells_a_builder_to_drill_zero_depth() {
-    let p = defaults::demo_project();
+    let p = defaults::legacy_demo_project();
     let d = engine::calculate(&p);
     let part = d
         .parts

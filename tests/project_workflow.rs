@@ -9,7 +9,7 @@ use sawdraft::{
 use std::path::PathBuf;
 
 fn fixture() -> (Project, String) {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut run = Run::new("Test run", RunKind::Wall);
     let cabinet = Cabinet::preset(CabinetKind::Base, "Three drawers");
     let id = cabinet.id.clone();
@@ -57,7 +57,7 @@ fn native_schema_rejects_unknown_fields_newer_version_and_duplicate_ids() {
             .contains("oops")
     );
     value = serde_json::to_value(&p).unwrap();
-    value["format_version"] = 10.into();
+    value["format_version"] = 12.into();
     assert!(
         persistence::parse_project(&value.to_string())
             .unwrap_err()
@@ -118,7 +118,7 @@ fn save_backup_recovery_preserve_last_deliberate_design() {
         persistence::load_project(&PathBuf::from(format!("{}.bak1", path.display()))).unwrap(),
         saved
     );
-    let mut reopened = Session::new(defaults::empty_project());
+    let mut reopened = Session::new(defaults::legacy_project());
     reopened.open(&path).unwrap();
     assert_eq!(*reopened.project(), *s.project());
     assert_eq!(reopened.design().parts, s.design().parts);
@@ -144,7 +144,7 @@ fn import_reusable_cabinet_reuses_identical_profiles_and_preserves_existing_room
         s.project().rooms[0].runs[0].cabinets[1].id
     );
     persistence::validate_references(s.project()).unwrap();
-    let mut foreign = defaults::empty_project();
+    let mut foreign = defaults::legacy_project();
     foreign.name = "Unrelated house".into();
     assert!(
         s.preview_import(&serde_json::to_string(&foreign).unwrap(), &room, &run)

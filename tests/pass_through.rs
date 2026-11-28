@@ -6,7 +6,7 @@ fn n(s: &str) -> Length {
     s.parse().unwrap()
 }
 fn project() -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut r = Run::new("Pantry wall", RunKind::Wall);
     r.id = "wall".into();
     r.length = n("144");
@@ -83,7 +83,7 @@ fn passage_reserves_its_floor_opening_but_keeps_space_above_the_header_and_rejec
         persistence::cabinet_document(&p, &id)
             .unwrap()
             .format_version,
-        6
+        8
     );
 }
 #[test]
@@ -142,11 +142,15 @@ fn pass_through_has_no_handle_and_v7_roundtrips_without_reinterpreting_v6_doors(
         p
     );
     let mut value = serde_json::to_value(&p).unwrap();
+    value["profiles"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("drawer_rail_default");
     value["format_version"] = 6.into();
     assert!(persistence::parse_project(&value.to_string()).is_err());
     value["rooms"][0]["obstacles"][0]["kind"] = "door".into();
     let loaded = persistence::parse_project(&value.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 9);
+    assert_eq!(loaded.format_version, 11);
     assert_eq!(loaded.rooms[0].obstacles[0].kind, ObstacleKind::Door);
     assert_eq!(loaded.rooms[0].obstacles[0].id, p.rooms[0].obstacles[0].id);
     value["format_version"] = 7.into();

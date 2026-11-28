@@ -454,7 +454,8 @@ impl DesignerApp {
             .flat_map(|s| &s.fronts)
             .any(|f| f.kind == FrontKind::Drawer)
         {
-            let drawers = ui.collapsing("Drawer sizes", |ui| {
+            let profile = project.profile(&cabinet).cloned();
+            let drawers = ui.collapsing("Drawer sizes & style", |ui| {
                 for (index, front) in cabinet
                     .sections
                     .iter_mut()
@@ -469,6 +470,16 @@ impl DesignerApp {
                         "Front height (auto)",
                         &mut front.height,
                     );
+                    if let Some(profile) = &profile
+                        && let Some(opening) = self
+                            .session
+                            .design()
+                            .openings
+                            .iter()
+                            .find(|o| o.front_id == front.id)
+                    {
+                        self.drawer_rail_editor(ui, front, profile, opening.front_height);
+                    }
                     self.optional_length(
                         ui,
                         &format!("front.{}.box_height", front.id),
@@ -523,9 +534,16 @@ impl DesignerApp {
             .cabinet(&id)
             .and_then(|(_, _, c)| project.profile(c))
             .cloned();
+        let mut upgrade = false;
         if let Some(c) = project.cabinet_mut(&id) {
-            self.cabinet_construction(ui, c, &profiles, &hardware, profile);
+            upgrade = self.cabinet_construction(ui, c, &profiles, &hardware, profile);
             self.cabinet_arrangement(ui, c, &hardware);
+        }
+        if upgrade {
+            match crate::construction::adopt(project, &id) {
+                Ok(next) => self.proposal(next, true),
+                Err(error) => self.status = error,
+            }
         }
         let materials = project.materials.clone();
         if let Some(c) = project.cabinet_mut(&id) {

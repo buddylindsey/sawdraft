@@ -123,7 +123,7 @@ fn standalone_import_preserves_custom_and_disabled_base_carcass_height() {
             doc.source_platform.as_ref().unwrap().enabled,
             base.is_some()
         );
-        let mut target = sawdraft::defaults::empty_project();
+        let mut target = sawdraft::defaults::legacy_project();
         let run = Run::new("Import target", RunKind::Wall);
         let runid = run.id.clone();
         let roomid = target.rooms[0].id.clone();
@@ -186,7 +186,7 @@ fn linked_alignment_persists_and_gap_preview_explains_dimensions_and_costs() {
             .offset,
         l("102")
     );
-    let mut p = sawdraft::defaults::empty_project();
+    let mut p = sawdraft::defaults::legacy_project();
     let mut run = Run::new("Gap", RunKind::Wall);
     run.length = l("61");
     run.fitting_allowance = l("0");

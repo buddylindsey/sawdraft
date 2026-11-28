@@ -38,6 +38,7 @@ Run `make verify` from the repository root for the same automated checks as CI. 
 | [Test architecture review](TEST_ARCHITECTURE_REVIEW.md) | Current prioritized test-hardening recommendations and complete test-family map |
 | [Architecture QA](ARCHITECTURE_QA.md) | Accepted-state, verification, preparation and shared sizing evidence |
 | [Design / UI QA](SIMPLE_DESIGN_QA.md) | Native walkthroughs, UI regressions, dimensions and presentation |
+| [Construction QA](CONSTRUCTION_QA.md) | Approved DIY recipe, compatibility, native inspection and printed build evidence |
 | [Workshop QA](WORKSHOP_QA.md) | Physical parts, cutting, procurement and packet checks |
 | [Planning additions QA](PLANNING_ADDITIONS_QA.md) | Drawer layouts, upper stacks, countertop references and sinks |
 | [Appliance QA](APPLIANCES_QA.md) | Opening types, installation inputs and schematic artwork |

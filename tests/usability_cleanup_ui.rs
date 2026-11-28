@@ -5,7 +5,7 @@ fn l(s: &str) -> Length {
     s.parse().unwrap()
 }
 fn app() -> DesignerApp {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut run = Run::new("Kitchen wall", RunKind::Wall);
     run.id = "wall".into();
     run.length = l("120");
@@ -73,6 +73,10 @@ fn click(ctx: &egui::Context, a: &mut DesignerApp, size: Vec2, key: &str) {
         {
             a.widget_rects.get("insert.viewport")
         } else if (key.starts_with("cabinet.")
+            || key.starts_with("construction.")
+            || key.starts_with("drawer.")
+                && !key.contains(".option.")
+                && !key.ends_with(".inherit")
             || key.starts_with("wall.")
             || key.starts_with("run.")
             || key.starts_with("sink.")
@@ -722,4 +726,119 @@ fn replacing_session_with_matching_file_revision_refreshes_shopping_reports() {
     assert_eq!(a.session.project().revision, revision);
     let text = settle(&ctx, &mut a, size);
     assert!(text.contains("Birch replacement sheets"), "{text}");
+}
+
+#[test]
+fn approved_recipe_upgrade_is_explicit_cancellable_and_undoable_at_both_sizes() {
+    for size in [egui::vec2(1600., 1000.), egui::vec2(1000., 700.)] {
+        let ctx = egui::Context::default();
+        let mut p = defaults::legacy_project();
+        let mut run = Run::new("Legacy wall", RunKind::Wall);
+        run.id = "wall".into();
+        let c = Cabinet::preset(CabinetKind::Base, "Legacy base");
+        let id = c.id.clone();
+        run.cabinets.push(c);
+        p.rooms[0].runs = vec![run];
+        let mut a = DesignerApp::new(
+            p,
+            Some(std::env::temp_dir().join(format!("recipe-ui-{}.json", uuid::Uuid::new_v4()))),
+        );
+        a.session.path = None;
+        settle(&ctx, &mut a, size);
+        click(&ctx, &mut a, size, &format!("drawing.{id}"));
+        click(&ctx, &mut a, size, "cabinet.construction");
+        let original = a.session.project().clone();
+        click(&ctx, &mut a, size, "construction.upgrade");
+        assert_eq!(a.session.project(), &original);
+        assert!(a.widget_rects.contains_key("preview.apply"));
+        click(&ctx, &mut a, size, "preview.cancel");
+        assert_eq!(a.session.project(), &original);
+        click(&ctx, &mut a, size, "construction.upgrade");
+        click(&ctx, &mut a, size, "preview.apply");
+        let c = a.session.project().cabinet(&id).unwrap().2;
+        assert_eq!(
+            a.session.project().profile(c).unwrap().recipe,
+            ConstructionRecipe::Diy2026
+        );
+        assert_eq!(
+            a.session.project().hardware_item(&c.slide_id).unwrap().sku,
+            "563F5330B"
+        );
+        assert!(a.session.undo());
+        assert_eq!(
+            a.session
+                .project()
+                .profile(a.session.project().cabinet(&id).unwrap().2)
+                .unwrap()
+                .recipe,
+            ConstructionRecipe::Legacy
+        );
+        assert!(a.session.redo());
+        assert_eq!(
+            a.session
+                .project()
+                .profile(a.session.project().cabinet(&id).unwrap().2)
+                .unwrap()
+                .recipe,
+            ConstructionRecipe::Diy2026
+        );
+    }
+}
+
+#[test]
+fn new_drawer_can_select_side_mount_and_return_to_default_without_undermount_operations() {
+    let size = egui::vec2(1600., 1000.);
+    let ctx = egui::Context::default();
+    let mut p = defaults::empty_project();
+    let mut r = Run::new("New wall", RunKind::Wall);
+    r.id = "wall".into();
+    let c = Cabinet::preset(CabinetKind::Base, "New drawers");
+    let id = c.id.clone();
+    let front = c.sections[0].fronts[0].id.clone();
+    r.cabinets.push(c);
+    p.rooms[0].runs = vec![r];
+    let mut a = DesignerApp::new(
+        p,
+        Some(std::env::temp_dir().join(format!("slide-ui-{}.json", uuid::Uuid::new_v4()))),
+    );
+    a.session.path = None;
+    settle(&ctx, &mut a, size);
+    click(&ctx, &mut a, size, &format!("drawing.{id}"));
+    click(&ctx, &mut a, size, "cabinet.drawer_sizes");
+    click(&ctx, &mut a, size, &format!("cabinet.drawer.{front}"));
+    click(&ctx, &mut a, size, "drawer.slide");
+    click(
+        &ctx,
+        &mut a,
+        size,
+        &format!("drawer.slide.option.{}", sawdraft::construction::SIDE_MOUNT),
+    );
+    let c = a.session.project().cabinet(&id).unwrap().2;
+    assert_eq!(
+        c.sections[0].fronts[0].slide_id.as_deref(),
+        Some(sawdraft::construction::SIDE_MOUNT)
+    );
+    let o = a
+        .session
+        .design()
+        .openings
+        .iter()
+        .find(|o| o.front_id == front)
+        .unwrap();
+    assert_eq!(o.drawer_outside_width, Some(l("31 7/16")));
+    assert!(
+        !a.session
+            .design()
+            .parts
+            .iter()
+            .filter(|p| p.id.contains(&front) && p.role.starts_with("drawer-"))
+            .flat_map(|p| &p.machining)
+            .any(|m| matches!(m.kind.as_str(), "notch" | "bore" | "template"))
+    );
+    click(&ctx, &mut a, size, "drawer.slide");
+    click(&ctx, &mut a, size, "drawer.slide.inherit");
+    assert_eq!(
+        a.session.project().cabinet(&id).unwrap().2.sections[0].fronts[0].slide_id,
+        None
+    );
 }

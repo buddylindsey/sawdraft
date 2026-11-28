@@ -4,8 +4,8 @@
 
 SawDraft uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 9.
-- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 6.
+- A whole-house document has format "cabinet-designer" and format_version 11.
+- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 8.
 
 SawDraft was previously named Cabinet Designer. The existing format identifiers,
 `.cabinet.json` files and unsaved-project recovery location are retained for
@@ -26,7 +26,7 @@ The GUI, CLI and external tools use the same data. PDF, CSV and SVG previews are
 5. Review the proposed drawing, changed dimensions, issues and cost before applying.
 6. Resolve missing sink/hardware specifications before treating the affected parts as ready to cut.
 
-For example: "Create another 30-inch base with three equal-height drawers, using this example's materials and slides. Keep its construction profile; use null front heights for equal automatic sizing. Return a complete cabinet-designer-cabinet v6 document."
+For example: "Create another 30-inch base with three equal-height drawers, using this example's materials and slides. Keep its construction profile; use null front heights for equal automatic sizing. Return a complete cabinet-designer-cabinet v8 document."
 
 An AI can emit supported parameters, not arbitrary executable formulas or new machining operations. First-release drawers are ordinary self-built rectangular boxes; custom shapes and different drawer construction systems are deferred.
 
@@ -58,11 +58,9 @@ Part identities are derived deterministically by the supported construction engi
 
 ## Construction and hardware profiles
 
-Profiles snapshot the supported construction parameters and manufacturer rules used by a project. Editing a global example or installing a later application must not silently reinterpret an existing project's embedded settings.
+Profiles snapshot the supported construction parameters and manufacturer rules used by a project. Editing a global example or installing a later application must not silently reinterpret an existing project's embedded settings. New projects use the explicit DIY 2026 construction profile and default 563F slide. The prior 563H slide and earlier cabinet recipes remain distinct legacy profiles. See CONSTRUCTION.md for the approved recipe, source-specific calculations, unresolved prototype/site details and legacy behavior.
 
-The initial face-frame construction starts from the supplied plans. The selected slide profile is the 2025 Blum TANDEM 563H5330B rules, and the initial hinge profile is COMPACT BLUMOTION 38N355B.08. See CONSTRUCTION.md for exact sources, machining references and limitations.
-
-The original cabinet PDF contains conflicting drawer measurements. Its worked dimensions are not substitutes for the selected hardware's actual inside-width and clearance rules.
+Adopting DIY 2026 construction on an existing cabinet is a deliberate preview showing dimension changes and started-part impacts. Cancel leaves the project unchanged; Apply is undoable/redoable. Preserve selected materials, prices and SKUs. Do not silently replace saved profiles or physical work.
 
 Profile customization is limited to operations the application understands. A structurally valid document can still describe an impossible opening, undersized carcass, incompatible slide, unverified sink support or an uncuttable part.
 
@@ -95,7 +93,7 @@ Changing dimensions/profiles after physical work has started shows which cut/ass
 
 Save/Ctrl+S deliberately writes the editable project. Save As writes an alternative file. Atomic replacement and five previous-save backup copies protect the last saved state. A separate recovery file records unsaved work.
 
-Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 7. Unknown newer versions are rejected.
+Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 11. Unknown newer versions are rejected.
 
 Keep native project files in addition to shop reports. Reports carry source project/revision identifiers so old printed cutting plans remain identifiable.
 
@@ -204,3 +202,36 @@ One group owns a bookcase/built-in's crown. An independent upper owns its own cr
 Saved cabinet height remains case/installed cabinet height, excluding crown. Group height remains overall top elevation, including crown; `top_trim` and `ceiling_allowance` remain separate older allowances. Automatic sizing reserves crown once. Old project-v8/cabinet-v5 schemas are frozen; migration to v9/v6 supplies no crown and preserves prior geometry, identities, profiles and work.
 
 `Design.crowns` contains derived installed envelopes and provisional front/return coverage. It is not a collection of ready rectangular cut parts. Scoped reports retain each requirement with its actual top-box owner, and exports include `crown-requirements.csv` with project/revision context. Product/stock, miter waste and construction details remain unresolved rather than invented from a visual style.
+
+
+## Drawer horizontal rail sizing (project v10 / cabinet v7)
+
+`ConstructionProfile.drawer_rail_default` is `full_width` or `height_aware`.
+Missing policy means `full_width` and is omitted when serialized, preserving old
+profile snapshots and evidence. New projects explicitly select `height_aware`.
+`Front.drawer_rail_width` is an optional exact Length override on drawers only;
+missing/null follows the embedded profile. Neither field changes door frames,
+false fronts, vertical stiles or carcass face-frame members.
+
+The shared `Front::horizontal_rail_width` resolver uses the calculated **visible
+front height**, including automatic and clear-opening-locked fronts. Height-aware
+width is `min(front_frame_width, max(1 1/2 in, visible_front_height / 4))`. This is
+an application proportion default, not a historical standard or structural
+certification. Fixed overrides must be positive and no wider than the profile's
+front-frame width. The construction engine also checks panel opening and joinery
+fit; impossible short fronts remain errors rather than receiving a slab substitute.
+
+Current schemas are strict. Project v10 and cabinet v7 schemas are frozen alongside
+the earlier schemas. Older files migrate without enabling height-aware sizing;
+new fields require current versions. Standalone export/import carries the embedded
+policy and overrides. Editing the setting uses ordinary Session preview/apply,
+physical-work impacts and undo/redo, retaining physical part keys.
+
+
+## DIY construction and purchasing notes (project v11 / cabinet v8)
+
+Project v10 and cabinet v7 schemas are frozen alongside v9/v6 and older schemas. Missing new recipe fields preserve legacy construction; newly created projects opt into DIY 2026. The profile, measured-thickness planning fields and hardware rules travel with standalone cabinet documents. Adoption is explicit and uses standard Session preview, apply, cancel and undo/redo. Existing material choices, prices, SKUs, physical part identities and recorded progress remain protected.
+
+Parts retain raw stock `thickness` and may have optional `finished_thickness` for planned milling. For DIY nominal 3/4 and 1/4 plywood, planning examples are 9.35 mm and 3 mm. Measure actual stock before joints or slide fit; raw buying/volume and finished planing volume use their respective thickness basis. Do not turn a nominal label into a measured value.
+
+The pull-bolt-only front attachment is prototype status pending a physical test. Required bolt product/thread/length/hole spacing remain unknown; do not infer grade, length or drill pattern. Front stock may be cut while the app prevents this prototype from being marked installation-assembled. Unquantified glue, pocket screws, brad nails and visible-pocket plugs are named checklist consumables, not made-up package counts. Tall/bookcase/stacked/glass/crown joinery and site-specific mounting remain unresolved, without invented loads or certified hanging counts.

@@ -17,7 +17,7 @@ pub fn parts_scene(parts: &[&Part], view: View) -> Scene {
     let mut low = parts[0].origin;
     let mut high = parts[0].origin;
     for part in parts {
-        let mut size = [part.thickness; 3];
+        let mut size = [part.assembled_thickness(); 3];
         size[axis(part.axes[0])] = part.finished_width;
         size[axis(part.axes[1])] = part.finished_length;
         for k in 0..3 {

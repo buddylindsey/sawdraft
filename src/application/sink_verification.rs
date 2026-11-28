@@ -70,6 +70,7 @@ struct FrontGeometry {
 }
 #[derive(PartialEq)]
 struct InteriorProfile<'a> {
+    recipe: ConstructionRecipe,
     materials: [&'a str; 7],
     drawer_bottom: [Length; 2],
     insets: [Length; 2],
@@ -160,6 +161,7 @@ fn interior_basis<'a>(project: &'a Project, cabinet_id: &str) -> Option<Interior
             })
             .collect(),
         profile: profile.map(|p| InteriorProfile {
+            recipe: p.recipe,
             materials: [
                 &p.case_material,
                 &p.back_material,

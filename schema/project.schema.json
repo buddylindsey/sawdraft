@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SawDraft v9 project",
+  "title": "SawDraft v11 project",
   "$ref": "#/$defs/Project",
   "$defs": {
     "Length": {
@@ -720,7 +720,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 9
+          "const": 11
         },
         "id": {
           "type": "string"
@@ -1422,6 +1422,16 @@
             "glass"
           ],
           "default": "wood"
+        },
+        "drawer_rail_width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1782,6 +1792,33 @@
               "type": "null"
             }
           ]
+        },
+        "drawer_rail_default": {
+          "type": "string",
+          "enum": [
+            "full_width",
+            "height_aware"
+          ]
+        },
+        "recipe": {
+          "type": "string",
+          "enum": [
+            "legacy",
+            "diy2026"
+          ]
+        },
+        "panel_fit_clearance": {
+          "$ref": "#/$defs/Length"
+        },
+        "pull_bolt_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2013,6 +2050,16 @@
               "type": "null"
             }
           ]
+        },
+        "pull": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PullRules"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2084,6 +2131,33 @@
         },
         "template": {
           "type": "string"
+        },
+        "mount": {
+          "type": "string",
+          "enum": [
+            "undermount",
+            "side_mount"
+          ]
+        },
+        "outside_width_deduction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "front_setback": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2460,6 +2534,16 @@
             "type": "string"
           },
           "maxItems": 10000
+        },
+        "finished_thickness": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -3088,6 +3172,35 @@
           "$ref": "#/$defs/Length"
         }
       }
+    },
+    "PullRules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fixing_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "hole_spacing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Length"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "bolt_hardware_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fixing_count",
+        "hole_spacing",
+        "bolt_hardware_id"
+      ]
     }
   }
 }

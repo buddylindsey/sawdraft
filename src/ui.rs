@@ -1468,6 +1468,7 @@ impl DesignerApp {
         }
         .to_string();
         let menu = egui::ComboBox::from_id_salt(key)
+            .height(360.)
             .width((ui.available_width() - 8.).max(100.))
             .truncate()
             .selected_text(text)
@@ -1689,7 +1690,7 @@ impl DesignerApp {
     pub(super) fn project_hardware_products(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         ui.collapsing("Product specifications & package prices",|ui|{
             if self.button(ui,"hardware.add_pin","+ Shelf-support product"){
-                project.hardware.push(Hardware{id:new_id("shelf-pin"),name:"New shelf support — enter product".into(),sku:String::new(),kind:HardwareKind::ShelfPin,revision:1,source:String::new(),verified:false,price_cents:None,price_unit:PriceUnit::Each,package_quantity:1,supplier:String::new(),slide:None,hinge:None,accessories:vec![],pin:Some(PinRules{diameter:Length::mm(5,1),depth:Length::mm(8,1),front_offset:l("2"),rear_offset:l("2")})});
+                project.hardware.push(Hardware{id:new_id("shelf-pin"),name:"New shelf support — enter product".into(),sku:String::new(),kind:HardwareKind::ShelfPin,revision:1,source:String::new(),verified:false,price_cents:None,price_unit:PriceUnit::Each,package_quantity:1,supplier:String::new(),slide:None,pull:None,hinge:None,accessories:vec![],pin:Some(PinRules{diameter:Length::mm(5,1),depth:Length::mm(8,1),front_offset:l("2"),rear_offset:l("2")})});
             }
             for h in &mut project.hardware{
                 ui.push_id(&h.id,|ui|{ui.group(|ui|{
@@ -1698,6 +1699,11 @@ impl DesignerApp {
                     ui.horizontal(|ui|{ui.label("Revision");ui.add(egui::DragValue::new(&mut h.revision).range(1..=10000));});
                     ui.label("Manufacturer specification / installation source");ui.text_edit_singleline(&mut h.source);
                     ui.checkbox(&mut h.verified,"Manufacturer dimensional rules checked");
+                    if let Some(pull) = &mut h.pull {
+                        ui.horizontal_wrapped(|ui| {ui.label("Fixings per handle");ui.add(egui::DragValue::new(&mut pull.fixing_count).range(1..=2));});
+                        self.optional_length(ui,&format!("pull.{}.spacing",h.id),"Handle hole spacing",&mut pull.hole_spacing);
+                        ui.small("Confirm the actual handle, bolt thread/length and prototype retention before drilling or approving attachment.");
+                    }
                     if h.kind==HardwareKind::ShelfPin{
                         if h.pin.is_none()&&self.button(ui,&format!("pin.{}.add_rules",h.id),"Enter support drilling rules"){h.pin=Some(PinRules{diameter:Length::mm(5,1),depth:Length::mm(8,1),front_offset:l("2"),rear_offset:l("2")});}
                         if let Some(pin)=&mut h.pin{

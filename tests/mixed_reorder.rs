@@ -3,7 +3,7 @@ fn n(s: &str) -> Length {
     s.parse().unwrap()
 }
 fn fixture(cab_width: &str, app_width: &str, app_first: bool) -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut r = Run::new("Mixed run", RunKind::Wall);
     r.id = "wall".into();
     r.length = n("144");

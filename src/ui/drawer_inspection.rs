@@ -1,6 +1,62 @@
 use super::*;
 
 impl DesignerApp {
+    pub(super) fn drawer_rail_editor(
+        &mut self,
+        ui: &mut egui::Ui,
+        front: &mut Front,
+        profile: &ConstructionProfile,
+        visible_height: Length,
+    ) {
+        let key = format!("front.{}.rail_width", front.id);
+        let effective = front.horizontal_rail_width(profile, visible_height);
+        ui.label("Top & bottom rails");
+        let response = egui::ComboBox::from_id_salt(&key)
+            .width(200.)
+            .height(300.)
+            .selected_text(if front.drawer_rail_width.is_none() {
+                format!("Auto · {}", self.dimension(effective))
+            } else {
+                self.dimension(effective)
+            })
+            .show_ui(ui, |ui| {
+                let r = ui.selectable_value(&mut front.drawer_rail_width, None, "Automatic");
+                self.remember(format!("{key}.auto"), &r);
+                for width in [
+                    Length::inch(3, 2),
+                    Length::inch(7, 4),
+                    Length::whole(2),
+                    Length::inch(9, 4),
+                    Length::inch(5, 2),
+                ] {
+                    if width < profile.front_frame_width {
+                        let r = ui.selectable_value(
+                            &mut front.drawer_rail_width,
+                            Some(width),
+                            self.dimension(width),
+                        );
+                        self.remember(format!("{key}.{}", width), &r);
+                    }
+                }
+                let r = ui.selectable_value(
+                    &mut front.drawer_rail_width,
+                    Some(profile.front_frame_width),
+                    format!("Full width · {}", self.dimension(profile.front_frame_width)),
+                );
+                self.remember(format!("{key}.full"), &r);
+            });
+        self.remember(&key, &response.response);
+        ui.small(format!(
+            "Vertical stiles stay {} wide.",
+            self.dimension(profile.front_frame_width)
+        ));
+        if profile.drawer_rail_default == DrawerRailDefault::FullWidth
+            && front.drawer_rail_width.is_none()
+        {
+            ui.small("Auto preserves this saved cabinet's full-width rails. Choose a narrower size above to change them.");
+        }
+    }
+
     pub(super) fn drawer_properties(&mut self, ui: &mut egui::Ui, project: &mut Project) -> bool {
         let Some((_, _, cabinet)) = project.cabinet(self.cabinet_id.as_deref().unwrap_or(""))
         else {
@@ -109,6 +165,12 @@ impl DesignerApp {
             }
         });
         ui.small("This selected front and its rectangular box are one drawer assembly.");
+        if profile
+            .as_ref()
+            .is_some_and(|p| p.recipe == ConstructionRecipe::Diy2026)
+        {
+            ui.colored_label(appearance::AMBER_INK,"Pull-bolt attachment: prototype pending physical test. The fitted spacer and unresolved bolts are included in Plans and Shopping.");
+        }
         ui.separator();
         if let Some(o) = &opening {
             ui.strong("Calculated dimensions");
@@ -195,6 +257,9 @@ impl DesignerApp {
                 ui.colored_label(Color32::RED, "Choose one height control. Front height and clear opening height cannot both be locked.");
             }
             ui.small("Blank height follows the section layout. Explicit front height and explicit clear opening height are mutually exclusive.");
+            if let (Some(profile), Some(opening)) = (profile.as_ref(), opening.as_ref()) {
+                self.drawer_rail_editor(ui, front, profile, opening.front_height);
+            }
             self.optional_length(
                 ui,
                 "drawer.box_height",
@@ -282,7 +347,17 @@ impl DesignerApp {
                     .unwrap_or_default(),
                 h.slide
                     .as_ref()
-                    .map(|s| self.dimension(s.inside_width_deduction))
+                    .map(|s| if s.mount == SlideMount::SideMount {
+                        format!(
+                            "{} from outside box",
+                            self.dimension(s.outside_width_deduction.unwrap_or(Length::ZERO))
+                        )
+                    } else {
+                        format!(
+                            "{} from inside box",
+                            self.dimension(s.inside_width_deduction)
+                        )
+                    })
                     .unwrap_or_default()
             ));
         } else {

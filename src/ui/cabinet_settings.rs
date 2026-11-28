@@ -122,6 +122,9 @@ impl DesignerApp {
                                                 }
                                             });
                                     });
+                                    if front.kind != FrontKind::Drawer {
+                                        front.drawer_rail_width = None;
+                                    }
                                     let before = front.height;
                                     self.optional_length(
                                         ui,
@@ -276,7 +279,8 @@ impl DesignerApp {
         profiles: &[ConstructionProfile],
         hardware: &[Hardware],
         profile: Option<ConstructionProfile>,
-    ) {
+    ) -> bool {
+        let mut upgrade = false;
         let construction=ui.collapsing("Construction & hardware", |ui| {
                     if profiles.len()==1 && profiles[0].id==cab.profile_id {
                         ui.label(if cab.profile_override.is_some(){"Custom settings for this cabinet"}else{"Construction method"});ui.strong(&profiles[0].name);
@@ -291,6 +295,10 @@ impl DesignerApp {
                         });
                     self.remember("cabinet.profile",&method.response);
                     if cab.profile_id!=previous_profile {cab.profile_override=None;}
+                    }
+                    if profile.as_ref().is_some_and(|p|p.recipe==ConstructionRecipe::Legacy) && cab.kind != CabinetKind::Tall {
+                        upgrade = self.button(ui,"construction.upgrade","Preview approved DIY build method");
+                        ui.small("Reviews changes to wood, joints and drawer slides. Existing cut parts keep their recorded dimensions.");
                     }
                     choose_hardware(
                         ui,
@@ -341,6 +349,15 @@ impl DesignerApp {
                             "Frame member width",
                             &mut p.frame_width,
                         );
+                        self.length(ui, "override.front_frame", "Door frames & drawer stiles", &mut p.front_frame_width);
+                        let mut automatic = p.drawer_rail_default == DrawerRailDefault::HeightAware;
+                        let response = ui.checkbox(&mut automatic, "Size drawer rails to front height");
+                        self.remember("override.drawer_rails", &response);
+                        if response.changed() {
+                            p.drawer_rail_default = if automatic { DrawerRailDefault::HeightAware } else { DrawerRailDefault::FullWidth };
+                        }
+                        self.length(ui,"override.tenon","Shaker stub-tenon engagement",&mut p.front_tenon);
+                        self.length(ui,"override.panel_fit","Panel fitting clearance (total)",&mut p.panel_fit_clearance);
                         self.length(ui, "override.overlay", "Front overlay", &mut p.overlay);
                         self.length(ui, "override.gap", "Paired door gap", &mut p.door_gap);
                         self.length(ui,"override.case_inset_left","Left carcass inset",&mut p.case_inset_left);
@@ -356,6 +373,7 @@ impl DesignerApp {
                     ui.collapsing("Build notes",|ui| {ui.text_edit_multiline(&mut cab.notes);});
                 });
         self.remember("cabinet.construction", &construction.header_response);
+        upgrade
     }
 }
 

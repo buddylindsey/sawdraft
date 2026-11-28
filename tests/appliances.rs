@@ -6,7 +6,7 @@ fn n(s: &str) -> Length {
     s.parse().unwrap()
 }
 fn project() -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut r = Run::new("Cooking wall", RunKind::Wall);
     r.id = "wall".into();
     r.length = n("120");
@@ -131,6 +131,7 @@ fn elevated_appliances_do_not_create_countertop_spans_and_artwork_is_shared() {
 #[test]
 fn v5_preserves_appliance_labels_and_geometry_and_v6_roundtrips_all_new_kinds() {
     let mut p = project();
+    p.profiles[0].drawer_rail_default = DrawerRailDefault::FullWidth;
     let mut old = appliances::preset(ApplianceKind::Other, &p.rooms[0].runs[0], 0, n("0"));
     old.name = "Freezer custom old label".into();
     old.mount_height = n("12");
@@ -138,7 +139,7 @@ fn v5_preserves_appliance_labels_and_geometry_and_v6_roundtrips_all_new_kinds() 
     let mut value = serde_json::to_value(&p).unwrap();
     value["format_version"] = 5.into();
     let loaded = persistence::parse_project(&value.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 9);
+    assert_eq!(loaded.format_version, 11);
     assert_eq!(loaded.rooms[0].runs[0].appliance_openings[0], old);
     value["rooms"][0]["runs"][0]["appliance_openings"][0]["kind"] = "freezer".into();
     assert!(persistence::parse_project(&value.to_string()).is_err());

@@ -246,7 +246,7 @@ pub(super) fn blank_pages_with_aliases(
                     .map(|m| m.schedule_only_quantity as u64)
                     .sum();
                 let raw = format!("{} x {}", measure(batch.width), measure(batch.length));
-                let sizes = if batch.width == batch.finished_width
+                let mut sizes = if batch.width == batch.finished_width
                     && batch.length == batch.finished_length
                 {
                     format!("{} raw = finished", raw)
@@ -258,6 +258,12 @@ pub(super) fn blank_pages_with_aliases(
                         measure(batch.finished_length)
                     )
                 };
+                if batch.finished_thickness != group.thickness {
+                    sizes.push_str(&format!(
+                        "\nPlane to T {} finished",
+                        measure(batch.finished_thickness)
+                    ));
+                }
                 vec![
                     format!("{} / {}", allocated, scheduled),
                     sizes,
@@ -757,6 +763,12 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
                             measure(part.finished_length)
                         ));
                     }
+                    if part.finished_thickness.is_some() {
+                        dimensions.push_str(&format!(
+                            "\nPlane to T {} finished",
+                            measure(part.assembled_thickness())
+                        ));
+                    }
                     let machining = part
                         .machining
                         .iter()
@@ -1048,6 +1060,7 @@ pub(super) fn csv_summaries(
                         workshop::cabinet_name(p, part).into(),
                         maps,
                         reason,
+                        part.assembled_thickness().to_string(),
                     ]);
                 };
                 append_row(
@@ -1085,6 +1098,7 @@ pub(super) fn csv_summaries(
             workshop::cabinet_name(p, part).into(),
             String::new(),
             u.reason.clone(),
+            part.assembled_thickness().to_string(),
         ]);
     }
     write_csv(
@@ -1106,6 +1120,7 @@ pub(super) fn csv_summaries(
             "cabinet",
             "cutting_maps",
             "reason_not_released",
+            "finished_thickness_in",
         ],
         rows,
         p,

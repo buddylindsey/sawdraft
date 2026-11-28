@@ -1,8 +1,11 @@
 use crate::measure::Length;
 use crate::model::*;
 use std::collections::BTreeMap;
-
 pub fn empty_project() -> Project {
+    crate::construction::new_project()
+}
+
+pub fn legacy_project() -> Project {
     let materials = vec![
         material(
             "ply34",
@@ -177,7 +180,7 @@ pub fn empty_project() -> Project {
     hardware[0].revision = 15;
     hardware[0].verified = true;
     hardware[0].source="https://d2.blum.com/services/BEC003/tdmbmn_ep_dok_bus_$sen-us_$aof_$v15.pdf pp14-15 (2025); https://d2.blum.com/services/BEC003/tdm563h_ma_dok_bus_$sen-us_$aof_$v4.pdf template details".into();
-    hardware[0].slide=Some(SlideRules{
+    hardware[0].slide=Some(SlideRules{mount:SlideMount::Undermount,outside_width_deduction:None,front_setback:None,
         inside_width_deduction:Length::mm(42,1),drawer_length:Length::mm(533,1),
         minimum_depth:Length::mm(557,1),maximum_depth:Some(Length::mm(599,1)),
         min_side_thickness:l("1/2"),max_side_thickness:Length::mm(16,1),
@@ -220,14 +223,14 @@ pub fn empty_project() -> Project {
             )
         })
         .collect();
-    Project{hardwood_purchasing,material_records:vec![],workshop_handoff:None,operating_clearances:vec![],format:"cabinet-designer".into(),format_version:9,id:new_id("project"),name:"My cabinet project".into(),revision:1,currency:"USD".into(),
+    Project{hardwood_purchasing,material_records:vec![],workshop_handoff:None,operating_clearances:vec![],format:"cabinet-designer".into(),format_version:11,id:new_id("project"),name:"My cabinet project".into(),revision:1,currency:"USD".into(),
         rooms:vec![Room::new("Kitchen")],profiles:vec![ConstructionProfile{
-            id:"house-face-frame-v1".into(),name:"Face frame / self-built Shaker fronts".into(),revision:1,
+            id:"house-face-frame-v1".into(),name:"Face frame / self-built Shaker fronts".into(),revision:2,
             source:"Standard Cabinet Plans (local reference), clarified with Blum 2025 hardware; Ana White wall-carcass and Woodshop Diaries pantry construction. See docs/CONSTRUCTION.md; no structural load certification.".into(),
             verified:true,case_material:"ply34".into(),back_material:"ply14".into(),frame_material:"poplar".into(),
             drawer_material:"drawer58".into(),drawer_bottom_material:"ply14".into(),drawer_panel_material:"mdf12".into(),door_panel_material:"mdf14".into(),
             case_inset_left:Length::ZERO,case_inset_right:Length::ZERO,
-            frame_width:l("1 1/2"),front_frame_width:l("2 5/8"),overlay:l("1/2"),door_gap:l("1/8"),
+            frame_width:l("1 1/2"),front_frame_width:l("2 5/8"),drawer_rail_default:DrawerRailDefault::HeightAware,recipe:ConstructionRecipe::Legacy,panel_fit_clearance:Length::ZERO,pull_bolt_id:None,overlay:l("1/2"),door_gap:l("1/8"),
             back_setback:l("3/4"),case_rabbet_depth:l("1/2"),back_groove_depth:l("1/4"),
             drawer_bottom_recess:Length::mm(13,1),drawer_groove_depth:l("1/4"),front_tenon:l("3/4"),
             shelf_pin_pitch:l("1 1/4"),edge_allowance:Length::ZERO,edge_material:None,
@@ -276,6 +279,7 @@ fn hardware(
         package_quantity: 1,
         supplier: String::new(),
         slide: None,
+        pull: None,
         hinge: None,
         accessories: vec![],
         pin: None,
@@ -306,7 +310,13 @@ pub fn example_sink(width: Length, minimum: Length) -> Sink {
     }
 }
 pub fn demo_project() -> Project {
-    let mut p = empty_project();
+    demo_with_project(empty_project())
+}
+/// Compatibility fixture for the preceding embedded recipe and catalogs.
+pub fn legacy_demo_project() -> Project {
+    demo_with_project(legacy_project())
+}
+fn demo_with_project(mut p: Project) -> Project {
     p.name = "House cabinet study - sample dimensions and prices".into();
     p.rooms.clear();
     let mut kitchen = Room::new("Kitchen");

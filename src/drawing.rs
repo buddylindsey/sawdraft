@@ -204,7 +204,7 @@ impl Scene {
     }
 }
 fn extents(p: &Part) -> [f64; 3] {
-    let mut d = [p.thickness.inches(); 3];
+    let mut d = [p.assembled_thickness().inches(); 3];
     d[axis(p.axes[0])] = p.finished_width.inches();
     d[axis(p.axes[1])] = p.finished_length.inches();
     d
@@ -359,15 +359,19 @@ pub fn cabinet_scene(
                         WOOD
                     },
                 );
-                let kind = c
+                let front = c
                     .sections
                     .iter()
                     .flat_map(|s| &s.fronts)
-                    .find(|f| f.id == o.front_id)
-                    .map(|f| f.kind)
-                    .unwrap_or(FrontKind::Open);
+                    .find(|f| f.id == o.front_id);
+                let kind = front.map_or(FrontKind::Open, |f| f.kind);
                 let profile = p.profile(c);
                 let rail = profile.map_or(0., |p| p.front_frame_width.inches());
+                let horizontal_rail = front.zip(profile).map_or(rail, |(front, profile)| {
+                    front
+                        .horizontal_rail_width(profile, o.front_height)
+                        .inches()
+                });
                 let gap = profile.map_or(0., |p| p.door_gap.inches());
                 let count = if kind == FrontKind::DoorPair { 2 } else { 1 };
                 let dw = (o.front_width.inches() - gap * (count - 1) as f64) / count as f64;
@@ -386,13 +390,13 @@ pub fn cabinet_scene(
                     }
                     if kind != FrontKind::Apron
                         && dw > rail * 2.
-                        && o.front_height.inches() > rail * 2.
+                        && o.front_height.inches() > horizontal_rail * 2.
                     {
                         scene.rect(
                             fx + rail,
-                            y - overlay + rail,
+                            y - overlay + horizontal_rail,
                             dw - rail * 2.,
-                            o.front_height.inches() - rail * 2.,
+                            o.front_height.inches() - horizontal_rail * 2.,
                             String::new(),
                             None,
                             "none",
@@ -1169,13 +1173,12 @@ pub fn elevation_scene_band(
                 .iter()
                 .flat_map(|s| &s.fronts)
                 .any(|f| f.id == opening.front_id && f.infill == DoorInfill::Glass);
-            let kind = c
+            let front = c
                 .sections
                 .iter()
                 .flat_map(|s| &s.fronts)
-                .find(|f| f.id == opening.front_id)
-                .map(|f| f.kind)
-                .unwrap_or(FrontKind::Open);
+                .find(|f| f.id == opening.front_id);
+            let kind = front.map_or(FrontKind::Open, |f| f.kind);
             let width = opening.front_width.inches();
             let height = opening.front_height.inches();
             s.rect(
@@ -1193,6 +1196,11 @@ pub fn elevation_scene_band(
             );
             if kind != FrontKind::Open {
                 let rail = profile.map_or(2., |p| p.front_frame_width.inches());
+                let horizontal_rail = front.zip(profile).map_or(rail, |(front, profile)| {
+                    front
+                        .horizontal_rail_width(profile, opening.front_height)
+                        .inches()
+                });
                 let gap = profile.map_or(0., |p| p.door_gap.inches());
                 let count = if kind == FrontKind::DoorPair { 2 } else { 1 };
                 let dw = (width - gap * (count - 1) as f64) / count as f64;
@@ -1201,12 +1209,12 @@ pub fn elevation_scene_band(
                     if count == 2 {
                         s.rect(dx, fy, dw, height, String::new(), None, "none");
                     }
-                    if dw > rail * 2. && height > rail * 2. {
+                    if dw > rail * 2. && height > horizontal_rail * 2. {
                         s.rect(
                             dx + rail,
-                            fy + rail,
+                            fy + horizontal_rail,
                             dw - rail * 2.,
-                            height - rail * 2.,
+                            height - horizontal_rail * 2.,
                             String::new(),
                             None,
                             if glass { "#dbeae7" } else { "none" },

@@ -487,6 +487,7 @@ fn export_with_context(
                     part.allow_rotation.to_string(),
                     part.assembly_step.to_string(),
                     part.notes.join("; "),
+                    part.assembled_thickness().to_string(),
                 ]
             })
             .collect()
@@ -509,6 +510,7 @@ fn export_with_context(
         "rotation_allowed",
         "assembly_step",
         "notes",
+        "finished_thickness",
     ];
     write_csv(
         dir,
@@ -989,6 +991,14 @@ fn export_with_context(
         0..0,
         shop::table_lines(&format!("Buying scope: {}", p.name), 720., 9.),
     );
+    for note in crate::construction::consumable_notes(p) {
+        buy.push(format!(
+            "WORKSHOP SUPPLY (quantity/cost not included): {note}"
+        ));
+    }
+    for (name, count) in crate::construction::pending_fasteners(p, d) {
+        buy.push(format!("SPECIFY BEFORE BUYING: {count} {name}. Prototype allowance from selected handle fixings; confirm thread, length and hole spacing. Excluded from purchase-ready quantities/cost."));
+    }
     buy.push(format!("TOTAL TO BUY: {:.0} sheets | {:.2} hardwood board ft | {:.0} measured boards (whole packages included; see separate material/thickness rows)",procurement.rows.iter().filter(|r|matches!(r.basis,SupplyBasis::Sheet{..})).map(|r|r.purchase_coverage).fold(0.,|total,value|total+value),procurement.rows.iter().map(|r|r.purchase_board_feet).fold(0.,|total,value|total+value),procurement.rows.iter().filter(|r|matches!(r.basis,SupplyBasis::Board{..})).map(|r|r.purchase_coverage).fold(0.,|total,value|total+value)));
     for r in &procurement.rows {
         let instruction = crate::project_work::purchase_instruction(r);

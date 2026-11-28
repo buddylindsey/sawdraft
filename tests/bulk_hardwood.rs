@@ -5,7 +5,7 @@ fn l(v: &str) -> Length {
     v.parse().unwrap()
 }
 fn fixture() -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     p.cutting.trim = Length::ZERO;
     p.cutting.lumber_trim = Length::ZERO;
     let m = p.materials.iter_mut().find(|m| m.id == "poplar").unwrap();
@@ -32,6 +32,7 @@ fn blank() -> Part {
         thickness: l("3/4"),
         finished_width: l("1 1/4"),
         finished_length: l("29"),
+        finished_thickness: None,
         quantity: 10,
         grain: Grain::AlongLength,
         allow_rotation: false,

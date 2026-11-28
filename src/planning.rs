@@ -265,7 +265,7 @@ pub fn ensure_glass_catalog(p: &mut Project) {
             }
             additions.push(Hardware { id, name:format!("Glass insert · {} · supplier sized",c.name), sku:String::new(),kind:HardwareKind::GlassInsert,revision:1,
                 source:"Unresolved glass insert allowance. Door leaf dimensions identify this requirement; confirm final glass cut size, thickness and retention with the supplier.".into(),verified:false,
-                price_cents:None,price_unit:PriceUnit::Each,package_quantity:1,supplier:String::new(),slide:None,hinge:None,accessories:vec![],pin:None });
+                price_cents:None,price_unit:PriceUnit::Each,package_quantity:1,supplier:String::new(),slide:None,pull:None,hinge:None,accessories:vec![],pin:None });
         }
     }
     p.hardware.extend(additions);

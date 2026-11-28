@@ -4,7 +4,7 @@ pub fn l(value: &str) -> Length {
     value.parse().unwrap()
 }
 pub fn fixture() -> DesignerApp {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     p.rooms[0].ceiling = l("108");
     p.rooms[0].width = l("240");
     p.rooms[0].depth = l("180");

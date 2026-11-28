@@ -16,7 +16,7 @@ fn cabinet(width: &str, count: usize) -> Cabinet {
     c
 }
 fn project(c: Cabinet) -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut r = Run::new("Vanity wall", RunKind::Wall);
     r.id = "wall".into();
     r.length = n("120");

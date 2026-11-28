@@ -1,6 +1,6 @@
 use sawdraft::{defaults, engine, measure::Length, model::*};
 fn base() -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut r = Run::new("Review", RunKind::Wall);
     r.fitting_allowance = Length::ZERO;
     r.cabinets

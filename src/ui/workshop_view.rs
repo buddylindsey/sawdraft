@@ -711,7 +711,13 @@ impl DesignerApp {
                                 .material(&p.material_id)
                                 .map_or(p.material_id.as_str(), |m| m.name.as_str()),
                         );
-                        ui.small(self.dimension(p.thickness));
+                        ui.small(format!("{} stock", self.dimension(p.thickness)));
+                        if p.finished_thickness.is_some() {
+                            ui.small(format!(
+                                "Plane to {} finished",
+                                self.dimension(p.assembled_thickness())
+                            ));
+                        }
                     });
                     ui.end_row();
                 }

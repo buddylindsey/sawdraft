@@ -194,6 +194,25 @@ impl DesignerApp {
                 ui.colored_label(appearance::AMBER_INK,"Select matching profile/species and allow for miters, stock lengths and waste. Crown cost and cut parts are not included in totals.");
             });
         }
+        let supplies = crate::construction::consumable_notes(&report.project);
+        if !supplies.is_empty() {
+            ui.collapsing("Workshop supplies · quantities to specify", |ui| {
+                for note in &supplies {
+                    ui.label(*note);
+                }
+                ui.small(
+                    "Unquantified supplies are excluded from buying quantities and cost totals.",
+                );
+            });
+        }
+        let fasteners = crate::construction::pending_fasteners(&report.project, &report.design);
+        if !fasteners.is_empty() {
+            egui::Frame::new().fill(appearance::ROW).stroke(Stroke::new(1.,appearance::BORDER)).corner_radius(8).inner_margin(14.).show(ui,|ui|{
+                ui.heading("Drawer pull bolts · specify before buying");
+                for (name,count) in &fasteners { ui.label(format!("{count} required · {name}")); }
+                ui.colored_label(appearance::AMBER_INK,"Planning allowance from selected pull/knob fixings. Confirm thread, length and hole spacing; prototype attachment needs a physical test. These unresolved bolts are excluded from purchase-ready totals and cost.");
+            });
+        }
         ui.add_space(4.);
         self.shopping_bom(ui, &report, &buying, project);
         self.shopping_price_dialog(ui.ctx(), &buying, project);

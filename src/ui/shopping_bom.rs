@@ -120,6 +120,7 @@ fn used_for(row: &ProcurementRow, report: &ReportCache) -> String {
                 "mounting-rail" => "Mounting rails".into(),
                 role if role.starts_with("case-") => "Cabinet boxes".into(),
                 "frame-stile" | "frame-rail" => "Face frames".into(),
+                "front-spacer" => "Fitted drawer pull spacers".into(),
                 "front-stile" | "front-rail" => "Shaker door & drawer frames".into(),
                 "front-panel" if p.name.contains("door") => "Door panels".into(),
                 "front-panel" if p.name.contains("drawer") => "Drawer front panels".into(),

@@ -48,7 +48,7 @@ fn sink(c: &mut Cabinet, count: usize, width: &str, round: bool) {
     ];
 }
 pub fn fixture(name: &str) -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     p.name = format!("Layout audit · {name}");
     p.rooms[0].name = if name.contains("vanity") || name == "triple-sinks" {
         "Bathroom"

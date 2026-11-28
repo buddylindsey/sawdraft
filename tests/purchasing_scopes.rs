@@ -2,7 +2,7 @@ use sawdraft::{
     application, cutting, defaults, estimate, export, measure::Length, model::*, purchasing,
 };
 fn fixture() -> (Project, Design) {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     p.id = "scope-project".into();
     p.revision = 17;
     p.rooms[0].id = "room".into();
@@ -33,6 +33,7 @@ fn fixture() -> (Project, Design) {
         thickness: "3/4".parse().unwrap(),
         finished_width: Length::whole(10),
         finished_length: Length::whole(20),
+        finished_thickness: None,
         quantity: 1,
         grain: Grain::AlongLength,
         allow_rotation: false,

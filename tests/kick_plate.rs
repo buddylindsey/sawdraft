@@ -5,7 +5,7 @@ use sawdraft::{
     persistence, placement,
 };
 fn project() -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut run = Run::new("Straight run", RunKind::Wall);
     run.length = l("100");
     run.fitting_allowance = Length::ZERO;
@@ -83,7 +83,7 @@ fn base_settings_and_legacy_migration_preserve_neighbor_identity() {
     assert_eq!(p, persistence::parse_project(&saved).unwrap());
     let old = std::fs::read_to_string("examples/three-drawer.cabinet.json").unwrap();
     let legacy = persistence::parse_project(&old).unwrap();
-    assert_eq!(legacy.format_version, 9);
+    assert_eq!(legacy.format_version, 11);
     assert!(
         legacy
             .rooms

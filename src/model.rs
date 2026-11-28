@@ -446,6 +446,8 @@ pub struct Front {
     pub opening_height: Option<Length>,
     pub drawer_depth: Option<Length>,
     pub drawer_height: Option<Length>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawer_rail_width: Option<Length>,
     pub slide_id: Option<String>,
     pub hinge_id: Option<String>,
     pub pull_id: Option<String>,
@@ -639,6 +641,14 @@ pub struct ConstructionProfile {
     pub case_inset_right: Length,
     pub frame_width: Length,
     pub front_frame_width: Length,
+    #[serde(default, skip_serializing_if = "DrawerRailDefault::is_full_width")]
+    pub drawer_rail_default: DrawerRailDefault,
+    #[serde(default, skip_serializing_if = "ConstructionRecipe::is_legacy")]
+    pub recipe: ConstructionRecipe,
+    #[serde(default, skip_serializing_if = "length_is_zero")]
+    pub panel_fit_clearance: Length,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pull_bolt_id: Option<String>,
     pub overlay: Length,
     pub door_gap: Length,
     pub back_setback: Length,
@@ -651,6 +661,36 @@ pub struct ConstructionProfile {
     pub edge_allowance: Length,
     pub edge_material: Option<String>,
 }
+fn length_is_zero(v: &Length) -> bool {
+    *v == Length::ZERO
+}
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ConstructionRecipe {
+    #[default]
+    Legacy,
+    Diy2026,
+}
+impl ConstructionRecipe {
+    pub fn is_legacy(&self) -> bool {
+        *self == Self::Legacy
+    }
+}
+
+/// Missing policy preserves the physical dimensions of saved construction profiles.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DrawerRailDefault {
+    #[default]
+    FullWidth,
+    HeightAware,
+}
+impl DrawerRailDefault {
+    fn is_full_width(&self) -> bool {
+        *self == Self::FullWidth
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Material {
@@ -726,6 +766,8 @@ pub struct Hardware {
     pub package_quantity: u32,
     pub supplier: String,
     pub slide: Option<SlideRules>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pull: Option<PullRules>,
     pub hinge: Option<HingeRules>,
     pub accessories: Vec<AccessoryRequirement>,
     pub pin: Option<PinRules>,
@@ -744,6 +786,12 @@ pub enum HardwareKind {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SlideRules {
+    #[serde(default, skip_serializing_if = "SlideMount::is_undermount")]
+    pub mount: SlideMount,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outside_width_deduction: Option<Length>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub front_setback: Option<Length>,
     pub inside_width_deduction: Length,
     pub drawer_length: Length,
     pub minimum_depth: Length,
@@ -759,6 +807,25 @@ pub struct SlideRules {
     pub hook_diameter: Length,
     pub hook_depth: Length,
     pub template: String,
+}
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SlideMount {
+    #[default]
+    Undermount,
+    SideMount,
+}
+impl SlideMount {
+    fn is_undermount(&self) -> bool {
+        *self == Self::Undermount
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PullRules {
+    pub fixing_count: u32,
+    pub hole_spacing: Option<Length>,
+    pub bolt_hardware_id: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -950,6 +1017,8 @@ pub struct Part {
     pub thickness: Length,
     pub finished_width: Length,
     pub finished_length: Length,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_thickness: Option<Length>,
     pub quantity: u32,
     pub grain: Grain,
     pub allow_rotation: bool,
@@ -968,6 +1037,11 @@ pub enum Axis {
     X,
     Y,
     Z,
+}
+impl Part {
+    pub fn assembled_thickness(&self) -> Length {
+        self.finished_thickness.unwrap_or(self.thickness)
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -1147,6 +1221,21 @@ pub fn conservative_hinge_count(height: Length) -> u32 {
     }
 }
 impl Front {
+    /// Horizontal decorative rails only; cabinet face frames and vertical stiles
+    /// retain their profile dimensions. Height is the resolved visible front.
+    pub fn horizontal_rail_width(&self, profile: &ConstructionProfile, height: Length) -> Length {
+        if self.kind != FrontKind::Drawer {
+            return profile.front_frame_width;
+        }
+        self.drawer_rail_width
+            .unwrap_or_else(|| match profile.drawer_rail_default {
+                DrawerRailDefault::FullWidth => profile.front_frame_width,
+                DrawerRailDefault::HeightAware => profile
+                    .front_frame_width
+                    .min(Length::inch(3, 2).max(height / 4)),
+            })
+    }
+
     pub fn new(kind: FrontKind) -> Self {
         Self {
             id: new_id("front"),
@@ -1155,6 +1244,7 @@ impl Front {
             opening_height: None,
             drawer_depth: None,
             drawer_height: None,
+            drawer_rail_width: None,
             slide_id: None,
             hinge_id: None,
             pull_id: None,
@@ -1204,7 +1294,7 @@ impl Cabinet {
             max_width: Length::whole(60),
             profile_id: "house-face-frame-v1".into(),
             profile_override: None,
-            slide_id: "blum-563h5330b-v15".into(),
+            slide_id: String::new(),
             hinge_id: "blum-38n355b08-v18".into(),
             pull_id: Some("pull".into()),
             sections: vec![Section {

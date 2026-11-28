@@ -6,7 +6,7 @@ use sawdraft::{
 };
 
 fn fixture() -> (Project, Design) {
-    let mut project = defaults::empty_project();
+    let mut project = defaults::legacy_project();
     let room = &mut project.rooms[0];
     room.id = "room".into();
     let mut run = Run::new("North wall", RunKind::Wall);
@@ -33,6 +33,7 @@ fn fixture() -> (Project, Design) {
         thickness: Length::inch(3, 4),
         finished_width: Length::inch(23, 1),
         finished_length: Length::inch(33, 1),
+        finished_thickness: None,
         quantity: 2,
         grain: Grain::AlongLength,
         allow_rotation: false,

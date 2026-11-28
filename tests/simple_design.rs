@@ -8,7 +8,7 @@ fn inch(n: i64) -> Length {
     Length::whole(n)
 }
 fn project(length: i64) -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut r = Run::new("Measured wall", RunKind::Wall);
     r.length = inch(length);
     r.fitting_allowance = Z;
@@ -210,6 +210,7 @@ fn local_ceiling_resizes_only_its_automatic_upper_and_roundtrips() {
 fn v3_migration_preserves_physical_facts_inherited_ceiling_and_handoff_basis() {
     let mut p = project(72);
     cabinet(&mut p, 0, 30);
+    p.profiles[0].drawer_rail_default = DrawerRailDefault::FullWidth;
     p.rooms[0].ceiling = inch(101);
     let mut session = Session::new(p);
     let part = session
@@ -228,7 +229,7 @@ fn v3_migration_preserves_physical_facts_inherited_ceiling_and_handoff_basis() {
     value["format_version"] = 3.into();
     support::pre_v5(&mut value);
     let loaded = persistence::parse_project(&value.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 9);
+    assert_eq!(loaded.format_version, 11);
     assert_eq!(
         loaded.rooms[0].runs[0].effective_ceiling(loaded.rooms[0].ceiling),
         inch(101)

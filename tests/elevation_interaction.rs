@@ -9,7 +9,7 @@ use sawdraft::{
 };
 
 fn app_with_lower_and_upper() -> (DesignerApp, String, String) {
-    let mut project = defaults::empty_project();
+    let mut project = defaults::legacy_project();
     let mut run = Run::new("Kitchen", RunKind::Wall);
     let mut lower = Cabinet::preset(CabinetKind::Base, "Lower");
     lower.offset = "0".parse::<Length>().unwrap();
@@ -212,4 +212,62 @@ fn active_component_selection_keeps_viewport_and_source_placement() {
     );
     assert_eq!(app.workspace, Workspace::Elevation);
     assert_eq!(app.selected, front_id);
+}
+
+#[test]
+fn sidebar_drawer_rails_can_choose_full_width_and_return_to_height_aware_auto() {
+    use sawdraft::{application::Session, model::FrontKind};
+    let ctx = egui::Context::default();
+    let (mut app, lower_id, _) = app_with_lower_and_upper();
+    let mut project = app.session.project().clone();
+    let front = &mut project.cabinet_mut(&lower_id).unwrap().sections[0].fronts[0];
+    assert_eq!(front.kind, FrontKind::Drawer);
+    front.height = Some(Length::whole(6));
+    let front_id = front.id.clone();
+    app.session = Session::new(project);
+    click_drawing(&ctx, &mut app, &lower_id);
+    click(&ctx, &mut app, "cabinet.drawer_sizes");
+    let key = format!("front.{front_id}.rail_width");
+    let accepted = app.session.project().clone();
+    for _ in 0..4 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert_eq!(
+        app.session.project(),
+        &accepted,
+        "Viewing the control does not edit the design"
+    );
+    click(&ctx, &mut app, &key);
+    click(&ctx, &mut app, &format!("{key}.full"));
+    assert_eq!(
+        app.session.project().cabinet(&lower_id).unwrap().2.sections[0].fronts[0].drawer_rail_width,
+        Some("2 5/8".parse().unwrap())
+    );
+    let top = app
+        .session
+        .design()
+        .parts
+        .iter()
+        .find(|p| p.id.contains(&front_id) && p.id.ends_with("rail-top"))
+        .unwrap();
+    assert_eq!(top.finished_width, "2 5/8".parse().unwrap());
+    click(&ctx, &mut app, &key);
+    click(&ctx, &mut app, &format!("{key}.auto"));
+    assert_eq!(
+        app.session.project().cabinet(&lower_id).unwrap().2.sections[0].fronts[0].drawer_rail_width,
+        None
+    );
+    let top = app
+        .session
+        .design()
+        .parts
+        .iter()
+        .find(|p| p.id.contains(&front_id) && p.id.ends_with("rail-top"))
+        .unwrap();
+    assert_eq!(top.finished_width, "1 1/2".parse().unwrap());
+    assert!(app.session.undo());
+    assert_eq!(
+        app.session.project().cabinet(&lower_id).unwrap().2.sections[0].fronts[0].drawer_rail_width,
+        Some("2 5/8".parse().unwrap())
+    );
 }

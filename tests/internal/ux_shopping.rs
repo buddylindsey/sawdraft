@@ -116,7 +116,7 @@ fn click_visible(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
     frame(ctx, app, vec![]);
 }
 fn fixture() -> DesignerApp {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     p.id = "shopping-home".into();
     p.name = "Our house".into();
     let mut run = Run::new("Kitchen", RunKind::Wall);
@@ -163,6 +163,7 @@ fn fixture() -> DesignerApp {
             thickness: "3/4".parse().unwrap(),
             finished_width: Length::whole(12),
             finished_length: Length::whole(20),
+            finished_thickness: None,
             quantity: 1,
             grain: Grain::AlongLength,
             allow_rotation: false,
@@ -302,7 +303,7 @@ fn board_foot_pricing_still_displays_a_whole_board_to_buy() {
             )
         })
         .mode = HardwoodMode::MeasuredBoards;
-    let mut board = defaults::empty_project()
+    let mut board = defaults::legacy_project()
         .stocks
         .into_iter()
         .find(|s| s.material_id == "poplar")
@@ -796,7 +797,7 @@ fn materials_prices_dialog_edits_existing_offers_without_opening_construction_pr
 fn an_empty_shopping_list_guides_design_without_negative_zero_or_a_free_build_estimate() {
     let ctx = egui::Context::default();
     let mut app = DesignerApp::new(
-        defaults::empty_project(),
+        defaults::legacy_project(),
         Some(std::env::temp_dir().join(format!("empty-shopping-{}.json", new_id("ui")))),
     );
     app.session.path = None;

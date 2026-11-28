@@ -1,6 +1,6 @@
 use sawdraft::{application, cutting, defaults, engine, estimate, measure::Length, model::*};
 fn fixture() -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     for offer in p.hardwood_purchasing.values_mut() {
         offer.mode = HardwoodMode::MeasuredBoards;
     }
@@ -36,6 +36,7 @@ fn part(id: &str, cab: &str, mat: &str, w: &str, h: &str) -> Part {
         thickness: l("3/4"),
         finished_width: l(w),
         finished_length: l(h),
+        finished_thickness: None,
         quantity: 1,
         grain: Grain::AlongLength,
         allow_rotation: false,

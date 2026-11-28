@@ -2171,3 +2171,129 @@ Recommended implementation priority is TICKET-028, TICKET-029, TICKET-030, then 
 
 
 **Completion (2026-11-26):** Extracted the existing grow-only width/depth/center proposal into pure planning operations with explanations. The compact GUI delegates to that proposal and the standard review, preserving worked measurements, custom positioning, valid apply/undo and blocked invalid fixtures. Implementation `e28115d`, review corrections `7c107be`. Final verification: 337 all-feature tests, 229 headless tests, formatting, strict all-target/all-feature Clippy, rebuilt release/native smoke, and eight native states at each supported size. Independent Standards and Spec reviews and fix follow-ups have no remaining actionable findings. Evidence and limits: docs/ARCHITECTURE_QA.md.
+
+
+---
+
+## TICKET-032: Adjustable horizontal rails on shallow Shaker drawer fronts
+
+**Status:** done
+**Created:** 2026-11-27
+
+### User decision
+
+Default to 1 1/2-inch horizontal rails on 6-inch-high drawer fronts, retain the
+vertical stiles, and expose a side-panel selection up to the full frame width.
+Increase automatic rail width on taller fronts. Keep the simple walnut Shaker UI.
+
+### Implementation and acceptance
+
+- Shared exact sizing: new profiles use min(standard front-frame width,
+  max(1 1/2 inches, resolved visible front height / 4)). A fixed per-drawer
+  selection overrides the automatic result. This is an aesthetic default.
+- Show Auto, reduced widths and Full width in Drawer sizes & style and individual
+  drawer details; expose the cabinet profile policy and standard width under
+  Customize construction. Preserve the existing full-width dimension.
+- Parts, machining, native elevation, printed elevations, cutting and buying all
+  derive from the same setting. Keep door and false-front rails, stiles, carcass
+  face frames, box dimensions and physical part keys unchanged.
+- Version project/cabinet contracts to 10/7; preserve legacy 9/6 schemas and old
+  embedded full-width defaults. Carry overrides/policy through standalone import.
+- Reject incompatible widths/openings through ordinary Session validation. Retain
+  started-part history, preview impacts, save/reopen and undo/redo.
+- Verify independent 6/7/8/9/12-inch examples, full/custom/auto behavior, old-file
+  geometry, both printed panel outlines, real UI selection and native screens at
+  1600x1000 and 1000x700. Architecture consultation completed before implementation.
+
+### Scope
+
+Decorative drawer-front horizontal rails only. Remaining joinery, drawer slides,
+spacers/pulls and door-frame width decisions are not bundled into this change.
+
+
+**Completion (2026-11-27):** Added saved per-drawer rail widths, height-aware new
+profile defaults, legacy-preserving project/cabinet version 10/7 contracts, shared
+construction/printed/native geometry, and sidebar/detail controls. 344 all-feature
+tests, 235 headless tests, strict lint and formatting pass; final focused UI checks
+and four actual native states at each supported size pass. Evidence and rerun
+commands: docs/SIMPLE_DESIGN_QA.md. Remaining joinery decisions are unchanged.
+
+---
+
+## TICKET-033: Consolidate and implement the approved DIY construction standard
+
+**Status:** in-progress
+**Created:** 2026-11-27
+
+### Problem and outcome
+
+The approved construction decisions differ from the original embedded recipe. Make
+new projects, calculated parts/machining, hardware, buying/cutting lists, Plans and
+PDF instructions agree with one documented construction standard. Keep old saved
+physical designs unchanged until the user deliberately previews an upgrade.
+
+### Approved construction
+
+- Base/sink carcasses use actual measured nominal 3/4-inch plywood: full-height
+  sides, bottom butt-fitted between sides and flush underneath, glued/pocket-screwed
+  from underneath. Each cabinet retains its independent recessed plinth.
+- Captured nominal 1/4-inch plywood back, nominal 1/4-inch-deep grooves at the
+  3/4-inch rear setback, fitted to actual back thickness. Base boxes have four
+  nominal 3/4 x 4-inch braces: front/rear flat top strips and upper/lower vertical
+  mounting rails BEHIND the captured back. Ends glue/pocket-screw to case sides.
+  Sink exceptions require explicit fit/support evidence, not automatic exemptions.
+- Uppers use full 3/4-inch top/bottom between full-height sides, glue/pocket joints,
+  captured back grooved on four edges, and two 3/4 x 4-inch mounting rails behind
+  the back. Mount through back and rails into verified studs/blocking; mounting
+  screw product/quantity/length remain site-specific. Adjustable 3/4 shelves.
+- Walnut face frames: 3/4 thick, 1 1/2 wide, rail/stile glue+pocket joints;
+  glue and concealed pocket screws to plywood case. Walnut Shaker fronts:
+  3/4-thick frame, 2 1/4-inch door rails/stiles and drawer stiles, floating nominal
+  1/4 walnut-plywood centers, glued stub tenons. Use a conservative documented
+  short engagement default, configurable and validated; no copied instructions.
+  Retain TICKET-032 height-aware drawer horizontal rails and manual overrides.
+- Self-built drawer boxes: nominal 3/4 plywood walls, 1/2 plywood captured bottom,
+  full-length sides with ends between, glue and brad-nailed butt corners. Actual
+  plywood thickness must fit selected slide limits; do not round nominal 3/4 to
+  pretend it fits a 19mm maximum. Default to verified Blum TANDEM 563F5330B rules
+  for thick sides; preserve the legacy 563H profile. Provide a researched soft-close
+  side-mount profile with its actual width/length rules and no undermount machining.
+- Drawer pulls centered on recessed plywood panel. A fitted wood spacer fills the
+  gap between panel and drawer box; pull bolts alone attach the front, as explicitly
+  accepted for a physical prototype. Include spacer parts and bolt requirements,
+  omit separate front-frame attachment screws. Product hole spacing/bolt details
+  and physical stability test remain explicit unresolved inputs. Do not certify
+  this attachment, invent hardware specs, or block unrelated ready carcass stock.
+
+### Implementation and compatibility
+
+- Read-only architect consultation precedes shared model/schema work. Keep exact
+  Length math and one engine-owned recipe consumed by all presentation surfaces.
+- Add explicit legacy-preserving recipe/profile/hardware contracts; freeze current
+  public schemas and bump project/cabinet versions. Missing new fields mean legacy.
+  Old files, custom embedded profiles, part keys, progress and evidence remain
+  stable. New defaults opt in. Standalone documents carry their recipe and hardware.
+- Offer a deliberate cabinet construction upgrade through standard Session preview,
+  with changes/started-part impacts, Cancel, apply, undo/redo. No silent replacement
+  of a saved material, SKU, thickness, profile or recorded physical work.
+- Drawer slide selection must be reachable from the ordinary drawer/cabinet details,
+  change box dimensions and machining, and carry the right hardware/accessories.
+- Validate actual stock, rear rail/back geometry, clear interior depth and front
+  joint engagement. Keep provisional attachment, site fastening, shelf supports,
+  glass and bookcase/stack installation limitations visible and scoped correctly.
+- Consolidate docs/CONSTRUCTION.md as the authority with original worked examples,
+  provenance, approved/prototype/unresolved distinctions and coherent AI format docs.
+  Update example/demo guidance and native/PDF assembly text. Do not redistribute the
+  paid PDF, copy its prose/illustrations, or implement undecided bookcase joinery.
+
+### Verification
+
+Use Session/project operations as the integration seam. Independently verify base
+bottom width (36 - 2*3/4 = 34 1/2), upper top/bottom sizes, captured-back engagement,
+4-inch rails behind the back without intersections, profile frame/front widths,
+drawer wall/bottom/slide width formulas, spacer geometry/count and bolts. Verify
+legacy outputs and physical IDs, profile import conflicts, upgrade Cancel/apply/
+undo/save/reopen, invalid fit atomicity and started-stock impacts. Inspect native
+Design/Plans/Shopping at 1600x1000 and 1000x700 plus affected rendered PDF pages.
+Run full GUI/headless regression, formatting, strict lint, release/native smoke;
+complete independent Standards and Spec review and resolve findings before done.

@@ -1,6 +1,6 @@
 use sawdraft::{application::Session, defaults, measure::Length, model::*, persistence};
 fn session() -> Session {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut r = Run::new("Wall", RunKind::Wall);
     r.id = "wall".into();
     r.length = Length::whole(120);

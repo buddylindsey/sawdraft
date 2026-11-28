@@ -1506,6 +1506,12 @@ pub(super) fn paint_cabinet_face(
             );
             continue;
         }
+        let horizontal_rail = profile.map_or(rail, |p| {
+            front
+                .horizontal_rail_width(p, opening.front_height)
+                .inches() as f32
+                * scale
+        });
         if front.kind == FrontKind::DoorPair {
             let gap = profile.map_or(0.125, |p| p.door_gap.inches()) as f32 * scale;
             let half = (bounds.width() - gap) / 2.;
@@ -1521,6 +1527,7 @@ pub(super) fn paint_cabinet_face(
                     painter,
                     door,
                     rail,
+                    horizontal_rail,
                     texture,
                     ShakerFace {
                         door: true,
@@ -1535,6 +1542,7 @@ pub(super) fn paint_cabinet_face(
                 painter,
                 bounds,
                 rail,
+                horizontal_rail,
                 texture,
                 ShakerFace {
                     door: front.kind == FrontKind::Door,
@@ -1647,6 +1655,7 @@ fn paint_shaker(
     painter: &egui::Painter,
     rect: Rect,
     rail: f32,
+    horizontal_rail: f32,
     texture: Option<&egui::TextureHandle>,
     face: ShakerFace,
 ) {
@@ -1656,8 +1665,9 @@ fn paint_shaker(
         upper,
         glass,
     } = face;
-    let rail = rail.max(1.).min(rect.width() / 2.).min(rect.height() / 2.);
-    let center = rect.shrink(rail);
+    let rail = rail.max(1.).min(rect.width() / 2.);
+    let horizontal_rail = horizontal_rail.max(1.).min(rect.height() / 2.);
+    let center = rect.shrink2(Vec2::new(rail, horizontal_rail));
     paint_wood(
         painter,
         rect,
@@ -1681,10 +1691,13 @@ fn paint_shaker(
         );
     }
     for r in [
-        Rect::from_min_max(rect.left_top(), Pos2::new(rect.right(), rect.top() + rail)),
         Rect::from_min_max(
-            Pos2::new(rect.left(), rect.bottom() - rail),
-            rect.right_bottom(),
+            Pos2::new(rect.left() + rail, rect.top()),
+            Pos2::new(rect.right() - rail, rect.top() + horizontal_rail),
+        ),
+        Rect::from_min_max(
+            Pos2::new(rect.left() + rail, rect.bottom() - horizontal_rail),
+            Pos2::new(rect.right() - rail, rect.bottom()),
         ),
     ] {
         paint_wood(painter, r, texture, true, Color32::from_rgb(255, 250, 236));

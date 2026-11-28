@@ -2,7 +2,7 @@
 #[test]
 fn stacked_uppers_partition_shelves_and_keep_one_automatic_envelope() {
     use sawdraft::model::{Cabinet, Run, RunKind, Shelf, ShelfKind};
-    let mut project = defaults::empty_project();
+    let mut project = defaults::legacy_project();
     let room_id = project.rooms[0].id.clone();
     let mut run = Run::new("Upper wall", RunKind::Wall);
     let run_id = run.id.clone();
@@ -84,7 +84,7 @@ fn stacked_uppers_partition_shelves_and_keep_one_automatic_envelope() {
 #[test]
 fn persisted_hardware_defaults_update_inherited_cabinets_and_keep_overrides() {
     use sawdraft::model::HardwareKind;
-    let mut project = defaults::empty_project();
+    let mut project = defaults::legacy_project();
     let original = project
         .hardware
         .iter()
@@ -181,7 +181,7 @@ fn reviewing_recovery_preserves_physical_progress_and_the_deliberate_save() {
     let root = std::env::temp_dir().join(format!("cabinet-ui-recovery-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&root).unwrap();
     let path = root.join("house.cabinet.json");
-    let mut saved = defaults::empty_project();
+    let mut saved = defaults::legacy_project();
     let mut run = Run::new("Bench run", RunKind::Wall);
     run.cabinets
         .push(Cabinet::preset(CabinetKind::Base, "Drawer bench"));
@@ -242,7 +242,7 @@ fn reviewing_recovery_preserves_physical_progress_and_the_deliberate_save() {
 #[test]
 fn elevation_drag_snaps_and_zoom_does_not_change_source_dimensions() {
     let ctx = egui::Context::default();
-    let mut project = defaults::empty_project();
+    let mut project = defaults::legacy_project();
     project.rooms.clear();
     let mut app = isolated_app(project);
     frame(&ctx, &mut app, vec![]);
@@ -338,7 +338,7 @@ fn elevation_drag_snaps_and_zoom_does_not_change_source_dimensions() {
 #[test]
 fn generated_cabinet_import_is_validated_previewed_and_cancellable() {
     let ctx = egui::Context::default();
-    let mut project = defaults::empty_project();
+    let mut project = defaults::legacy_project();
     project.rooms.clear();
     let mut app = isolated_app(project);
     frame(&ctx, &mut app, vec![]);
@@ -834,7 +834,7 @@ fn edit(ctx: &egui::Context, app: &mut DesignerApp, key: &str, text: &str) {
 #[test]
 fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
     let ctx = egui::Context::default();
-    let mut project = defaults::empty_project();
+    let mut project = defaults::legacy_project();
     project.rooms.clear();
     let mut app = isolated_app(project);
     frame(&ctx, &mut app, vec![]);
@@ -915,7 +915,7 @@ fn beginner_creates_and_edits_cabinet_through_real_egui_input() {
 #[test]
 fn fitting_is_previewed_and_cancel_does_not_change_the_design() {
     let ctx = egui::Context::default();
-    let mut project = defaults::empty_project();
+    let mut project = defaults::legacy_project();
     project.rooms.clear();
     let mut app = isolated_app(project);
     frame(&ctx, &mut app, vec![]);
@@ -938,7 +938,7 @@ fn fitting_is_previewed_and_cancel_does_not_change_the_design() {
 #[test]
 fn appliance_reservation_drawer_inspection_and_deletion_leave_a_real_gap() {
     let ctx = egui::Context::default();
-    let mut app = isolated_app(defaults::empty_project());
+    let mut app = isolated_app(defaults::legacy_project());
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
     click(&ctx, &mut app, "destination.Design");
@@ -1000,7 +1000,7 @@ fn appliance_reservation_drawer_inspection_and_deletion_leave_a_real_gap() {
 #[test]
 fn canceling_new_appliance_clears_the_temporary_selection() {
     let ctx = egui::Context::default();
-    let mut app = isolated_app(defaults::empty_project());
+    let mut app = isolated_app(defaults::legacy_project());
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
     click(&ctx, &mut app, "destination.Design");
@@ -1148,7 +1148,7 @@ fn ux_text(ctx: &egui::Context, app: &mut DesignerApp, size: Vec2, events: Vec<E
 #[test]
 fn rejected_dimensions_restore_accepted_value_and_are_not_retried() {
     let ctx = egui::Context::default();
-    let mut app = isolated_app(defaults::empty_project());
+    let mut app = isolated_app(defaults::legacy_project());
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
     edit(&ctx, &mut app, "run.length", "60");
@@ -1195,7 +1195,7 @@ fn rejected_dimensions_restore_accepted_value_and_are_not_retried() {
 #[test]
 fn readable_units_and_untouched_fields_do_not_change_the_exact_design() {
     let ctx = egui::Context::default();
-    let mut app = isolated_app(defaults::empty_project());
+    let mut app = isolated_app(defaults::legacy_project());
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
     add_preset(&ctx, &mut app, "three");
@@ -1358,7 +1358,7 @@ fn guided_appliance_controls_do_not_offer_duplicate_refrigerator_uppers() {
 #[test]
 fn accepted_save_does_not_capture_a_rejected_dimension() {
     let ctx = egui::Context::default();
-    let mut app = isolated_app(defaults::empty_project());
+    let mut app = isolated_app(defaults::legacy_project());
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
     edit(&ctx, &mut app, "run.length", "60");
@@ -1426,7 +1426,7 @@ fn select_first_empty(ctx: &egui::Context, app: &mut DesignerApp) {
 #[test]
 fn add_here_honors_the_clicked_later_space_and_allows_tweaking_before_commit() {
     use sawdraft::model::{Cabinet, Run, RunKind};
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut run = Run::new("Chosen run", RunKind::Wall);
     run.fitting_allowance = Length::ZERO;
     let mut c = Cabinet::preset(CabinetKind::Base, "Middle");
@@ -1479,7 +1479,7 @@ fn add_here_honors_the_clicked_later_space_and_allows_tweaking_before_commit() {
 #[test]
 fn reserved_space_add_here_has_no_appliance_form_or_parts() {
     let ctx = egui::Context::default();
-    let mut app = isolated_app(defaults::empty_project());
+    let mut app = isolated_app(defaults::legacy_project());
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
     select_first_empty(&ctx, &mut app);
@@ -1498,7 +1498,7 @@ fn reserved_space_add_here_has_no_appliance_form_or_parts() {
 #[test]
 fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
     use sawdraft::model::{Cabinet, Run, RunKind};
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut run = Run::new("Measured run", RunKind::Wall);
     run.length = Length::whole(132);
     run.fitting_allowance = Length::ZERO;
@@ -1550,7 +1550,7 @@ fn selected_small_space_blocks_sidebar_fallback_and_can_be_fitted_in_details() {
 #[test]
 fn canceling_an_island_draft_allows_a_new_face_without_reusing_its_space() {
     use sawdraft::model::{Cabinet, Run, RunKind};
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut run = Run::new("Island", RunKind::Island);
     run.length = Length::whole(144);
     run.fitting_allowance = Length::ZERO;
@@ -1651,7 +1651,7 @@ fn persona_destinations_are_pure_and_keep_tools_in_their_task() {
             );
         }
     }
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     p.rooms.clear();
     app = isolated_app(p);
     frame(&ctx, &mut app, vec![]);
@@ -1831,7 +1831,7 @@ fn removed_started_parts_remain_visible_to_the_builder_without_a_handoff() {
 }
 #[test]
 fn inspecting_an_unconfigured_hardwood_never_changes_the_design() {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut material = p.material("poplar").unwrap().clone();
     material.id = "maple".into();
     material.name = "Maple".into();

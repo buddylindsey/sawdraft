@@ -272,3 +272,43 @@ Strict all-target/all-feature Clippy, formatting, **211 headless tests** and the
 ## Architecture stabilization (2026-11-26)
 
 TICKET-028 through TICKET-031 retain the compact workflow while centralizing candidate preparation, sink-check invalidation and shared sizing. Previews/check requests bind to the current Session revision, accepted data is read-only to callers, and report caches distinguish reopened Sessions. See [ARCHITECTURE_QA.md](ARCHITECTURE_QA.md) for worked measurements, tests, native evidence and review limits. Existing synthetic fixture families now run as application unit tests under `tests/internal`; historical commands using a former integration target such as `--test simple_design_ui` are superseded by `cargo test --all-features` or `cargo test --lib application::tests::simple_design_ui`.
+
+
+## Drawer rail sizing (2026-11-27)
+
+TICKET-032 adds **Drawer sizes & style → Top & bottom rails** and the same selector
+in individual drawer details. Auto uses one exact shared model resolver; fixed
+widths and Full width are explicit choices. New profiles use 1 1/2-inch rails on
+6-inch fronts, then height/4 up to their standard frame width. Saved older profiles
+retain full-width behavior. Profile and front settings survive standalone import,
+project save/reopen and normal physical-work/history handling.
+
+Verification: **344 all-feature tests** and **235 headless tests** pass; strict
+all-target/all-feature Clippy, formatting and diff checks pass. After the final UI
+spacing correction, the nine focused drawer/elevation tests pass again. Worked
+6/7/8/9/12-inch examples use 2 1/4-inch stiles and independently expected rails,
+panel blanks, rail lengths and origins. Coverage includes clear-opening locks,
+invalid widths/short fronts, unchanged doors/false fronts/boxes/stiles, legacy
+front geometry and strict old schemas, standalone profile conflict remapping,
+started-part impacts, and undo/redo. Both shared printed elevation paths show the
+expected 19 1/2 × 3-inch exposed panel on a 24 × 6-inch visible front.
+
+The real eframe app was exercised on isolated X displays at **1600×1000** and
+**1000×700**. Four states per size capture automatic shallow rails, the options
+menu, fixed full width, and automatic resizing after a height edit to 8 inches.
+Native checks assert 1 1/2, 2 1/4 and 2-inch rail parts respectively. Screenshots
+and matching project JSON are in `output/ui/drawer-rails/{1600,1000}`. Visual review
+caught a wrapped selected value; the selector now gets its own line and width.
+The small-screen audit correctly clicks popup items outside the inspector rather
+than trying to scroll those popup coordinates into its viewport. The inspector
+scrolls deliberately and retains fixed Duplicate/Delete actions. This is
+**developer-operated QA**, not a physical cabinet build or an independent user
+trial. Printed geometry has regression coverage; no new PDF layout change or
+PDF visual inspection is claimed.
+
+Rerun after `cargo build --locked --example layout_visual_audit`:
+
+```sh
+xvfb-run -a -s '-screen 0 1600x1000x24' env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 target/debug/examples/layout_visual_audit 1600 1000 output/ui/drawer-rails/1600 drawer-rails
+xvfb-run -a -s '-screen 0 1000x700x24' env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 target/debug/examples/layout_visual_audit 1000 700 output/ui/drawer-rails/1000 drawer-rails
+```

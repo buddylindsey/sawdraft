@@ -1,4 +1,6 @@
-use sawdraft::{defaults::empty_project, engine::calculate, measure::Length, model::*};
+use sawdraft::{
+    defaults::legacy_project as empty_project, engine::calculate, measure::Length, model::*,
+};
 fn fixture(kind: CabinetKind) -> Project {
     let mut p = empty_project();
     let mut run = Run::new("Test run", RunKind::Wall);

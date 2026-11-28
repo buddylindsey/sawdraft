@@ -6,7 +6,7 @@ use sawdraft::{
 };
 
 fn project_with_cabinet() -> (sawdraft::model::Project, String) {
-    let mut project = defaults::empty_project();
+    let mut project = defaults::legacy_project();
     let mut run = Run::new("Test run", RunKind::Wall);
     let cabinet = Cabinet::preset(CabinetKind::Base, "Base");
     let id = cabinet.id.clone();
@@ -37,11 +37,12 @@ fn linked_bookcase() -> (sawdraft::model::Project, String) {
 
 #[test]
 fn project_v7_migrates_to_v8_without_changing_geometry() {
-    let (project, id) = project_with_cabinet();
+    let (mut project, id) = project_with_cabinet();
+    project.profiles[0].drawer_rail_default = sawdraft::model::DrawerRailDefault::FullWidth;
     let mut old = serde_json::to_value(&project).unwrap();
     old["format_version"] = 7.into();
     let loaded = persistence::parse_project(&old.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 9);
+    assert_eq!(loaded.format_version, 11);
     assert_eq!(
         loaded.cabinet(&id).unwrap().2,
         project.cabinet(&id).unwrap().2
@@ -54,12 +55,13 @@ fn project_v7_migrates_to_v8_without_changing_geometry() {
 
 #[test]
 fn cabinet_v4_migrates_to_v5_without_changing_geometry() {
-    let (project, id) = project_with_cabinet();
+    let (mut project, id) = project_with_cabinet();
+    project.profiles[0].drawer_rail_default = sawdraft::model::DrawerRailDefault::FullWidth;
     let mut old =
         serde_json::to_value(persistence::cabinet_document(&project, &id).unwrap()).unwrap();
     old["format_version"] = 4.into();
     let loaded = persistence::parse_cabinet(&old.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 6);
+    assert_eq!(loaded.format_version, 8);
     assert_eq!(loaded.cabinet.width, project.cabinet(&id).unwrap().2.width);
     assert_eq!(
         loaded.cabinet.height,
@@ -109,7 +111,7 @@ fn cross_run_bookcase_support_is_rejected() {
 fn standalone_export_detaches_bookcase_intent() {
     let (project, root_id) = linked_bookcase();
     let doc = persistence::cabinet_document(&project, &root_id).unwrap();
-    assert_eq!(doc.format_version, 6);
+    assert_eq!(doc.format_version, 8);
     assert_eq!(doc.cabinet.bookcase, None);
     assert_eq!(doc.cabinet.stack_group, None);
 }

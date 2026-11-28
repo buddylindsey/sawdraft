@@ -206,7 +206,7 @@ fn material_filter_and_review_keep_scope_totals_and_project_truth_at_both_sizes(
 }
 fn limited_stock() -> DesignerApp {
     use crate::{defaults, measure::Length as L, model::*};
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     let mut run = Run::new("Shop test", RunKind::Wall);
     run.id = "run".into();
     let mut c = Cabinet::preset(CabinetKind::Base, "Cabinet");
@@ -241,6 +241,7 @@ fn limited_stock() -> DesignerApp {
             thickness: L::inch(3, 4),
             finished_width: L::inch(79, 4),
             finished_length: L::whole(20),
+            finished_thickness: None,
             quantity: 3,
             grain: Grain::AlongLength,
             allow_rotation: false,
@@ -321,7 +322,7 @@ fn limited_stock_shows_only_ready_keys_and_map_part_inspection_returns_without_c
 #[test]
 fn empty_cut_list_keeps_its_controls_and_has_explicit_empty_views() {
     let size = Vec2::new(1000., 700.);
-    let mut app = app(crate::defaults::empty_project());
+    let mut app = app(crate::defaults::legacy_project());
     let before = app.session.project.clone();
     let ctx = egui::Context::default();
     for _ in 0..4 {

@@ -6,7 +6,7 @@ fn n(s: &str) -> Length {
     s.parse().unwrap()
 }
 fn fixture() -> Project {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     p.rooms[0].ceiling = n("108");
     p.rooms[0].width = n("360");
     let mut r = Run::new("Mixed wall", RunKind::Wall);

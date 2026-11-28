@@ -3,6 +3,9 @@
 use crate::{measure::Length, model::*};
 
 const Z: Length = Length::ZERO;
+fn approved_recipe(p: &ConstructionProfile) -> bool {
+    p.recipe == ConstructionRecipe::Diy2026
+}
 fn mm(n: i64) -> Length {
     Length::mm(n, 1)
 }
@@ -47,6 +50,7 @@ pub fn calculate(project: &Project) -> Design {
                     || before.thickness != after.thickness
                     || before.finished_width != after.finished_width
                     || before.finished_length != after.finished_length
+                    || before.finished_thickness != after.finished_thickness
                     || before.quantity != after.quantity
                     || before.grain != after.grain
                     || before.axes != after.axes
@@ -114,7 +118,7 @@ impl Builder<'_> {
         self.d.parts.push(Part{
             id:crate::bookcase::part_id(run,c,key),cabinet_id:c.id.clone(),run_id:run.id.clone(),room_id:room.id.clone(),
             name:name.into(),role:role.into(),material_id:mat.into(),width:w+allowance*2,length:len+allowance*2,thickness:t,
-            finished_width:w,finished_length:len,quantity:1,grain:material.map(|m|m.grain).unwrap_or(Grain::Any),
+            finished_width:w,finished_length:len,finished_thickness:None,quantity:1,grain:material.map(|m|m.grain).unwrap_or(Grain::Any),
             allow_rotation:material.is_some_and(|m|m.grain==Grain::Any),origin,axes,machining:vec![],ready,
             notes:vec![format!("Construction {} revision {}. Raw blank includes {} allowance at every edge; final dimensions exclude it.",p.id,p.revision,allowance)],
             assembly_step:step,shared_with:vec![],
@@ -484,6 +488,7 @@ impl Builder<'_> {
         let f = p.frame_width;
         let g = p.back_groove_depth;
         let r = p.case_rabbet_depth;
+        let approved = p.recipe == ConstructionRecipe::Diy2026;
         let back_y = p.back_setback;
         let inner_back = back_y + bt;
         let inside_depth = c.depth - inner_back;
@@ -546,8 +551,11 @@ impl Builder<'_> {
                 "Upper is below the run's countertop reference plus upper gap.",
             );
         }
-        if g <= Z || g >= t || r <= Z || r >= t || back_y < Z || inner_back >= d {
+        if g <= Z || g >= t || (!approved && (r <= Z || r >= t)) || back_y < Z || inner_back >= d {
             self.issue(Severity::Error,&c.id,"joinery","Back groove, bottom rabbet or rear setback is incompatible with actual case material.");
+        }
+        if approved && (back_y < t || h < t * 2 + inch(8, 1)) {
+            self.issue(Severity::Error, &c.id, "joinery", "The approved recipe needs room for both 4-inch mounting rails and a rear recess at least as thick as the rails.");
         }
         let enclosed = matches!(c.kind, CabinetKind::Upper | CabinetKind::Tall);
         for (side, x) in [("left", il), ("right", il + cw - t)] {
@@ -577,18 +585,21 @@ impl Builder<'_> {
                 g,
                 "Back groove measured from rear edge; use actual back thickness.",
             );
-            if !enclosed {
+            if approved {
+                self.mach(i,"pocket_joint","inside_front_edge",d,Z,ft,h,Z,"Glue bare mating edges and pocket-screw plywood to back of walnut face frame. Set jig and screw length for actual stock; no freehand hole centers specified.");
+            }
+            if !enclosed && !approved {
                 self.mach(i,"rabbet","inside",Z,Z,d,t,r,"Bottom-edge rabbet: width equals bottom thickness; depth is profile engagement.");
             } else {
                 self.mach(i,"pocket_joint","inside",Z,Z,d,t,Z,"Top/bottom butt between sides; drill mating panel pocket holes for actual thickness.");
             }
         }
-        let bottom_w = if enclosed {
+        let bottom_w = if enclosed || approved {
             cw - t * 2
         } else {
             cw - t * 2 + r * 2
         };
-        let bottom_x = il + if enclosed { t } else { t - r };
+        let bottom_x = il + if enclosed || approved { t } else { t - r };
         let i = self.part(
             room,
             run,
@@ -615,7 +626,7 @@ impl Builder<'_> {
             g,
             "Back sits in coordinated rear groove.",
         );
-        if enclosed {
+        if enclosed || approved {
             self.mach(i,"pocket_holes","underside",Z,Z,t,d,Z,"3/4 inch stock example: 1-1/4 inch pocket screws; reset jig/screw for actual stock.");
         }
         if enclosed {
@@ -645,7 +656,8 @@ impl Builder<'_> {
                 g,
                 "Back top groove.",
             );
-            for (name, z) in [("upper", h - t - inch(7, 2)), ("lower", t)] {
+            let rail_width = if approved { inch(4, 1) } else { inch(7, 2) };
+            for (name, z) in [("upper", h - t - rail_width), ("lower", t)] {
                 let i = self.part(
                     room,
                     run,
@@ -656,12 +668,12 @@ impl Builder<'_> {
                     "mounting-rail",
                     &p.case_material,
                     cw - t * 2,
-                    inch(7, 2),
-                    [il + t, inner_back, z],
+                    rail_width,
+                    [il + t, if approved { back_y - t } else { inner_back }, z],
                     [Axis::X, Axis::Z],
                     3,
                 );
-                self.mach(i,"pocket_holes","rear",Z,Z,t,inch(7,2),Z,"Attach ends to case sides; fastening into wall must pass through rail into verified studs.");
+                self.mach(i,"pocket_holes","rear",Z,Z,t,rail_width,Z,if approved {"Glue and pocket-screw rail ends to sides. Mounting fasteners pass through captured back and rail into verified studs/blocking; select site-specific fasteners."} else {"Attach ends to case sides; fastening into wall must pass through rail into verified studs."});
             }
             self.issue(Severity::Warning,&c.id,"mounting","Verify wall substrate, stud locations, fastener schedule and installed loads on site; no structural capacity is certified by this plan.");
             let mount_ready = c.mounting_fasteners.is_some();
@@ -696,7 +708,7 @@ impl Builder<'_> {
                 ),
                 (
                     "rear-upper",
-                    inner_back,
+                    if approved { back_y - t } else { inner_back },
                     h - inch(4, 1) - t,
                     [Axis::X, Axis::Z],
                     cw - t * 2,
@@ -704,7 +716,7 @@ impl Builder<'_> {
                 ),
                 (
                     "rear-lower",
-                    inner_back,
+                    if approved { back_y - t } else { inner_back },
                     t,
                     [Axis::X, Axis::Z],
                     cw - t * 2,
@@ -1025,7 +1037,7 @@ impl Builder<'_> {
                         && h < o.front_height / 3
                 })
             });
-        let steps=vec![
+        let mut steps=vec![
             "Carcass sides: measure actual stock, cut labeled blanks and machine the specified joints.".into(),
             "Carcass bottom: dry-fit the bottom to the sides and assemble the case square.".into(),
             "Braces and back: install the specified braces and coordinated back panel.".into(),
@@ -1041,6 +1053,21 @@ impl Builder<'_> {
             else {"Installation: verify the specified mounting supports, site substrate and fasteners before installation.".into()},
             if self.d.parts[start..].iter().any(|part|part.assembly_step==8) {"Shelves, panels and supports: install the specified components using their machining and site details; verify sink and other supports where applicable.".into()}else{String::new()},
         ];
+        if approved {
+            steps[0]="Carcass: measure actual plywood, cut full-height sides and the listed rectangular panels. Machine the captured-back grooves for the actual back thickness. No bottom-edge rabbet.".into();
+            steps[1]="Box joints: bottom fits between sides with its underside flush with the side ends. Glue and pocket-screw from underneath; enclosed upper tops also fit between sides. Plug exposed underside pockets.".into();
+            steps[2]="Back and braces: dry-fit the back in its four grooves and square the box. Glue and pocket-screw the listed brace ends to sides. Vertical mounting rails are behind the back; wall screws pass through back and rails into verified studs/blocking.".into();
+            steps[3]="Walnut face frame: glue and pocket-screw rails between full-height stiles. Glue bare mating edges and pocket-screw the plywood case to the rear of the frame; use actual-stock jig settings.".into();
+            if has_drawers {
+                steps[4]="Drawer boxes: glue and brad-nail butt corners with ends between full-length sides. Capture the 1/2-inch plywood bottom in actual-thickness grooves. Follow the selected runner template; side mounts do not use undermount hook/notch machining.".into();
+            }
+            if !has_glass && fronts.iter().any(|f| f.kind != FrontKind::Open) {
+                steps[5]="Walnut Shaker fronts: glue the rail/stile stub tenons only. Leave plywood centers unglued in their grooves with the specified fit clearance; dry-fit actual material before finishing.".into();
+                if has_drawers {
+                    steps[5].push_str(" Drawer attachment PROTOTYPE: plane the listed spacer to its fitted thickness. Pull bolts pass through box front, spacer and center into the handle; no separate frame screws. Confirm product drilling/thread/length and bench-test retention/alignment before approving installation.");
+                }
+            }
+        }
         self.d.assemblies.push(Assembly {
             cabinet_id: c.id.clone(),
             width: w,
@@ -1105,6 +1132,12 @@ impl Builder<'_> {
         // Front list is top-to-bottom.
         let mut top = if apron.is_some() { h } else { h - f };
         for (fi, front) in s.fronts.iter().enumerate() {
+            if front.drawer_rail_width.is_some_and(|width| {
+                front.kind != FrontKind::Drawer || width <= Z || width > p.front_frame_width
+            }) {
+                self.issue(Severity::Error, &c.id, "drawer_rail_width",
+                    "Drawer rails need a positive width no larger than the standard front frame width, on a drawer front.");
+            }
             if front.infill == DoorInfill::Glass
                 && !matches!(front.kind, FrontKind::Door | FrontKind::DoorPair)
             {
@@ -1198,7 +1231,7 @@ impl Builder<'_> {
             match front.kind {
                 FrontKind::Open => {}
                 FrontKind::Drawer => {
-                    self.drawer(room, run, c, p, front, &mut o, inside_depth);
+                    let box_front_y = self.drawer(room, run, c, p, front, &mut o, inside_depth);
                     self.shaker(
                         room,
                         run,
@@ -1210,8 +1243,12 @@ impl Builder<'_> {
                         front_h,
                         [x - p.overlay, c.depth, oz - p.overlay],
                         true,
+                        front.horizontal_rail_width(p, front_h),
                         DoorInfill::Wood,
                     );
+                    if approved_recipe(p) {
+                        self.drawer_attachment(room, run, c, p, front, &o, box_front_y);
+                    }
                     self.pull(c, front, 1);
                 }
                 FrontKind::Door | FrontKind::DoorPair => {
@@ -1240,6 +1277,7 @@ impl Builder<'_> {
                             front_h,
                             [dx, c.depth, oz - p.overlay],
                             false,
+                            p.front_frame_width,
                             front.infill,
                         );
                         self.hinges(c, p, front, &key, start, door == 0, dw, front_h);
@@ -1268,6 +1306,7 @@ impl Builder<'_> {
                         front_h,
                         [x - p.overlay, c.depth, oz - p.overlay],
                         true,
+                        p.front_frame_width,
                         DoorInfill::Wood,
                     );
                 }
@@ -1418,10 +1457,12 @@ impl Builder<'_> {
         h: Length,
         origin: [Length; 3],
         drawer: bool,
+        rail_width: Length,
         infill: DoorInfill,
     ) {
         let f = p.front_frame_width;
         let ten = p.front_tenon;
+        let fit = p.panel_fit_clearance;
         let ft = self.material_t(&p.frame_material);
         if infill == DoorInfill::Glass {
             for (name, role, width, height, offset) in [
@@ -1475,7 +1516,17 @@ impl Builder<'_> {
         };
         let pt = self.material_t(pm);
         let groove = if pt > inch(1, 4) { inch(1, 4) } else { pt };
-        if w <= f * 2 || h <= f * 2 || ten <= Z || ten >= f || pt > ft {
+        if w <= f * 2
+            || h <= rail_width * 2
+            || rail_width <= Z
+            || rail_width > f
+            || ten <= Z
+            || ten >= f.min(rail_width)
+            || pt > ft
+            || fit < Z
+            || fit >= ten * 2
+            || (p.recipe == ConstructionRecipe::Diy2026 && fit <= Z)
+        {
             self.issue(
                 Severity::Error,
                 &c.id,
@@ -1501,7 +1552,7 @@ impl Builder<'_> {
             );
             self.mach(i,"groove","inner_edge",Z,Z,groove,h,ten,"Centered groove accepts rail tenons and panel tongue; groove width follows actual panel tongue.");
         }
-        for (name, dz) in [("bottom", Z), ("top", h - f)] {
+        for (name, dz) in [("bottom", Z), ("top", h - rail_width)] {
             let i = self.part(
                 room,
                 run,
@@ -1511,7 +1562,7 @@ impl Builder<'_> {
                 &format!("{label} {name} rail"),
                 "front-rail",
                 &p.frame_material,
-                f,
+                rail_width,
                 w - f * 2 + ten * 2,
                 [origin[0] + f - ten, origin[1], origin[2] + dz],
                 [Axis::Z, Axis::X],
@@ -1523,7 +1574,7 @@ impl Builder<'_> {
                 "both_ends",
                 Z,
                 Z,
-                f,
+                rail_width,
                 ten,
                 (ft - groove) / 2,
                 "Centered tongue; length includes engagement at both ends.",
@@ -1549,16 +1600,19 @@ impl Builder<'_> {
             &format!("{label} panel"),
             "front-panel",
             pm,
-            w - f * 2 + ten * 2,
-            h - f * 2 + ten * 2,
+            w - f * 2 + ten * 2 - fit,
+            h - rail_width * 2 + ten * 2 - fit,
             [
-                origin[0] + f - ten,
+                origin[0] + f - ten + fit / 2,
                 origin[1] + (ft - pt) / 2,
-                origin[2] + f - ten,
+                origin[2] + rail_width - ten + fit / 2,
             ],
             [Axis::X, Axis::Z],
             6,
         );
+        if p.recipe == ConstructionRecipe::Diy2026 {
+            self.d.parts[i].notes.push(format!("Floating plywood center: no glue in panel grooves. Blank has {} total fitting clearance in width and height, centered for equal engagement; test fit actual plywood and finish. Glue rail/stile stub tenons only.", fit));
+        }
         if pt > groove {
             self.mach(i,"rabbet","front_perimeter",Z,Z,ten,ten,pt-groove,"Reduce perimeter to groove-width tongue; test fit. Engine uses MDF/ply panel, not solid-wood expansion design.");
         }
@@ -1622,7 +1676,7 @@ impl Builder<'_> {
         f: &Front,
         o: &mut Opening,
         inside_depth: Length,
-    ) {
+    ) -> Option<Length> {
         let start = self.d.parts.len();
         let id = f
             .slide_id
@@ -1633,12 +1687,17 @@ impl Builder<'_> {
         let Some(slide) = hardware.and_then(|h| h.slide.as_ref()) else {
             self.issue(Severity::Provisional,&f.id,"slide_id","Select a supported slide profile with complete dimensional rules; drawer box is excluded.");
             self.hw(c, id, 1, "drawer runner set", false);
-            return;
+            return None;
         };
         let dt = self.material_t(&p.drawer_material);
         let bt = self.material_t(&p.drawer_bottom_material);
-        let iw = o.width - slide.inside_width_deduction;
-        let ow = iw + dt * 2;
+        let side_mount = slide.mount == SlideMount::SideMount;
+        let ow = if side_mount {
+            o.width - slide.outside_width_deduction.unwrap_or(Z)
+        } else {
+            o.width - slide.inside_width_deduction + dt * 2
+        };
+        let iw = ow - dt * 2;
         let dh = f
             .drawer_height
             .unwrap_or(o.height - slide.top_clearance - slide.bottom_clearance);
@@ -1646,8 +1705,14 @@ impl Builder<'_> {
         o.drawer_inside_width = Some(iw);
         o.drawer_outside_width = Some(ow);
         o.drawer_box_height = Some(dh);
-        let machining_supported =
-            id == "blum-563h5330b-v15" && hardware.is_some_and(|h| h.sku == "563H5330B");
+        let legacy_h = id == "blum-563h5330b-v15" && hardware.is_some_and(|h| h.sku == "563H5330B");
+        let supported_f = hardware.is_some_and(|h| {
+            h.sku == "563F5330B"
+                && h.verified
+                && !h.source.trim().is_empty()
+                && h.slide.as_ref() == Some(&crate::construction::blum_f_rules())
+        }) && !side_mount;
+        let machining_supported = legacy_h || supported_f;
         let ready = machining_supported
             && hardware.is_some_and(|h| h.verified)
             && iw >= slide.minimum_inside_width
@@ -1662,7 +1727,7 @@ impl Builder<'_> {
             && p.drawer_groove_depth > Z
             && p.drawer_groove_depth < dt;
         if !machining_supported {
-            self.issue(Severity::Provisional,&f.id,"drawer_machining","Custom slide dimensions are used for the provisional box, but hook coordinates and lock drilling are supported only for the embedded Blum 563H5330B profile. Supply a supported machining contract before fabrication.");
+            self.issue(Severity::Provisional,&f.id,"drawer_machining", if side_mount {"Side-mount box uses the manufacturer's outside-width allowance. Confirm face-frame backing, cabinet depth margin, front setback and screw substrate. Planning top/bottom reserves are not installation approval; no undermount notches or hook bores apply."} else {"Custom slide dimensions are provisional. Use a supported manufacturer machining contract before fabrication."});
         }
         if !ready {
             self.issue(Severity::Provisional,&f.id,"drawer",format!("Drawer {} does not satisfy verified slide width/thickness/depth/height/recess rules. Inside cabinet depth {}, drawer side {}, box height {}. Do not cut its box.",f.id,inside_depth,dt,dh));
@@ -1671,7 +1736,7 @@ impl Builder<'_> {
             self.issue(Severity::Provisional,&c.id,"drawer_attachment","Tall pullout front on a shallow tray: confirm container fit, slide load rating and anti-racking/front attachment before building. No commercial waste-kit hardware is assumed.");
         }
         let box_x = o.x + (o.width - ow) / 2;
-        let front_y = c.depth - mm(3) / 2;
+        let front_y = c.depth - slide.front_setback.unwrap_or(mm(3) / 2);
         let back_y = front_y - dl;
         let box_z = o.z + slide.bottom_clearance;
         let groove = p.drawer_groove_depth;
@@ -1709,6 +1774,9 @@ impl Builder<'_> {
                 [Axis::X, Axis::Z],
                 5,
             );
+            if approved_recipe(p) {
+                self.d.parts[i].notes.push("Butt ends between full-length sides; glue the corner joints and pin with brad nails. No locking rabbets or dovetails.".into());
+            }
             self.mach(i,"groove","inside",Z,p.drawer_bottom_recess,iw,bt,groove,"Butt joints between full-length sides: end length equals inside width; do not subtract side thickness a second time.");
             if name == "back" && machining_supported {
                 for (side, nx) in [("left", Z), ("right", iw - slide.notch_width)] {
@@ -1726,8 +1794,12 @@ impl Builder<'_> {
                         ),
                     );
                 }
-                for x in [mm(7), iw - mm(7)] {
-                    self.mach(i,"bore","rear",x,mm(11),slide.hook_diameter,slide.hook_diameter,slide.hook_depth,format!("Rear hook; use {} template to establish exact reference and alignment.",slide.template));
+                if legacy_h {
+                    for x in [mm(7), iw - mm(7)] {
+                        self.mach(i,"bore","rear",x,mm(11),slide.hook_diameter,slide.hook_diameter,slide.hook_depth,format!("Rear hook; use {} template to establish exact reference and alignment.",slide.template));
+                    }
+                } else {
+                    self.mach(i,"template","rear",Z,Z,slide.hook_diameter,slide.hook_diameter,slide.hook_depth,format!("Rear hook holes: use {}. No freehand hook-hole X coordinate is supplied.",slide.template));
                 }
             } else if name == "front" && machining_supported {
                 self.mach(i,"template","inside_front_bottom",Z,Z,Z,Z,Z,format!("Use {} for both locking devices; 2.5 mm pilot and installation angle are template-controlled.",slide.template));
@@ -1771,7 +1843,93 @@ impl Builder<'_> {
             );
             self.block_since(start);
         }
+        Some(front_y)
     }
+    fn drawer_attachment(
+        &mut self,
+        room: &Room,
+        run: &Run,
+        c: &Cabinet,
+        p: &ConstructionProfile,
+        front: &Front,
+        opening: &Opening,
+        box_front_y: Option<Length>,
+    ) {
+        self.issue(Severity::Provisional, &front.id, "front_attachment_prototype",
+            "Pull-bolt-only drawer-front attachment is a prototype pending a physical test. Select the actual handle, hole spacing, bolt thread/length and verify alignment/retention. Sound front stock remains cuttable; installation is not approved.");
+        let ft = self.material_t(&p.frame_material);
+        let pt = self.material_t(&p.drawer_panel_material);
+        let rail = front.horizontal_rail_width(p, opening.front_height);
+        if let Some(box_y) = box_front_y {
+            let target = c.depth + (ft - pt) / 2 - box_y;
+            let width = opening.front_width - p.front_frame_width * 2 - p.panel_fit_clearance;
+            let available_h = opening.front_height - rail * 2;
+            let height = inch(2, 1).min(available_h - p.panel_fit_clearance);
+            if width > Z && height > Z && target > Z {
+                let i = self.part(
+                    room,
+                    run,
+                    c,
+                    p,
+                    &format!("{}/front/pull-spacer", front.id),
+                    "drawer pull spacer · plane to fitted thickness",
+                    "front-spacer",
+                    &p.frame_material,
+                    height,
+                    width,
+                    [
+                        opening.x - p.overlay + p.front_frame_width + p.panel_fit_clearance / 2,
+                        box_y,
+                        opening.z - p.overlay + rail + (available_h - height) / 2,
+                    ],
+                    [Axis::Z, Axis::X],
+                    6,
+                );
+                self.d.parts[i].finished_thickness = Some(target);
+                self.d.parts[i].notes.push(format!("Raw stock thickness {}; fitted spacer thickness {} equals panel rear plane minus drawer-box front plane. Center this strip behind the pull within the exposed panel. Check the actual product's fixing locations; no drilling pattern is assumed.",ft,target));
+                if target > ft {
+                    self.d.parts[i].ready = false;
+                    self.issue(Severity::Provisional,&front.id,"spacer_stock","Required spacer exceeds the selected raw stock thickness. Choose suitable stock; no lamination is assumed.");
+                } else {
+                    self.mach(i,"plane_thickness","broad_face",Z,Z,height,width,ft-target,
+                        format!("Plane/sand a fitted spacer to {} finished thickness; dry-fit between box front and recessed center. This does not validate the prototype attachment.",target));
+                }
+            } else {
+                self.issue(Severity::Provisional,&front.id,"spacer_stock","No positive fitted spacer can be calculated within this front's panel opening.");
+            }
+        }
+        let handle_id = front
+            .pull_id
+            .as_deref()
+            .or(self.p.effective_hardware_id(c, HardwareKind::Pull))
+            .filter(|s| !s.is_empty());
+        let handle = handle_id.and_then(|id| self.p.hardware_item(id));
+        if let Some(handle) = handle {
+            let count = handle
+                .pull
+                .as_ref()
+                .map(|r| r.fixing_count)
+                .or(match handle.kind {
+                    HardwareKind::Pull => Some(2),
+                    HardwareKind::Knob => Some(1),
+                    _ => None,
+                });
+            if let Some(count) = count {
+                let bolt = handle
+                    .pull
+                    .as_ref()
+                    .map(|r| r.bolt_hardware_id.as_str())
+                    .filter(|s| !s.is_empty())
+                    .or(p.pull_bolt_id.as_deref());
+                if let Some(id) = bolt {
+                    self.hw(c, id, count, crate::construction::PULL_BOLT_PURPOSE, false);
+                }
+            }
+        } else {
+            self.issue(Severity::Provisional,&front.id,"pull_bolts","Select a pull or knob before determining its fixing count; no bolt quantity is assumed.");
+        }
+    }
+
     fn hinges(
         &mut self,
         c: &Cabinet,
@@ -2418,7 +2576,7 @@ fn zone_intersects(a: &Zone, b: &Zone) -> bool {
         && intersects(a.z, a.z + a.height, b.z, b.z + b.height)
 }
 fn part_zone(p: &Part) -> Zone {
-    let mut size = [p.thickness; 3];
+    let mut size = [p.assembled_thickness(); 3];
     let axis = |a: Axis| match a {
         Axis::X => 0,
         Axis::Y => 1,

@@ -12,7 +12,7 @@ fn l(v: &str) -> Length {
     v.parse().unwrap()
 }
 fn fixture() -> Session {
-    let mut p = defaults::empty_project();
+    let mut p = defaults::legacy_project();
     p.cutting.trim = Length::ZERO;
     p.cutting.lumber_trim = Length::ZERO;
     let mut run = Run::new("Test", RunKind::Wall);
@@ -40,6 +40,7 @@ fn part(s: &Session, id: &str, material: &str, width: &str, length: &str, quanti
         thickness: l("3/4"),
         finished_width: l(width),
         finished_length: l(length),
+        finished_thickness: None,
         quantity,
         grain: Grain::AlongLength,
         allow_rotation: false,
@@ -379,7 +380,9 @@ fn scoped_confirmations_never_credit_each_child_or_independent_scope() {
 }
 #[test]
 fn version_two_progress_migrates_without_fabricating_material_records() {
-    let mut s = fixture();
+    let mut p = fixture().project().clone();
+    p.profiles[0].drawer_rail_default = DrawerRailDefault::FullWidth;
+    let mut s = Session::new(p);
     let part = s.design.parts.iter().find(|p| p.ready).unwrap().clone();
     s.mark_progress(&part.id, BuildState::Cut).unwrap();
     s.project.build_history.push(BuildChange {
@@ -416,7 +419,7 @@ fn version_two_progress_migrates_without_fabricating_material_records() {
     let p = persistence::parse_project(&value.to_string()).unwrap();
     assert_eq!(p.build_history[0].before, part);
     assert_eq!(p.build_history[0].state, BuildState::Cut);
-    assert_eq!(p.format_version, 9);
+    assert_eq!(p.format_version, 11);
     assert!(p.material_records.is_empty());
     assert!(p.workshop_handoff.is_none());
     assert_eq!(

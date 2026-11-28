@@ -1,0 +1,2709 @@
+{
+  "format": "cabinet-designer",
+  "format_version": 11,
+  "id": "project-03022d45",
+  "name": "House cabinet study - sample dimensions and prices",
+  "revision": 1,
+  "currency": "USD",
+  "rooms": [
+    {
+      "id": "room-b1de1124",
+      "name": "Kitchen",
+      "width": "240 in",
+      "depth": "180 in",
+      "ceiling": "108 in",
+      "runs": [
+        {
+          "id": "run-3c7c074c",
+          "name": "Main sink run",
+          "kind": "wall",
+          "x": "12 in",
+          "y": "12 in",
+          "rotation": 0,
+          "length": "144 in",
+          "row_gap": "0 in",
+          "auto_upper_height": true,
+          "counter_height": "36 in",
+          "external_top_thickness": "1 in",
+          "upper_gap": "18 in",
+          "ceiling_allowance": "0 in",
+          "platform": {
+            "enabled": true,
+            "height": "4 in",
+            "setback": "4 in",
+            "support_spacing": "36 in"
+          },
+          "filler_left": "0 in",
+          "filler_right": "0 in",
+          "fitting_allowance": "1/2 in",
+          "cabinets": [
+            {
+              "id": "cab-98db6b8e",
+              "name": "45-inch sink base",
+              "kind": "sink",
+              "row": 0,
+              "offset": "0 in",
+              "mount_height": "0 in",
+              "width": "48 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "72 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-e8fae6bd",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-66210c78",
+                      "kind": "false_front",
+                      "height": "8 in",
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-43840be0",
+                      "kind": "door_pair",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [
+                {
+                  "id": "sink-ea19d435",
+                  "name": "Planning sink - enter actual model/specification",
+                  "mount": "undermount",
+                  "width": "45 in",
+                  "depth": "20 in",
+                  "bowl_width": "43 in",
+                  "bowl_front_back": "16 in",
+                  "bowl_depth": "9 in",
+                  "minimum_cabinet": "48 in",
+                  "center_x": "24 in",
+                  "center_y": "12 in",
+                  "clearance": "1/2 in",
+                  "source": "",
+                  "installation_verified": false,
+                  "support": null,
+                  "plumbing": [],
+                  "apron": null
+                }
+              ],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-504a9091",
+              "name": "Three equal drawers",
+              "kind": "base",
+              "row": 0,
+              "offset": "48 in",
+              "mount_height": "0 in",
+              "width": "36 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": false,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-dfc6940b",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-43b0ba80",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-9ebc6e86",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-9ce8f547",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-ce905c31",
+              "name": "Drawer above paired doors",
+              "kind": "base",
+              "row": 0,
+              "offset": "84 in",
+              "mount_height": "0 in",
+              "width": "36 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": false,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-2110ee03",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-04891283",
+                      "kind": "drawer",
+                      "height": "8 in",
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-a389e0d1",
+                      "kind": "door_pair",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-82fd1980",
+              "name": "Full-height upper to 9-foot ceiling",
+              "kind": "upper",
+              "row": 0,
+              "offset": "48 in",
+              "mount_height": "54 in",
+              "width": "36 in",
+              "height": "54 in",
+              "depth": "12 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-f70056a3",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-4a4db78a",
+                      "kind": "door_pair",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": [
+                    {
+                      "id": "shelf-80bff407",
+                      "kind": "adjustable",
+                      "elevation": "16 in",
+                      "depth": "10 3/4 in"
+                    },
+                    {
+                      "id": "shelf-7ecb291c",
+                      "kind": "adjustable",
+                      "elevation": "32 in",
+                      "depth": "10 3/4 in"
+                    }
+                  ]
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            }
+          ],
+          "appliance_openings": [],
+          "built_ins": [],
+          "platform_spans": null
+        },
+        {
+          "id": "run-d975ebf1",
+          "name": "Island - both faces",
+          "kind": "island",
+          "x": "48 in",
+          "y": "84 in",
+          "rotation": 0,
+          "length": "74 in",
+          "row_gap": "0 in",
+          "auto_upper_height": true,
+          "counter_height": "36 in",
+          "external_top_thickness": "1 in",
+          "upper_gap": "18 in",
+          "ceiling_allowance": "0 in",
+          "platform": {
+            "enabled": true,
+            "height": "4 in",
+            "setback": "4 in",
+            "support_spacing": "36 in"
+          },
+          "filler_left": "0 in",
+          "filler_right": "0 in",
+          "fitting_allowance": "1/2 in",
+          "cabinets": [
+            {
+              "id": "cab-3b247105",
+              "name": "Island row 1 drawers 1",
+              "kind": "base",
+              "row": 0,
+              "offset": "0 in",
+              "mount_height": "0 in",
+              "width": "36 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-75a65c59",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-aa1f9442",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-b2b02dc0",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-b101d13c",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "unfinished",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-4eeb9f86",
+              "name": "Island row 1 drawers 2",
+              "kind": "base",
+              "row": 0,
+              "offset": "36 in",
+              "mount_height": "0 in",
+              "width": "36 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-fcae38cf",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-95f472bc",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-26880ba1",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-8748a2eb",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "unfinished",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-d3954175",
+              "name": "Island row 2 drawers 1",
+              "kind": "base",
+              "row": 1,
+              "offset": "0 in",
+              "mount_height": "0 in",
+              "width": "36 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-2d98a19e",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-9b81c72c",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-fc86cfc0",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-b637f8cc",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "unfinished",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-8924b093",
+              "name": "Island row 2 drawers 2",
+              "kind": "base",
+              "row": 1,
+              "offset": "36 in",
+              "mount_height": "0 in",
+              "width": "36 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-29156630",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-254ae903",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-d100557d",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-d1e83654",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "unfinished",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            }
+          ],
+          "appliance_openings": [],
+          "built_ins": [],
+          "platform_spans": null
+        }
+      ],
+      "obstacles": []
+    },
+    {
+      "id": "room-bccd6c46",
+      "name": "Main bathroom",
+      "width": "240 in",
+      "depth": "180 in",
+      "ceiling": "108 in",
+      "runs": [
+        {
+          "id": "run-bfdb2396",
+          "name": "Double vanity",
+          "kind": "wall",
+          "x": "12 in",
+          "y": "12 in",
+          "rotation": 0,
+          "length": "74 in",
+          "row_gap": "0 in",
+          "auto_upper_height": true,
+          "counter_height": "36 in",
+          "external_top_thickness": "1 in",
+          "upper_gap": "18 in",
+          "ceiling_allowance": "0 in",
+          "platform": {
+            "enabled": true,
+            "height": "4 in",
+            "setback": "4 in",
+            "support_spacing": "36 in"
+          },
+          "filler_left": "0 in",
+          "filler_right": "0 in",
+          "fitting_allowance": "1/2 in",
+          "cabinets": [
+            {
+              "id": "cab-0b934ce7",
+              "name": "Vanity sink",
+              "kind": "sink",
+              "row": 0,
+              "offset": "0 in",
+              "mount_height": "0 in",
+              "width": "24 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-9e64a746",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-84e55d9f",
+                      "kind": "false_front",
+                      "height": "6 in",
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-4136f3a1",
+                      "kind": "door_pair",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [
+                {
+                  "id": "sink-24a27e7f",
+                  "name": "Planning sink - enter actual model/specification",
+                  "mount": "undermount",
+                  "width": "20 in",
+                  "depth": "20 in",
+                  "bowl_width": "18 in",
+                  "bowl_front_back": "16 in",
+                  "bowl_depth": "9 in",
+                  "minimum_cabinet": "24 in",
+                  "center_x": "12 in",
+                  "center_y": "12 in",
+                  "clearance": "1/2 in",
+                  "source": "",
+                  "installation_verified": false,
+                  "support": null,
+                  "plumbing": [],
+                  "apron": null
+                }
+              ],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-32ce090f",
+              "name": "Center drawers",
+              "kind": "base",
+              "row": 0,
+              "offset": "24 in",
+              "mount_height": "0 in",
+              "width": "24 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-dd19f249",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-08b8cd71",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-c27df42b",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-91fef87b",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-9274932c",
+              "name": "Vanity sink",
+              "kind": "sink",
+              "row": 0,
+              "offset": "48 in",
+              "mount_height": "0 in",
+              "width": "24 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-784fe959",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-ccebc22a",
+                      "kind": "false_front",
+                      "height": "6 in",
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-347748df",
+                      "kind": "door_pair",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [
+                {
+                  "id": "sink-93e22b9c",
+                  "name": "Planning sink - enter actual model/specification",
+                  "mount": "undermount",
+                  "width": "20 in",
+                  "depth": "20 in",
+                  "bowl_width": "18 in",
+                  "bowl_front_back": "16 in",
+                  "bowl_depth": "9 in",
+                  "minimum_cabinet": "24 in",
+                  "center_x": "12 in",
+                  "center_y": "12 in",
+                  "clearance": "1/2 in",
+                  "source": "",
+                  "installation_verified": false,
+                  "support": null,
+                  "plumbing": [],
+                  "apron": null
+                }
+              ],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            }
+          ],
+          "appliance_openings": [],
+          "built_ins": [],
+          "platform_spans": null
+        }
+      ],
+      "obstacles": []
+    },
+    {
+      "id": "room-f565c56d",
+      "name": "Guest bathroom",
+      "width": "240 in",
+      "depth": "180 in",
+      "ceiling": "108 in",
+      "runs": [
+        {
+          "id": "run-7bd61125",
+          "name": "Double vanity",
+          "kind": "wall",
+          "x": "12 in",
+          "y": "12 in",
+          "rotation": 0,
+          "length": "74 in",
+          "row_gap": "0 in",
+          "auto_upper_height": true,
+          "counter_height": "36 in",
+          "external_top_thickness": "1 in",
+          "upper_gap": "18 in",
+          "ceiling_allowance": "0 in",
+          "platform": {
+            "enabled": true,
+            "height": "4 in",
+            "setback": "4 in",
+            "support_spacing": "36 in"
+          },
+          "filler_left": "0 in",
+          "filler_right": "0 in",
+          "fitting_allowance": "1/2 in",
+          "cabinets": [
+            {
+              "id": "cab-e63948c1",
+              "name": "Vanity sink",
+              "kind": "sink",
+              "row": 0,
+              "offset": "0 in",
+              "mount_height": "0 in",
+              "width": "24 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-77f3eb0a",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-a19ab1ea",
+                      "kind": "false_front",
+                      "height": "6 in",
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-9939c14a",
+                      "kind": "door_pair",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [
+                {
+                  "id": "sink-3c872420",
+                  "name": "Planning sink - enter actual model/specification",
+                  "mount": "undermount",
+                  "width": "20 in",
+                  "depth": "20 in",
+                  "bowl_width": "18 in",
+                  "bowl_front_back": "16 in",
+                  "bowl_depth": "9 in",
+                  "minimum_cabinet": "24 in",
+                  "center_x": "12 in",
+                  "center_y": "12 in",
+                  "clearance": "1/2 in",
+                  "source": "",
+                  "installation_verified": false,
+                  "support": null,
+                  "plumbing": [],
+                  "apron": null
+                }
+              ],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-c79c0c0d",
+              "name": "Center drawers",
+              "kind": "base",
+              "row": 0,
+              "offset": "24 in",
+              "mount_height": "0 in",
+              "width": "24 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-dae861d5",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-84548cc7",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-b8b36220",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-47b4dea8",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-1e4f3dde",
+              "name": "Vanity sink",
+              "kind": "sink",
+              "row": 0,
+              "offset": "48 in",
+              "mount_height": "0 in",
+              "width": "24 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-c69ac1cb",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-186620c6",
+                      "kind": "false_front",
+                      "height": "6 in",
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-30bfbd47",
+                      "kind": "door_pair",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [
+                {
+                  "id": "sink-c4aa3948",
+                  "name": "Planning sink - enter actual model/specification",
+                  "mount": "undermount",
+                  "width": "20 in",
+                  "depth": "20 in",
+                  "bowl_width": "18 in",
+                  "bowl_front_back": "16 in",
+                  "bowl_depth": "9 in",
+                  "minimum_cabinet": "24 in",
+                  "center_x": "12 in",
+                  "center_y": "12 in",
+                  "clearance": "1/2 in",
+                  "source": "",
+                  "installation_verified": false,
+                  "support": null,
+                  "plumbing": [],
+                  "apron": null
+                }
+              ],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            }
+          ],
+          "appliance_openings": [],
+          "built_ins": [],
+          "platform_spans": null
+        }
+      ],
+      "obstacles": []
+    },
+    {
+      "id": "room-cc8d526d",
+      "name": "Laundry",
+      "width": "240 in",
+      "depth": "180 in",
+      "ceiling": "108 in",
+      "runs": [
+        {
+          "id": "run-a9c8dab2",
+          "name": "Single sink run",
+          "kind": "wall",
+          "x": "12 in",
+          "y": "12 in",
+          "rotation": 0,
+          "length": "62 in",
+          "row_gap": "0 in",
+          "auto_upper_height": true,
+          "counter_height": "36 in",
+          "external_top_thickness": "1 in",
+          "upper_gap": "18 in",
+          "ceiling_allowance": "0 in",
+          "platform": {
+            "enabled": true,
+            "height": "4 in",
+            "setback": "4 in",
+            "support_spacing": "36 in"
+          },
+          "filler_left": "0 in",
+          "filler_right": "0 in",
+          "fitting_allowance": "1/2 in",
+          "cabinets": [
+            {
+              "id": "cab-2ccd9653",
+              "name": "Single sink base",
+              "kind": "sink",
+              "row": 0,
+              "offset": "0 in",
+              "mount_height": "0 in",
+              "width": "36 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-bfcb232b",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-e5fa5441",
+                      "kind": "false_front",
+                      "height": "8 in",
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-d472147e",
+                      "kind": "door_pair",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [
+                {
+                  "id": "sink-7ce4d8f6",
+                  "name": "Planning sink - enter actual model/specification",
+                  "mount": "undermount",
+                  "width": "30 in",
+                  "depth": "20 in",
+                  "bowl_width": "28 in",
+                  "bowl_front_back": "16 in",
+                  "bowl_depth": "9 in",
+                  "minimum_cabinet": "36 in",
+                  "center_x": "18 in",
+                  "center_y": "12 in",
+                  "clearance": "1/2 in",
+                  "source": "",
+                  "installation_verified": false,
+                  "support": null,
+                  "plumbing": [],
+                  "apron": null
+                }
+              ],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-24369f21",
+              "name": "Storage drawers",
+              "kind": "base",
+              "row": 0,
+              "offset": "36 in",
+              "mount_height": "0 in",
+              "width": "24 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-d1aaa1c4",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-6d0c2310",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-fa0b28eb",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-009eed92",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            }
+          ],
+          "appliance_openings": [],
+          "built_ins": [],
+          "platform_spans": null
+        }
+      ],
+      "obstacles": []
+    },
+    {
+      "id": "room-076cab01",
+      "name": "Mudroom",
+      "width": "240 in",
+      "depth": "180 in",
+      "ceiling": "108 in",
+      "runs": [
+        {
+          "id": "run-51db0df3",
+          "name": "Single sink run",
+          "kind": "wall",
+          "x": "12 in",
+          "y": "12 in",
+          "rotation": 0,
+          "length": "62 in",
+          "row_gap": "0 in",
+          "auto_upper_height": true,
+          "counter_height": "36 in",
+          "external_top_thickness": "1 in",
+          "upper_gap": "18 in",
+          "ceiling_allowance": "0 in",
+          "platform": {
+            "enabled": true,
+            "height": "4 in",
+            "setback": "4 in",
+            "support_spacing": "36 in"
+          },
+          "filler_left": "0 in",
+          "filler_right": "0 in",
+          "fitting_allowance": "1/2 in",
+          "cabinets": [
+            {
+              "id": "cab-b3038bac",
+              "name": "Single sink base",
+              "kind": "sink",
+              "row": 0,
+              "offset": "0 in",
+              "mount_height": "0 in",
+              "width": "36 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-cc0bb78d",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-876d8519",
+                      "kind": "false_front",
+                      "height": "8 in",
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-104d234b",
+                      "kind": "door_pair",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [
+                {
+                  "id": "sink-150ebcc7",
+                  "name": "Planning sink - enter actual model/specification",
+                  "mount": "undermount",
+                  "width": "30 in",
+                  "depth": "20 in",
+                  "bowl_width": "28 in",
+                  "bowl_front_back": "16 in",
+                  "bowl_depth": "9 in",
+                  "minimum_cabinet": "36 in",
+                  "center_x": "18 in",
+                  "center_y": "12 in",
+                  "clearance": "1/2 in",
+                  "source": "",
+                  "installation_verified": false,
+                  "support": null,
+                  "plumbing": [],
+                  "apron": null
+                }
+              ],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-3fcbf3d8",
+              "name": "Storage drawers",
+              "kind": "base",
+              "row": 0,
+              "offset": "36 in",
+              "mount_height": "0 in",
+              "width": "24 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-c27fa367",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-db248a69",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-6278be95",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-a462f212",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            }
+          ],
+          "appliance_openings": [],
+          "built_ins": [],
+          "platform_spans": null
+        }
+      ],
+      "obstacles": []
+    },
+    {
+      "id": "room-eeac43a7",
+      "name": "Workshop",
+      "width": "240 in",
+      "depth": "180 in",
+      "ceiling": "108 in",
+      "runs": [
+        {
+          "id": "run-66c43c9d",
+          "name": "Single sink run",
+          "kind": "wall",
+          "x": "12 in",
+          "y": "12 in",
+          "rotation": 0,
+          "length": "62 in",
+          "row_gap": "0 in",
+          "auto_upper_height": true,
+          "counter_height": "36 in",
+          "external_top_thickness": "1 in",
+          "upper_gap": "18 in",
+          "ceiling_allowance": "0 in",
+          "platform": {
+            "enabled": true,
+            "height": "4 in",
+            "setback": "4 in",
+            "support_spacing": "36 in"
+          },
+          "filler_left": "0 in",
+          "filler_right": "0 in",
+          "fitting_allowance": "1/2 in",
+          "cabinets": [
+            {
+              "id": "cab-34994122",
+              "name": "Single sink base",
+              "kind": "sink",
+              "row": 0,
+              "offset": "0 in",
+              "mount_height": "0 in",
+              "width": "36 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-db03b329",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-f45c1a49",
+                      "kind": "false_front",
+                      "height": "8 in",
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-a8327fc1",
+                      "kind": "door_pair",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [
+                {
+                  "id": "sink-5f42eefc",
+                  "name": "Planning sink - enter actual model/specification",
+                  "mount": "undermount",
+                  "width": "30 in",
+                  "depth": "20 in",
+                  "bowl_width": "28 in",
+                  "bowl_front_back": "16 in",
+                  "bowl_depth": "9 in",
+                  "minimum_cabinet": "36 in",
+                  "center_x": "18 in",
+                  "center_y": "12 in",
+                  "clearance": "1/2 in",
+                  "source": "",
+                  "installation_verified": false,
+                  "support": null,
+                  "plumbing": [],
+                  "apron": null
+                }
+              ],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-38b3e87a",
+              "name": "Storage drawers",
+              "kind": "base",
+              "row": 0,
+              "offset": "36 in",
+              "mount_height": "0 in",
+              "width": "24 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-2167e528",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-4203d3dc",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-e71bed03",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-4f8cebef",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            }
+          ],
+          "appliance_openings": [],
+          "built_ins": [],
+          "platform_spans": null
+        }
+      ],
+      "obstacles": []
+    },
+    {
+      "id": "room-5315d258",
+      "name": "Utility",
+      "width": "240 in",
+      "depth": "180 in",
+      "ceiling": "108 in",
+      "runs": [
+        {
+          "id": "run-70532572",
+          "name": "Single sink run",
+          "kind": "wall",
+          "x": "12 in",
+          "y": "12 in",
+          "rotation": 0,
+          "length": "62 in",
+          "row_gap": "0 in",
+          "auto_upper_height": true,
+          "counter_height": "36 in",
+          "external_top_thickness": "1 in",
+          "upper_gap": "18 in",
+          "ceiling_allowance": "0 in",
+          "platform": {
+            "enabled": true,
+            "height": "4 in",
+            "setback": "4 in",
+            "support_spacing": "36 in"
+          },
+          "filler_left": "0 in",
+          "filler_right": "0 in",
+          "fitting_allowance": "1/2 in",
+          "cabinets": [
+            {
+              "id": "cab-fd815c06",
+              "name": "Single sink base",
+              "kind": "sink",
+              "row": 0,
+              "offset": "0 in",
+              "mount_height": "0 in",
+              "width": "36 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-15547d41",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-c88612dd",
+                      "kind": "false_front",
+                      "height": "8 in",
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-371cbbf7",
+                      "kind": "door_pair",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [
+                {
+                  "id": "sink-de16ec38",
+                  "name": "Planning sink - enter actual model/specification",
+                  "mount": "undermount",
+                  "width": "30 in",
+                  "depth": "20 in",
+                  "bowl_width": "28 in",
+                  "bowl_front_back": "16 in",
+                  "bowl_depth": "9 in",
+                  "minimum_cabinet": "36 in",
+                  "center_x": "18 in",
+                  "center_y": "12 in",
+                  "clearance": "1/2 in",
+                  "source": "",
+                  "installation_verified": false,
+                  "support": null,
+                  "plumbing": [],
+                  "apron": null
+                }
+              ],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            },
+            {
+              "id": "cab-48f5ebf2",
+              "name": "Storage drawers",
+              "kind": "base",
+              "row": 0,
+              "offset": "36 in",
+              "mount_height": "0 in",
+              "width": "24 in",
+              "height": "34 1/2 in",
+              "depth": "24 in",
+              "width_locked": true,
+              "min_width": "9 in",
+              "max_width": "60 in",
+              "profile_id": "house-face-frame-v1",
+              "profile_override": null,
+              "slide_id": "",
+              "hinge_id": "blum-38n355b08-v18",
+              "pull_id": "pull",
+              "sections": [
+                {
+                  "id": "section-de149110",
+                  "width": null,
+                  "fronts": [
+                    {
+                      "id": "front-fc136064",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-1415e6a5",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    },
+                    {
+                      "id": "front-f8ec6a06",
+                      "kind": "drawer",
+                      "height": null,
+                      "opening_height": null,
+                      "drawer_depth": null,
+                      "drawer_height": null,
+                      "slide_id": null,
+                      "hinge_id": null,
+                      "pull_id": null,
+                      "hinges_per_door": 2
+                    }
+                  ],
+                  "shelves": []
+                }
+              ],
+              "sinks": [],
+              "surfaces": {
+                "left": "finished_carcass",
+                "right": "finished_carcass",
+                "back": "unfinished",
+                "panel_material": null
+              },
+              "notes": "",
+              "scribe_left": "0 in",
+              "scribe_right": "0 in",
+              "stack_group": null,
+              "stack_order": 0,
+              "shelf_pin_id": null,
+              "mounting_fasteners": null,
+              "height_locked": false,
+              "depth_locked": false,
+              "position_locked": false,
+              "above_appliance": null
+            }
+          ],
+          "appliance_openings": [],
+          "built_ins": [],
+          "platform_spans": null
+        }
+      ],
+      "obstacles": []
+    }
+  ],
+  "profiles": [
+    {
+      "id": "house-face-frame-v1",
+      "name": "DIY walnut Shaker · pocket-screwed boxes",
+      "revision": 3,
+      "source": "Approved SawDraft construction decisions, 2026-11-27; independent dimensions and instructions in docs/CONSTRUCTION.md. Captured-back approach selected from user's local PDF; that PDF is not redistributed. Mounting and prototype pull-bolt attachment require stated checks.",
+      "verified": true,
+      "case_material": "diy-ply34",
+      "back_material": "ply14",
+      "frame_material": "walnut34",
+      "drawer_material": "diy-ply34",
+      "drawer_bottom_material": "diy-ply12",
+      "drawer_panel_material": "walnut-ply14",
+      "door_panel_material": "walnut-ply14",
+      "case_inset_left": "0 in",
+      "case_inset_right": "0 in",
+      "frame_width": "1 1/2 in",
+      "front_frame_width": "2 1/4 in",
+      "drawer_rail_default": "height_aware",
+      "recipe": "diy2026",
+      "panel_fit_clearance": "1/16 in",
+      "pull_bolt_id": "pull-bolt-prototype",
+      "overlay": "1/2 in",
+      "door_gap": "1/8 in",
+      "back_setback": "23/32 in",
+      "case_rabbet_depth": "0 in",
+      "back_groove_depth": "1/4 in",
+      "drawer_bottom_recess": "65/127 in",
+      "drawer_groove_depth": "1/4 in",
+      "front_tenon": "3/8 in",
+      "shelf_pin_pitch": "1 1/4 in",
+      "edge_allowance": "0 in",
+      "edge_material": null
+    }
+  ],
+  "materials": [
+    {
+      "id": "ply14",
+      "name": "1/4 plywood",
+      "kind": "sheet",
+      "nominal": "1/4 in",
+      "thickness": "1/4 in",
+      "rough_thickness": "1/4 in",
+      "grain": "along_length",
+      "purchase_allowance_percent": 0.0
+    },
+    {
+      "id": "edging",
+      "name": "Optional hardwood edging",
+      "kind": "edging",
+      "nominal": "1/32 in",
+      "thickness": "1/32 in",
+      "rough_thickness": "1/32 in",
+      "grain": "along_length",
+      "purchase_allowance_percent": 0.0
+    },
+    {
+      "id": "diy-ply34",
+      "name": "3/4 plywood · 23/32 planning thickness (measure stock)",
+      "kind": "sheet",
+      "nominal": "3/4 in",
+      "thickness": "23/32 in",
+      "rough_thickness": "3/4 in",
+      "grain": "along_length",
+      "purchase_allowance_percent": 0.0
+    },
+    {
+      "id": "diy-ply12",
+      "name": "1/2 plywood · drawer bottoms",
+      "kind": "sheet",
+      "nominal": "1/2 in",
+      "thickness": "1/2 in",
+      "rough_thickness": "1/2 in",
+      "grain": "along_length",
+      "purchase_allowance_percent": 0.0
+    },
+    {
+      "id": "walnut34",
+      "name": "Walnut · surfaced 3/4 from 4/4 stock",
+      "kind": "hardwood",
+      "nominal": "3/4 in",
+      "thickness": "3/4 in",
+      "rough_thickness": "1 in",
+      "grain": "along_length",
+      "purchase_allowance_percent": 20.0
+    },
+    {
+      "id": "walnut-ply14",
+      "name": "1/4 walnut plywood · floating front panels",
+      "kind": "sheet",
+      "nominal": "1/4 in",
+      "thickness": "1/4 in",
+      "rough_thickness": "1/4 in",
+      "grain": "along_length",
+      "purchase_allowance_percent": 0.0
+    }
+  ],
+  "stocks": [
+    {
+      "id": "stock-ply14",
+      "name": "1/4 plywood · 4 × 8 sheet",
+      "material_id": "ply14",
+      "kind": "sheet",
+      "width": "48 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": 3500,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": "Example price only; replace with your supplier quote"
+    },
+    {
+      "id": "stock-edging",
+      "name": "Optional hardwood edging · 6 × 96 board",
+      "material_id": "edging",
+      "kind": "board",
+      "width": "6 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": 1800,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": "Example price only; replace with your supplier quote"
+    },
+    {
+      "id": "stock-diy-ply34",
+      "name": "3/4 plywood · 23/32 planning thickness (measure stock) · 4 × 8 sheet",
+      "material_id": "diy-ply34",
+      "kind": "sheet",
+      "width": "48 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": 1800,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": "Example price only; replace with your supplier quote"
+    },
+    {
+      "id": "stock-diy-ply12",
+      "name": "1/2 plywood · drawer bottoms · 4 × 8 sheet",
+      "material_id": "diy-ply12",
+      "kind": "sheet",
+      "width": "48 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": 1800,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": "Example price only; replace with your supplier quote"
+    },
+    {
+      "id": "stock-walnut34",
+      "name": "Walnut · surfaced 3/4 from 4/4 stock · 6 × 96 board",
+      "material_id": "walnut34",
+      "kind": "board",
+      "width": "6 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": 1800,
+      "price_unit": "board_foot",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": "Example price only; replace with your supplier quote"
+    },
+    {
+      "id": "stock-walnut-ply14",
+      "name": "1/4 walnut plywood · floating front panels · 4 × 8 sheet",
+      "material_id": "walnut-ply14",
+      "kind": "sheet",
+      "width": "48 in",
+      "length": "96 in",
+      "available": null,
+      "price_cents": 1800,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "existing": false,
+      "supplier": "",
+      "source": "Example price only; replace with your supplier quote"
+    }
+  ],
+  "hardware": [
+    {
+      "id": "blum-563h5330b-v15",
+      "name": "Blum TANDEM 563H5330B runners (pair)",
+      "sku": "563H5330B",
+      "kind": "slide",
+      "revision": 15,
+      "source": "https://d2.blum.com/services/BEC003/tdmbmn_ep_dok_bus_$sen-us_$aof_$v15.pdf pp14-15 (2025); https://d2.blum.com/services/BEC003/tdm563h_ma_dok_bus_$sen-us_$aof_$v4.pdf template details",
+      "verified": true,
+      "price_cents": 4500,
+      "price_unit": "pair",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": {
+        "inside_width_deduction": "1 83/127 in",
+        "drawer_length": "20 125/127 in",
+        "minimum_depth": "21 118/127 in",
+        "maximum_depth": "23 74/127 in",
+        "min_side_thickness": "1/2 in",
+        "max_side_thickness": "80/127 in",
+        "top_clearance": "35/127 in",
+        "bottom_clearance": "70/127 in",
+        "bottom_recess": "65/127 in",
+        "minimum_inside_width": "6 88/127 in",
+        "notch_width": "1 48/127 in",
+        "notch_height": "65/127 in",
+        "hook_diameter": "30/127 in",
+        "hook_depth": "50/127 in",
+        "template": "T65.1600.01: use maker's template for locking-device angle and hook locations; do not freehand from a rounded drawing"
+      },
+      "hinge": null,
+      "accessories": [
+        {
+          "hardware_id": "slide-lock-left",
+          "quantity": 1
+        },
+        {
+          "hardware_id": "slide-lock-right",
+          "quantity": 1
+        },
+        {
+          "hardware_id": "slide-bracket",
+          "quantity": 2
+        },
+        {
+          "hardware_id": "slide-screw",
+          "quantity": 6
+        }
+      ],
+      "pin": null
+    },
+    {
+      "id": "blum-38n355b08-v18",
+      "name": "Blum COMPACT BLUMOTION 1/2 overlay hinge",
+      "sku": "38N355B.08",
+      "kind": "hinge",
+      "revision": 18,
+      "source": "https://d2.blum.com/services/BEC003/concealedhinges_ep_dok_bus_$sen-us_$aof_$v18.pdf pp69,90 (2025)",
+      "verified": true,
+      "price_cents": 600,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": null,
+      "hinge": {
+        "overlay": "1/2 in",
+        "cup_diameter": "1 48/127 in",
+        "cup_depth": "55/127 in",
+        "cup_center_from_edge": "205/254 in",
+        "screw_spacing": "1 98/127 in",
+        "screw_offset": "95/254 in",
+        "max_door_thickness": "3/4 in",
+        "opening_degrees": 105
+      },
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "pull",
+      "name": "Drawer/door pull (enter your product)",
+      "sku": "",
+      "kind": "pull",
+      "revision": 1,
+      "source": "",
+      "verified": false,
+      "price_cents": 400,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": null,
+      "pull": {
+        "fixing_count": 2,
+        "hole_spacing": null,
+        "bolt_hardware_id": "pull-bolt-prototype"
+      },
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "knob",
+      "name": "Door knob (enter your product)",
+      "sku": "",
+      "kind": "knob",
+      "revision": 1,
+      "source": "",
+      "verified": false,
+      "price_cents": 400,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": null,
+      "pull": {
+        "fixing_count": 1,
+        "hole_spacing": null,
+        "bolt_hardware_id": "pull-bolt-prototype"
+      },
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "shelf-pin",
+      "name": "Shelf support pin",
+      "sku": "",
+      "kind": "shelf_pin",
+      "revision": 1,
+      "source": "",
+      "verified": false,
+      "price_cents": 20,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "slide-lock-left",
+      "name": "Blum left locking device",
+      "sku": "T51.1901 L",
+      "kind": "mounting",
+      "revision": 1,
+      "source": "Blum 2025 TANDEM brochure, required accessories for selected 563H5330B",
+      "verified": true,
+      "price_cents": 150,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "slide-lock-right",
+      "name": "Blum right locking device",
+      "sku": "T51.1901 R",
+      "kind": "mounting",
+      "revision": 1,
+      "source": "Blum 2025 TANDEM brochure, required accessories for selected 563H5330B",
+      "verified": true,
+      "price_cents": 150,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "slide-bracket",
+      "name": "Blum rear mounting bracket",
+      "sku": "295.3750.03",
+      "kind": "mounting",
+      "revision": 1,
+      "source": "Blum 2025 TANDEM brochure, required accessories for selected 563H5330B",
+      "verified": true,
+      "price_cents": 150,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "slide-screw",
+      "name": "Slide/bracket installation screw (verify substrate)",
+      "sku": "",
+      "kind": "mounting",
+      "revision": 1,
+      "source": "",
+      "verified": false,
+      "price_cents": 150,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "mounting-screw",
+      "name": "Cabinet mounting fastener (site-specific)",
+      "sku": "",
+      "kind": "mounting",
+      "revision": 1,
+      "source": "",
+      "verified": false,
+      "price_cents": 150,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "blum-563f5330b-v15",
+      "name": "Blum TANDEM 563F · undermount · sides up to 19 mm",
+      "sku": "563F5330B",
+      "kind": "slide",
+      "revision": 15,
+      "source": "Blum TANDEM 2025 v15 pp16–17: 563F5330B. https://d2.blum.com/services/BEC003/tdmbmn_ep_dok_bus_$sen-us_$aof_$v15.pdf; F installation https://d2.blum.com/BEC003/tdm563f_ma_dok_bus_$sen-us_$aof_$v3.pdf pp2–3. Use T65.1600.01; no freehand hook/lock drilling.",
+      "verified": true,
+      "price_cents": 4500,
+      "price_unit": "pair",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": {
+        "front_setback": "15/127 in",
+        "inside_width_deduction": "1 118/127 in",
+        "drawer_length": "20 125/127 in",
+        "minimum_depth": "21 118/127 in",
+        "maximum_depth": "23 74/127 in",
+        "min_side_thickness": "80/127 in",
+        "max_side_thickness": "95/127 in",
+        "top_clearance": "35/127 in",
+        "bottom_clearance": "70/127 in",
+        "bottom_recess": "65/127 in",
+        "minimum_inside_width": "6 88/127 in",
+        "notch_width": "1 48/127 in",
+        "notch_height": "65/127 in",
+        "hook_diameter": "30/127 in",
+        "hook_depth": "50/127 in",
+        "template": "T65.1600.01, explicitly required by 563F installation instructions; use the physical template for hook references and locking-device angles"
+      },
+      "hinge": null,
+      "accessories": [
+        {
+          "hardware_id": "slide-lock-left",
+          "quantity": 1
+        },
+        {
+          "hardware_id": "slide-lock-right",
+          "quantity": 1
+        },
+        {
+          "hardware_id": "slide-bracket",
+          "quantity": 2
+        },
+        {
+          "hardware_id": "slide-screw",
+          "quantity": 6
+        }
+      ],
+      "pin": null
+    },
+    {
+      "id": "accuride-3634ec-22",
+      "name": "Accuride 3634EC-22 · soft-close side mount · installation review",
+      "sku": "3634EC-22",
+      "kind": "slide",
+      "revision": 1,
+      "source": "https://www.accuride.com/media/amasty/amfile/attach/eb56617574c60ac8f96ef125ffd073c2.pdf pp1–3. 22-inch member; recommended outside width opening minus 1-9/16. Cabinet depth margin/face-frame backing not specified: installation remains provisional.",
+      "verified": false,
+      "price_cents": 4500,
+      "price_unit": "pair",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": {
+        "mount": "side_mount",
+        "outside_width_deduction": "1 9/16 in",
+        "inside_width_deduction": "0 in",
+        "drawer_length": "22 in",
+        "minimum_depth": "22 in",
+        "maximum_depth": null,
+        "min_side_thickness": "0 in",
+        "max_side_thickness": "0 in",
+        "top_clearance": "1/4 in",
+        "bottom_clearance": "1/4 in",
+        "bottom_recess": "0 in",
+        "minimum_inside_width": "0 in",
+        "notch_width": "0 in",
+        "notch_height": "0 in",
+        "hook_diameter": "0 in",
+        "hook_depth": "0 in",
+        "template": "Use Accuride member fixing pattern; confirm face-frame backing, front setback, cabinet depth margin and screw substrate. 1/4 top/bottom reserves are planning defaults, not maker installation clearances."
+      },
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    },
+    {
+      "id": "pull-bolt-prototype",
+      "name": "Drawer pull bolts · thread and length to select",
+      "sku": "",
+      "kind": "mounting",
+      "revision": 1,
+      "source": "Prototype: bolts through drawer box, fitted spacer and panel. Product thread, length, hole spacing and physical attachment test unresolved.",
+      "verified": false,
+      "price_cents": 150,
+      "price_unit": "each",
+      "package_quantity": 1,
+      "supplier": "Example price - replace",
+      "slide": null,
+      "hinge": null,
+      "accessories": [],
+      "pin": null
+    }
+  ],
+  "cutting": {
+    "kerf": "1/8 in",
+    "trim": "1/4 in",
+    "max_panel_width": "48 in",
+    "max_panel_length": "96 in",
+    "prefer_low_cost": false,
+    "use_offcuts": true,
+    "lumber_trim": "1/2 in"
+  },
+  "hardware_defaults": {
+    "slide_id": "blum-563f5330b-v15",
+    "hinge_id": "blum-38n355b08-v18",
+    "pull_id": "pull",
+    "shelf_pin_id": "shelf-pin"
+  },
+  "progress": {},
+  "build_history": [],
+  "hardwood_purchasing": {
+    "walnut34": {
+      "mode": "bulk_board_feet",
+      "price_per_board_foot_cents": null,
+      "supplier": "",
+      "source": ""
+    }
+  },
+  "material_records": [],
+  "workshop_handoff": null,
+  "operating_clearances": []
+}

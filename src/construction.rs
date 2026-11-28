@@ -1,0 +1,291 @@
+//! Approved construction defaults and explicit adoption; calculations stay in engine.
+use crate::{measure::Length, model::*};
+use std::collections::BTreeMap;
+
+pub const BLUM_F: &str = "blum-563f5330b-v15";
+pub const SIDE_MOUNT: &str = "accuride-3634ec-22";
+pub const PULL_BOLT_PURPOSE: &str =
+    "Drawer pull bolts · prototype allowance; confirm product thread, length and hole spacing";
+pub const PULL_BOLT: &str = "pull-bolt-prototype";
+
+/// Bounded published 21-inch face-frame F contract, also used after catalog import.
+pub fn blum_f_rules() -> SlideRules {
+    SlideRules {
+        mount:SlideMount::Undermount, outside_width_deduction:None, front_setback:Some(Length::mm(3,1)),
+        inside_width_deduction:Length::mm(49,1),drawer_length:Length::mm(533,1),
+        minimum_depth:Length::mm(557,1),maximum_depth:Some(Length::mm(599,1)),
+        min_side_thickness:Length::mm(16,1),max_side_thickness:Length::mm(19,1),
+        top_clearance:Length::mm(7,1),bottom_clearance:Length::mm(14,1),bottom_recess:Length::mm(13,1),
+        minimum_inside_width:Length::mm(170,1),notch_width:Length::mm(35,1),notch_height:Length::mm(13,1),
+        hook_diameter:Length::mm(6,1),hook_depth:Length::mm(10,1),
+        template:"T65.1600.01, explicitly required by 563F installation instructions; use the physical template for hook references and locking-device angles".into(),
+    }
+}
+pub fn new_project() -> Project {
+    let mut p = crate::defaults::legacy_project();
+    let mut case = p.material("ply34").unwrap().clone();
+    case.id = "diy-ply34".into();
+    case.name = "3/4 plywood · 23/32 planning thickness (measure stock)".into();
+    case.thickness = l("23/32");
+    let mut bottom = p.material("ply14").unwrap().clone();
+    bottom.id = "diy-ply12".into();
+    bottom.name = "1/2 plywood · drawer bottoms".into();
+    bottom.nominal = "1/2 in".into();
+    bottom.thickness = l("1/2");
+    bottom.rough_thickness = bottom.thickness;
+    let mut walnut = p.material("poplar").unwrap().clone();
+    walnut.id = "walnut34".into();
+    walnut.name = "Walnut · surfaced 3/4 from 4/4 stock".into();
+    let mut panel = p.material("ply14").unwrap().clone();
+    panel.id = "walnut-ply14".into();
+    panel.name = "1/4 walnut plywood · floating front panels".into();
+    p.materials
+        .retain(|m| matches!(m.id.as_str(), "ply14" | "edging"));
+    p.materials.extend([case, bottom, walnut, panel]);
+    p.stocks = p
+        .materials
+        .iter()
+        .map(|m| Stock {
+            id: format!("stock-{}", m.id),
+            name: format!(
+                "{} · {}",
+                m.name,
+                if m.kind == MaterialKind::Sheet {
+                    "4 × 8 sheet"
+                } else {
+                    "6 × 96 board"
+                }
+            ),
+            material_id: m.id.clone(),
+            kind: if m.kind == MaterialKind::Sheet {
+                StockKind::Sheet
+            } else {
+                StockKind::Board
+            },
+            width: Length::whole(if m.kind == MaterialKind::Sheet { 48 } else { 6 }),
+            length: Length::whole(96),
+            available: None,
+            price_cents: None,
+            price_unit: if m.kind == MaterialKind::Hardwood {
+                PriceUnit::BoardFoot
+            } else {
+                PriceUnit::Each
+            },
+            package_quantity: 1,
+            existing: false,
+            supplier: String::new(),
+            source: String::new(),
+        })
+        .collect();
+    p.hardwood_purchasing.clear();
+    p.hardwood_purchasing
+        .insert("walnut34".into(), HardwoodPurchasing::default());
+    let mut f = p.hardware_item("blum-563h5330b-v15").unwrap().clone();
+    f.id = BLUM_F.into();
+    f.name = "Blum TANDEM 563F · undermount · sides up to 19 mm".into();
+    f.sku = "563F5330B".into();
+    f.source="Blum TANDEM 2025 v15 pp16–17: 563F5330B. https://d2.blum.com/services/BEC003/tdmbmn_ep_dok_bus_$sen-us_$aof_$v15.pdf; F installation https://d2.blum.com/BEC003/tdm563f_ma_dok_bus_$sen-us_$aof_$v3.pdf pp2–3. Use T65.1600.01; no freehand hook/lock drilling.".into();
+    f.slide = Some(blum_f_rules());
+    p.hardware.push(f);
+    let mut side = p.hardware_item(BLUM_F).unwrap().clone();
+    side.id = SIDE_MOUNT.into();
+    side.name = "Accuride 3634EC-22 · soft-close side mount · installation review".into();
+    side.sku = "3634EC-22".into();
+    side.revision = 1;
+    side.source="https://www.accuride.com/media/amasty/amfile/attach/eb56617574c60ac8f96ef125ffd073c2.pdf pp1–3. 22-inch member; recommended outside width opening minus 1-9/16. Cabinet depth margin/face-frame backing not specified: installation remains provisional.".into();
+    let r = side.slide.as_mut().unwrap();
+    r.mount = SlideMount::SideMount;
+    r.outside_width_deduction = Some(l("1 9/16"));
+    r.inside_width_deduction = Length::ZERO;
+    r.drawer_length = Length::whole(22);
+    r.minimum_depth = Length::whole(22);
+    r.maximum_depth = None;
+    r.min_side_thickness = Length::ZERO;
+    r.max_side_thickness = Length::ZERO;
+    r.top_clearance = l("1/4");
+    r.bottom_clearance = l("1/4");
+    r.bottom_recess = Length::ZERO;
+    r.minimum_inside_width = Length::ZERO;
+    r.notch_width = Length::ZERO;
+    r.notch_height = Length::ZERO;
+    r.hook_diameter = Length::ZERO;
+    r.hook_depth = Length::ZERO;
+    r.front_setback = None;
+    r.template="Use Accuride member fixing pattern; confirm face-frame backing, front setback, cabinet depth margin and screw substrate. 1/4 top/bottom reserves are planning defaults, not maker installation clearances.".into();
+    side.verified = false;
+    side.accessories.clear();
+    p.hardware.push(side);
+    let mut bolt = p.hardware_item("mounting-screw").unwrap().clone();
+    bolt.id = PULL_BOLT.into();
+    bolt.name = "Drawer pull bolts · thread and length to select".into();
+    bolt.source="Prototype: bolts through drawer box, fitted spacer and panel. Product thread, length, hole spacing and physical attachment test unresolved.".into();
+    bolt.verified = false;
+    p.hardware.push(bolt);
+    for h in &mut p.hardware {
+        if matches!(h.kind, HardwareKind::Pull | HardwareKind::Knob) {
+            h.pull = Some(PullRules {
+                fixing_count: if h.kind == HardwareKind::Knob { 1 } else { 2 },
+                hole_spacing: None,
+                bolt_hardware_id: PULL_BOLT.into(),
+            });
+        }
+    }
+    let profile = &mut p.profiles[0];
+    profile.name = "DIY walnut Shaker · pocket-screwed boxes".into();
+    profile.revision = 3;
+    profile.recipe = ConstructionRecipe::Diy2026;
+    profile.source="Approved SawDraft construction decisions, 2026-11-27; independent dimensions and instructions in docs/CONSTRUCTION.md. Captured-back approach selected from user's local PDF; that PDF is not redistributed. Mounting and prototype pull-bolt attachment require stated checks.".into();
+    profile.case_material = "diy-ply34".into();
+    profile.frame_material = "walnut34".into();
+    profile.drawer_material = "diy-ply34".into();
+    profile.drawer_bottom_material = "diy-ply12".into();
+    profile.drawer_panel_material = "walnut-ply14".into();
+    profile.door_panel_material = "walnut-ply14".into();
+    profile.front_frame_width = l("2 1/4");
+    profile.front_tenon = l("3/8");
+    profile.panel_fit_clearance = l("1/16");
+    profile.pull_bolt_id = Some(PULL_BOLT.into());
+    profile.case_rabbet_depth = Length::ZERO;
+    // Match the actual mounting-rail thickness so its rear bears on the wall plane.
+    profile.back_setback = l("23/32");
+    p.hardware_defaults.slide_id = Some(BLUM_F.into());
+    p
+}
+
+/// Deliberate candidate only. Session owns finalization, validation and physical impacts.
+pub fn adopt(p: &Project, cabinet_id: &str) -> Result<Project, String> {
+    let source = p.cabinet(cabinet_id).ok_or("Select a cabinet")?.2.clone();
+    if matches!(source.kind, CabinetKind::Tall)
+        || p.rooms
+            .iter()
+            .flat_map(|r| &r.runs)
+            .any(|r| crate::bookcase::is_member(r, cabinet_id))
+    {
+        return Err("Use this recipe for base, sink and upper cabinets. Bookcase and tall-case joinery still needs a separate decision.".into());
+    }
+    let template = new_project();
+    let mut doc = CabinetDocument {
+        format: "cabinet-designer-cabinet".into(),
+        format_version: 8,
+        cabinet: Cabinet::preset(CabinetKind::Base, "Catalog"),
+        source_platform: None,
+        profiles: template.profiles,
+        materials: template.materials,
+        stocks: template.stocks,
+        hardware: template.hardware,
+        hardwood_purchasing: template.hardwood_purchasing,
+        operating_clearances: vec![],
+    };
+    // Existing handles and mounting products remain selected and untouched.
+    doc.hardware.retain(|h| {
+        h.id == BLUM_F || h.id == SIDE_MOUNT || h.id == PULL_BOLT || h.id.starts_with("slide-")
+    });
+    let mut next = p.clone();
+    let mut remap = BTreeMap::new();
+    macro_rules! merge {
+        ($field:ident,$prefix:expr) => {{
+            for incoming in &doc.$field {
+                if let Some(old) = next.$field.iter().find(|v| v.id == incoming.id)
+                    && old != incoming
+                {
+                    remap.insert(incoming.id.clone(), new_id($prefix));
+                }
+            }
+            if !remap.is_empty() {
+                doc = crate::application::remap_document(&doc, &remap)?;
+                remap.clear();
+            }
+            for item in &doc.$field {
+                if !next.$field.iter().any(|v| v.id == item.id) {
+                    next.$field.push(item.clone());
+                }
+            }
+        }};
+    }
+    merge!(materials, "material");
+    merge!(hardware, "hardware");
+    merge!(stocks, "stock");
+    merge!(profiles, "profile");
+    for (id, offer) in doc.hardwood_purchasing {
+        next.hardwood_purchasing.entry(id).or_insert(offer);
+    }
+    let profile = doc.profiles[0].clone();
+    let f_id = doc
+        .hardware
+        .iter()
+        .find(|h| h.sku == "563F5330B")
+        .ok_or("Missing F slide")?
+        .id
+        .clone();
+    let c = next.cabinet_mut(cabinet_id).unwrap();
+    c.profile_id = profile.id.clone();
+    c.profile_override = None;
+    if c.slide_id.is_empty() || c.slide_id == "blum-563h5330b-v15" {
+        c.slide_id = f_id.clone();
+    }
+    for f in c.sections.iter_mut().flat_map(|s| &mut s.fronts) {
+        if f.slide_id.as_deref() == Some("blum-563h5330b-v15") {
+            f.slide_id = Some(f_id.clone());
+        }
+    }
+    for span in next
+        .rooms
+        .iter_mut()
+        .flat_map(|r| &mut r.runs)
+        .flat_map(|r| r.platform_spans.iter_mut().flatten())
+    {
+        if span.members == [cabinet_id.to_owned()] {
+            span.profile_override = Some(profile.clone());
+        }
+    }
+    crate::persistence::validate_references(&next)?;
+    Ok(next)
+}
+
+/// Prototype attachment can be cut but cannot be recorded as approved installation.
+pub fn prototype_front_part(p: &Project, part: &Part) -> bool {
+    p.cabinet(&part.cabinet_id).is_some_and(|(_, _, c)| {
+        p.profile(c)
+            .is_some_and(|r| r.recipe == ConstructionRecipe::Diy2026)
+            && part.role.starts_with("front-")
+            && c.sections
+                .iter()
+                .flat_map(|s| &s.fronts)
+                .any(|f| f.kind == FrontKind::Drawer && part.id.contains(&f.id))
+    })
+}
+
+/// Unresolved requirements are shown separately from purchase-ready hardware.
+pub fn pending_fasteners(p: &Project, d: &Design) -> Vec<(String, u32)> {
+    let mut rows = BTreeMap::<String, u32>::new();
+    for h in &d.hardware {
+        if !h.ready && h.purpose == PULL_BOLT_PURPOSE {
+            let name = p
+                .hardware_item(&h.hardware_id)
+                .map_or(h.hardware_id.as_str(), |v| v.name.as_str());
+            *rows.entry(name.into()).or_default() += h.quantity;
+        }
+    }
+    rows.into_iter().collect()
+}
+
+pub fn consumable_notes(p: &Project) -> Vec<&'static str> {
+    if !p
+        .rooms
+        .iter()
+        .flat_map(|r| &r.runs)
+        .flat_map(|r| &r.cabinets)
+        .any(|c| {
+            p.profile(c)
+                .is_some_and(|r| r.recipe == ConstructionRecipe::Diy2026)
+        })
+    {
+        return vec![];
+    }
+    vec![
+        "Wood glue for case/face-frame joints and Shaker tenons; leave center-panel grooves unglued.",
+        "Pocket screws matched to actual stock and jig settings; quantities follow the final hole layout.",
+        "Brad nails for drawer-box butt corners; choose length/gauge for actual stock.",
+        "Pocket-hole plugs where upper-cabinet underside holes remain visible.",
+    ]
+}
