@@ -287,6 +287,26 @@ fn side_mount_changes_width_without_undermount_machining_and_remains_honest_abou
             .iter()
             .any(|i| i.field == "drawer_machining" && i.message.contains("backing"))
     );
+    let aliases = sawdraft::build_packet::AliasMap::new(s.project(), s.design());
+    let packet = BuildPacket::new(s.project(), s.design(), &aliases);
+    let checks = &packet.cabinet_sheets[0].local_checks;
+    assert!(checks.iter().any(|c| c.contains("backing")));
+    assert!(
+        checks
+            .iter()
+            .any(|c| c.contains("prototype pending a physical test"))
+    );
+    let cuts = cutting::optimize(s.project(), s.design());
+    let costs = estimate::estimate(s.project(), s.design(), &cuts);
+    let dir = std::env::temp_dir().join(new_id("side-mount-packet"));
+    sawdraft::export::export_all(s.project(), s.design(), &cuts, &costs, &dir).unwrap();
+    let pdf = std::fs::read_to_string(
+        dir.join(format!("workshop-revision-{}.pdf", s.project().revision)),
+    )
+    .unwrap();
+    assert!(pdf.contains("Side-mount slide: outside-width allowance 1 9/16 in"));
+    assert!(!pdf.contains("Slide: inside-width deduction 0 mm"));
+    std::fs::remove_dir_all(dir).unwrap();
 }
 #[test]
 fn explicit_recipe_adoption_preserves_identity_history_prices_and_old_geometry_until_apply() {

@@ -335,6 +335,12 @@ impl<'a> BuildPacket<'a> {
                         .iter()
                         .filter(|issue| {
                             issue.entity_id == cabinet.id
+                                || cabinet.sections.iter().any(|section| {
+                                    section
+                                        .fronts
+                                        .iter()
+                                        .any(|front| front.id == issue.entity_id)
+                                })
                                 || design.parts.iter().any(|p| {
                                     p.id == issue.entity_id
                                         && (p.cabinet_id == cabinet.id

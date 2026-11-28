@@ -644,7 +644,15 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
             let selected = p.hardware.iter().find(|h| h.id == usage.hardware_id);
             if let Some(profile) = selected.and_then(|h| h.slide.as_ref()) {
                 let metric = |v| format_measurement(v, MeasurementKind::MetricCritical);
-                w.paragraph(&format!("Slide: inside-width deduction {}; drawer length {}; minimum depth {}; side thickness {} to {}; rear notch {} x {}; hook bore diameter {} / depth {}. Use the selected maker template.", metric(profile.inside_width_deduction), metric(profile.drawer_length), metric(profile.minimum_depth), metric(profile.min_side_thickness), metric(profile.max_side_thickness), metric(profile.notch_width), metric(profile.notch_height), metric(profile.hook_diameter), metric(profile.hook_depth)));
+                if profile.mount == SlideMount::SideMount {
+                    let allowance = profile
+                        .outside_width_deduction
+                        .map(|v| format_measurement(v, MeasurementKind::Ordinary))
+                        .unwrap_or_else(|| "unspecified".into());
+                    w.paragraph(&format!("Side-mount slide: outside-width allowance {} from clear opening; inside box subtracts twice actual side thickness. Member length {}. No undermount notches or hook bores. Confirm backing, depth margin, front setback and fixing details before fabrication.", allowance, format_measurement(profile.drawer_length, MeasurementKind::Ordinary)));
+                } else {
+                    w.paragraph(&format!("Slide: inside-width deduction {}; drawer length {}; minimum depth {}; side thickness {} to {}; rear notch {} x {}; hook bore diameter {} / depth {}. Use the selected maker template.", metric(profile.inside_width_deduction), metric(profile.drawer_length), metric(profile.minimum_depth), metric(profile.min_side_thickness), metric(profile.max_side_thickness), metric(profile.notch_width), metric(profile.notch_height), metric(profile.hook_diameter), metric(profile.hook_depth)));
+                }
             }
             if let Some(profile) = selected.and_then(|h| h.hinge.as_ref()) {
                 let metric = |v| format_measurement(v, MeasurementKind::MetricCritical);
