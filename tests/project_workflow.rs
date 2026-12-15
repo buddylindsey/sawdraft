@@ -57,7 +57,7 @@ fn native_schema_rejects_unknown_fields_newer_version_and_duplicate_ids() {
             .contains("oops")
     );
     value = serde_json::to_value(&p).unwrap();
-    value["format_version"] = 12.into();
+    value["format_version"] = (p.format_version + 1).into();
     assert!(
         persistence::parse_project(&value.to_string())
             .unwrap_err()

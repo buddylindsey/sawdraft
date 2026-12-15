@@ -1,11 +1,15 @@
 //! Visual context for externally supplied counters, sinks and faucets. No fabrication parts.
 use super::*;
 
-pub(super) fn add(scene: &mut Scene, _p: &Project, run: &Run, row: u8, margin: f64, ceiling: f64) {
+pub(super) fn add(scene: &mut Scene, p: &Project, run: &Run, row: u8, margin: f64, ceiling: f64) {
     let mut spans: Vec<(Length, Length, Length)> = run
         .cabinets
         .iter()
-        .filter(|c| c.row == row && matches!(c.kind, CabinetKind::Base | CabinetKind::Sink))
+        .filter(|c| {
+            c.row == row
+                && matches!(c.kind, CabinetKind::Base | CabinetKind::Sink)
+                && crate::full_height::group(p, &c.id).is_none()
+        })
         .map(|c| (c.offset, c.offset + c.width, c.mount_height + c.height))
         .collect();
     for opening in run.appliance_openings.iter().filter(|o| {

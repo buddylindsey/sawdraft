@@ -86,75 +86,106 @@ impl DesignerApp {
             label.key.starts_with("dimension.width."),
         ));
     }
+    fn elevation_tools(&mut self, ui: &mut egui::Ui, run: &Run) {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let label = if self.elevation_preview {
+                "Back to design"
+            } else {
+                "Preview"
+            };
+            let r = ui.add(
+                egui::Button::new(egui::RichText::new(label).color(Color32::WHITE))
+                    .fill(appearance::GREEN),
+            );
+            self.remember("drawing.preview", &r);
+            if r.clicked() {
+                self.elevation_preview = !self.elevation_preview;
+                self.drag_start = None;
+            }
+            if self.button(ui, "drawing.fit", "Fit") {
+                self.zoom = 1.;
+                self.pan = Vec2::ZERO;
+            }
+            if self.button(ui, "drawing.zoom_in", "+") {
+                self.zoom = (self.zoom * 1.2).min(12.);
+            }
+            if self.button(ui, "drawing.zoom_out", "−") {
+                self.zoom = (self.zoom / 1.2).max(0.15);
+            }
+            if !self.elevation_preview {
+                let checks = ui.selectable_label(
+                    self.show_checks,
+                    format!("Project checks ({})", self.review_task_count()),
+                );
+                self.remember("checks.toggle", &checks);
+                if checks.clicked() {
+                    self.show_checks = !self.show_checks;
+                }
+                let details = ui.selectable_label(
+                    self.show_fit_details,
+                    if run.kind == RunKind::Island {
+                        "Island fit"
+                    } else {
+                        "Wall fit"
+                    },
+                );
+                self.remember("layout.fit_details", &details);
+                if details.clicked() {
+                    self.show_fit_details = !self.show_fit_details;
+                }
+            }
+        });
+    }
     pub(super) fn drawing(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         if self.workspace == Workspace::Elevation {
             if let Some((_, run)) = crate::layout::run(project, &self.run_id) {
-                ui.horizontal(|ui| {
-                    let title = format!("{} · Elevation", run.name);
-                    let width = (ui.available_width()
-                        - if self.elevation_preview { 330. } else { 560. })
-                    .max(80.);
-                    let heading = ui.allocate_ui_with_layout(
-                        Vec2::new(width, 34.),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.add(
-                                egui::Label::new(egui::RichText::new(&title).heading()).truncate(),
-                            )
-                            .on_hover_text(&title);
-                        },
-                    );
-                    self.widget_rects
-                        .insert("drawing.title".into(), heading.response.rect);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let label = if self.elevation_preview {
-                            "Back to design"
-                        } else {
-                            "Preview"
-                        };
-                        let r = ui.add(
-                            egui::Button::new(egui::RichText::new(label).color(Color32::WHITE))
-                                .fill(appearance::GREEN),
+                let label = if run.kind == RunKind::Island {
+                    match self.island_view {
+                        Some(drawing::IslandView::Top) => "Top down",
+                        Some(drawing::IslandView::Left) => "Left end",
+                        Some(drawing::IslandView::Right) => "Right end",
+                        None => {
+                            if self.face == 0 {
+                                "Front elevation"
+                            } else {
+                                "Back elevation"
+                            }
+                        }
+                    }
+                } else {
+                    "Elevation"
+                };
+                let title = format!("{} · {}", run.name, label);
+                if ui.available_width() < 850. {
+                    let heading =
+                        ui.add(egui::Label::new(egui::RichText::new(&title).heading()).truncate());
+                    self.remember("drawing.title", &heading);
+                    heading.on_hover_text(&title);
+                    ui.horizontal(|ui| self.elevation_tools(ui, run));
+                } else {
+                    ui.horizontal(|ui| {
+                        let width = (ui.available_width()
+                            - if self.elevation_preview { 330. } else { 560. })
+                        .max(160.);
+                        let heading = ui.allocate_ui_with_layout(
+                            Vec2::new(width, 34.),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.add(
+                                    egui::Label::new(egui::RichText::new(&title).heading())
+                                        .truncate(),
+                                )
+                                .on_hover_text(&title);
+                            },
                         );
-                        self.remember("drawing.preview", &r);
-                        if r.clicked() {
-                            self.elevation_preview = !self.elevation_preview;
-                            self.drag_start = None;
-                        }
-                        if self.button(ui, "drawing.fit", "Fit") {
-                            self.zoom = 1.;
-                            self.pan = Vec2::ZERO;
-                        }
-                        if self.button(ui, "drawing.zoom_in", "+") {
-                            self.zoom = (self.zoom * 1.2).min(12.);
-                        }
-                        if self.button(ui, "drawing.zoom_out", "−") {
-                            self.zoom = (self.zoom / 1.2).max(0.15);
-                        }
-                        if !self.elevation_preview {
-                            let checks = ui.selectable_label(
-                                self.show_checks,
-                                format!("Project checks ({})", self.review_task_count()),
-                            );
-                            self.remember("checks.toggle", &checks);
-                            if checks.clicked() {
-                                self.show_checks = !self.show_checks;
-                            }
-                            let details = ui.selectable_label(
-                                self.show_fit_details,
-                                if run.kind == RunKind::Island {
-                                    "Island fit"
-                                } else {
-                                    "Wall fit"
-                                },
-                            );
-                            self.remember("layout.fit_details", &details);
-                            if details.clicked() {
-                                self.show_fit_details = !self.show_fit_details;
-                            }
-                        }
+                        self.widget_rects
+                            .insert("drawing.title".into(), heading.response.rect);
+                        self.elevation_tools(ui, run);
                     });
-                });
+                }
+                if run.kind == RunKind::Island {
+                    self.island_view_controls(ui, run);
+                }
                 if self.show_fit_details && !self.elevation_preview {
                     self.simple_wall_fit(ui, project);
                 }
@@ -194,13 +225,6 @@ impl DesignerApp {
                         ui.selectable_value(&mut self.part_view, true, "Selected part");
                     }
                 }
-                if self.workspace == Workspace::Elevation
-                    && crate::layout::run(project, &self.run_id)
-                        .is_some_and(|(_, r)| r.kind == RunKind::Island)
-                {
-                    ui.selectable_value(&mut self.face, 0, "Face 1");
-                    ui.selectable_value(&mut self.face, 1, "Opposing face 2");
-                }
                 ui.checkbox(&mut self.dimensions, "Dimensions");
                 if self.button(ui, "drawing.fit", "Fit view") {
                     self.zoom = 1.;
@@ -213,7 +237,17 @@ impl DesignerApp {
             return;
         }
         let preview = self.clean_elevation_preview();
-        let mut scene = if self.workspace == Workspace::Elevation {
+        let mut scene = if self.island_projection_active() {
+            drawing::island_scene(
+                self.session.project(),
+                self.session.design(),
+                &self.run_id,
+                self.island_view.unwrap(),
+                if preview { None } else { Some(&self.selected) },
+                self.dimensions && !preview,
+                self.layout_band_upper,
+            )
+        } else if self.workspace == Workspace::Elevation {
             drawing::elevation_scene_band(
                 self.session.project(),
                 self.session.design(),
@@ -240,24 +274,26 @@ impl DesignerApp {
                 self.dimensions,
             )
         };
-        if self.workspace == Workspace::Elevation && !preview {
+        if self.workspace == Workspace::Elevation && !preview && !self.island_projection_active() {
             refrigerator_upper_targets(&mut scene, self.session.project(), &self.run_id, self.face);
         }
         if preview {
+            let guide = |id: &str| {
+                id.starts_with("gap:")
+                    || project.rooms.iter().flat_map(|r| &r.runs).any(|r| {
+                        r.built_ins.iter().any(|g| g.id == id)
+                            || r.appliance_openings
+                                .iter()
+                                .any(|o| o.id == id && o.reserved_space)
+                    })
+            };
             scene.shapes.retain(|shape| match shape {
                 Shape::Text { .. } => false,
+                Shape::Polygon { id, .. } => !id.as_deref().is_some_and(guide),
                 Shape::Rect { id, label, .. } => {
                     label != drawing::APPLIANCE_CAPTION
                         && !label.starts_with("Reserved ")
-                        && !id.as_deref().is_some_and(|id| {
-                            id.starts_with("gap:")
-                                || project.rooms.iter().flat_map(|r| &r.runs).any(|r| {
-                                    r.built_ins.iter().any(|g| g.id == id)
-                                        || r.appliance_openings
-                                            .iter()
-                                            .any(|o| o.id == id && o.reserved_space)
-                                })
-                        })
+                        && !id.as_deref().is_some_and(guide)
                 }
                 _ => true,
             });
@@ -271,8 +307,15 @@ impl DesignerApp {
             );
             let hint = if preview {
                 "Preview · scroll to zoom, middle-drag to pan. Back to design restores the editing tools."
+            } else if self.island_projection_active()
+                && !self.status.is_empty()
+                && !self.status.ends_with("-request")
+            {
+                self.status.as_str()
+            } else if self.island_projection_active() {
+                "Cabinet envelopes · countertop hidden. Click to edit or add. Use Front/Back to drag and arrange."
             } else if self.status.is_empty() || self.status.ends_with("-request") {
-                "Drag cabinets to arrange. Click a cabinet to edit. Click empty space to add."
+                "Click to edit · Ctrl/⌘+click cabinets to select several · Drag one to arrange · Click empty space to add."
             } else {
                 self.status.as_str()
             };
@@ -300,6 +343,7 @@ impl DesignerApp {
         interactive: bool,
     ) {
         let preview = interactive && self.clean_elevation_preview();
+        let projection = interactive && self.island_projection_active();
         let scene = scene.present(self.units);
         let (rect, response) = ui.allocate_exact_size(
             ui.available_size().max(Vec2::new(100., 100.)),
@@ -418,7 +462,7 @@ impl DesignerApp {
                         }
                         if fridge_upper {
                             let mut job = egui::text::LayoutJob::simple(
-                                "+\nCabinet above fridge".into(),
+                                format!("+\n{label}"),
                                 appearance::bold(
                                     ui.ctx(),
                                     if r.width() < 120. { 12. } else { 14. },
@@ -495,6 +539,15 @@ impl DesignerApp {
                             self.session.design(),
                             !preview
                                 && (id.as_deref() == Some(&self.selected)
+                                    || crate::full_height::group(project, &cabinet.id)
+                                        .is_some_and(|(_, _, g, _)| {
+                                            self.cabinet_id
+                                                .as_deref()
+                                                .and_then(|id| {
+                                                    crate::full_height::group(project, id)
+                                                })
+                                                .is_some_and(|(_, _, other, _)| g.id == other.id)
+                                        })
                                     || crate::bookcase::group(project, &cabinet.id).is_some_and(
                                         |(_, _, g, _)| {
                                             self.cabinet_id
@@ -800,6 +853,23 @@ impl DesignerApp {
                     size: _,
                     measurement,
                 } => {
+                    if projection {
+                        let pos = point(x, y);
+                        let object = hits
+                            .iter()
+                            .rev()
+                            .find(|(r, _, _)| r.contains(pos))
+                            .map(|(r, _, _)| *r);
+                        self.paint_island_text(
+                            ui,
+                            &painter,
+                            pos,
+                            (text, measurement.is_some()),
+                            object,
+                            rect,
+                        );
+                        continue;
+                    }
                     if self.workspace == Workspace::Elevation
                         && styled_appliances
                             .iter()
@@ -1016,6 +1086,31 @@ impl DesignerApp {
                 appliance_face::label(&painter, bounds, opening, opening.id == self.selected);
             }
         }
+        if !preview && self.workspace == Workspace::Elevation && self.multi.ids.len() > 1 {
+            selected_caption = None;
+            for id in &self.multi.ids {
+                let members = crate::bookcase::group(project, id).map_or_else(
+                    || vec![id.clone()],
+                    |(_, _, group, _)| {
+                        group
+                            .columns
+                            .iter()
+                            .flat_map(|c| c.modules.iter().cloned())
+                            .collect()
+                    },
+                );
+                for member in members {
+                    if let Some(bounds) = self.widget_rects.get(&format!("drawing.{member}")) {
+                        painter.rect_stroke(
+                            *bounds,
+                            1.,
+                            Stroke::new(appearance::SELECTED_STROKE, appearance::GREEN),
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                }
+            }
+        }
         if let Some((mut pos, text)) = selected_caption {
             if let Some(bottom) = dimension_bounds
                 .iter()
@@ -1056,7 +1151,11 @@ impl DesignerApp {
         }
         hits.extend(shelf_hits);
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.drag_start = None;
+            let dragging = self.drag_start.take().is_some();
+            if !dragging && !self.multi.ids.is_empty() && !ui.ctx().wants_keyboard_input() {
+                self.select(self.run_id.clone());
+                self.show_details = Some(false);
+            }
         }
         if let Some(pos) = response.interact_pointer_pos() {
             let hit = hits
@@ -1070,6 +1169,31 @@ impl DesignerApp {
             if response.clicked()
                 && let Some(hit_id) = hit.clone()
             {
+                if projection && !ui.input(|i| i.modifiers.ctrl || i.modifiers.command) {
+                    if let Some((_, _, c)) = project.cabinet(&hit_id) {
+                        self.face = c.row;
+                    } else if let Some((_, _, o)) = crate::layout::appliance(project, &hit_id) {
+                        self.face = o.row;
+                    }
+                }
+                if self.workspace == Workspace::Elevation
+                    && ui.input(|i| i.modifiers.ctrl || i.modifiers.command)
+                {
+                    if let Some((owner, _)) = &hit_owner {
+                        if projection
+                            && project
+                                .cabinet(owner)
+                                .is_some_and(|(_, _, c)| c.row != self.face)
+                        {
+                            self.status="Multiple selection stays on one island side. Click a cabinet normally to switch sides.".into();
+                            return;
+                        }
+                        self.toggle_cabinet_selection(project, owner);
+                    } else {
+                        self.status="Ctrl/⌘+click selects cabinets. Click this item normally to edit or add it.".into();
+                    }
+                    return;
+                }
                 if let Some(opening_id) = hit_id.strip_prefix("fridge-upper:") {
                     self.add_refrigerator_upper(project, opening_id);
                     return;
@@ -1099,7 +1223,35 @@ impl DesignerApp {
                     self.show_details = Some(!self.selected.starts_with("gap:"));
                 }
             }
-            let drag_cabinet = hit_owner
+            if response.clicked() && hit.is_none() && !self.multi.ids.is_empty() {
+                self.select(self.run_id.clone());
+                self.show_details = Some(false);
+            }
+            if projection && response.drag_started_by(egui::PointerButton::Primary) {
+                self.drag_start = None;
+                self.status =
+                    "Use Front or Back to drag cabinets; Details can also change position.".into();
+                return;
+            }
+            if response.drag_started()
+                && (self.multi.ids.len() > 1
+                    || ui.input(|i| i.modifiers.ctrl || i.modifiers.command))
+            {
+                self.drag_start = None;
+                self.status="Click one cabinet normally before dragging it. Ctrl/⌘+click toggles selection.".into();
+                return;
+            }
+            // The first movement may already be outside the pressed item. Capture the
+            // source at pointer-down, then use the current point only for its destination.
+            let press = ui.input(|i| i.pointer.press_origin()).unwrap_or(pos);
+            let drag_hit = hits
+                .iter()
+                .rev()
+                .find(|(r, points, _)| r.contains(press) && point_in_polygon(press, points))
+                .map(|(_, _, id)| id.clone());
+            let drag_cabinet = drag_hit
+                .as_deref()
+                .and_then(|id| hit_cabinet_owner(id, project, self.session.design()))
                 .filter(|(_, draggable)| *draggable)
                 .map(|(owner, _)| owner);
             if response.drag_started()
@@ -1120,7 +1272,7 @@ impl DesignerApp {
             if response.drag_started()
                 && self.workspace == Workspace::Elevation
                 && self.drag_start.is_none()
-                && let Some(id) = hit.clone()
+                && let Some(id) = drag_hit.clone()
                 && let Some((room, run, opening)) = crate::layout::appliance(project, &id)
                 && !opening.reserved_space
             {
@@ -1140,7 +1292,7 @@ impl DesignerApp {
             if response.drag_started()
                 && self.workspace == Workspace::Elevation
                 && self.drag_start.is_none()
-                && let Some(id) = hit.clone()
+                && let Some(id) = drag_hit.clone()
                 && let Some((_, run)) = crate::layout::run(project, &self.run_id)
                 && let Some(obstacle) = project
                     .rooms
@@ -1761,7 +1913,7 @@ fn refrigerator_upper_targets(scene: &mut Scene, project: &Project, run_id: &str
     for opening in run
         .appliance_openings
         .iter()
-        .filter(|o| o.row == row && o.kind == ApplianceKind::Refrigerator && !o.reserved_space)
+        .filter(|o| o.row == row && o.supports_linked_upper())
     {
         let Ok(candidate) = crate::layout::add_fridge_upper(project, &opening.id) else {
             continue;
@@ -1792,7 +1944,12 @@ fn refrigerator_upper_targets(scene: &mut Scene, project: &Project, run_id: &str
                     .inches(),
                 upper.width.inches(),
                 upper.height.inches(),
-                "Cabinet above fridge".into(),
+                if opening.kind == ApplianceKind::Freezer {
+                    "Cabinet above freezer"
+                } else {
+                    "Cabinet above fridge"
+                }
+                .into(),
                 Some(format!("fridge-upper:{}", opening.id)),
                 "none",
             );
@@ -1804,50 +1961,55 @@ fn refrigerator_upper_targets(scene: &mut Scene, project: &Project, run_id: &str
 mod refrigerator_target_tests {
     use super::*;
     #[test]
-    fn targets_follow_actual_fridge_height_allowance_face_and_rotation_without_source_mutation() {
-        for rotation in [0, 90, 180, 270] {
-            for row in [0, 1] {
-                let mut p = defaults::empty_project();
-                let mut run = Run::new("Fridge wall", RunKind::Island);
-                run.id = "wall".into();
-                run.length = l("120");
-                run.ceiling_override = Some(l("96"));
-                run.ceiling_allowance = l("2");
-                run.fitting_allowance = Length::ZERO;
-                run.rotation = rotation;
-                run.x = l("120");
-                run.y = l("120");
-                let mut o =
-                    crate::appliances::preset(ApplianceKind::Refrigerator, &run, row, l("30"));
-                o.id = "fridge".into();
-                run.appliance_openings.push(o);
-                p.rooms[0].runs = vec![run];
-                let before = p.clone();
-                let d = crate::engine::calculate(&p);
-                let mut scene = drawing::elevation_scene(&p, &d, "wall", row, None, true);
-                refrigerator_upper_targets(&mut scene, &p, "wall", row);
-                let target = scene
-                    .shapes
-                    .iter()
-                    .find_map(|s| match s {
-                        Shape::Rect {
-                            x,
-                            y,
-                            w,
-                            h,
-                            id: Some(id),
-                            ..
-                        } if id == "fridge-upper:fridge" => Some((*x, *y, *w, *h)),
-                        _ => None,
-                    })
-                    .unwrap();
-                assert_eq!(target, (38., 10., 36., 22.));
-                assert_eq!(p, before);
-                let mut other = drawing::elevation_scene(&p, &d, "wall", 1 - row, None, true);
-                refrigerator_upper_targets(&mut other, &p, "wall", 1 - row);
-                assert!(!other.shapes.iter().any(
+    fn targets_follow_actual_cold_appliance_height_allowance_face_and_rotation_without_source_mutation()
+     {
+        for kind in [ApplianceKind::Refrigerator, ApplianceKind::Freezer] {
+            for rotation in [0, 90, 180, 270] {
+                for row in [0, 1] {
+                    let mut p = defaults::empty_project();
+                    p.rooms[0].width = l("300");
+                    p.rooms[0].depth = l("300");
+                    let mut run = Run::new("Fridge wall", RunKind::Island);
+                    run.id = "wall".into();
+                    run.length = l("120");
+                    run.ceiling_override = Some(l("96"));
+                    run.ceiling_allowance = l("2");
+                    run.fitting_allowance = Length::ZERO;
+                    run.rotation = rotation;
+                    run.x = l("120");
+                    run.y = l("120");
+                    let mut o = crate::appliances::preset(kind, &run, row, l("30"));
+                    o.id = "fridge".into();
+                    let width = o.width.inches();
+                    run.appliance_openings.push(o);
+                    p.rooms[0].runs = vec![run];
+                    let before = p.clone();
+                    let d = crate::engine::calculate(&p);
+                    let mut scene = drawing::elevation_scene(&p, &d, "wall", row, None, true);
+                    refrigerator_upper_targets(&mut scene, &p, "wall", row);
+                    let target = scene
+                        .shapes
+                        .iter()
+                        .find_map(|s| match s {
+                            Shape::Rect {
+                                x,
+                                y,
+                                w,
+                                h,
+                                id: Some(id),
+                                ..
+                            } if id == "fridge-upper:fridge" => Some((*x, *y, *w, *h)),
+                            _ => None,
+                        })
+                        .unwrap();
+                    assert_eq!(target, (38., 10., width, 22.));
+                    assert_eq!(p, before);
+                    let mut other = drawing::elevation_scene(&p, &d, "wall", 1 - row, None, true);
+                    refrigerator_upper_targets(&mut other, &p, "wall", 1 - row);
+                    assert!(!other.shapes.iter().any(
                     |s| matches!(s,Shape::Rect{id:Some(id),..}if id.starts_with("fridge-upper:"))
                 ));
+                }
             }
         }
     }

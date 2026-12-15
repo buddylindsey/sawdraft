@@ -160,6 +160,9 @@ pub(super) fn neighbor_snap_targets(p: &Project, id: &str) -> Vec<Length> {
 
 /// One pure candidate serves snapping, drawing preview and drop for deliberate drags.
 pub fn move_or_reorder_item(p: &Project, id: &str, offset: Length) -> Result<Project, String> {
+    if crate::full_height::group(p, id).is_some() {
+        return crate::full_height::move_group(p, id, offset);
+    }
     if let Some((_, _, _, root)) = crate::bookcase::group(p, id) {
         let anchor = root
             .bookcase

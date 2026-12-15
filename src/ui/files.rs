@@ -155,6 +155,11 @@ fn recovery_highlights(saved: &Project, copy: &Project) -> Vec<String> {
 }
 
 impl DesignerApp {
+    /// Complete a native file choice in the UI update, with the same unsaved-work
+    /// prompt and document replacement boundary as the Open menu.
+    pub fn queue_open_project(&mut self, path: PathBuf) {
+        self.requested_open = Some(path);
+    }
     pub(super) fn has_unsaved_changes(&self) -> bool {
         self.session.dirty || !self.dirty_fields.is_empty() || !self.field_errors.is_empty()
     }

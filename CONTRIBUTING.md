@@ -110,3 +110,16 @@ Read [AGENTS.md](AGENTS.md), the relevant ticket in [TICKETS.md](TICKETS.md), an
 [Project agent roles](.codex/agents/README.md) cover construction research, GUI work, workshop calculations, practical QA, independent review, architecture and TDD. Use the role needed for the task, with a bounded brief and explicit ownership. Consult the architect for shared-model/schema or cross-layer changes; small isolated fixes can follow existing decisions.
 
 Keep PRs focused. Explain the concrete behavior change, the tests/checks run and any remaining limits. Save-format changes need strict compatibility/migration evidence. A construction change needs its applicable source and calculation; a competitor UI is not evidence for a physical dimension. Describe unfinished work honestly and mark tickets complete only after required checks/review pass.
+
+
+Catalog cleanup lives in `src/application/catalog.rs` as guarded Session previews.
+`src/ui/catalog.rs` owns search, expandable product/stock editors and queued UI
+requests. The shared `project_work::stock_basis` remains the supply-shape rule;
+avoid duplicating it or deleting physical records from a catalog editor.
+
+
+Whole-cabinet batch previews live in `src/application/selection.rs`; transient
+Ctrl/⌘+click state and queued UI actions live in `src/ui/multi_selection.rs`.
+Identity renewal belongs to the application operation, and independent-base
+copying is shared by layout/bookcase operations in `src/layout.rs`. Selection IDs
+are not saved or treated as cabinet data.

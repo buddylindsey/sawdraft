@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SawDraft v11 project",
+  "title": "SawDraft v18 project",
   "$ref": "#/$defs/Project",
   "$defs": {
     "Length": {
@@ -21,7 +21,13 @@
         "wall_oven",
         "microwave",
         "wine_cooler",
-        "other"
+        "other",
+        "television",
+        "fireplace",
+        "custom_element",
+        "mirror",
+        "washer",
+        "dryer"
       ]
     },
     "Alignment": {
@@ -534,6 +540,9 @@
         },
         "ceiling_allowance": {
           "$ref": "#/$defs/Length"
+        },
+        "gap_above_opening": {
+          "$ref": "#/$defs/Length"
         }
       },
       "required": [
@@ -632,6 +641,9 @@
               "type": "null"
             }
           ]
+        },
+        "full_height": {
+          "$ref": "#/$defs/FullHeightSpec"
         }
       },
       "required": [
@@ -720,7 +732,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 11
+          "const": 18
         },
         "id": {
           "type": "string"
@@ -816,6 +828,9 @@
           "items": {
             "$ref": "#/$defs/OperatingClearance"
           }
+        },
+        "top_box_height": {
+          "$ref": "#/$defs/Length"
         }
       },
       "required": [
@@ -867,6 +882,9 @@
             "$ref": "#/$defs/Obstacle"
           },
           "maxItems": 10000
+        },
+        "top_box_height": {
+          "$ref": "#/$defs/Length"
         }
       },
       "required": [
@@ -1076,6 +1094,9 @@
         },
         "clearance": {
           "$ref": "#/$defs/Length"
+        },
+        "wall_face": {
+          "$ref": "#/$defs/WallFace"
         }
       },
       "required": [
@@ -1268,6 +1289,9 @@
               "type": "null"
             }
           ]
+        },
+        "top_box_height": {
+          "$ref": "#/$defs/Length"
         }
       },
       "required": [
@@ -3201,6 +3225,37 @@
         "hole_spacing",
         "bolt_hardware_id"
       ]
+    },
+    "WallFace": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "run_id",
+        "row"
+      ],
+      "additionalProperties": false
+    },
+    "FullHeightSpec": {
+      "type": "object",
+      "properties": {
+        "drawer_front_height": {
+          "$ref": "#/$defs/Length"
+        }
+      },
+      "required": [
+        "drawer_front_height"
+      ],
+      "additionalProperties": false
     }
   }
 }

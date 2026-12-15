@@ -41,6 +41,12 @@ pub enum ApplianceKind {
     Microwave,
     WineCooler,
     Other,
+    Television,
+    Fireplace,
+    CustomElement,
+    Mirror,
+    Washer,
+    Dryer,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -83,6 +89,8 @@ pub struct ApplianceOpening {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct FridgeLink {
+    #[serde(default, skip_serializing_if = "length_is_zero")]
+    pub gap_above_opening: Length,
     pub opening_id: String,
     pub alignment: Alignment,
     pub auto_height: bool,
@@ -97,7 +105,14 @@ pub struct BuiltInColumn {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
+pub struct FullHeightSpec {
+    pub drawer_front_height: Length,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct BuiltInGroup {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_height: Option<FullHeightSpec>,
     pub id: String,
     pub name: String,
     pub row: u8,
@@ -186,6 +201,8 @@ pub struct Project {
     pub name: String,
     pub revision: u64,
     pub currency: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_box_height: Option<Length>,
     pub rooms: Vec<Room>,
     pub profiles: Vec<ConstructionProfile>,
     pub materials: Vec<Material>,
@@ -213,6 +230,8 @@ pub struct Room {
     pub width: Length,
     pub depth: Length,
     pub ceiling: Length,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_box_height: Option<Length>,
     pub runs: Vec<Run>,
     pub obstacles: Vec<Obstacle>,
 }
@@ -273,6 +292,8 @@ pub struct Platform {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Obstacle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wall_face: Option<WallFace>,
     pub id: String,
     pub name: String,
     pub kind: ObstacleKind,
@@ -283,6 +304,13 @@ pub struct Obstacle {
     pub z: Length,
     pub height: Length,
     pub clearance: Length,
+}
+/// Owning elevation and plane-only reservation; measured volumes remain room-relative.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct WallFace {
+    pub run_id: String,
+    pub row: u8,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -344,6 +372,10 @@ pub struct Cabinet {
     pub stack_order: u8,
     #[serde(default, skip_serializing_if = "is_false")]
     pub square_top_doors: bool,
+    /// Height override for a managed small-top stack. The legacy flag marks membership;
+    /// square door aspect is only the fallback when no local/room/project height is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_box_height: Option<Length>,
     pub shelf_pin_id: Option<String>,
     pub mounting_fasteners: Option<u32>,
     #[serde(default)]
@@ -1258,7 +1290,10 @@ impl Cabinet {
         let fronts = match kind {
             CabinetKind::Base => vec![Front::new(FrontKind::Drawer); 3],
             CabinetKind::Sink => vec![
-                Front::new(FrontKind::FalseFront),
+                Front {
+                    height: Some(Length::whole(6)),
+                    ..Front::new(FrontKind::FalseFront)
+                },
                 Front::new(FrontKind::DoorPair),
             ],
             CabinetKind::Tall => vec![Front::new(FrontKind::DoorPair); 2],
@@ -1316,6 +1351,7 @@ impl Cabinet {
             stack_group: None,
             stack_order: 0,
             square_top_doors: false,
+            top_box_height: None,
             shelf_pin_id: None,
             mounting_fasteners: None,
             height_locked: false,
@@ -1355,7 +1391,11 @@ impl Run {
             },
             filler_left: Length::ZERO,
             filler_right: Length::ZERO,
-            fitting_allowance: l("1/2"),
+            fitting_allowance: if kind == RunKind::Island {
+                Length::ZERO
+            } else {
+                l("1/2")
+            },
             cabinets: vec![],
             appliance_openings: vec![],
             built_ins: vec![],
@@ -1383,6 +1423,7 @@ impl Room {
             width: Length::whole(240),
             depth: Length::whole(180),
             ceiling: Length::whole(108),
+            top_box_height: None,
             runs: vec![],
             obstacles: vec![],
         }

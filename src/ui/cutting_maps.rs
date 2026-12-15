@@ -74,25 +74,29 @@ impl DesignerApp {
                 stock.waste_area / 144.
             ));
         });
-        let leftovers =
-            egui::CollapsingHeader::new(format!("Reusable leftovers ({})", stock.leftovers.len()))
-                .id_salt((&stock.id, "leftovers"))
-                .show(ui, |ui| {
-                    ui.small("Sage areas are planned reusable remnants, not saved shop inventory.");
-                    for remnant in &stock.leftovers {
-                        ui.label(format!(
-                            "{} × {} · reference x {}, y {}",
-                            self.measure(remnant.width),
-                            self.measure(remnant.length),
-                            self.measure(remnant.x),
-                            self.measure(remnant.y)
-                        ));
-                    }
-                });
-        self.remember(
-            format!("cutting.leftovers.{}", stock.id),
-            &leftovers.header_response,
-        );
+        if !stock.leftovers.is_empty() {
+            let leftovers = egui::CollapsingHeader::new(format!(
+                "Reusable leftovers ({})",
+                stock.leftovers.len()
+            ))
+            .id_salt((&stock.id, "leftovers"))
+            .show(ui, |ui| {
+                ui.small("Sage areas are planned reusable remnants, not saved shop inventory.");
+                for remnant in &stock.leftovers {
+                    ui.label(format!(
+                        "{} × {} · reference x {}, y {}",
+                        self.measure(remnant.width),
+                        self.measure(remnant.length),
+                        self.measure(remnant.x),
+                        self.measure(remnant.y)
+                    ));
+                }
+            });
+            self.remember(
+                format!("cutting.leftovers.{}", stock.id),
+                &leftovers.header_response,
+            );
+        }
         ui.small("Layout only · use the stated dimensions; kerf/trim gaps are not additional parts. Click a blank or its legend entry to inspect.");
     }
     fn cut_map_art(

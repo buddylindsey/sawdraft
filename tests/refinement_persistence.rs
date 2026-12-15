@@ -194,7 +194,7 @@ fn linked_alignment_persists_and_gap_preview_explains_dimensions_and_costs() {
     p.rooms[0].runs.push(run);
     let gap = layout::gaps(&p, &runid, 0, l("0"), l("36"))[0].clone();
     let proposed = layout::suggest_gap(&p, &gap, true).unwrap();
-    let preview = Session::new(p).preview_project(proposed);
+    let preview = Session::new(p).preview_purchase_comparison(proposed);
     assert_eq!(
         preview
             .summary()

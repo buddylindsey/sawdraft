@@ -25,7 +25,7 @@ Green communicates action/selection. Construction readiness uses the existing ex
 
 Design gives most space to the elevation. Keep the labeled Room → Wall/Island navigation, contextual wall/island length, ceiling and Add actions above it. Use prominent bold titles and dimensions, ordinary readable labels, and smaller muted helper text. Primary actions and tabs have generous click targets; secondary settings belong in the contextual editor or a disclosure.
 
-The inspector shows a cabinet preview beside its main measurements, then fronts and optional detail disclosures. Keep Duplicate/Delete visible at its bottom. Use the same control shapes, typography and color roles for windows, appliances and future objects.
+The inspector shows a cabinet preview beside its main measurements, then fronts and optional detail disclosures. Keep Duplicate/Delete visible at its bottom. For ordinary drawer/door cabinets, label the front-recipe selector Replace cabinet layout beneath the dimensions and state that width, height, depth and position are retained; keep all five choices readable in the popup. Use the same control shapes, typography and color roles for windows, appliances and future objects.
 
 Plans, Shopping, dialogs and detailed forms use the compact variant of the same appearance. Shopping uses grouped BOM tables with named items, explicit buying units, use notes and optional detail panels. Favor named sections and useful totals over decorative cards. Keep the three main destinations stable.
 
@@ -57,7 +57,9 @@ Shopping has a full-width list, actual representative elevation, a single named 
 
 The approved [Plans concept](design/plans-concept.png) supplies the composition: a strong Build your cabinets heading, Cabinet guides / Cut list, explicit scope and green printer action. A warm identifying strip shows the actual Shaker front and separates installed, box, kick-plate and frame-front dimensions. Keep the guide full width without inherited properties. Six stable section positions use original small wood/hardware vector icons, sage selection and green outline; absent assemblies are disabled.
 
-Measured orthographic assembly views and supported joint cross-sections lead the selected guide. Sage-topped paper cards hold local parts and relevant instructions together, side by side on wide windows and stacked on smaller ones. Use dark readable outlines and shop-readable exact fraction/metric measurements. Approximate material colors and thumbnails are illustrative. All geometry and machining come from calculated parts; never use the concept bitmap as a dimensioned drawing. Opaque views may hide members, so retain every physical part key in the adjacent schedule and intentional part inspection. Kick plates include a top view to show their independent support layout. Part drawings, hardware references and construction checks remain accessible without a production checklist. Joinery revisions are a later construction decision, not a styling change.
+Cabinet guides lead with cut quantity, raw size, material/thickness and grain. A selected table row connects to machining and assembly: green identifies all matching selected pieces; quieter outlines retain the other members. On wide windows the assembly view sits beside the table; narrow windows stack it after machining. Use a compact identifying strip with actions beside the chooser. Keep table material names bounded with full hover text and preserve every physical part alias.
+
+Machining uses exact stored operations and finished-edge references after any blank allowance is trimmed. Show face/reference/size/depth next to the part drawing; supported case/drawer groove close-ups remain direct. Do not turn jig instructions, edge grooves, both-end tongues or unmodeled hole patterns into invented face cuts. Keep exact metric dimensions when an ordinary inch fraction cannot express them. Longer method notes are secondary. Part inspection, unresolved checks and saved physical work remain accessible. Joinery revisions are separate construction decisions; the interactive guide and existing printed packet share the calculated parts and sheet classification.
 
 
 ## Cut list
@@ -82,7 +84,7 @@ Shopping shows provisional crown trim in a warm outlined section with named styl
 
 Use two stable Design toolbar rows: room/wall selection with Room setup and Materials & hardware, then wall length, ceiling, Add cabinet, Add opening and Wall settings. The cabinet name is one editable heading. Keep one set of dimensions/actions, direct Drawer sizes & style, View all sides & parts, Position, Construction & hardware and Custom layout sections. Occasional additions belong last under Add above this cabinet. Short collapsed kick-plate headings keep the inspector width stable; status and inheritance explanations belong inside. Never nest the complete old cabinet editor in this inspector.
 
-The insertion chooser groups small illustrative wood/appliance tiles under Cabinets, Appliances and Bookcase / space. Explain the right-end fitting allowance adjacent to available width, and call a fill-to-maximum action Fill this space. Material settings use their own focused window, separate from Enter prices; show actual material names and assignments and the preview-color distinction. Review headings describe build decisions while retaining full evidence/exclusion explanations. Native cutting uses the selected display units and an explicit approximation/precision note without rounding calculated geometry.
+The insertion chooser groups small illustrative wood/appliance tiles under Cabinets, Appliances and Other layouts. Explain the right-end fitting allowance adjacent to available width, and call a fill-to-maximum action Fill this space. Material settings use their own focused window, separate from Enter prices; show actual material names and assignments and the preview-color distinction. Review headings describe build decisions while retaining full evidence/exclusion explanations. Native cutting uses the selected display units and an explicit approximation/precision note without rounding calculated geometry.
 
 
 Deeper editors follow the same compact inspector in Design and all-side inspection. Keep fixed whole-cabinet Duplicate/Delete actions, a clear Back to task path and named part references/materials. Wall fit is a short band/free-width summary with Fitting settings; the former gap-management form is retired. Group wall settings by measurement purpose. Custom fronts/shelves use type/position headings and readable Remove actions, with explicit measurement datums. Use object and material names in selected controls; a single available construction method is a label, with Customize construction available. Keep source JSON in explicit Advanced tools and label global checks as project-wide. Small appliance labels truncate on one line rather than splitting words into fragments.
@@ -90,7 +92,7 @@ Deeper editors follow the same compact inspector in Design and all-side inspecti
 
 ## Room organization
 
-Use Room for the physical room and Wall/Island for its independently edited elevations. Show the area kind beside its name, keep direct + Wall/+ Island actions visible, and list the room's areas together before its measurements in Room settings. Retain full names on hover when a selected label is shortened. Report scope uses the same everyday labels; internal Run IDs and saved names are preserved.
+Use Room for the physical room and Wall/Island for its independently edited elevations. Show the area kind beside its name, keep direct + Wall/+ Island actions visible, and show room measurements first, followed by the room's named areas in Room settings. Retain full names on hover when a selected label is shortened. Report scope uses the same everyday labels; internal Run IDs and saved names are preserved.
 
 
 ## Recovery choices
@@ -100,3 +102,173 @@ automatic copy and useful change highlights. Place the decision buttons and shor
 keep/delete explanations outside bounded scrolling content. Exact internal paths
 and additional differences belong in disclosures. Do not imply that a crash was
 detected or that an automatic copy is necessarily newer or preferable.
+
+
+## First-time-user follow-through
+
+Insertion shows cabinet/appliance cards inline immediately. A chosen item replaces
+that grid with its real cabinet-face preview and dimensions; Change reopens the
+same inline grid. Keep the width, Add/Cancel and a short available-space summary
+clear. Detailed fitting arithmetic is a disclosure. Reserve caption space above
+preview artwork.
+
+Shopping keeps the title/actions fixed and scrolls the scope, summary, readiness
+review, supplies and BOM together. An open price row stays targeted until its
+fields are in view after expansion. Required checks are grouped by cabinet/item;
+optional cost completion is separate. Part inspection leads with that part's
+reason for exclusion and the relevant settings action. These presentation choices
+do not mark unverified construction as ready or include missing items in totals.
+
+
+## Control relevance and feedback
+
+Keep one basic editor for the selected object; disclosures add specialized inputs
+instead of repeating name/size/delete fields. Show hardware and sizing locks only
+where they apply. A disabled action needs a visible reason or hover explanation;
+remove Customize/Reset actions when there is nothing to customize/reset. Pair
+repeatable installation records with a scoped remove action and preserve Undo.
+Menu actions that open a dialog/destination must close their originating menu,
+including actions inside disclosures. Show validation failures beside the action
+that needs correction. Label export actions for the files actually produced.
+See [the control audit](CONTROL_AUDIT.md) for the inventory and retained shortcuts.
+
+
+Catalog lists use one searchable list of compact, individually expandable entries,
+with counts and Clear search. Truncate long entry headings within the list width
+and retain the full name on hover. A focused product route opens that product
+without requiring search. Newly created entries reveal the editable name; blocked
+removal reveals its explanation. Catalog cleanup uses the shared Session preview
+and guards rather than erasing references in the GUI.
+
+When the elevation canvas is narrower than 850 logical pixels, give its named
+heading a separate line above the view/check controls. Preserve the single
+Room → Wall/Island navigation row at the supported minimum window size. The
+selected area's name takes priority over repeating a Wall/Island prefix in its
+selector; menus and settings still identify its kind.
+
+
+## Multiple cabinet selection
+
+Ctrl/⌘+click toggles whole cabinets in the active elevation. Outline every selected
+cabinet with shared GREEN/SELECTED_STROKE. A compact selected-count heading and
+named size cards replace individual dimensional editors while several are selected;
+clicking a name returns to that cabinet. Keep Duplicate selected (green), Delete
+selected (destructive) and Clear selection visible at the inspector bottom. Place
+batch errors inside this panel, beginning with whether anything changed. Preview
+hides these controls and outlines but retains the transient selection. Do not imply
+bulk parameter editing or group dragging through this panel.
+
+
+## Upper height and insertion feedback
+
+Managed small-top height stays contextual to a selected two-piece upper: one exact
+Box height, its inheritance source, compact green-outline Apply to room/project
+buttons and a local reset when applicable. Wood and glass fronts use identical box
+height geometry; retain actual width and front proportions. Refrigerator uppers show
+editable box height, automatic fit and the separately labeled extra opening gap.
+Optional shared defaults remain below room organization in Room settings.
+
+Keep Add/Cancel and placement rejection feedback outside insertion-form scrolling.
+Retain entered measurements and explain the local constraint. Every wall/island is
+independent; there are no room-positioning modes, toggles or separate-elevation repair
+buttons. Do not depict legacy coordinates as a measured floor-plan arrangement.
+Older ambiguous site records remain discoverable in Room settings with a direct
+assignment action and exact retained measurements. Linked-fridge Above floor and
+extra-gap fields reflect the same accepted geometry, with no ineffective independent
+mount, height-lock or island-face input.
+
+
+The Room menu keeps **+ New room** in a visible footer below a bounded scrolling
+room list. Reset popup sizing/scroll when the room collection changes, so a formerly
+short menu cannot clip newly added choices/actions. Close the popup after selection
+or creation. Retain the selected new room and its settings; Undoing room creation
+returns navigation to an existing room.
+
+## Island views
+
+Keep Front, Back, Top down, Left end and Right end visible above the island canvas.
+These are island-local views, independent of legacy room coordinates. Walls keep
+their elevation workflow. Use the same green active controls, warm wood footprints,
+muted blue appliances/sinks, quiet empty-space targets and strong outlines.
+
+Top down shows mirrored opposing rows, double front-edge strokes, actual installed
+envelopes, a nominal length and measured occupied depth. State that W/D include
+fronts/panels. Keep short dimension labels readable inside narrow footprints, with
+full hover values. Place the between-backs annotation above the rows, away from
+small physical gaps. Overhead measures the visible overhead objects, not phantom
+empty-row guides. Empty areas are placement targets, never fabricated stock.
+
+End views use far-to-near ordering, actual depth/height, and calculated independent
+kick-plate parts. Do not invent a solid plinth or decorative end panel. A selected
+object opens its existing Details editor; Front/Back remains the drag surface.
+Preview removes text, dimensions, reserved-space guides and editing targets.
+
+## Miscellaneous elements
+
+Keep TVs, fireplaces and custom room objects together under Misc elements in Add
+opening and Other layouts. Reuse the compact add dialog and fixed Add/Cancel/error
+actions with plain Width, Height, Depth and Bottom above floor labels. Their
+contextual editor has the usual Duplicate/Delete actions without appliance-only
+installation fields. TV uses a dark bezel and blue-gray screen; fireplace uses a
+muted surround/firebox and small schematic amber flames; Custom element uses a
+quiet crossed envelope. Shared vector art follows the persisted type and measured
+envelope on screen and print. It does not add fabricated parts or specify products.
+Room width/depth shortcuts stay beside Measured wall length in Wall settings.
+
+Mirrors use the same Misc controls and selection treatment, with a quiet silver
+edge, pale glass and two inset reflection bands. Keep all artwork inside the
+measured rectangle and share it between native and printed elevation scenes.
+The border is schematic; it does not specify or fabricate a frame or glass insert.
+
+## Full-height cabinet builder
+
+The Cabinets chooser includes Full-height drawers + doors. Reuse walnut Shaker
+faces and exact box seams; outline all members in green when the assembly is selected.
+Do not draw a countertop between its drawer bank and door boxes. The compact Add
+form and unit editor lead with overall size, then drawers below and door boxes above.
+Simple minus/count/plus steppers change counts. Keep one shared visible-front height
+and a disclosure for individual bottom-numbered drawers. Box sizes & build views
+provides physical-module inspection. Retain fixed Duplicate/Delete, deliberate
+scrolling at minimum width and existing installation/ceiling/crown controls. Avoid
+painting the group name over the ceiling guide; the inspector identifies the unit.
+
+## Island copy and laundry
+
+Keep Copy front to back / Align back to front adjacent to the visible island views,
+with a plain reason when unavailable. Back matches front is a quiet disabled state;
+never copy duplicate rows on repeated clicks. Explain any legacy wall-fitting change
+before the action. Preserve named Front/Back/Top down views and actual dimensions.
+Washer/dryer faces use shared inset controls, a round glazed door, and distinct
+washer detergent drawer/dryer vents. Sizes and required installation reserves remain
+editable data, separate from these illustrative details.
+
+
+## Expandable options
+
+Show a disclosure only when it has applicable controls or actual records. Avoid
+one-choice wrappers: offer the double-vanity recipe directly in Other layouts.
+Add above is contextual to bases/independent uppers; per-front hardware requires
+a drawer or door; alignment targets share the selected island face. Keep rare
+fitting/site/construction settings secondary to everyday sizes and position.
+Opening an inspector section immediately reveals its first controls in its own
+scroll area; closing does not initiate a reveal. Empty Plans progress/checks, map
+remnants and purchasing notes do not create extra sections. Preserve real progress,
+source details and exact machining references behind their purposeful controls.
+
+## Materials & hardware window
+
+Keep Materials / Hardware / Construction / Saw & stock as stable task tabs. The
+Materials landing view is a warm striped table of cabinet-part roles and actual
+material selectors; Hardware starts with the four project-default product choices.
+Use plain Choose materials / Edit material details, Choose hardware / Product
+catalog and Saw settings / Stock & offcuts navigation above the scrolling body.
+These settings views have no accordion sections.
+
+Material details edits one selected material, with actual versus purchase thickness
+and bulk board-foot buying explicit. Multiple build methods use one named selector;
+only that method's shared assignments/parameters are shown. Product and stock
+catalogs use a warm searchable list beside one selected editor, green selection,
+full-name hover text and the existing guarded Remove actions. Preserve the focused
+shelf-product route and all manufacturer/source/package fields. Keep the centered
+window body bounded and stable between pages, with a visible green Done action
+outside its scrolling content. Browsing and selection never change saved data.

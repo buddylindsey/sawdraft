@@ -1,8 +1,13 @@
-//! One run-coordinate contract for drawing, collisions and room bounds.
+//! One elevation-coordinate contract for drawing, collisions and local bounds.
 //! A body rectangle starts at the front-side edge of row 0 and rear-side edge of row 1.
 use crate::{measure::Length, model::*};
 const Z: Length = Length::ZERO;
 
+/// Independent elevations have no established relationship to another run's X/Y.
+/// Opposing faces on the same island still share one installed space.
+pub fn same_elevation(a: &Run, b: &Run) -> bool {
+    a.id == b.id
+}
 /// Exact quarter-turn transformation of a run-local rectangle into room coordinates.
 pub fn local_to_room(run: &Run, zone: &Zone) -> Zone {
     transform_rect(zone, |x, y| {
@@ -15,6 +20,12 @@ pub fn local_to_room(run: &Run, zone: &Zone) -> Zone {
         (run.x + x, run.y + y)
     })
 }
+/// Complete installed envelope must fit its own measured elevation.
+pub fn cabinet_within_run(p: &Project, run: &Run, cabinet: &Cabinet) -> bool {
+    let local = envelope(p, run, cabinet);
+    local.x >= Z && local.x + local.width <= run.length
+}
+
 /// Inverse of `local_to_room`, without floating-point drawing conversions.
 pub fn room_to_local(run: &Run, zone: &Zone) -> Zone {
     transform_rect(zone, |x, y| {
@@ -45,9 +56,87 @@ fn transform_rect(zone: &Zone, point: impl Fn(Length, Length) -> (Length, Length
         ..zone.clone()
     }
 }
+/// Geometric candidates for an older unassigned site record. This deliberately
+/// ignores ownership so attribution never depends on its own result.
+pub fn obstacle_face_candidates(p: &Project, obstacle: &Obstacle) -> Vec<WallFace> {
+    let Some(room) = p
+        .rooms
+        .iter()
+        .find(|r| r.obstacles.iter().any(|o| o.id == obstacle.id))
+    else {
+        return vec![];
+    };
+    let mut body = obstacle.clone();
+    body.clearance = Z;
+    room.runs
+        .iter()
+        .flat_map(|run| {
+            let body = &body;
+            (0..=u8::from(run.kind == RunKind::Island)).filter_map(move |row| {
+                let zone = project_obstacle_in_run(p, run, row, body)?;
+                (zone.x >= Z
+                    && zone.x + zone.width <= run.length
+                    && zone.z >= Z
+                    && zone.z + zone.height <= run.effective_ceiling(room.ceiling))
+                .then(|| WallFace {
+                    run_id: run.id.clone(),
+                    row,
+                })
+            })
+        })
+        .collect()
+}
+/// Explicit ownership wins. Legacy geometry is attributed only when unambiguous,
+/// without mutating saved data or choosing among coincident walls.
+pub fn obstacle_owner(p: &Project, obstacle: &Obstacle) -> Option<WallFace> {
+    if let Some(face) = &obstacle.wall_face {
+        return Some(face.clone());
+    }
+    let mut candidates = obstacle_face_candidates(p, obstacle).into_iter();
+    let first = candidates.next()?;
+    candidates.next().is_none().then_some(first)
+}
+/// Site records constrain only their own elevation. Measured volumes can still
+/// intersect the opposing face of the same island.
+pub fn obstacle_affects_face(p: &Project, run: &Run, row: u8, obstacle: &Obstacle) -> bool {
+    let Some(face) = obstacle_owner(p, obstacle) else {
+        return false;
+    };
+    if face.run_id != run.id {
+        return false;
+    }
+    if face.row == row {
+        return true;
+    }
+    let raw = room_to_local(
+        run,
+        &Zone {
+            name: obstacle.name.clone(),
+            x: obstacle.x,
+            y: obstacle.y,
+            z: obstacle.z,
+            width: obstacle.width,
+            depth: obstacle.depth,
+            height: obstacle.height,
+        },
+    );
+    obstacle.clearance != Z || raw.depth != Z
+}
 /// Measured obstacle in a face's horizontal coordinates. Remote room obstacles do not
 /// consume this run; only their intersecting depth footprint participates in its elevation.
 pub fn obstacle_in_run(p: &Project, run: &Run, row: u8, obstacle: &Obstacle) -> Option<Zone> {
+    if !obstacle_affects_face(p, run, row, obstacle) {
+        return None;
+    }
+    project_obstacle_in_run(p, run, row, obstacle)
+}
+/// Geometry-only projection, used to discover/explicitly assign legacy ownership.
+pub fn project_obstacle_in_run(
+    p: &Project,
+    run: &Run,
+    row: u8,
+    obstacle: &Obstacle,
+) -> Option<Zone> {
     if row > 1 || (row == 1 && run.kind != RunKind::Island) {
         return None;
     }
@@ -99,8 +188,12 @@ pub fn obstacle_in_run(p: &Project, run: &Run, row: u8, obstacle: &Obstacle) -> 
     }
     Some(zone)
 }
-/// Opening body for drawing and editing; the measured clearance is not part of its size.
+/// Owner-aware opening body for drawing/editing, excluding clearance from drawn size.
 pub fn raw_obstacle_in_run(p: &Project, run: &Run, row: u8, obstacle: &Obstacle) -> Option<Zone> {
+    let face = obstacle_owner(p, obstacle)?;
+    if face.run_id != run.id || face.row != row {
+        return None;
+    }
     let mut body = obstacle.clone();
     body.clearance = Z;
     obstacle_in_run(p, run, row, &body)
@@ -154,6 +247,49 @@ pub fn panel_thickness(p: &Project, c: &Cabinet, s: Surface) -> Length {
         .map(|m| m.thickness)
         .unwrap_or(Z)
 }
+/// Rear of the front floor-level row. Overhead appliances do not establish the
+/// back-to-back spacing datum; appliance openings already include rear clearance.
+pub fn island_rear_plane(p: &Project, r: &Run) -> Length {
+    r.cabinets
+        .iter()
+        .filter(|c| c.row == 0 && c.kind != CabinetKind::Upper)
+        .map(|c| c.depth + panel_thickness(p, c, c.surfaces.back))
+        .chain(
+            r.appliance_openings
+                .iter()
+                .filter(|o| o.row == 0)
+                .flat_map(|o| {
+                    let body = (o.mount_height < r.counter_height && o.mount_height + o.height > Z)
+                        .then_some(o.depth);
+                    body.into_iter().chain(
+                        o.enclosure_panels
+                            .iter()
+                            .filter(|panel| {
+                                panel.mount_height < r.counter_height
+                                    && panel.mount_height + panel.height > Z
+                            })
+                            .map(|panel| panel.depth),
+                    )
+                }),
+        )
+        .max()
+        .unwrap_or(Z)
+}
+
+/// Reserved appliance body in the shared local island axes, without swing zones.
+pub fn appliance_envelope(p: &Project, r: &Run, o: &ApplianceOpening) -> Zone {
+    let [x, y] = row_origin(p, r, o.row, o.offset, o.width, Z);
+    Zone {
+        name: o.name.clone(),
+        x,
+        y,
+        z: o.mount_height,
+        width: o.width,
+        depth: o.depth,
+        height: o.height,
+    }
+}
+
 pub fn row_origin(
     p: &Project,
     r: &Run,
@@ -165,13 +301,7 @@ pub fn row_origin(
     if row == 0 {
         return [offset, Z];
     }
-    let rear_plane = r
-        .cabinets
-        .iter()
-        .filter(|c| c.row == 0 && c.kind != CabinetKind::Upper)
-        .map(|c| c.depth + panel_thickness(p, c, c.surfaces.back))
-        .max()
-        .unwrap_or(Z);
+    let rear_plane = island_rear_plane(p, r);
     [r.length - offset - width, rear_plane + r.row_gap + back]
 }
 pub fn body_origin(p: &Project, r: &Run, c: &Cabinet) -> [Length; 2] {

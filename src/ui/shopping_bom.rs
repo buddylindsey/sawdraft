@@ -204,20 +204,33 @@ impl DesignerApp {
         buying: &ProcurementSummary,
         project: &mut Project,
     ) {
-        egui::ScrollArea::vertical().id_salt("shopping_scroll").show(ui, |ui| {
-            self.widget_rects.insert("shopping.viewport".into(), ui.clip_rect());
-            for (group, title, icon) in [(0,"Plywood & sheet goods",0),(1,"Hardwood",1),(2,"Hardware",2),(3,"Purchased glass inserts",7)] {
-                let rows:Vec<_>=buying.rows.iter().filter(|row|match (&row.basis,group) {
-                    (SupplyBasis::Sheet{..},0)=>true,
-                    (SupplyBasis::BulkBoardFeet{..}|SupplyBasis::Board{..},1)=>true,
-                    (SupplyBasis::Hardware{hardware_id,..},2|3)=>{
-                        let glass=report.project.hardware_item(hardware_id).is_some_and(|h|h.kind==HardwareKind::GlassInsert);
-                        glass==(group==3)
-                    },_=>false,
-                }).collect();
-                if rows.is_empty(){continue;}
-                ui.add_space(10.);
-                let frame=egui::Frame::new().fill(appearance::PAPER).stroke(Stroke::new(1.,appearance::BORDER)).corner_radius(8).show(ui,|ui|{
+        for (group, title, icon) in [
+            (0, "Plywood & sheet goods", 0),
+            (1, "Hardwood", 1),
+            (2, "Hardware", 2),
+            (3, "Purchased glass inserts", 7),
+        ] {
+            let rows: Vec<_> = buying
+                .rows
+                .iter()
+                .filter(|row| match (&row.basis, group) {
+                    (SupplyBasis::Sheet { .. }, 0) => true,
+                    (SupplyBasis::BulkBoardFeet { .. } | SupplyBasis::Board { .. }, 1) => true,
+                    (SupplyBasis::Hardware { hardware_id, .. }, 2 | 3) => {
+                        let glass = report
+                            .project
+                            .hardware_item(hardware_id)
+                            .is_some_and(|h| h.kind == HardwareKind::GlassInsert);
+                        glass == (group == 3)
+                    }
+                    _ => false,
+                })
+                .collect();
+            if rows.is_empty() {
+                continue;
+            }
+            ui.add_space(10.);
+            let frame=egui::Frame::new().fill(appearance::PAPER).stroke(Stroke::new(1.,appearance::BORDER)).corner_radius(8).show(ui,|ui|{
                     egui::Frame::new().inner_margin(egui::Margin::symmetric(12,4)).show(ui,|ui|{
                         ui.horizontal(|ui|{
                             self.shopping_art(ui,icon,Vec2::splat(46.),&format!("shopping.icon.group.{group}"));
@@ -294,17 +307,30 @@ impl DesignerApp {
                                 if row.offers.len()>1{for offer in &row.offers{ui.small(format!("{} · {} packages · {}",offer.name,offer.purchase_quantity,cost(report,offer.cost_cents)));}}
                                 self.shopping_price_fields(ui,project,row);
                             });
-                            if self.shopping_focus_row.as_deref()==Some(&row.id){details.response.scroll_to_me(Some(egui::Align::Center));self.shopping_focus_row=None;}
+                            if self.shopping_focus_row.as_deref()==Some(&row.id){
+                                let rect=details.response.rect; let clip=ui.clip_rect();
+                                if rect.top()>=clip.top()-1. && rect.bottom()<=clip.bottom()+1. { self.shopping_focus_row=None; }
+                                else { details.response.scroll_to_me(Some(egui::Align::Center)); }
+                            }
                         }
                     }
                 });
-                self.remember(format!("shopping.group.{group}"),&frame.response);
-            }
-            if buying.rows.is_empty(){ui.add_space(16.);ui.heading("Your shopping list starts with your design");ui.label("Add cabinets in Design. Supported material requirements will appear here.");}
-            ui.add_space(12.);
-            ui.small("Quantities include whole sheets and packages. Open a row to see its calculation and enter prices.");
-            ui.small("Illustrations and wood colors are visual cues. Buy using the listed product and specification.");
-            if self.button(ui,"shopping.advanced","Advanced purchasing & recorded supply…"){self.advanced_shopping=true;}
-        });
+            self.remember(format!("shopping.group.{group}"), &frame.response);
+        }
+        if buying.rows.is_empty() {
+            ui.add_space(16.);
+            ui.heading("Your shopping list starts with your design");
+            ui.label("Add cabinets in Design. Supported material requirements will appear here.");
+        }
+        ui.add_space(12.);
+        ui.small("Quantities include whole sheets and packages. Open a row to see its calculation and enter prices.");
+        ui.small("Illustrations and wood colors are visual cues. Buy using the listed product and specification.");
+        if self.button(
+            ui,
+            "shopping.advanced",
+            "Advanced purchasing & recorded supply…",
+        ) {
+            self.advanced_shopping = true;
+        }
     }
 }

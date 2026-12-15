@@ -77,13 +77,15 @@ impl DesignerApp {
         let Some(mut draft) = self.appliance_dialog.take() else {
             return;
         };
+        let misc = draft.opening.kind.is_misc_element();
         let opening_frame = draft.just_opened;
         draft.just_opened = false;
         let mut added = false;
         let mut cancel = false;
         let response = egui::Modal::new(egui::Id::new("add_appliance")).show(ctx, |ui| {
             ui.set_width(460.);
-            ui.heading("Add appliance");
+            ui.heading(if misc { "Add miscellaneous element" } else { "Add appliance" });
+            self.insertion_destination(ui, project, &draft.run_id, draft.opening.row);
             ui.style_mut().spacing.item_spacing = Vec2::new(8., 8.);
             ui.style_mut().text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(14.));
             ui.style_mut().text_styles.insert(egui::TextStyle::Button, appearance::bold(ctx, 14.));
@@ -99,7 +101,7 @@ impl DesignerApp {
                         ui.style_mut().spacing.button_padding.y = 3.;
                         ui.style_mut().spacing.item_spacing.y = 4.;
                         self.widget_rects.insert("appliance.choices_viewport".into(),ui.clip_rect());
-                        for kind in ApplianceKind::ALL {
+                        for &kind in if misc { &ApplianceKind::MISC[..] } else { &ApplianceKind::ALL[..] } {
                             let r = ui.selectable_value(&mut draft.opening.kind, kind, kind.label());
                             self.remember(format!("appliance.kind.{kind:?}"), &r);
                         }
@@ -116,12 +118,17 @@ impl DesignerApp {
                 let o = &mut draft.opening;
                 let r = ui.add(egui::TextEdit::singleline(&mut o.name).desired_width(320.));
                 self.remember("appliance.name", &r);
-                self.length(ui, "appliance.width", "Opening width", &mut o.width);
-                self.length(ui, "appliance.height", "Opening height", &mut o.height);
-                self.length(ui, "appliance.depth", "Opening depth", &mut o.depth);
+                self.length(ui, "appliance.width", if misc { "Width" } else { "Opening width" }, &mut o.width);
+                self.length(ui, "appliance.height", if misc { "Height" } else { "Opening height" }, &mut o.height);
+                self.length(ui, "appliance.depth", if misc { "Depth" } else { "Opening depth" }, &mut o.depth);
                 self.length(ui, "appliance.offset", "From wall / island start", &mut o.offset);
                 self.length(ui, "appliance.bottom", "Bottom above floor", &mut o.mount_height);
-                ui.small("Editable planning sizes. Enter your appliance model and installation clearances in Details before building.");
+                if misc {
+                    ui.small("Visual planning only. Reserves this space; no cabinet parts or purchase quantities are added.");
+                    if o.kind == ApplianceKind::Fireplace {
+                        ui.small("Include the fireplace manufacturer's heat, venting and combustible-clearance requirements in your reserved size before building nearby.");
+                    }
+                } else { ui.small("Editable planning sizes. Enter your appliance model and installation clearances in Details before building."); }
                 if o.kind == ApplianceKind::Cooktop {
                     ui.small("Surface preview only. The actual body, cutout and clearance below the counter need the selected model's installation details.");
                 } else if o.kind == ApplianceKind::RangeHood {
@@ -130,13 +137,14 @@ impl DesignerApp {
                 let target = appliances::target(project, &draft.run_id, o);
                 if let Some((_, run)) = layout::run(project, &draft.run_id) {
                     let gap = target.clone().unwrap_or(Gap { run_id: run.id.clone(), row: o.row, z: o.mount_height, height: o.height, start: run.filler_left, end: run.length - run.filler_right - run.fitting_allowance });
-                    self.insertion_preview(ui, project, &insert::InsertDraft::opening_preview(gap, o.clone(), draft.revision));
+                    self.insertion_preview(ui, project, &insert::InsertDraft::opening_preview(gap, o.clone(), draft.revision), false);
                 }
                 let proposed = if draft.revision != self.session.project().revision {
-                    Err("The design changed. Cancel and reopen Add appliance.".into())
+                    Err("The design changed. Cancel and reopen Add.".into())
                 } else if o.name.trim().is_empty() {
-                    Err("Enter an appliance label.".into())
+                    Err("Enter a name for this item.".into())
                 } else { target.and_then(|gap| layout::place_in_gap(project, &gap, &GapItem::opening(o.clone()))) };
+                let proposed = proposed.and_then(|next| self.check_insertion(next,project));
                 match proposed {
                     Ok(next) => { candidate = Some(next); }
                     Err(error) => { placement_error = Some(error); }
@@ -147,13 +155,13 @@ impl DesignerApp {
             else if candidate.is_some() { ui.colored_label(appearance::GREEN, "Fits at this position and height."); }
             ui.horizontal(|ui| {
                 let invalid_input = self.field_errors.keys().any(|k| k.starts_with("appliance."));
-                let r = ui.add_enabled(candidate.is_some() && !invalid_input, egui::Button::new(egui::RichText::new("Add appliance").color(Color32::WHITE)).fill(appearance::GREEN));
+                let r = ui.add_enabled(candidate.is_some() && !invalid_input, egui::Button::new(egui::RichText::new(if misc { "Add element" } else { "Add appliance" }).color(Color32::WHITE)).fill(appearance::GREEN));
                 self.remember("appliance.add", &r);
                 if r.clicked() {
                     *project = candidate.take().expect("enabled candidate");
                     self.select(draft.opening.id.clone());
                     self.cabinet_id = None; self.show_details = Some(true);
-                    self.status = "Appliance added. Dimensions and installation details remain editable.".into();
+                    self.status = if misc { "Element added. Edit its size and height above floor in Details." } else { "Appliance added. Dimensions and installation details remain editable." }.into();
                     added = true;
                 }
                 cancel |= self.button(ui, "appliance.cancel", "Cancel");

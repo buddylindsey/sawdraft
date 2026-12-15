@@ -106,7 +106,7 @@ impl DesignerApp {
                 }
                 let r = ui.add(
                     egui::Button::new(
-                        egui::RichText::new("     Print / export shopping list")
+                        egui::RichText::new("     Export PDF & lists…")
                             .font(appearance::bold(ui.ctx(), 16.))
                             .color(Color32::WHITE),
                     )
@@ -115,11 +115,16 @@ impl DesignerApp {
                 );
                 super::shopping_art::printer(ui.painter(), r.rect);
                 self.remember("shopping.print", &r);
+                r.clone().on_hover_text(
+                    "Save this scope's PDF packet and CSV lists. Open the PDF to print.",
+                );
                 if r.clicked() {
                     self.export();
                 }
             });
         });
+        egui::ScrollArea::vertical().id_salt("shopping_scroll").show(ui, |ui| {
+            self.widget_rects.insert("shopping.viewport".into(), input_fields::scroll_viewport(ui));
         let initial = match self.cached_reports(false) {
             Ok(r) => r,
             Err(e) => {
@@ -216,6 +221,7 @@ impl DesignerApp {
         ui.add_space(4.);
         self.shopping_bom(ui, &report, &buying, project);
         self.shopping_price_dialog(ui.ctx(), &buying, project);
+        });
     }
 
     fn shopping_summary(
@@ -322,7 +328,6 @@ impl DesignerApp {
         report: &ReportCache,
         buying: &ProcurementSummary,
     ) {
-        let missing = buying.rows.iter().filter(|r| needs_price(r)).count();
         let unresolved = report
             .design
             .parts
@@ -339,8 +344,7 @@ impl DesignerApp {
             )
             .collect::<BTreeSet<_>>()
             .len();
-        let has_checks = missing > 0
-            || unresolved > 0
+        let has_checks = unresolved > 0
             || !report.cuts.exclusions.is_empty()
             || !buying.issues.is_empty()
             || report
@@ -353,12 +357,6 @@ impl DesignerApp {
         }
         ui.add_space(8.);
         let mut reasons = Vec::new();
-        if missing > 0 {
-            reasons.push(format!(
-                "{missing} missing {}",
-                if missing == 1 { "price" } else { "prices" }
-            ));
-        }
         if unresolved > 0 {
             reasons.push(format!("{unresolved} cabinets need build details"));
         } else if !report.cuts.exclusions.is_empty() {
@@ -390,59 +388,88 @@ impl DesignerApp {
                     ui.set_max_width(width);
                     ui.set_min_width(width);
                     ui.label(egui::RichText::new(format!("Before you buy: {}",reasons.join(" · "))).font(appearance::bold(ui.ctx(),15.)).color(AMBER_INK));
-                    ui.small(if unresolved>0||!report.cuts.exclusions.is_empty(){"Some parts are missing from these totals. Review the build details before buying."}else{"Add missing prices and review the remaining purchasing checks."});
+                    ui.small(if unresolved>0||!report.cuts.exclusions.is_empty(){"Some parts are missing from these totals. Review the build details before buying."}else{"Review the remaining purchasing checks. Prices are optional for estimating cost."});
                 });
                 if self.button(ui,"shopping.review",if self.shopping_review_open{"Hide review"}else{"Review items →"}){self.shopping_review_open = !self.shopping_review_open;}
             });
         });
         self.remember("shopping.before_buy", &frame.response);
         if self.shopping_review_open {
-            egui::ScrollArea::vertical()
-                .id_salt("shopping_review")
-                .max_height(160.)
-                .show(ui, |ui| {
-                    for row in buying.rows.iter().filter(|r| needs_price(r)) {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(format!("Price needed · {}", row.name));
-                            if self.button(
-                                ui,
-                                &format!("shopping.review.price.{}", row.id),
-                                "Add price",
-                            ) {
-                                self.shopping_bom_detail = Some(row.id.clone());
-                                self.shopping_focus_row = Some(row.id.clone());
-                            }
-                        });
-                    }
-                    let mut shown = BTreeSet::new();
-                    for issue in &report.design.issues {
-                        if let Some((_, _, cab)) = report.project.cabinet(&issue.entity_id)
-                            && shown.insert(cab.id.clone())
-                        {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.strong(format!(
-                                    "{} · {}",
-                                    super::navigation::issue_action(issue),
-                                    cab.name
-                                ));
-                                if self.button(
-                                    ui,
-                                    &format!("shopping.review.cabinet.{}", cab.id),
-                                    "Open in Design",
-                                ) {
-                                    self.select(cab.id.clone());
-                                    self.destination = Destination::Design;
-                                    self.workspace = Workspace::Elevation;
-                                    self.show_details = Some(true);
+            ui.vertical(|ui| {
+                ui.strong("Required before building / buying");
+                let mut groups: BTreeMap<String, Vec<&Issue>> = BTreeMap::new();
+                for issue in &report.design.issues {
+                    groups
+                        .entry(navigation::issue_owner_for(
+                            &report.project,
+                            &issue.entity_id,
+                        ))
+                        .or_default()
+                        .push(issue);
+                }
+                for (owner, issues) in groups {
+                    let cabinet = report.project.cabinet(&owner).map(|(_, _, c)| c);
+                    let name = cabinet
+                        .map(|c| c.name.clone())
+                        .or_else(|| {
+                            report
+                                .project
+                                .rooms
+                                .iter()
+                                .flat_map(|r| &r.runs)
+                                .flat_map(|r| &r.appliance_openings)
+                                .find(|o| o.id == owner)
+                                .map(|o| o.name.clone())
+                        })
+                        .unwrap_or_else(|| "Project / installation".into());
+                    ui.horizontal_wrapped(|ui| {
+                        egui::CollapsingHeader::new(format!("{name} · {} checks", issues.len()))
+                            .id_salt(("shopping.checks", &owner))
+                            .default_open(issues.iter().any(|i| i.severity == Severity::Error))
+                            .show(ui, |ui| {
+                                for issue in &issues {
+                                    ui.strong(navigation::issue_action(issue));
+                                    ui.label(&issue.message);
                                 }
                             });
+                        if self.button(
+                            ui,
+                            &format!("shopping.review.cabinet.{owner}"),
+                            "Open in Design",
+                        ) {
+                            self.select(owner.clone());
+                            self.destination = Destination::Design;
+                            self.workspace = Workspace::Elevation;
+                            self.show_details = Some(true);
                         }
-                        ui.small(&issue.message);
-                    }
-                    for issue in &buying.issues {
-                        ui.small(issue);
-                    }
-                });
+                    });
+                }
+                if !buying.issues.is_empty() {
+                    ui.collapsing(
+                        format!("Purchasing notes · {}", buying.issues.len()),
+                        |ui| {
+                            for issue in &buying.issues {
+                                ui.label(issue);
+                            }
+                        },
+                    );
+                }
+                ui.separator();
+                ui.strong("Optional · complete the cost estimate");
+                for row in buying.rows.iter().filter(|r| needs_price(r)) {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(format!("Price needed · {}", row.name));
+                        if self.button(
+                            ui,
+                            &format!("shopping.review.price.{}", row.id),
+                            "Add price",
+                        ) {
+                            self.shopping_bom_detail = Some(row.id.clone());
+                            self.shopping_focus_row = Some(row.id.clone());
+                        }
+                    });
+                }
+            });
         }
     }
 

@@ -192,8 +192,17 @@ fn manual_locks_and_projection_conflicts_reject_without_partial_changes() {
             "upper",
             Some(CrownSpec::planning(CrownStyle::SoftCove))
         )
-        .unwrap_err()
-        .contains("projection")
+        .is_ok()
+    );
+    // Local trim extensions still cannot exceed the measured wall length.
+    wall.cabinet_mut("upper").unwrap().offset = n("170");
+    assert!(
+        crown::configure(
+            &wall,
+            "upper",
+            Some(CrownSpec::planning(CrownStyle::SoftCove))
+        )
+        .is_err()
     );
     let mut invalid = CrownSpec::planning(CrownStyle::SoftCove);
     invalid.height = n("0");
@@ -259,7 +268,7 @@ fn old_contracts_migrate_without_crown_and_new_contract_roundtrips_strictly() {
     let mut old = serde_json::to_value(&original).unwrap();
     old["format_version"] = 8.into();
     let parsed = persistence::parse_project(&old.to_string()).unwrap();
-    assert_eq!(parsed.format_version, 11);
+    assert_eq!(parsed.format_version, 18);
     assert_eq!(parsed.rooms, original.rooms);
     let p = crown::configure(
         &original,
@@ -272,7 +281,7 @@ fn old_contracts_migrate_without_crown_and_new_contract_roundtrips_strictly() {
         p
     );
     let doc = persistence::cabinet_document(&p, "upper").unwrap();
-    assert_eq!(doc.format_version, 8);
+    assert_eq!(doc.format_version, 9);
     assert_eq!(
         persistence::parse_cabinet(&serde_json::to_string(&doc).unwrap())
             .unwrap()
@@ -396,6 +405,7 @@ fn crown_detects_a_measured_opening_above_a_short_manual_upper() {
     p.cabinet_mut("upper").unwrap().height = n("40");
     let r = p.rooms[0].runs[0].clone();
     p.rooms[0].obstacles.push(Obstacle {
+        wall_face: None,
         id: "high-window".into(),
         name: "High window".into(),
         kind: ObstacleKind::Window,
@@ -421,7 +431,7 @@ fn crown_detects_a_measured_opening_above_a_short_manual_upper() {
 }
 
 #[test]
-fn close_crowns_and_other_run_geometry_cannot_overlap_accepted_trim() {
+fn close_crowns_constrain_their_wall_but_other_walls_are_independent() {
     let mut p = fixture();
     p.cabinet_mut("upper").unwrap().offset = n("12");
     let mut b = Cabinet::preset(CabinetKind::Upper, "Neighbor");
@@ -448,7 +458,7 @@ fn close_crowns_and_other_run_geometry_cannot_overlap_accepted_trim() {
         .contains("crown envelopes overlap")
     );
     assert_eq!(p, before);
-    // A separate run begins one inch from the first case. Its body fits, but crown projection crosses it.
+    // A different wall never constrains this crown, even at overlapping legacy coordinates.
     let mut p = fixture();
     let mut second = Run::new("Crossing cabinet", RunKind::Wall);
     second.id = "second-run".into();
@@ -465,23 +475,15 @@ fn close_crowns_and_other_run_geometry_cannot_overlap_accepted_trim() {
     p.rooms[0].runs.push(second);
     let mut spec = CrownSpec::planning(CrownStyle::SoftCove);
     spec.projection = n("2");
-    assert!(
-        crown::configure(&p, "upper", Some(spec))
-            .unwrap_err()
-            .contains("Other run upper")
-    );
-    // Neither box is high enough to touch the other crown, but the two crown envelopes overlap.
+    assert!(crown::configure(&p, "upper", Some(spec)).is_ok());
+    // Crown envelopes on different elevations also remain independent.
     p.rooms[0].runs[1].x = n("49");
     p.cabinet_mut("other").unwrap().height = n("50");
     p.cabinet_mut("other").unwrap().crown = Some(CrownSpec::planning(CrownStyle::AngledShaker));
     let mut spec = CrownSpec::planning(CrownStyle::SoftCove);
     spec.projection = n("1");
     p.rooms[0].runs[1].x = n("48 1/2");
-    assert!(
-        crown::configure(&p, "upper", Some(spec))
-            .unwrap_err()
-            .contains("crown envelopes overlap")
-    );
+    assert!(crown::configure(&p, "upper", Some(spec)).is_ok());
 }
 
 #[test]
@@ -527,7 +529,7 @@ fn portable_crown_import_has_a_fresh_owner_and_preserves_the_case_and_top_fit() 
     let mut value = serde_json::to_value(&old_doc).unwrap();
     value["format_version"] = 5.into();
     let upgraded = persistence::parse_cabinet(&value.to_string()).unwrap();
-    assert_eq!(upgraded.format_version, 8);
+    assert_eq!(upgraded.format_version, 9);
     assert_eq!(upgraded.cabinet, old_doc.cabinet);
     let mut floor = fixture();
     floor.rooms[0].runs[0].cabinets.clear();

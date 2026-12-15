@@ -65,6 +65,43 @@ fn click(ctx: &egui::Context, a: &mut DesignerApp, key: &str) {
     for _ in 0..5 {
         frame(ctx, a, vec![]);
     }
+    if (key.starts_with("insert.") || key == "preset.vanity")
+        && !matches!(key, "insert.add" | "insert.cancel")
+    {
+        for _ in 0..20 {
+            let (Some(target), Some(view)) = (
+                a.widget_rects.get(key).copied(),
+                a.widget_rects.get("insert.viewport").copied(),
+            ) else {
+                break;
+            };
+            if view.shrink(4.).contains(target.center()) {
+                break;
+            }
+            frame(
+                ctx,
+                a,
+                vec![
+                    Event::PointerMoved(view.center()),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: Vec2::new(
+                            0.,
+                            if target.center().y > view.bottom() {
+                                -130.
+                            } else {
+                                130.
+                            },
+                        ),
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            );
+            for _ in 0..12 {
+                frame(ctx, a, vec![]);
+            }
+        }
+    }
     let pos = a
         .widget_rects
         .get(key)
@@ -85,7 +122,9 @@ fn click(ctx: &egui::Context, a: &mut DesignerApp, key: &str) {
             ],
         );
     }
-    frame(ctx, a, vec![]);
+    for _ in 0..20 {
+        frame(ctx, a, vec![]);
+    }
 }
 fn choose_preset(ctx: &egui::Context, a: &mut DesignerApp, upper: bool) {
     if !a.widget_rects.contains_key("insert.choice") {
@@ -310,7 +349,7 @@ fn failed_vanity_preserves_selected_space_for_the_next_individual_cabinet() {
     select_empty(&ctx, &mut a);
     let before = a.session.project().clone();
     let selected = a.selected.clone();
-    click(&ctx, &mut a, "insert.more_layouts");
+    click(&ctx, &mut a, "insert.category.2");
     click(&ctx, &mut a, "preset.vanity");
     assert_eq!(*a.session.project(), before);
     assert_eq!(a.selected, selected);

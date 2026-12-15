@@ -71,7 +71,7 @@ impl DesignerApp {
                         "Dimensions: {} wide × {} deep at offset {}",
                         self.dimension(span.width), self.dimension(span.depth), self.dimension(span.offset)
                     ));
-                    if self.button(ui, "base.reset", "Reset to current run defaults") {
+                    if !matches_defaults && self.button(ui, "base.reset", "Reset to current run defaults") {
                         if let Some(item) = project
                             .rooms
                             .iter_mut()

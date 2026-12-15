@@ -2,24 +2,27 @@
 use super::*;
 impl DesignerApp {
     pub(super) fn cabinet_fitting(&mut self, ui: &mut egui::Ui, cab: &mut Cabinet, island: bool) {
-        let fitting = ui.collapsing("Wall fit & size locks", |ui| {
+        let fitting = ui.collapsing("Fitting & locks", |ui| {
                     self.length(ui,"cabinet.scribe_left","Left scribe allowance",&mut cab.scribe_left);
                     self.length(ui,"cabinet.scribe_right","Right scribe allowance",&mut cab.scribe_right);
                     ui.checkbox(&mut cab.width_locked,"Keep width fixed when fitting");
-                    ui.checkbox(&mut cab.height_locked,"Lock cabinet height");
-                    ui.checkbox(&mut cab.depth_locked,"Lock cabinet depth");
+                    let grouped = self.session.project().rooms.iter().flat_map(|r| &r.runs)
+                        .flat_map(|r| &r.built_ins).any(|g| g.columns.iter().any(|c|c.modules.contains(&cab.id)));
+                    if cab.above_appliance.is_none() && (cab.kind == CabinetKind::Upper && !cab.square_top_doors || grouped) { ui.checkbox(&mut cab.height_locked,"Keep height during automatic sizing"); }
+                    if grouped { ui.checkbox(&mut cab.depth_locked,"Keep depth during built-in resizing"); }
                     ui.checkbox(&mut cab.position_locked,"Lock cabinet position");
                     if !cab.width_locked {
                         self.length(ui,"cabinet.min_width","Minimum width",&mut cab.min_width);
                         self.length(ui,"cabinet.max_width","Maximum width",&mut cab.max_width);
                     }
-                    if island {
-                        egui::ComboBox::from_id_salt("cabinet_row").selected_text(format!("Island face {}",cab.row+1)).show_ui(ui,|ui| {
-                            ui.selectable_value(&mut cab.row,0,"Face 1");ui.selectable_value(&mut cab.row,1,"Opposing face 2");
-                        });
+                    if island && cab.above_appliance.is_none() {
+                        let combo=egui::ComboBox::from_id_salt("cabinet_row").selected_text(if cab.row==0 {"Front side"}else{"Back side"}).show_ui(ui,|ui| {
+                            for (row,label) in [(0,"Front side"),(1,"Back side")] {let r=ui.selectable_value(&mut cab.row,row,label);self.remember(format!("cabinet.row.{row}"),&r);}
+                        });self.remember("cabinet.row",&combo.response);
                     }
                 if let Some(link) = &mut cab.above_appliance {
-                    ui.strong("Refrigerator upper link");
+                    ui.strong("Appliance upper link");
+                    if island { ui.small("The island face follows the appliance opening."); }
                     ui.horizontal_wrapped(|ui| {
                         for (alignment, label) in [
                             (Alignment::Left, "Left"),
@@ -31,11 +34,6 @@ impl DesignerApp {
                             self.remember(format!("fridge.align.{alignment:?}"), &response);
                         }
                     });
-                    let response = ui.checkbox(
-                        &mut link.auto_height,
-                        "Calculate height above clear opening",
-                    );
-                    self.remember("fridge.auto_height", &response);
                     self.optional_length(
                         ui,
                         "fridge.top_height",
@@ -48,20 +46,21 @@ impl DesignerApp {
                         "Trim / installation allowance below top",
                         &mut link.ceiling_allowance,
                     );
-                    ui.small("Linked to a refrigerator opening. Automatic height and alignment follow its clear opening.");
-                    if self.button(ui, "cabinet.detach_fridge", "Detach refrigerator link") {
+                    ui.small("Linked to a refrigerator or upright freezer opening. Automatic height and alignment follow its clear opening.");
+                    if self.button(ui, "cabinet.detach_fridge", "Detach appliance link") {
                         cab.above_appliance = None;
                     }
                 }
                 });
-        self.remember("cabinet.fitting", &fitting.header_response);
+        self.remember_disclosure("cabinet.fitting", &fitting);
     }
     pub(super) fn cabinet_arrangement(
         &mut self,
         ui: &mut egui::Ui,
         cab: &mut Cabinet,
         hardware: &[Hardware],
-    ) {
+    ) -> Option<String> {
+        let mut shelf_request = None;
         let arrangement=ui.collapsing("Custom layout",|ui| {
                 ui.small("Columns sit side by side; fronts are listed top to bottom. Blank widths/heights share the remaining space.");
                 ui.small("Choose one height reference: entering a front height clears its opening height, and vice versa. Drawer boxes have separate sizes.");
@@ -172,12 +171,13 @@ impl DesignerApp {
                                             );
                                         });
                                     }
+                                    if matches!(front.kind, FrontKind::Drawer | FrontKind::Door | FrontKind::DoorPair) {
                                     egui::CollapsingHeader::new("Hardware for this front")
                                         .id_salt(format!("{prefix}.hardware_override"))
                                         .show(ui, |ui| {
                                             let mut slide =
                                                 front.slide_id.clone().unwrap_or_default();
-                                            choose_hardware(
+                                            if front.kind == FrontKind::Drawer { choose_hardware(
                                                 ui,
                                                 &format!("{prefix}.slide"),
                                                 "Slide",
@@ -186,10 +186,10 @@ impl DesignerApp {
                                                 HardwareKind::Slide,
                                             );
                                             front.slide_id =
-                                                if slide.is_empty() { None } else { Some(slide) };
+                                                if slide.is_empty() { None } else { Some(slide) }; }
                                             let mut hinge =
                                                 front.hinge_id.clone().unwrap_or_default();
-                                            choose_hardware(
+                                            if matches!(front.kind, FrontKind::Door | FrontKind::DoorPair) { choose_hardware(
                                                 ui,
                                                 &format!("{prefix}.hinge"),
                                                 "Hinge",
@@ -198,8 +198,8 @@ impl DesignerApp {
                                                 HardwareKind::Hinge,
                                             );
                                             front.hinge_id =
-                                                if hinge.is_empty() { None } else { Some(hinge) };
-                                            self.optional_hardware(
+                                                if hinge.is_empty() { None } else { Some(hinge) }; }
+                                            if matches!(front.kind, FrontKind::Drawer | FrontKind::Door | FrontKind::DoorPair) { self.optional_hardware(
                                                 ui,
                                                 &format!("{prefix}.pull"),
                                                 "Front handle override",
@@ -207,20 +207,20 @@ impl DesignerApp {
                                                 hardware,
                                                 HardwareKind::Pull,
                                                 true,
-                                            );
+                                            ); }
                                         });
+                                    }
                                 });
                             }
                             if let Some(i) = remove_front {
                                 section.fronts.remove(i);
                             }
                             if self.button(ui, &format!("section.{si}.shelf"), "+ Shelf") {
-                                section.shelves.push(Shelf {
-                                    id: new_id("shelf"),
-                                    kind: ShelfKind::Adjustable,
-                                    elevation: l("12"),
-                                    depth: (cab.depth - l("2")).max(l("1")),
-                                });
+                                shelf_request=Some(section.id.clone());
+                            }
+                            if let Some((id,error))=&self.shelf_add_error && id==&section.id {
+                                let response=ui.colored_label(appearance::RED,error);
+                                self.remember("shelf.add.error",&response);
                             }
                             if !section.shelves.is_empty() {ui.small("Shelf heights are measured from the bottom of the cabinet box, excluding the kick plate.");}
                             let mut remove_shelf = None;
@@ -260,6 +260,7 @@ impl DesignerApp {
                             }
                             if let Some(i) = remove_shelf {
                                 section.shelves.remove(i);
+                                self.shelf_add_error=None;
                             }
                             if self.button(ui, &format!("section.{si}.remove"), "Remove column") {
                                 remove_section = Some(si);
@@ -270,7 +271,8 @@ impl DesignerApp {
                     cab.sections.remove(i);
                 }
                 });
-        self.remember("cabinet.arrangement", &arrangement.header_response);
+        self.remember_disclosure("cabinet.arrangement", &arrangement);
+        shelf_request
     }
     pub(super) fn cabinet_construction(
         &mut self,
@@ -300,24 +302,24 @@ impl DesignerApp {
                         upgrade = self.button(ui,"construction.upgrade","Preview approved DIY build method");
                         ui.small("Reviews changes to wood, joints and drawer slides. Existing cut parts keep their recorded dimensions.");
                     }
-                    choose_hardware(
+                    if cab.sections.iter().flat_map(|s| &s.fronts).any(|f| f.kind==FrontKind::Drawer) { choose_hardware(
                         ui,
                         "slide",
                         "Drawer slide",
                         &mut cab.slide_id,
                         hardware,
                         HardwareKind::Slide,
-                    );
-                    choose_hardware(
+                    ); }
+                    if cab.sections.iter().flat_map(|s| &s.fronts).any(|f| matches!(f.kind,FrontKind::Door | FrontKind::DoorPair)) { choose_hardware(
                         ui,
                         "hinge",
                         "Door hinge",
                         &mut cab.hinge_id,
                         hardware,
                         HardwareKind::Hinge,
-                    );
-                    self.optional_hardware(ui,"cabinet.pull","Front handle",&mut cab.pull_id,hardware,HardwareKind::Pull,true);
-                    self.optional_hardware(ui,"cabinet.shelf_pin","Shelf support product",&mut cab.shelf_pin_id,hardware,HardwareKind::ShelfPin,true);
+                    ); }
+                    if cab.sections.iter().flat_map(|s| &s.fronts).any(|f|matches!(f.kind,FrontKind::Drawer|FrontKind::Door|FrontKind::DoorPair)) { self.optional_hardware(ui,"cabinet.pull","Front handle",&mut cab.pull_id,hardware,HardwareKind::Pull,true); }
+                    if cab.sections.iter().flat_map(|s| &s.shelves).any(|s|s.kind==ShelfKind::Adjustable) { self.optional_hardware(ui,"cabinet.shelf_pin","Shelf support product",&mut cab.shelf_pin_id,hardware,HardwareKind::ShelfPin,true); }
                     let mut supplied=cab.mounting_fasteners.is_some();
                     let r=ui.checkbox(&mut supplied,"Mounting fastener quantity supplied");self.remember("cabinet.mounting_supplied",&r);
                     if r.changed(){cab.mounting_fasteners=if supplied{Some(4)}else{None};}
@@ -336,8 +338,8 @@ impl DesignerApp {
                         ));
                     }
 
-                    if self.button(ui, "profile.override", "Customize construction")
-                        && cab.profile_override.is_none()
+                    if cab.profile_override.is_none()
+                        && self.button(ui, "profile.override", "Customize construction")
                     {
                         cab.profile_override = profile.clone();
                     }
@@ -372,7 +374,7 @@ impl DesignerApp {
                     });
                     ui.collapsing("Build notes",|ui| {ui.text_edit_multiline(&mut cab.notes);});
                 });
-        self.remember("cabinet.construction", &construction.header_response);
+        self.remember_disclosure("cabinet.construction", &construction);
         upgrade
     }
 }

@@ -304,22 +304,18 @@ pub fn issues(p: &Project, requirements: &[CrownRequirement]) -> Vec<Issue> {
         }
         let local = local_envelope(p, run, c);
         let world = crate::placement::local_to_room(run, &local);
-        if world.x < Z
-            || world.y < Z
-            || world.x + world.width > room.width
-            || world.y + world.depth > room.depth
-        {
+        if local.x < Z || local.x + local.width > run.length {
             issues.push(Issue {
                 severity: Severity::Error,
                 entity_id: c.id.clone(),
                 field: "crown.fit".into(),
-                message: format!(
-                    "{} crown projection exceeds the measured room bounds.",
-                    c.name
-                ),
+                message: format!("{} crown exceeds the measured wall or island ends.", c.name),
             });
         }
         for other_run in &room.runs {
+            if !crate::placement::same_elevation(run, other_run) {
+                continue;
+            }
             for other in &other_run.cabinets {
                 let own = other.id == c.cabinet_id
                     || (other_run.id == run.id
@@ -402,7 +398,7 @@ pub fn issues(p: &Project, requirements: &[CrownRequirement]) -> Vec<Issue> {
             let Some((other_room, rb)) = crate::layout::run(p, &b.run_id) else {
                 continue;
             };
-            if room.id != other_room.id {
+            if room.id != other_room.id || !crate::placement::same_elevation(ra, rb) {
                 continue;
             }
             let zb = crate::placement::local_to_room(rb, &local_envelope(p, rb, b));

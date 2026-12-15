@@ -139,6 +139,7 @@ fn sink_width_alone_is_provisional_and_scene_obstacles_block_only_interference()
             .all(|p| !p.ready)
     );
     p.rooms[0].obstacles.push(Obstacle {
+        wall_face: None,
         id: "appliance".into(),
         name: "Range".into(),
         kind: ObstacleKind::Appliance,

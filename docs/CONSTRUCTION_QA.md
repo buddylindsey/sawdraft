@@ -1,5 +1,28 @@
 # Approved DIY construction QA
 
+## Phone review of current upper instructions — 2026-12-05
+
+Rebuilt the native audit example and captured the existing DIY recipe using a
+synthetic 36-inch-wide, 54-inch-high upper, 12 inches to the face-frame front.
+The user requested actual screenshots to continue reviewing development by phone.
+No cabinet construction or user project was changed.
+
+`construction` passes at 1000×700 and 1600×1000 (26 captures / 44 click receipts).
+The focused `upper-instructions` walkthrough also passes at both sizes (10 captures /
+16 click receipts), including box overview, scrolled parts/steps, face frame, doors
+and hardware. Inspected the wide/narrow box pages and wide hardware page. Evidence:
+ignored `output/ui/upper-instructions-review/` and
+`output/ui/upper-instructions-details/`. The independently worked base/upper
+between-side-panel and mounting-rail test in `construction_standard` passes.
+
+Review findings, not yet corrected: the box instructions compress top/bottom/back
+assembly without a clear last-side/back insertion sequence; the upper's separate
+installation step is not exposed by an enabled guide section; Hardware lists
+duplicate hinge and shelf-pin rows rather than combined totals; grouped mirrored
+sides and mounting rails inherit one member's name. On the small screen substantial
+scrolling separates diagrams, parts and instructions. These screenshots represent
+the current app, not a redesigned instruction page or a physical build validation.
+
 TICKET-033 implements the construction decisions consolidated in [CONSTRUCTION.md](CONSTRUCTION.md). TICKET-032's shallow-front rail policy remains in effect. New project/cabinet contracts are v11/v8; frozen v10/v7 and earlier schemas remain available. Existing missing recipe fields mean legacy, with unchanged physical fingerprints when no finished thickness is specified.
 
 ## Numerical and lifecycle checks

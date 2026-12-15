@@ -546,21 +546,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
-name = "sawdraft"
-version = "0.1.0"
-dependencies = [
- "eframe",
- "image",
- "jsonschema",
- "num-rational",
- "num-traits",
- "rfd",
- "serde",
- "serde_json",
- "uuid",
-]
-
-[[package]]
 name = "calloop"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2669,6 +2654,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "sawdraft"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "image",
+ "jsonschema",
+ "num-rational",
+ "num-traits",
+ "rfd",
+ "serde",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]

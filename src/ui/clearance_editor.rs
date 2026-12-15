@@ -14,6 +14,7 @@ impl DesignerApp {
                 let current=p.operating_clearances.iter().position(|r|r.cabinet_id==id&&r.side==side);
                 if let Some(index)=current {
                     let mut record=p.operating_clearances[index].clone();
+                    let mut remove = false;
                     ui.group(|ui|{
                         ui.strong(format!("{side:?} operating reserve"));
                         self.length(ui,&format!("clearance.{side:?}.reserve"),"Space reserved",&mut record.reserved_width);
@@ -36,17 +37,19 @@ impl DesignerApp {
                         let current=record.verified_input_basis.as_deref()==Some(basis.as_str());
                         ui.label(if current{"Evidence recorded for current inputs"}else{"Unverified / inputs changed"});
                         let valid=!record.source.trim().is_empty()&&!record.applicability.trim().is_empty()&&!record.site_condition.trim().is_empty()&&record.opening_degrees.is_some()&&record.reserved_width>=record.required_gap+record.pull_projection&&!crate::clearance::geometry_issues(p).iter().any(|i|i.entity_id==id);
-                        let action=ui.add_enabled(valid,egui::Button::new("Record site verification"));self.remember(format!("clearance.{side:?}.verify"),&action);
+                        let action=ui.add_enabled(valid && !current,egui::Button::new(if current {"Verification is current"} else {"Record site verification"}));self.remember(format!("clearance.{side:?}.verify"),&action);
                         if action.clicked(){p.operating_clearances[index].verified_input_basis=Some(basis);}
                         if !valid{ui.small("Complete source, applicability, site and opening inputs; reserve enough space and resolve overlaps.");}
+                        remove=self.button(ui,&format!("clearance.{side:?}.remove"),"Remove this opening-clearance check");
                     });
+                    if remove { p.operating_clearances.remove(index); }
                 } else if self.button(ui,&format!("clearance.{side:?}.add"),&format!("Add {side:?} check")) {
                     p.operating_clearances.push(OperatingClearance{id:format!("clearance-{}",uuid::Uuid::new_v4()),cabinet_id:id.clone(),side,adjacent_object_id:None,reserved_width:Length::ZERO,required_gap:Length::ZERO,opening_degrees:None,pull_projection:Length::ZERO,source:String::new(),applicability:String::new(),site_condition:String::new(),verified_input_basis:None});
                 }
             }
             for issue in crate::clearance::issues(p).iter().filter(|i|i.entity_id==id){ui.label(&issue.message);}
         });
-        self.remember("cabinet.clearances", &panel.header_response);
+        self.remember_disclosure("cabinet.clearances", &panel);
     }
     pub(super) fn run_width_chain(&mut self, ui: &mut egui::Ui, p: &Project) {
         let Some((room, run)) = crate::layout::run(p, &self.run_id) else {

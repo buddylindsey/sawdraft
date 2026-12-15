@@ -113,9 +113,29 @@ fn reserve_blocks_neighbor_and_room_obstacle() {
     p.operating_clearances[0].side = ClearanceSide::Front;
     p.operating_clearances[0].reserved_width = l("40");
     assert!(
+        clearance::geometry_issues(&p).is_empty(),
+        "A front reserve is not limited by hidden room coordinates"
+    );
+    p.rooms[0].obstacles.push(Obstacle {
+        wall_face: Some(WallFace {
+            run_id: run.clone(),
+            row: 0,
+        }),
+        id: "owned-obstruction".into(),
+        name: "Measured obstruction".into(),
+        kind: ObstacleKind::Window,
+        x: l("12"),
+        y: l("16"),
+        z: l("0"),
+        width: l("10"),
+        depth: l("10"),
+        height: l("35"),
+        clearance: l("0"),
+    });
+    assert!(
         clearance::geometry_issues(&p)
             .iter()
-            .any(|i| i.message.contains("room"))
+            .any(|i| i.message.contains("Measured obstruction"))
     );
 }
 #[test]
@@ -161,7 +181,7 @@ fn fit_shares_opposing_reserves_in_one_gap() {
     assert_eq!(fitted.cabinet(&other).unwrap().2.offset, l("31"));
 }
 #[test]
-fn cross_run_front_reserve_blocks_actual_move_operation() {
+fn another_wall_front_reserve_does_not_block_actual_move_operation() {
     let (mut p, id, _) = fixture();
     p.operating_clearances
         .push(reserve(&id, ClearanceSide::Front, "10"));
@@ -176,10 +196,10 @@ fn cross_run_front_reserve_blocks_actual_move_operation() {
     run.cabinets.push(other);
     p.rooms[0].runs.push(run);
     assert!(clearance::geometry_issues(&p).is_empty());
-    assert!(layout::move_cabinet(&p, &other_id, l("0")).is_err());
+    assert!(layout::move_cabinet(&p, &other_id, l("0")).is_ok());
 }
 #[test]
-fn appliance_service_zone_in_other_run_intersects_manual_reserve() {
+fn appliance_service_zone_in_another_wall_does_not_intersect_manual_reserve() {
     let (mut p, id, _) = fixture();
     p.operating_clearances
         .push(reserve(&id, ClearanceSide::Front, "10"));
@@ -190,7 +210,7 @@ fn appliance_service_zone_in_other_run_intersects_manual_reserve() {
     run.appliance_openings.push(opening);
     p.rooms[0].runs.push(run);
     assert!(
-        clearance::geometry_issues(&p)
+        !clearance::geometry_issues(&p)
             .iter()
             .any(|i| i.entity_id == id && i.message.contains("service/swing"))
     );
@@ -298,5 +318,43 @@ fn cabinet_build_scope_preserves_whole_design_operating_evidence() {
             .local_checks
             .iter()
             .any(|s| s.contains("inputs changed"))
+    );
+}
+
+#[test]
+fn opposing_faces_of_one_island_still_share_operating_space_checks() {
+    let mut p = defaults::legacy_project();
+    let mut run = Run::new("Island", RunKind::Island);
+    run.length = l("120");
+    run.fitting_allowance = l("0");
+    let mut front = Cabinet::preset(CabinetKind::Base, "Front");
+    front.offset = l("30");
+    front.width = l("30");
+    let mut back = Cabinet::preset(CabinetKind::Base, "Rear");
+    back.row = 1;
+    back.offset = l("90");
+    back.width = l("30");
+    let id = back.id.clone();
+    run.cabinets = vec![front, back];
+    let mut machine = sawdraft::appliances::preset(ApplianceKind::Other, &run, 0, l("60"));
+    machine.width = l("20");
+    machine.depth = l("24");
+    machine.service_zones.push(Zone {
+        name: "Rear service access".into(),
+        x: l("-60"),
+        y: l("50"),
+        z: l("0"),
+        width: l("30"),
+        depth: l("5"),
+        height: l("30"),
+    });
+    run.appliance_openings.push(machine);
+    p.rooms[0].runs = vec![run];
+    p.operating_clearances
+        .push(reserve(&id, ClearanceSide::Front, "10"));
+    assert!(
+        clearance::geometry_issues(&p)
+            .iter()
+            .any(|i| i.entity_id == id && i.message.contains("service/swing"))
     );
 }

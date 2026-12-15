@@ -89,7 +89,7 @@ pub fn requirement_basis(p: &Project, line: &PurchaseLine) -> Option<SupplyBasis
         .find(|s| s.id == line.id && line.kind == "stock")?;
     stock_basis(p, s)
 }
-fn stock_basis(p: &Project, s: &Stock) -> Option<SupplyBasis> {
+pub(crate) fn stock_basis(p: &Project, s: &Stock) -> Option<SupplyBasis> {
     let m = p.material(&s.material_id)?;
     Some(if m.kind == MaterialKind::Sheet {
         if s.kind == StockKind::Board {

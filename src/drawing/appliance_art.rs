@@ -15,6 +15,96 @@ pub(crate) fn appliance_art(o: &ApplianceOpening, x: f64, y: f64, w: f64, h: f64
         h,
     };
     match o.kind {
+        ApplianceKind::Washer | ApplianceKind::Dryer => {
+            face.rect(0.04, 0.04, 0.92, 0.16, "#d1d8d4", "Laundry controls");
+            face.knob(0.55, 0.115, w * 0.05);
+            face.rect(0.70, 0.075, 0.21, 0.075, "#40504d", "Laundry display");
+            face.scene.shapes.push(Shape::Circle {
+                x: x + w * 0.5,
+                y: y + h * 0.56,
+                r: w.min(h) * 0.33,
+                fill: "#7d8983".into(),
+                stroke: INK.into(),
+            });
+            face.scene.shapes.push(Shape::Circle {
+                x: x + w * 0.5,
+                y: y + h * 0.56,
+                r: w.min(h) * 0.28,
+                fill: if o.kind == ApplianceKind::Washer {
+                    "#42616b"
+                } else {
+                    "#5c5751"
+                }
+                .into(),
+                stroke: INK.into(),
+            });
+            if o.kind == ApplianceKind::Washer {
+                face.rect(
+                    0.08,
+                    0.075,
+                    0.20,
+                    0.07,
+                    "#f4f5ef",
+                    "Washer detergent drawer",
+                );
+            } else {
+                face.line(0.10, 0.91, 0.30, 0.91);
+                face.line(0.10, 0.94, 0.30, 0.94);
+            }
+        }
+        ApplianceKind::Mirror => {
+            face.rect(0., 0., 1., 1., "#b5bfb9", "Mirror edge");
+            face.rect(0.025, 0.02, 0.95, 0.96, "#dce7e5", "Mirror glass");
+            for points in [
+                vec![[0.06, 0.50], [0.74, 0.06], [0.93, 0.06], [0.06, 0.64]],
+                vec![[0.31, 0.94], [0.94, 0.53], [0.94, 0.66], [0.50, 0.94]],
+            ] {
+                face.scene.shapes.push(Shape::Polygon {
+                    points: points
+                        .into_iter()
+                        .map(|p| [x + w * p[0], y + h * p[1]])
+                        .collect(),
+                    label: "Mirror reflection (schematic)".into(),
+                    id: None,
+                    fill: "#f4f7f5".into(),
+                    stroke: "#f4f7f5".into(),
+                });
+            }
+        }
+        ApplianceKind::Television => {
+            face.rect(0., 0., 1., 1., "#303837", "TV bezel");
+            face.rect(0.025, 0.04, 0.95, 0.90, "#3e555c", "TV screen");
+            face.line(0.10, 0.16, 0.40, 0.16);
+            face.line(0.10, 0.22, 0.29, 0.22);
+            face.knob(0.5, 0.97, w * 0.004);
+        }
+        ApplianceKind::Fireplace => {
+            face.rect(0., 0., 1., 1., "#68615a", "Fireplace surround");
+            face.rect(0.07, 0.10, 0.86, 0.81, "#272d2b", "Fireplace firebox");
+            face.rect(0.15, 0.77, 0.70, 0.07, "#79604a", "Fireplace logs");
+            for i in 0..3 {
+                let left = 0.24 + i as f64 * 0.18;
+                face.scene.shapes.push(Shape::Polygon {
+                    points: vec![
+                        [x + w * left, y + h * 0.75],
+                        [
+                            x + w * (left + 0.07),
+                            y + h * (0.37 + (i % 2) as f64 * 0.12),
+                        ],
+                        [x + w * (left + 0.14), y + h * 0.75],
+                    ],
+                    label: "Fireplace flame (schematic)".into(),
+                    id: None,
+                    fill: "#bf8b4d".into(),
+                    stroke: "#bf8b4d".into(),
+                });
+            }
+        }
+        ApplianceKind::CustomElement => {
+            face.rect(0., 0., 1., 1., "#e3ded3", "Custom element envelope");
+            face.line(0.04, 0.06, 0.96, 0.94);
+            face.line(0.96, 0.06, 0.04, 0.94);
+        }
         ApplianceKind::Range | ApplianceKind::WallOven => {
             face.rect(0.08, 0.34, 0.84, 0.51, dark, "Oven window");
             face.rect(0.13, 0.40, 0.74, 0.37, "#46504f", "Oven inner glass");

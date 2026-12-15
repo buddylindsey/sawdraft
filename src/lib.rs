@@ -30,3 +30,5 @@ pub mod bookcase;
 pub mod crown;
 
 pub mod construction;
+
+pub mod full_height;

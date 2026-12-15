@@ -9,6 +9,7 @@ impl DesignerApp {
             return false;
         };
         let run_id = run.id.clone();
+        let row = first.row;
         let run_cabinets = run.cabinets.clone();
         let group_name = group.name.clone();
         let original_width = group.width;
@@ -92,19 +93,28 @@ impl DesignerApp {
         );
         ui.heading("Placement");
         let mut on_base = base_id.is_some();
+        let bases = run_cabinets
+            .iter()
+            .filter(|c| c.kind == CabinetKind::Base && c.bookcase.is_none() && c.row == row)
+            .collect::<Vec<_>>();
         ui.horizontal_wrapped(|ui| {
             for (value, label, key) in [
                 (false, "Floor-standing", "floor"),
                 (true, "On base", "base"),
             ] {
-                let response = ui.selectable_value(&mut on_base, value, label);
+                let response = ui.add_enabled(
+                    !value || !bases.is_empty(),
+                    egui::Button::selectable(on_base == value, label),
+                );
+                if response.clicked() {
+                    on_base = value;
+                }
+                response
+                    .clone()
+                    .on_disabled_hover_text("Add a base cabinet on this wall/island face first.");
                 self.remember(format!("bookcase.placement.{key}"), &response);
             }
         });
-        let bases = run_cabinets
-            .iter()
-            .filter(|c| c.kind == CabinetKind::Base && c.bookcase.is_none())
-            .collect::<Vec<_>>();
         if on_base {
             if bases.is_empty() {
                 ui.colored_label(
@@ -137,24 +147,6 @@ impl DesignerApp {
                     });
                 self.remember("bookcase.base", &response.response);
                 base_id = Some(picked);
-                if let Some(base) = bases
-                    .iter()
-                    .find(|c| Some(c.id.as_str()) == base_id.as_deref())
-                {
-                    ui.small(format!(
-                        "Starts on the base top at {}.",
-                        self.dimension(
-                            base.height
-                                + project
-                                    .rooms
-                                    .iter()
-                                    .flat_map(|r| &r.runs)
-                                    .find(|r| r.id == run_id)
-                                    .unwrap()
-                                    .external_top_thickness
-                        )
-                    ));
-                }
             }
         } else {
             base_id = None;
@@ -333,7 +325,7 @@ impl DesignerApp {
                     });
                 }
             });
-        self.remember("bookcase.shelf_details", &details.header_response);
+        self.remember_disclosure("bookcase.shelf_details", &details);
 
         let disclosure = ui.collapsing("Source & construction checks", |ui| {
             ui.label(if source.trim().is_empty() {
@@ -351,7 +343,11 @@ impl DesignerApp {
                     .desired_width(ui.available_width()),
             );
             self.remember("bookcase.source", &response);
-            let source_commit = response.lost_focus();
+            if response.changed() {
+                self.dirty_fields.insert("bookcase.source".into());
+            }
+            let source_commit = response.lost_focus()
+                || response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let source_text = self
                 .buffers
                 .get("bookcase.source")
@@ -367,7 +363,10 @@ impl DesignerApp {
                     source_text,
                     construction_verified,
                 ) {
-                    Ok(next) => *project = next,
+                    Ok(next) => {
+                        *project = next;
+                        self.dirty_fields.remove("bookcase.source");
+                    }
                     Err(error) => self.status = error,
                 }
             }
@@ -378,12 +377,20 @@ impl DesignerApp {
                 );
             }
         });
-        self.remember("bookcase.verification", &disclosure.header_response);
+        self.remember_disclosure("bookcase.verification", &disclosure);
 
         ui.small(format!("{} case modules", module_ids.len()));
         if self.button(ui, "bookcase.split", "Split modules") {
             match crate::bookcase::split(project, &id) {
-                Ok(next) => *project = next,
+                Ok(next) => {
+                    self.status = if next == *project {
+                        "The bookcase modules already fit the current stock limits."
+                    } else {
+                        "Bookcase modules split to fit the stock limits."
+                    }
+                    .into();
+                    *project = next;
+                }
                 Err(error) => self.status = error,
             }
         }

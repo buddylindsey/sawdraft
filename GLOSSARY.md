@@ -26,3 +26,8 @@ _Avoid_: Export, certification
 _Avoid_: Filler, raw scribe stock
 
 **Raw blank**: Material size before the listed trimming and machining operations; distinct from finished part size.
+
+
+**Wall**: One measured elevation within a room, with its own cabinets, openings and
+available space. A different wall does not occupy or reserve space in this elevation.
+_Avoid_: Shared room position

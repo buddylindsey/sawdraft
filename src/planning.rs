@@ -3,7 +3,11 @@ use crate::{engine, measure::Length, model::*};
 use std::collections::BTreeMap;
 
 pub use crate::upper_layout::square_top_height;
+mod fronts;
+mod shelves;
 mod sinks;
+pub use fronts::{BASE_FRONT_LAYOUTS, BaseFrontLayout, duplicate_cabinet_name};
+pub use shelves::add_shelf;
 pub use sinks::{
     SinkSizeProposal, add_sink, distribute_sinks, evenly_spaced_sinks, propose_sink_size,
     remove_sink, sync_sink_positions,
@@ -11,7 +15,7 @@ pub use sinks::{
 
 /// Add two independently built boxes sharing the existing upper stack identity.
 pub fn stack_upper(p: &Project, id: &str, infill: DoorInfill) -> Result<Project, String> {
-    let (_, run, source) = p.cabinet(id).ok_or("Select an upper cabinet.")?;
+    let (room, run, source) = p.cabinet(id).ok_or("Select an upper cabinet.")?;
     if source.kind != CabinetKind::Upper
         || source.stack_group.is_some()
         || source.above_appliance.is_some()
@@ -39,7 +43,7 @@ pub fn stack_upper(p: &Project, id: &str, infill: DoorInfill) -> Result<Project,
     }];
     top.square_top_doors = true;
     top.height_locked = true;
-    top.height = square_top_height(p, &top)?;
+    top.height = crate::upper_layout::resolved_top_box_height(p, room, &top)?;
     if source.height - top.height <= Length::whole(8) {
         return Err("There is not enough upper height for a normal cabinet below square top doors. Reduce width or increase the available height.".into());
     }
@@ -137,7 +141,7 @@ pub fn sync_stacks(p: &mut Project, old: Option<&Project>) -> Result<(), String>
                 }
                 let mut top = members[1].clone();
                 top.width = reference.width;
-                let top_height = square_top_height(p, &top)?;
+                let top_height = crate::upper_layout::resolved_top_box_height(p, room, &top)?;
                 let total = if run.auto_upper_height {
                     run.upper_height(room.ceiling) - crate::crown::height(members[1].crown.as_ref())
                 } else {
@@ -203,6 +207,7 @@ pub fn sync_stacks(p: &mut Project, old: Option<&Project>) -> Result<(), String>
                 c.height_locked = false;
             }
             c.square_top_doors = false;
+            c.top_box_height = None;
             c.stack_group = None;
             c.stack_order = 0;
         }

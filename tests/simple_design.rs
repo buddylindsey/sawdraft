@@ -229,7 +229,7 @@ fn v3_migration_preserves_physical_facts_inherited_ceiling_and_handoff_basis() {
     value["format_version"] = 3.into();
     support::pre_v5(&mut value);
     let loaded = persistence::parse_project(&value.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 11);
+    assert_eq!(loaded.format_version, 18);
     assert_eq!(
         loaded.rooms[0].runs[0].effective_ceiling(loaded.rooms[0].ceiling),
         inch(101)
@@ -250,6 +250,8 @@ fn v3_migration_preserves_physical_facts_inherited_ceiling_and_handoff_basis() {
 fn raised_window_keeps_base_band_usable_and_rotated_opening_uses_exact_coordinates() {
     for rotation in [0, 90, 180, 270] {
         let mut p = project(120);
+        p.rooms[0].width = inch(300);
+        p.rooms[0].depth = inch(300);
         let r = &mut p.rooms[0].runs[0];
         r.rotation = rotation;
         r.x = inch(120);
@@ -347,6 +349,7 @@ fn measured_depth_can_block_a_base_without_blocking_its_shallower_upper_band() {
     let run = r.id.clone();
     let (x, y) = (r.x, r.y);
     p.rooms[0].obstacles.push(Obstacle {
+        wall_face: None,
         id: new_id("obstacle"),
         name: "Measured recess".into(),
         kind: ObstacleKind::Window,
@@ -447,6 +450,7 @@ fn obstacle_projection_gaps_and_drag_keep_applied_back_and_front_depths() {
             },
         );
         let obstacle = Obstacle {
+            wall_face: None,
             id: new_id("window"),
             name: name.into(),
             kind: ObstacleKind::Window,

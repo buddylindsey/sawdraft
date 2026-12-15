@@ -174,3 +174,115 @@ fn stacked_lower_and_refrigerator_upper_expose_the_same_working_crown_selector()
         }
     }
 }
+
+#[test]
+fn crown_can_be_added_right_to_left_to_adjacent_uppers() {
+    let ctx = egui::Context::default();
+    let mut app = fixture();
+    let mut p = app.session.project().clone();
+    for (id, offset) in [("left", "36"), ("middle", "66"), ("right", "96")] {
+        let mut c = Cabinet::preset(CabinetKind::Upper, id);
+        c.id = id.into();
+        c.offset = l(offset);
+        c.width = l("30");
+        c.height = l("54");
+        c.mount_height = l("54");
+        p.rooms[0].runs[0].cabinets.push(c);
+    }
+    app.session = Session::new(p);
+    step(&ctx, &mut app, vec![]);
+    for id in ["right", "middle", "left"] {
+        click(&ctx, &mut app, &format!("drawing.{id}"));
+        click(&ctx, &mut app, "crown.style");
+        click(&ctx, &mut app, "crown.style.SquareStepped");
+        assert!(
+            app.session.project().cabinet(id).unwrap().2.crown.is_some(),
+            "No crown on {id}"
+        );
+    }
+}
+
+#[test]
+fn default_construction_adjacent_uppers_accept_crown_in_either_order() {
+    for order in [["right", "middle", "left"], ["left", "middle", "right"]] {
+        let ctx = egui::Context::default();
+        let mut app = fixture();
+        let mut p = sawdraft::defaults::empty_project();
+        p.rooms[0].width = l("120");
+        let mut r = Run::new("Kitchen", RunKind::Wall);
+        r.id = "run".into();
+        r.length = l("120");
+        r.fitting_allowance = l("0");
+        for (id, offset) in [("left", "0"), ("middle", "30"), ("right", "60")] {
+            let mut c = Cabinet::preset(CabinetKind::Upper, id);
+            c.id = id.into();
+            c.offset = l(offset);
+            c.width = l("30");
+            c.height = l("54");
+            c.mount_height = l("54");
+            c.profile_id = p.profiles[0].id.clone();
+            r.cabinets.push(c);
+        }
+        p.rooms[0].runs = vec![r];
+        app.session = Session::new(p);
+        step(&ctx, &mut app, vec![]);
+        for id in order {
+            click(&ctx, &mut app, &format!("drawing.{id}"));
+            click(&ctx, &mut app, "crown.style");
+            click(&ctx, &mut app, "crown.style.SquareStepped");
+            let text = harness::frame(&ctx, &mut app, vec![], egui::Vec2::new(1600., 1000.));
+            assert!(
+                app.session.project().cabinet(id).unwrap().2.crown.is_some(),
+                "{id}: {text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn adjacent_two_piece_uppers_accept_crown_from_each_box() {
+    for top_box in [false, true] {
+        for modern in [false, true] {
+            let ctx = egui::Context::default();
+            let mut app = fixture();
+            let mut p = if modern {
+                sawdraft::defaults::empty_project()
+            } else {
+                app.session.project().clone()
+            };
+            let mut r = Run::new("Kitchen", RunKind::Wall);
+            r.id = "run".into();
+            r.length = l("144");
+            p.rooms[0].runs = vec![r];
+            for (id, offset, width) in [
+                ("left", "0", "30"),
+                ("middle", "30", "36"),
+                ("right", "66", "42"),
+            ] {
+                let mut c = Cabinet::preset(CabinetKind::Upper, id);
+                c.id = id.into();
+                c.offset = l(offset);
+                c.width = l(width);
+                c.height = l("54");
+                c.mount_height = l("54");
+                c.profile_id = p.profiles[0].id.clone();
+                p.rooms[0].runs[0].cabinets.push(c);
+                p = sawdraft::planning::stack_upper(&p, id, DoorInfill::Glass).unwrap();
+            }
+            app.session = Session::new(p);
+            step(&ctx, &mut app, vec![]);
+            for id in ["right", "middle", "left"] {
+                let owner = sawdraft::crown::owner(app.session.project(), id).unwrap();
+                let selected = if top_box { &owner.id } else { id };
+                click(&ctx, &mut app, &format!("drawing.{selected}"));
+                click(&ctx, &mut app, "crown.style");
+                click(&ctx, &mut app, "crown.style.SquareStepped");
+                let text = harness::frame(&ctx, &mut app, vec![], egui::Vec2::new(1600., 1000.));
+                assert!(
+                    sawdraft::crown::spec(app.session.project(), &owner).is_some(),
+                    "No crown on {id}, top={top_box}, modern={modern}: {text}"
+                );
+            }
+        }
+    }
+}

@@ -1,7 +1,7 @@
 use super::appearance::{BORDER, GREEN, INK, SAGE};
 use super::*;
 use crate::build_packet::{
-    AliasMap, BuildChunk, BuildPacket, CabinetBuildSheet, MeasurementKind, format_measurement,
+    BuildChunk, BuildPacket, CabinetBuildSheet, MeasurementKind, format_measurement,
 };
 
 fn title(name: &str) -> &str {
@@ -121,19 +121,18 @@ impl DesignerApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let r = ui.add(
                     egui::Button::new(
-                        egui::RichText::new(if self.workshop_tab == WorkshopTab::Cutting {
-                            "     Print / export cut list"
-                        } else {
-                            "     Print / export plans"
-                        })
-                        .font(appearance::bold(ui.ctx(), 16.))
-                        .color(Color32::WHITE),
+                        egui::RichText::new("     Export PDF & lists…")
+                            .font(appearance::bold(ui.ctx(), 16.))
+                            .color(Color32::WHITE),
                     )
                     .fill(GREEN)
                     .min_size(Vec2::new(230., 40.)),
                 );
                 super::shopping_art::printer(ui.painter(), r.rect);
                 self.remember("plans.print", &r);
+                r.clone().on_hover_text(
+                    "Save this scope's PDF packet and CSV lists. Open the PDF to print.",
+                );
                 if r.clicked() {
                     self.export();
                 }
@@ -165,33 +164,32 @@ impl DesignerApp {
             ui.separator();
             self.contextual_target(ui);
         });
-        let scoped = match self.cached_reports(false) {
-            Ok(r) => r,
-            Err(e) => {
-                ui.label(e);
-                return;
-            }
-        };
-        let whole = match self.cached_reports(true) {
-            Ok(r) => r,
-            Err(e) => {
-                ui.label(e);
-                return;
-            }
-        };
-        let aliases = AliasMap::new(&whole.project, &whole.design);
-        let packet = BuildPacket::new(&scoped.project, &scoped.design, &aliases);
-        ui.small(format!(
-            "{} cabinets · {} · revision {}",
-            packet.cabinet_sheets.len(),
-            self.scope_name(),
-            whole.project.revision
-        ));
         if self.workshop_tab == WorkshopTab::Cutting {
             self.cutting(ui);
             return;
         }
-        if packet.cabinet_sheets.is_empty() {
+        let scoped = match self.cached_guide() {
+            Ok(data) => data,
+            Err(error) => {
+                ui.label(error);
+                return;
+            }
+        };
+        let aliases = &scoped.aliases;
+        let cabinets: Vec<_> = scoped
+            .project
+            .rooms
+            .iter()
+            .flat_map(|r| &r.runs)
+            .flat_map(|r| &r.cabinets)
+            .collect();
+        ui.small(format!(
+            "{} cabinets · {} · revision {}",
+            cabinets.len(),
+            self.scope_name(),
+            scoped.project.revision
+        ));
+        if cabinets.is_empty() {
             ui.add_space(24.);
             heading(ui, "Your cabinet guides will appear here", 23.);
             ui.label("Add a cabinet in Design, or choose a scope containing cabinets.");
@@ -200,53 +198,125 @@ impl DesignerApp {
         if !self
             .workshop_cabinet_id
             .as_ref()
-            .is_some_and(|id| packet.cabinet_sheets.iter().any(|s| &s.cabinet.id == id))
+            .is_some_and(|id| cabinets.iter().any(|c| &c.id == id))
         {
             self.workshop_cabinet_id = self
                 .cabinet_id
                 .clone()
-                .filter(|id| packet.cabinet_sheets.iter().any(|s| &s.cabinet.id == id))
-                .or_else(|| Some(packet.cabinet_sheets[0].cabinet.id.clone()));
+                .filter(|id| cabinets.iter().any(|c| &c.id == id))
+                .or_else(|| Some(cabinets[0].id.clone()));
         }
         ui.add_space(8.);
-        egui::Frame::new().fill(appearance::ROW).stroke(Stroke::new(1.,BORDER)).corner_radius(8).inner_margin(12.).show(ui,|ui|{
-            ui.set_min_width(ui.available_width());
-            ui.horizontal(|ui|{
-                let current=packet.cabinet_sheets.iter().find(|s|Some(&s.cabinet.id)==self.workshop_cabinet_id.as_ref()).unwrap();
-                let (rect,response)=ui.allocate_exact_size(Vec2::new(90.,100.),Sense::hover());
-                self.remember("plans.elevation",&response);
-                let c=current.cabinet;
-                let scale=(80./c.width.inches() as f32).min(96./c.height.inches() as f32);
-                let face=Rect::from_center_size(rect.center(),Vec2::new(c.width.inches() as f32*scale,c.height.inches() as f32*scale));
-                super::elevation_view::paint_cabinet_face(ui.painter(),face,c,&scoped.project,&scoped.design,false,self.walnut_texture.as_ref());
-                ui.add_space(8.);
-                ui.vertical(|ui|{
-                    let label=format!("{} · {}",aliases.cabinet(&c.id).unwrap_or("X00"),c.name);
-                    let combo=egui::ComboBox::from_id_salt("workshop.cabinet.chooser").width(ui.available_width().min(520.))
-                        .selected_text(egui::RichText::new(label).font(appearance::bold(ui.ctx(),21.))).show_ui(ui,|ui|{
-                        for s in &packet.cabinet_sheets {
-                            let r=ui.selectable_value(&mut self.workshop_cabinet_id,Some(s.cabinet.id.clone()),format!("{} · {}",aliases.cabinet(&s.cabinet.id).unwrap_or("X00"),s.cabinet.name));
-                            self.remember(format!("plans.cabinet.{}",s.cabinet.id),&r);
+        egui::Frame::new()
+            .fill(appearance::ROW)
+            .stroke(Stroke::new(1., BORDER))
+            .corner_radius(8)
+            .inner_margin(12.)
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let c = *cabinets
+                        .iter()
+                        .find(|c| Some(&c.id) == self.workshop_cabinet_id.as_ref())
+                        .unwrap();
+                    let (rect, response) =
+                        ui.allocate_exact_size(Vec2::new(64., 76.), Sense::hover());
+                    self.remember("plans.elevation", &response);
+                    let scale = (58. / c.width.inches() as f32).min(72. / c.height.inches() as f32);
+                    let face = Rect::from_center_size(
+                        rect.center(),
+                        Vec2::new(
+                            c.width.inches() as f32 * scale,
+                            c.height.inches() as f32 * scale,
+                        ),
+                    );
+                    super::elevation_view::paint_cabinet_face(
+                        ui.painter(),
+                        face,
+                        c,
+                        &scoped.project,
+                        &scoped.design,
+                        false,
+                        self.walnut_texture.as_ref(),
+                    );
+                    ui.add_space(8.);
+                    ui.vertical(|ui| {
+                        let label =
+                            format!("{} · {}", aliases.cabinet(&c.id).unwrap_or("X00"), c.name);
+                        ui.horizontal(|ui| {
+                            let combo = egui::ComboBox::from_id_salt("workshop.cabinet.chooser")
+                                .width((ui.available_width() - 300.).clamp(240., 520.))
+                                .selected_text(
+                                    egui::RichText::new(label)
+                                        .font(appearance::bold(ui.ctx(), 21.)),
+                                )
+                                .show_ui(ui, |ui| {
+                                    for c in &cabinets {
+                                        let r = ui.selectable_value(
+                                            &mut self.workshop_cabinet_id,
+                                            Some(c.id.clone()),
+                                            format!(
+                                                "{} · {}",
+                                                aliases.cabinet(&c.id).unwrap_or("X00"),
+                                                c.name
+                                            ),
+                                        );
+                                        self.remember(format!("plans.cabinet.{}", c.id), &r);
+                                    }
+                                });
+                            self.remember("plans.cabinet.chooser", &combo.response);
+                            ui.horizontal_wrapped(|ui| {
+                                if self.button(
+                                    ui,
+                                    &format!("workshop.assembly.cabinet.{}", c.id),
+                                    "All sides & details",
+                                ) {
+                                    self.open_detail(c.id.clone());
+                                }
+                                if self.button(ui, "plans.edit", "Edit in Design") {
+                                    self.select(c.id.clone());
+                                    self.destination = Destination::Design;
+                                    self.workspace = Workspace::Elevation;
+                                    self.show_details = Some(true);
+                                }
+                            });
+                        });
+                        ui.strong(format!(
+                            "{} wide · {} installed height · {} to face-frame front",
+                            self.dimension(c.width),
+                            self.dimension(c.height),
+                            self.dimension(c.depth)
+                        ));
+                        if let Some(a) = scoped
+                            .design
+                            .assemblies
+                            .iter()
+                            .find(|a| a.cabinet_id == c.id)
+                        {
+                            ui.label(if c.kind == CabinetKind::Upper {
+                                format!(
+                                    "Box height {} · mounting height {} above floor",
+                                    self.dimension(a.carcass_height),
+                                    self.dimension(c.mount_height)
+                                )
+                            } else {
+                                format!(
+                                    "Box height {} + independent kick plate {}",
+                                    self.dimension(a.carcass_height),
+                                    self.dimension(a.elevation)
+                                )
+                            });
                         }
-                    });self.remember("plans.cabinet.chooser",&combo.response);
-                    ui.strong(format!("{} wide · {} installed height · {} to face-frame front",self.dimension(c.width),self.dimension(c.height),self.dimension(c.depth)));
-                    if let Some(a)=current.assembly {
-                        ui.label(if c.kind==CabinetKind::Upper {format!("Box height {} · mounting height {} above floor",self.dimension(a.carcass_height),self.dimension(c.mount_height))}
-                            else {format!("Box height {} + independent kick plate {}",self.dimension(a.carcass_height),self.dimension(a.elevation))});
-                    }
-                    ui.small("Fronts project beyond the depth reference. Views below show calculated finished parts.");
-                    ui.horizontal_wrapped(|ui|{
-                        if self.button(ui,&format!("workshop.assembly.cabinet.{}",c.id),"All sides & details"){self.open_detail(c.id.clone());}
-                        if self.button(ui,"plans.edit","Edit in Design"){self.select(c.id.clone());self.destination=Destination::Design;self.workspace=Workspace::Elevation;self.show_details=Some(true);}
                     });
                 });
             });
-        });
-        let sheet = packet
-            .cabinet_sheets
-            .iter()
-            .find(|s| Some(&s.cabinet.id) == self.workshop_cabinet_id.as_ref())
-            .unwrap();
+        let sheet = BuildPacket::for_cabinet(
+            &scoped.project,
+            &scoped.design,
+            aliases,
+            self.workshop_cabinet_id.as_deref().unwrap(),
+        )
+        .unwrap();
         if self.workshop_section != "Hardware"
             && !sheet
                 .chunks
@@ -340,29 +410,37 @@ impl DesignerApp {
                                 "workshop.viewport".into(),
                                 input_fields::scroll_viewport(ui),
                             );
-                            self.plan_guide(ui, &scoped.project, &scoped.design, sheet);
-                            let checks = ui.collapsing(
-                                format!(
-                                    "Construction & installation checks ({})",
-                                    sheet.local_checks.len()
-                                ),
-                                |ui| {
-                                    for check in &sheet.local_checks {
-                                        ui.label(check);
+                            self.plan_guide(ui, &scoped.project, &scoped.design, &sheet);
+                            if !sheet.local_checks.is_empty() {
+                                let checks = ui.collapsing(
+                                    format!(
+                                        "Construction & installation checks ({})",
+                                        sheet.local_checks.len()
+                                    ),
+                                    |ui| {
+                                        for check in &sheet.local_checks {
+                                            ui.label(check);
+                                        }
+                                    },
+                                );
+                                self.remember_disclosure("plans.checks", &checks);
+                            }
+                            if scoped.design.parts.iter().any(|part| {
+                                part.cabinet_id == sheet.cabinet.id
+                                    && scoped.project.progress.contains_key(&part.id)
+                            }) {
+                                let work = ui.collapsing("Recorded building progress", |ui| {
+                                    for part in &scoped.design.parts {
+                                        if part.cabinet_id == sheet.cabinet.id
+                                            && scoped.project.progress.contains_key(&part.id)
+                                        {
+                                            ui.strong(&part.name);
+                                            self.part_progress_controls(ui, &scoped.project, part);
+                                        }
                                     }
-                                },
-                            );
-                            self.remember("plans.checks", &checks.header_response);
-                            ui.collapsing("Advanced · original recorded physical work", |ui| {
-                                for part in &scoped.design.parts {
-                                    if part.cabinet_id == sheet.cabinet.id
-                                        && whole.project.progress.contains_key(&part.id)
-                                    {
-                                        ui.strong(&part.name);
-                                        self.part_progress_controls(ui, &whole.project, part);
-                                    }
-                                }
-                            });
+                                });
+                                self.remember_disclosure("plans.recorded_work", &work);
+                            }
                         });
                 },
             );
@@ -404,80 +482,66 @@ impl DesignerApp {
         else {
             return;
         };
-        // One representative side per recipe; mirrored sides do not need duplicate sections.
-        let joint_part = chunk
-            .parts
-            .iter()
-            .find(|p| matches!(p.part.role.as_str(), "case-side" | "drawer-side"));
-        let joints: Vec<_> = joint_part
-            .into_iter()
-            .flat_map(|p| {
-                p.part
-                    .machining
-                    .iter()
-                    .filter(|m| m.kind == "rabbet" || m.kind == "groove")
-                    .map(move |m| (p.part, m))
-            })
-            .collect();
-        let wide = ui.available_width() > 1050.;
-        if wide && !joints.is_empty() {
-            ui.columns(2, |cols| {
-                card(&mut cols[0], "How the parts fit together", |ui| {
-                    self.plan_assembly_views(ui, project, chunk)
-                });
-                card(&mut cols[1], "Joint details", |ui| {
-                    self.plan_joints(ui, project, &joints)
-                });
-            });
-        } else {
-            card(ui, "How the parts fit together", |ui| {
-                self.plan_assembly_views(ui, project, chunk)
-            });
-            if !joints.is_empty() {
-                ui.add_space(10.);
-                card(ui, "Joint details", |ui| {
-                    self.plan_joints(ui, project, &joints)
-                });
-            }
+        let groups = chunk.grouped_parts();
+        if !self
+            .guide_part_id
+            .as_ref()
+            .is_some_and(|id| groups.iter().any(|g| &g.part.id == id))
+        {
+            self.guide_part_id = groups
+                .iter()
+                .find(|g| matches!(g.part.role.as_str(), "case-side" | "drawer-side"))
+                .or_else(|| groups.first())
+                .map(|g| g.part.id.clone());
         }
-        ui.add_space(10.);
+        let wide = ui.available_width() > 1150.;
         if wide {
-            let left = (ui.available_width() - 12.) * 0.62;
-            ui.horizontal_top(|ui| {
-                ui.allocate_ui_with_layout(
-                    Vec2::new(left, 0.),
-                    egui::Layout::top_down(egui::Align::Min),
-                    |ui| {
-                        ui.set_width(left);
-                        card(ui, "Parts for this section", |ui| {
-                            self.plan_parts(ui, project, chunk)
-                        });
-                    },
-                );
-                let right = ui.available_width();
-                ui.allocate_ui_with_layout(
-                    Vec2::new(right, 0.),
-                    egui::Layout::top_down(egui::Align::Min),
-                    |ui| {
-                        ui.set_width(right);
-                        card(ui, "Build this section", |ui| {
-                            self.plan_steps(ui, sheet, chunk)
-                        });
-                    },
-                );
+            ui.columns(2, |cols| {
+                card(&mut cols[0], "1  Cut these parts", |ui| {
+                    self.plan_parts(ui, project, chunk)
+                });
+                card(&mut cols[1], "Where it fits", |ui| {
+                    if let Some(item) = groups
+                        .iter()
+                        .find(|g| Some(&g.part.id) == self.guide_part_id.as_ref())
+                    {
+                        ui.strong(format!("{} · {}", item.aliases.join(", "), item.label()));
+                    }
+                    self.plan_assembly_views(ui, project, chunk);
+                });
             });
         } else {
-            card(ui, "Parts for this section", |ui| {
+            card(ui, "1  Cut these parts", |ui| {
                 self.plan_parts(ui, project, chunk)
             });
+        }
+        ui.add_space(10.);
+        let selected = groups
+            .iter()
+            .find(|g| Some(&g.part.id) == self.guide_part_id.as_ref())
+            .unwrap();
+        card(ui, "2  Machine the selected part", |ui| {
+            self.plan_machining(ui, project, selected)
+        });
+        if !wide {
             ui.add_space(10.);
-            card(ui, "Build this section", |ui| {
-                self.plan_steps(ui, sheet, chunk)
+            card(ui, "Where it fits", |ui| {
+                ui.strong(format!(
+                    "{} · {}",
+                    selected.aliases.join(", "),
+                    selected.label()
+                ));
+                self.plan_assembly_views(ui, project, chunk);
             });
         }
+        ui.add_space(10.);
+        let method = ui.collapsing("Assembly method & notes", |ui| {
+            self.plan_steps(ui, sheet, chunk)
+        });
+        self.remember_disclosure("plans.method", &method);
         if chunk.title == "Drawers" || chunk.title == "Doors and fronts" {
             ui.add_space(10.);
-            card(ui, "Individual fronts & openings", |ui| {
+            ui.collapsing("Individual fronts & openings", |ui| {
                 for (index, o) in sheet.openings.iter().enumerate() {
                     ui.strong(format!(
                         "{} · clear opening {} × {} · visible front {} × {}",
@@ -522,6 +586,139 @@ impl DesignerApp {
             }
         });
     }
+    fn plan_machining(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Project,
+        item: &crate::build_packet::GroupedBuildPart<'_>,
+    ) {
+        let part = item.part;
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(format!("{} · {}", item.aliases.join(", "), item.label()));
+            if self.button(ui, "plans.inspect-part", "Inspect all details") {
+                self.open_detail(part.id.clone());
+            }
+        });
+        if part.machining.is_empty() {
+            ui.label("No machining specified. Cut to the sizes above.");
+            return;
+        }
+        if part.width != part.finished_width || part.length != part.finished_length {
+            ui.strong(format!(
+                "Trim to {} × {} before machining. References below use finished edges.",
+                format_measurement(part.finished_width, MeasurementKind::Ordinary),
+                format_measurement(part.finished_length, MeasurementKind::Ordinary)
+            ));
+        }
+        let edge = |axis| match axis {
+            Axis::X => "left end",
+            Axis::Y => "rear edge",
+            Axis::Z => "bottom edge",
+        };
+        ui.small(format!(
+            "Drawn left = {} · drawn bottom = {}. Use the face named for each cut.",
+            edge(part.axes[0]),
+            edge(part.axes[1])
+        ));
+        ui.horizontal_top(|ui| {
+            let picture = ui.available_width().min(250.);
+            ui.allocate_ui_with_layout(
+                Vec2::new(picture, 0.),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_width(picture);
+                    self.plan_drawing(
+                        ui,
+                        crate::build_packet::machining_scene(part),
+                        project,
+                        "plans.machining",
+                        210.,
+                    );
+                },
+            );
+            let width = ui.available_width();
+            ui.allocate_ui_with_layout(
+                Vec2::new(width, 0.),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_width(width);
+                    let operations = ui.scope(|ui| self.plan_operations(ui, part));
+                    self.remember("plans.operations", &operations.response);
+                },
+            );
+        });
+        let joints: Vec<_> = part
+            .machining
+            .iter()
+            .filter(|m| {
+                (part.role == "case-side" && matches!(m.kind.as_str(), "groove" | "rabbet"))
+                    || (part.role == "drawer-side" && m.kind == "groove")
+            })
+            .map(|m| (part, m))
+            .collect();
+        if !joints.is_empty() {
+            ui.add_space(6.);
+            self.plan_joints(ui, project, &joints);
+        }
+    }
+    fn plan_operations(&self, ui: &mut egui::Ui, part: &Part) {
+        let measure = |v| format_measurement(v, MeasurementKind::Ordinary);
+        for (index, m) in part.machining.iter().enumerate() {
+            ui.separator();
+            ui.strong(format!(
+                "{}  {} · {}",
+                index + 1,
+                m.kind.replace('_', " "),
+                m.face.replace('_', " ")
+            ));
+            if matches!(
+                m.kind.as_str(),
+                "pocket_holes" | "pocket_joint" | "template"
+            ) {
+                ui.label(crate::build_packet::format_machining(part, m));
+                if m.kind == "template" {
+                    ui.label(&m.note);
+                }
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!(
+                        "From drawn left {} · from drawn bottom {}",
+                        measure(m.x),
+                        measure(m.y)
+                    ));
+                    if !crate::build_packet::machining_has_face_footprint(m) {
+                        ui.small(
+                            "No face footprint shown; follow the named face / edge and method.",
+                        );
+                    }
+                    ui.strong(format!(
+                        "{} wide × {} long × {} deep",
+                        measure(m.width),
+                        measure(m.length),
+                        measure(m.depth)
+                    ));
+                });
+                if !m.note.is_empty() {
+                    ui.label(&m.note);
+                }
+            }
+        }
+        let notes: Vec<_> = part
+            .machining
+            .iter()
+            .filter(|m| matches!(m.kind.as_str(), "pocket_holes" | "pocket_joint"))
+            .collect();
+        if !notes.is_empty() || !part.notes.is_empty() {
+            ui.collapsing("Joint method & part notes", |ui| {
+                for op in notes {
+                    ui.label(&op.note);
+                }
+                for note in &part.notes {
+                    ui.label(note);
+                }
+            });
+        }
+    }
     fn plan_steps(&self, ui: &mut egui::Ui, sheet: &CabinetBuildSheet<'_>, chunk: &BuildChunk<'_>) {
         if let Some(assembly) = sheet.assembly {
             let stages: &[usize] = match chunk.title {
@@ -557,47 +754,13 @@ impl DesignerApp {
                 },
             ]) {
                 let mut scene = drawing::parts_scene(&parts, view);
-                let labels: Vec<_> = scene
-                    .shapes
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, shape)| match shape {
-                        Shape::Rect {
-                            x,
-                            y,
-                            w,
-                            h,
-                            id: Some(id),
-                            ..
-                        } if *w > 24.
-                            && *h > 8.
-                            && !scene.shapes[index + 1..].iter().any(|later| match later {
-                                Shape::Rect {
-                                    x: lx,
-                                    y: ly,
-                                    w: lw,
-                                    h: lh,
-                                    ..
-                                } => {
-                                    x + 2. >= *lx
-                                        && x + 2. <= lx + lw
-                                        && y + h / 2. >= *ly
-                                        && y + h / 2. <= ly + lh
-                                }
-                                _ => false,
-                            }) =>
-                        {
-                            chunk
-                                .parts
-                                .iter()
-                                .find(|item| item.part.id == *id)
-                                .map(|item| (*x + 2., *y + *h / 2., item.alias.clone()))
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                for (x, y, label) in labels {
-                    scene.text(x, y, label, 3.2);
+                let selected_ids: Vec<_> = chunk.grouped_parts().into_iter()
+                    .find(|g| Some(&g.part.id) == self.guide_part_id.as_ref())
+                    .map(|g| g.sources.into_iter().map(|p| p.id.as_str()).collect()).unwrap_or_default();
+                let highlights: Vec<_> = scene.shapes.iter().filter(|shape| matches!(shape, Shape::Rect { id: Some(id), .. } if selected_ids.contains(&id.as_str()))).cloned().collect();
+                for mut selected in highlights {
+                    if let Shape::Rect { fill, .. } = &mut selected { *fill = "#9abb91".into(); }
+                    scene.shapes.push(selected);
                 }
                 self.plan_drawing(
                     col,
@@ -609,7 +772,7 @@ impl DesignerApp {
             }
         });
         ui.small(
-            "Finished assembly envelope · opaque views. Part keys below identify every member.",
+            "Green = selected pieces. Outlines show the other parts. Dimensions = finished assembly.",
         );
     }
     fn plan_joints(
@@ -655,19 +818,19 @@ impl DesignerApp {
                 format_measurement(offset, MeasurementKind::Ordinary)
             ));
             ui.small(format!(
-                "{} stock · {}",
-                self.dimension(part.thickness),
-                m.note
+                "{} stock · section through the cut",
+                self.dimension(part.thickness)
             ));
             ui.add_space(10.);
         }
     }
     fn plan_parts(&mut self, ui: &mut egui::Ui, project: &Project, chunk: &BuildChunk<'_>) {
-        let width = (ui.available_width() - 50.).max(300.);
+        ui.small("Select a row to see its machining and position in the assembly.");
+        let width = (ui.available_width() - 76.).max(300.);
         egui::Grid::new(("plans.parts", chunk.title))
             .num_columns(4)
             .striped(true)
-            .spacing([12., 10.])
+            .spacing([10., 7.])
             .show(ui, |ui| {
                 for label in ["PART / KEY", "QTY", "CUT SIZE · W × L", "MATERIAL"] {
                     ui.strong(label);
@@ -676,11 +839,14 @@ impl DesignerApp {
                 for item in chunk.grouped_parts() {
                     let p = item.part;
                     ui.vertical(|ui| {
-                        ui.set_width(width * 0.33);
-                        let r = ui.link(&p.name);
-                        self.remember(format!("part.{}", p.id), &r);
+                        ui.set_width(width * 0.36);
+                        let r = ui.selectable_label(
+                            self.guide_part_id.as_deref() == Some(&p.id),
+                            item.label(),
+                        );
+                        self.remember(format!("plans.part-select.{}", p.id), &r);
                         if r.clicked() {
-                            self.open_detail(p.id.clone());
+                            self.guide_part_id = Some(p.id.clone());
                         }
                         ui.small(item.aliases.join(", "));
                         if !p.ready {
@@ -689,7 +855,7 @@ impl DesignerApp {
                     });
                     ui.strong(item.aliases.len().to_string());
                     ui.vertical(|ui| {
-                        ui.set_width(width * 0.31);
+                        ui.set_width(width * 0.30);
                         ui.strong(format!(
                             "{} × {}",
                             format_measurement(p.width, MeasurementKind::Ordinary),
@@ -705,12 +871,12 @@ impl DesignerApp {
                         }
                     });
                     ui.vertical(|ui| {
-                        ui.set_width(width * 0.28);
-                        ui.label(
-                            project
-                                .material(&p.material_id)
-                                .map_or(p.material_id.as_str(), |m| m.name.as_str()),
-                        );
+                        ui.set_width(width * 0.30);
+                        let material = project
+                            .material(&p.material_id)
+                            .map_or(p.material_id.as_str(), |m| m.name.as_str());
+                        ui.add(egui::Label::new(material).truncate())
+                            .on_hover_text(material);
                         ui.small(format!("{} stock", self.dimension(p.thickness)));
                         if p.finished_thickness.is_some() {
                             ui.small(format!(
@@ -787,6 +953,9 @@ impl DesignerApp {
         let (rect, response) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
         self.remember(key, &response);
+        if !ui.is_rect_visible(rect) {
+            return;
+        }
         let scale = ((rect.width() - 12.) / scene.width as f32)
             .min((rect.height() - 12.) / scene.height as f32);
         let origin =
@@ -806,8 +975,29 @@ impl DesignerApp {
                 } => {
                     let r =
                         Rect::from_min_size(point(*x, *y), Vec2::new(*w as f32, *h as f32) * scale);
-                    painter.rect_filled(r, 0., color(fill));
-                    painter.rect_stroke(r, 0., Stroke::new(1.5, INK), egui::StrokeKind::Inside);
+                    let ghost = key.starts_with("plans.assembly.") && fill != "#9abb91";
+                    if !ghost {
+                        painter.rect_filled(r, 0., color(fill));
+                    }
+                    let stroke_width = 1.5_f32
+                        .min(r.width().abs() / 3.)
+                        .min(r.height().abs() / 3.)
+                        .max(0.25);
+                    painter.rect_stroke(
+                        r,
+                        0.,
+                        Stroke::new(
+                            stroke_width,
+                            if ghost {
+                                BORDER
+                            } else if fill == "#9abb91" {
+                                GREEN
+                            } else {
+                                INK
+                            },
+                        ),
+                        egui::StrokeKind::Inside,
+                    );
                     ui.interact(r, egui::Id::new((key, index)), Sense::hover())
                         .on_hover_text(label);
                 }

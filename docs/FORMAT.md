@@ -4,8 +4,8 @@
 
 SawDraft uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 11.
-- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 8.
+- A whole-house document has format "cabinet-designer" and format_version 18.
+- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 9.
 
 SawDraft was previously named Cabinet Designer. The existing format identifiers,
 `.cabinet.json` files and unsaved-project recovery location are retained for
@@ -91,9 +91,9 @@ Changing dimensions/profiles after physical work has started shows which cut/ass
 
 ## Save and compatibility policy
 
-Save/Ctrl+S deliberately writes the editable project. Save As writes an alternative file. Atomic replacement and five previous-save backup copies protect the last saved state. A separate recovery file records unsaved work. Recovery detection compares parsed project contents, including physical history, ignoring only the root project edit revision; a revision number alone cannot suppress differing work. Session observes the exact checkpoint, so successful save/discard can retire it while changed or unrelated data is preserved. Restore loads the exact snapshot as unsaved work, without design-edit preparation or a schema change.
+Save/Ctrl+S deliberately writes the editable project. Save As writes an alternative file. Atomic replacement and five previous-save backup copies protect the last saved state. Byte-identical saves do not rotate this history. Save follows existing file symlinks and preserves the link; the Session then uses the physical target path. The primary-file replacement is atomic; rotating multiple older backup files is not a single atomic transaction. A separate recovery file records unsaved work. Recovery detection compares parsed project contents, including physical history, ignoring only the root project edit revision; a revision number alone cannot suppress differing work. Session observes the exact checkpoint, so successful save/discard can retire it while changed or unrelated data is preserved. Restore loads the exact snapshot as unsaved work, without design-edit preparation or a schema change.
 
-Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 11. Unknown newer versions are rejected.
+Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 18. Unknown newer versions are rejected.
 
 Keep native project files in addition to shop reports. Reports carry source project/revision identifiers so old printed cutting plans remain identifiable.
 
@@ -101,7 +101,7 @@ Keep native project files in addition to shop reports. Reports carry source proj
 
 Runs persist appliance_openings (range, dishwasher, ice_machine, refrigerator, other), built_ins and optional platform_spans. Openings reserve clear width/depth/height at an offset, row and mount_height, with optional body dimensions, model/source and supplied clearances. Service and door_swing zones are opening-local boxes; enclosure panels use actual material thickness outside the clear opening and have independent verification/source fields. Appliances themselves produce no purchased parts.
 
-A cabinet may carry an above_appliance FridgeLink to a refrigerator on the same run. Auto height uses the clear opening top and a chosen top reference/ceiling allowance, independent of countertop references. Width/depth and dimension/position locks remain explicit.
+A cabinet may carry an above_appliance FridgeLink to a refrigerator or upright freezer on the same run. The historical FridgeLink name and serialized fields are retained; this eligibility extension does not change the schema. Plain reserved spaces and other appliance kinds are ineligible. Older builds may reject a newly saved freezer link under their former reference validation; use an updated build to reopen it. Auto height uses the clear opening top and a chosen top reference/ceiling allowance, independent of countertop references. Width/depth and dimension/position locks remain explicit.
 
 Built-in groups contain columns of stable cabinet module IDs, overall dimensions and base/trim/ceiling/side allowances. Modules remain ordinary cabinets with their own parts and editable fronts, including kind open for open shelving. Construction remains provisional until a supported site-specific source is supplied.
 
@@ -152,7 +152,7 @@ The three everyday GUI destinations are Design, Plans and Shopping. Their select
 Project v4 and cabinet v3 schemas are frozen alongside earlier versions. Input is checked against its declared version before migration. Older accepted dimensions, external-top thicknesses, IDs, physical progress and supply records are retained. Newly absent front infill is wood; sinks are rectangular with one faucet. Legacy kitchen faucet illustrations are initialized to tall-neck once. Appearance-only defaults are omitted in canonical JSON and excluded from fabrication/operating-evidence fingerprints.
 
 - `Front.infill` is `wood` or `glass` for doors. A glass front has no wood center panel. Its provisional wood-frame allowance and supplier-sized glass requirement are separate. Derived `HardwareKind::GlassInsert` catalog IDs bind the front, current leaf geometry and frame profile/thickness. Resize or frame changes create a new unresolved product identity; previously checked inserts are not automatically interchangeable. Supplier cut size, thickness, retention and pricing must be confirmed. Revisions and product identities remain meaningful.
-- A small upper with `square_top_doors: true` belongs to a two-box upper stack, order 1 above order 0. The actual door leaf dimensions follow frame width, overlay and paired-door gap. Its exterior height is derived, and the lower box absorbs the rest of the upper envelope. Both boxes share width, depth, horizontal position and row. Use the shared stack-width operation to intentionally change both; implicit changes respect partner locks. Loading validates these invariants without repositioning the saved boxes. Standalone export/duplication detaches the policy and preserves accepted dimensions.
+- A small upper with `square_top_doors: true` belongs to a two-box upper stack, order 1 above order 0. The actual door leaf dimensions follow frame width, overlay and paired-door gap. Its exterior height uses the v13 local/room/project top-box height when configured; otherwise actual square leaf geometry supplies the legacy default. The lower box absorbs the rest of the upper envelope. Both boxes share width, depth, horizontal position and row. Use the shared stack-width operation to intentionally change both; implicit changes respect partner locks. Loading validates these invariants without repositioning the saved boxes. Standalone export/duplication detaches the policy and preserves accepted dimensions.
 - `Run.external_top_thickness` remains the single top-thickness input. New runs use one inch, with `countertop_color` RGB `[155,158,158]` and `countertop_visible: true`. Old thicknesses remain unchanged. Appearance rests on actual cabinet tops and bridges adjacent undercounter appliances; it does not fabricate countertop material. Editing thickness preserves accepted cabinet heights; newly added bases use the run's existing surface-height reference minus that thickness.
 - `Sink.shape` is `rectangular` or `round`; a round sink has equal width/depth (diameter). Existing bowl, minimum-cabinet, support and plumbing inputs still control construction checks. `faucet_count` accepts 1 or 2; `faucet_style` is `gooseneck` or `compact`. The GUI initializes new kitchen sinks to gooseneck and other rooms to compact. Faucet symbols do not create drilling or plumbing dimensions. AI-authored kitchen sinks should explicitly specify `gooseneck`.
 - One/two drawer layouts reuse ordinary Drawer fronts and exact automatic front-height sharing. A trash pullout is one tall front with a separately specified six-inch tray-side height by default. Container fit, load rating and anti-racking attachment require confirmation; no purchased commercial waste kit is added implicitly.
@@ -247,3 +247,228 @@ front-attachment hardware. `SlideRules.mount` defaults to `undermount`;
 `Part.finished_thickness` is optional and must be positive and no greater than
 raw `thickness` in saved physical-work snapshots. An absent value retains the
 legacy physical fingerprint; a present value participates in physical identity.
+
+
+## Wall-opening ownership (project v12; cabinet format remains v8)
+
+Doors, windows and pass-throughs remain room-coordinate `Room.obstacles`. Optional
+`wall_face: {"run_id": "…", "row": 0}` records which wall/island face owns
+and edits the opening, including its plane-only reservation. New elevation-created openings always receive that owner.
+Only wall-opening kinds support ownership, the referenced run must belong to the
+same room, and row 1 requires an island. Stable obstacle IDs and measured room
+coordinates, depth, sill and clearance retain their existing meanings.
+
+`placement::raw_obstacle_in_run` is the owner-aware body projection shared by
+screen/printed elevations, selection and the editor. Direct edit/move operations
+reject the wrong owner before mutation. `placement::obstacle_affects_face` supplies
+one reservation-scope rule to layout/gaps, fabrication, opening-clearance, reorder
+and crown checks: an assigned opening with exactly zero depth in its OWNER's local
+coordinates and zero clearance reserves only its owning face. This avoids invisible
+window reserves on a new co-located elevation and works at every quarter turn
+(a rotated plane can have positive world depth and zero world width). Unassigned
+obstacles, measured positive depth and explicit clearance retain room-spatial
+intersection behavior. A foreign measured volume is drawn as a named, noneditable
+Room clearance reserve; its opening can be edited on its owning wall. Other
+room-spatial rules, including cross-run cabinet collisions, are unchanged.
+Ownership does not move an opening when wall room placement is edited.
+
+Project v11 is frozen as `schema/project-v11.schema.json`; original v1–v11 input
+is validated before migration. Missing ownership remains `None` and is omitted on
+serialization. Loading changes no ownership, coordinates or legacy source basis.
+Before adding a wall/island, the GUI attributes an unowned opening only if exactly
+one existing face in the active room contains its complete measured body. Other
+rooms and ambiguous openings remain unchanged. The editor's explicit Keep on this
+wall only action attributes an unowned opening without moving its geometry; a
+subsequent measured edit also records the selected face. Assignment participates
+in ordinary revision/Undo/source-basis tracking.
+
+Scoped project exports omit owned openings whose owner run is outside the scope;
+clearing ownership would falsely display the opening on an unrelated wall. Unowned
+legacy obstacles remain spatial room records. Retained operating-clearance checks
+lose references/verification for omitted openings, matching deletion semantics.
+Full-project physical checks and original measurements remain unchanged.
+
+
+## Shared small-top heights and refrigerator spacing (project v13 / cabinet v9)
+
+Optional exact `top_box_height` on Project, Room and Cabinet resolves cabinet →
+room → project → square-door calculation. The persisted `square_top_doors` name is
+retained as the managed small-top membership marker for compatibility; a configured
+height intentionally permits rectangular wood/glass doors. It does not identify
+ordinary equal-split upper stacks, which remain unaffected. The resolver is shared
+by stack creation, synchronization, persisted validation and fabrication checks.
+Managed stacks stay out of the generic proportional upper resizer, so preparation
+cannot overwrite their chosen top height. Existing top `height_locked` represents
+the derived-top policy; lower-height/position/width/depth locks remain constraints.
+
+`upper_layout::set_top_box_height` produces one candidate. Cabinet scope changes a
+local override; Room scope updates that room default and clears local top overrides
+there; Project scope updates the project default and clears room/local exceptions
+throughout the project. These explicit Apply operations therefore align existing
+and future managed tops. Editing defaults through Room settings affects inheriting
+boxes; blank removes that level. A local reset resumes room/project/fallback sizing.
+All dimensions are positive and must leave room for the chosen Shaker frame and
+normal lower box. Same-column width/depth/position, crown allowance and ceiling
+remain coherent. Session previews own acceptance, work review and Undo.
+
+`FridgeLink.gap_above_opening` is a nonnegative exact length, omitted at zero. It is
+ADDITIONAL to the clear opening, whose dimensions already include any recorded
+manufacturer body/clearance requirements. Do not add `opening.clearance_top` again.
+The shared linked-upper geometry is:
+
+- mount = opening.mount_height + opening.height + gap_above_opening;
+- top = top_height.unwrap_or(effective ceiling) − ceiling_allowance − crown height;
+- automatic box height = top − mount; manual height keeps the accepted/entered box height.
+
+`top_height` still means top alignment elevation, not box height. The everyday
+inspector exposes extra gap and box height; editing box height selects manual mode.
+Restoring automatic mode sizes the box under the top reference. Invalid gaps,
+insufficient space, position locks or manual boxes above that reference reject the
+whole candidate. Standalone export snapshots actual accepted dimensions and clears
+external stack, height-inheritance and refrigerator policies.
+
+Project v12 and cabinet v8 are frozen before these additions. Missing top defaults/
+overrides, omitted zero gap and omitted legacy room-position participation keep
+old geometry and canonical source basis unchanged on load. No new joinery or
+manufacturer clearance rule is introduced.
+
+## Independent elevations (project v14)
+
+Every run is an independent wall/island elevation. Room grouping combines reports;
+it does not establish shared physical placement. `placement::same_elevation` matches
+run identity only, retaining interactions between opposing faces of the same island.
+Installed envelopes, trim and operating reserves use local run ends, effective ceiling
+and their own assigned records. Different runs never collide or consume each other's
+available space. No room-positioning mode, repair button or insertion rebase exists.
+
+Project v13 is frozen. Loading validates the original version first, consumes the
+retired `Run.room_positioned` field, and returns the current version; v14 and later saves omit/reject that field.
+This deliberately replaces both true and false/absent placement behavior in older
+projects. Cabinet v9's portable contract is unchanged. Existing run x/y/rotation and
+all obstacle coordinates are retained to transform older opening measurements, not
+to infer relationships between walls. The old plan API is labeled Legacy coordinate
+schematic and does not claim measured installation placement.
+
+`Obstacle.wall_face` can now assign any site-record kind (including plumbing), with
+same-room run and valid face references. Explicit ownership constrains only that
+run; actual depth/clearance can still affect the other face of the same island.
+A pure geometry-only projector supplies candidate attribution and explicit assignment;
+there is no ownership/projection recursion. An unassigned record is inferred only
+when exactly one run/face fits. Zero/multiple candidates remain unchanged, get a
+provisional ownership issue and remain visible in Room settings for explicit
+assignment. Assignment preserves x/y/z/width/depth/height/clearance exactly. New-run
+creation pins all uniquely attributable older site records before adding another
+potential candidate. Ambiguous records are never assigned arbitrarily.
+
+The authorized breaking change may change old source/requirement fingerprints,
+especially for explicitly serialized false flags. Preserve original physical-progress,
+build-history and handoff evidence without rewriting old fingerprints as current.
+Use normal freshness comparisons and recorded part dimensions to explain changes.
+All Add routes still validate the complete candidate before closing/selecting it;
+local failures keep entered measurements and visible Add/Cancel feedback.
+
+## Miscellaneous room elements (project v15)
+
+Project v14 is frozen in `schema/project-v14.schema.json`. Version 15 adds
+`television`, `fireplace` and `custom_element` to the historical `ApplianceKind`
+enum and stores them in the wall/island `appliance_openings` collection. Their
+explicit type survives renaming. They use the same exact width/height/depth,
+horizontal offset, bottom above floor, stable identity, occupied envelope and
+checked placement lifecycle as other openings. These are visual planning elements,
+not cabinets. They create no automatic parts, hardware or purchase quantity, do not
+bridge countertops, cannot own linked refrigerator uppers and do not acquire
+appliance-model verification warnings. Fireplace artwork does not establish heat,
+venting or combustible clearances; include applicable requirements in the reserved
+envelope. Explicit existing zones remain normal placement reservations.
+
+Older projects validate against their original schema before migrating to the current version.
+No element is inferred from a saved name, no existing front is resized and no wall
+length changes on load. Standalone cabinet v9 stays unchanged because room elements
+are outside its serialized data. Older application builds reject v15 documents;
+keep original saved copies when moving between versions.
+
+New sink presets set the top false front's **visible front height** to six inches;
+this does not mean a six-inch clear opening. Existing saved heights (including
+automatic/null) remain unchanged. New walls copy their owning room width once and
+continue to inherit the room ceiling unless overridden. The room width/depth
+shortcuts copy a measurement into a selected wall; walls remain independent.
+
+## Mirrors (project v16)
+
+Project v15 is frozen in `schema/project-v15.schema.json`. Version 16 adds `mirror`
+to the historical opening kind enum and existing Misc category. A mirror uses an
+editable rectangular width/height/depth, left offset and bottom above floor; the
+initial example is 24×36×1 inches with its bottom at 40 inches. Its overall envelope
+reserves space. Shared mirror edge/glass/reflection artwork is illustrative and
+retains the same size/position when renamed or reopened. The element creates no
+frame, glass-cut, mounting, cabinet, hardware or purchase requirements. It remains
+outside appliance-only checks, countertop spans and linked-upper eligibility.
+Existing v15 files migrate without changing their dimensions/IDs or adding objects.
+Standalone cabinet v9 remains unchanged. Older builds reject v16 files.
+
+## Full-height drawer and door units (project v17)
+
+Project v16 is frozen. Optional `BuiltInGroup.full_height` stores only the shared
+initial drawer-front height (`drawer_front_height`). Exactly one column contains
+a drawers-only floor Base followed by one or more ordinary Upper boxes. Counts
+come from actual fronts/modules, and individual `Front.height` values remain the
+visible-height truth. Every upper has exactly one Door or DoorPair front. Competing
+bookcase, appliance or small-top links and shelves inside the drawer bank are rejected.
+Absence of this marker preserves all older generic built-ins without reinterpretation.
+
+The drawer-box carcass height is the sum of its visible front heights, plus
+`frame_width × (drawer_count + 1)`, minus `2 × overlay × drawer_count`. Installed
+height adds the group's one kick plate. Geometry-only preparation resolves that
+managed lower height before ordinary built-in resizing divides the remainder among
+upper boxes. Ceiling, explicit overall height, fitting space, trim and crown retain
+existing group semantics. Each physical upper has independent side/top/bottom/frame
+parts; no one-piece Tall carcass or bookcase rules are substituted.
+
+Changing counts preserves surviving IDs and ordinary front/shelf settings. New
+drawers use the stored default; changing the shared front height explicitly resets
+individual values. Door-count changes share space among unlocked boxes; ordinary
+ceiling/height changes preserve existing proportions and locks. Standard conservative
+hinge counts follow managed box heights; explicit higher counts remain preserved.
+Moving/duplicating/deleting any member acts on the entire assembly. Copies receive
+new group/box/section/front/shelf identities and their own kick plate, without
+transferring installation approval. Existing Session progress review protects started
+parts from silent removal or resizing.
+
+The group remains provisional until its stack installation is checked with a source.
+This feature supplies measurable boxes, not a new verified fastening method. Whole
+projects preserve the complete unit; standalone cabinet v9 exports one physical box
+with a detachment note. Partial report scopes drop assembly intent without resizing
+their retained physical parts. Older application builds reject project v17 files.
+
+## Laundry appliances (project v18)
+
+Project v17 is frozen in `schema/project-v17.schema.json`. Version 18 adds `washer`
+and `dryer` to the existing opening kind enum. The editable starting examples are
+27 inches wide × 39 high × 30 deep, at floor level. Those are planning placeholders,
+not product/clearance specifications. Existing body/model/source/verification and
+service-zone fields apply unchanged, including required plumbing or vent reserves
+entered from the selected product's instructions. Shared native/print art identifies
+the two kinds. Neither gets linked refrigerator-upper eligibility, inferred cabinets,
+parts or countertop bridging. Older files migrate without changing dimensions or
+identities; standalone cabinet v9 is unchanged. Older builds reject project v18.
+
+## Matching island rows and preview work
+
+New `Run::new(Island)` uses zero fitting allowance; walls retain their half-inch
+starting allowance. Old saved values are retained. Explicit Copy/Align back actions
+map body offsets as `back.offset = length - front.offset - width`, so front/back
+physical positions agree. Copy renews physical IDs and independent kick plates,
+swaps left/right side treatments/scribes and clears copied installation approval.
+The action explicitly clears a legacy wall-fitting allowance, with a visible UI note;
+unequal end fillers and unsupported group/support links block rather than being
+erased. Align requires matching cabinet width/count sets and never resizes cases.
+
+Ordinary Session previews still prepare, calculate geometry/readiness, compute
+physical-work impacts and validate accepted changes. They no longer optimize cuts
+or estimate whole-project purchases. Explicit `preview_purchase_comparison` retains
+that optional comparison; Shopping/Plans keep their existing report calculations.
+Transient insertion caches are keyed by Session identity/revision, exact input and
+surrounding design; multi-box drafts also key every placement/configuration input.
+They store a prepared Design and validation result. Acceptance retains ordinary
+Session validation; changing inputs, source revision or reopened Session invalidates
+the cache. These caches never persist to project JSON.

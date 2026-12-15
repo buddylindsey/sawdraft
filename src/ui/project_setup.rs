@@ -7,113 +7,207 @@ impl DesignerApp {
         }
         let mut open = true;
         egui::Window::new("Materials & hardware").id(egui::Id::new("project_setup"))
-            .open(&mut open).default_width(700.).max_width(ctx.content_rect().width()-48.)
+            .open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO).default_width(900.).max_width(ctx.content_rect().width()-48.)
             .show(ctx, |ui| {
-                ui.style_mut().spacing.item_spacing=Vec2::new(10.,7.);
-                ui.style_mut().text_styles.insert(egui::TextStyle::Body,egui::FontId::proportional(14.));
-                ui.style_mut().text_styles.insert(egui::TextStyle::Button,appearance::bold(ctx,14.));
+                ui.style_mut().spacing.item_spacing = Vec2::new(10., 8.);
+                ui.style_mut().text_styles.insert(egui::TextStyle::Body, egui::FontId::proportional(14.));
+                ui.style_mut().text_styles.insert(egui::TextStyle::Button, appearance::bold(ctx, 14.));
+                ui.label("Project-wide choices. Individual cabinets can keep their own overrides.");
                 ui.horizontal_wrapped(|ui| {
-                    for (i,label) in ["Materials", "Hardware", "Construction", "Saw & stock"].iter().enumerate() {
-                        let r=ui.selectable_value(&mut self.project_setup_tab,i,*label);
-                        self.remember(format!("setup.tab.{i}"),&r);
+                    for (i, label) in ["Materials", "Hardware", "Construction", "Saw & stock"].iter().enumerate() {
+                        let r = ui.selectable_value(&mut self.project_setup_tab, i, *label);
+                        self.remember(format!("setup.tab.{i}"), &r);
                     }
                 });
                 ui.separator();
-                egui::ScrollArea::vertical().id_salt(("project_setup",self.project_setup_tab))
-                    .max_height((ctx.content_rect().height()-225.).max(230.)).show(ui,|ui| {
-                    self.widget_rects.insert("setup.viewport".into(),input_fields::scroll_viewport(ui));
-                    match self.project_setup_tab {
-                        0=>{
-                            ui.label("These are the materials used for parts and your shopping list.");
-                            ui.small("The walnut elevation is a visual preview. It does not select a wood species or change these materials.");
-                            self.project_materials(ui,project);
-                        },
-                        1=>{
-                            self.project_hardware_defaults(ui,project);
-                            self.project_hardware_products(ui,project);
-                        },
-                        2=>{
-                            ui.label("Shared construction methods apply to cabinets using that method. Cabinet-specific overrides stay separate.");
-                            self.project_material_assignments(ui,project);
-                            self.project_construction_defaults(ui,project);
-                        },
-                        _=>{
-                            self.project_cutting_defaults(ui,project);
-                            self.project_stock(ui,project);
+                ui.horizontal_wrapped(|ui| {
+                    let (value, options): (&mut bool, [(&str, &str, bool); 2]) = match self.project_setup_tab {
+                        0 => (&mut self.catalog.material_details, [("settings.material.choices", "Choose materials", false), ("project.materials", "Edit material details", true)]),
+                        1 => (&mut self.catalog.hardware_products, [("settings.hardware.choices", "Choose hardware", false), ("project.hardware", "Product catalog", true)]),
+                        3 => (&mut self.catalog.stock_offers, [("settings.saw", "Saw settings", false), ("project.stocks", "Stock & offcuts", true)]),
+                        _ => return,
+                    };
+                    let mut activated = vec![];
+                    for (key, label, selected) in options {
+                        let r = ui.selectable_value(value, selected, label);
+                        activated.push((key, r));
+                    }
+                    for (key, r) in activated { if self.project_setup_tab == 1 && r.clicked() { self.hardware_focus = None; } self.remember(key, &r); }
+                });
+                let page = (self.project_setup_tab, self.catalog.material_details, self.catalog.hardware_products, self.catalog.stock_offers, self.hardware_focus.clone());
+                egui::ScrollArea::vertical().id_salt(("project_setup", page))
+                    .max_height((ctx.content_rect().height()-260.).clamp(230., 560.)).auto_shrink([false, false]).show(ui, |ui| {
+                        self.widget_rects.insert("setup.viewport".into(), input_fields::scroll_viewport(ui));
+                        match self.project_setup_tab {
+                            0 => {
+                                if self.catalog.material_details { self.project_materials(ui, project); }
+                                else {
+                                    ui.heading("Choose wood for each part");
+                                    ui.small("The walnut elevation is a visual preview; these selections determine the real materials and shopping list.");
+                                    self.project_material_assignments(ui, project);
+                                }
+                            },
+                            1 => {
+                                if self.hardware_focus.is_some() {
+                                    ui.heading("Shelf-support product & drilling");
+                                    ui.label("Changes apply wherever this product is selected.");
+                                    if self.button(ui, "hardware.show_all", "All hardware products") { self.hardware_focus = None; self.catalog.hardware_products = true; }
+                                    self.project_hardware_products(ui, project);
+                                } else if self.catalog.hardware_products { self.project_hardware_products(ui, project); }
+                                else { self.project_hardware_defaults(ui, project); }
+                            },
+                            2 => {
+                                ui.small("Shared build settings apply to cabinets using the selected construction method.");
+                                self.project_construction_defaults(ui, project);
+                            },
+                            _ => {
+                                if self.catalog.stock_offers { self.project_stock(ui, project); }
+                                else { self.project_cutting_defaults(ui, project); }
+                            },
                         }
-                    }
-                });
+                    });
                 ui.separator();
-                if self.button(ui,"setup.close","Done") { self.project_setup_open=false; }
+                ui.horizontal(|ui| {
+                    ui.small("Changes apply as you edit. Undo is available after closing.");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let r = ui.add(egui::Button::new(egui::RichText::new("Done").color(Color32::WHITE)).fill(appearance::GREEN));
+                        self.remember("setup.close", &r);
+                        if r.clicked() { self.project_setup_open = false; }
+                    });
+                });
             });
         if !open {
             self.project_setup_open = false;
         }
+        if !self.project_setup_open {
+            self.hardware_focus = None;
+        }
+    }
+    pub(super) fn settings_profile_choice(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Project,
+    ) -> Option<String> {
+        let mut selected = self
+            .catalog
+            .profile_selected
+            .clone()
+            .filter(|id| project.profiles.iter().any(|p| &p.id == id))
+            .or_else(|| project.profiles.first().map(|p| p.id.clone()));
+        if project.profiles.len() > 1 {
+            let r = egui::ComboBox::from_id_salt("settings.profile")
+                .width((ui.available_width() - 12.).min(620.))
+                .truncate()
+                .selected_text(
+                    selected
+                        .as_ref()
+                        .and_then(|id| project.profiles.iter().find(|p| &p.id == id))
+                        .map_or("Choose a build method", |p| p.name.as_str()),
+                )
+                .show_ui(ui, |ui| {
+                    self.widget_rects.insert(
+                        "settings.profile.options".into(),
+                        input_fields::scroll_viewport(ui),
+                    );
+                    for p in &project.profiles {
+                        let r = ui.selectable_value(&mut selected, Some(p.id.clone()), &p.name);
+                        self.remember(format!("settings.profile.{}", p.id), &r);
+                    }
+                });
+            self.remember("settings.profile", &r.response);
+        } else if let Some(p) = project.profiles.first() {
+            ui.small(&p.name);
+        }
+        self.catalog.profile_selected = selected.clone();
+        selected
     }
     fn project_material_assignments(&mut self, ui: &mut egui::Ui, project: &mut Project) {
-        for profile in &mut project.profiles {
-            egui::CollapsingHeader::new(&profile.name)
-                .id_salt(("setup.profile", &profile.id))
-                .default_open(true)
+        let selected = self.settings_profile_choice(ui, project);
+        for profile in project
+            .profiles
+            .iter_mut()
+            .filter(|p| selected.as_ref() == Some(&p.id))
+        {
+            egui::Frame::new()
+                .fill(appearance::ROW)
+                .inner_margin(14.)
+                .corner_radius(6)
                 .show(ui, |ui| {
-                    for (key, label, value) in [
-                        ("case", "Cabinet boxes", &mut profile.case_material),
-                        ("back", "Backs", &mut profile.back_material),
-                        (
-                            "frame",
-                            "Face frames & Shaker frames",
-                            &mut profile.frame_material,
-                        ),
-                        ("drawer", "Drawer boxes", &mut profile.drawer_material),
-                        (
-                            "drawer_bottom",
-                            "Drawer bottoms",
-                            &mut profile.drawer_bottom_material,
-                        ),
-                        (
-                            "drawer_panel",
-                            "Drawer front panels",
-                            &mut profile.drawer_panel_material,
-                        ),
-                        (
-                            "door_panel",
-                            "Door panels",
-                            &mut profile.door_panel_material,
-                        ),
-                    ] {
-                        ui.label(label);
-                        let r = egui::ComboBox::from_id_salt((&profile.id, key))
-                            .width(ui.available_width() - 12.)
-                            .selected_text(
-                                project
-                                    .materials
-                                    .iter()
-                                    .find(|m| m.id == *value)
-                                    .map(|m| m.name.as_str())
-                                    .unwrap_or("Choose material"),
-                            )
-                            .show_ui(ui, |ui| {
-                                for material in &project.materials {
-                                    let r = ui.selectable_value(
-                                        value,
-                                        material.id.clone(),
-                                        format!(
-                                            "{} · {} thick",
-                                            material.name,
-                                            self.dimension(material.thickness)
-                                        ),
-                                    );
-                                    self.remember(
-                                        format!(
-                                            "setup.profile.{}.{key}.{}",
-                                            profile.id, material.id
-                                        ),
-                                        &r,
-                                    );
-                                }
-                            });
-                        self.remember(format!("setup.profile.{}.{key}", profile.id), &r.response);
-                    }
+                    let picker_width = (ui.available_width() - 190.).clamp(180., 620.);
+                    egui::Grid::new(("material.assignments", &profile.id))
+                        .num_columns(2)
+                        .striped(true)
+                        .min_row_height(40.)
+                        .spacing(Vec2::new(18., 8.))
+                        .show(ui, |ui| {
+                            for (key, label, value) in [
+                                ("case", "Cabinet boxes", &mut profile.case_material),
+                                ("back", "Backs", &mut profile.back_material),
+                                (
+                                    "frame",
+                                    "Face frames & Shaker frames",
+                                    &mut profile.frame_material,
+                                ),
+                                ("drawer", "Drawer boxes", &mut profile.drawer_material),
+                                (
+                                    "drawer_bottom",
+                                    "Drawer bottoms",
+                                    &mut profile.drawer_bottom_material,
+                                ),
+                                (
+                                    "drawer_panel",
+                                    "Drawer front panels",
+                                    &mut profile.drawer_panel_material,
+                                ),
+                                (
+                                    "door_panel",
+                                    "Door panels",
+                                    &mut profile.door_panel_material,
+                                ),
+                            ] {
+                                ui.label(label);
+                                let r = egui::ComboBox::from_id_salt((&profile.id, key))
+                                    .width(picker_width)
+                                    .truncate()
+                                    .selected_text(
+                                        project
+                                            .materials
+                                            .iter()
+                                            .find(|m| m.id == *value)
+                                            .map(|m| m.name.as_str())
+                                            .unwrap_or("Choose material"),
+                                    )
+                                    .show_ui(ui, |ui| {
+                                        self.widget_rects.insert(
+                                            "settings.material.options".into(),
+                                            input_fields::scroll_viewport(ui),
+                                        );
+                                        for material in &project.materials {
+                                            let r = ui.selectable_value(
+                                                value,
+                                                material.id.clone(),
+                                                format!(
+                                                    "{} · {} thick",
+                                                    material.name,
+                                                    self.dimension(material.thickness)
+                                                ),
+                                            );
+                                            self.remember(
+                                                format!(
+                                                    "setup.profile.{}.{key}.{}",
+                                                    profile.id, material.id
+                                                ),
+                                                &r,
+                                            );
+                                        }
+                                    });
+                                self.remember(
+                                    format!("setup.profile.{}.{key}", profile.id),
+                                    &r.response,
+                                );
+                                ui.end_row();
+                            }
+                        });
                 });
         }
     }
@@ -122,6 +216,18 @@ impl DesignerApp {
         ui: &mut egui::Ui,
         project: &mut Project,
     ) -> bool {
+        let unresolved = project
+            .rooms
+            .iter()
+            .find(|r| r.id == self.selected)
+            .map(|room| {
+                room.obstacles
+                    .iter()
+                    .filter(|o| crate::placement::obstacle_owner(project, o).is_none())
+                    .map(|o| o.id.clone())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
         let Some(room) = project.rooms.iter_mut().find(|r| r.id == self.selected) else {
             return false;
         };
@@ -130,6 +236,16 @@ impl DesignerApp {
         ui.label("Room name");
         let r = ui.text_edit_singleline(&mut room.name);
         self.remember("room.name", &r);
+        self.length(ui, "room.width", "Room width", &mut room.width);
+        self.length(ui, "room.depth", "Room depth", &mut room.depth);
+        self.length(
+            ui,
+            "room.ceiling",
+            "Default ceiling height",
+            &mut room.ceiling,
+        );
+        ui.small("New walls start at the room width and inherit this ceiling. In Wall settings, use room depth for a side wall or enter its measured length. Existing wall lengths stay unchanged.");
+        ui.separator();
         ui.heading("Walls & islands in this room");
         ui.small(navigation::room_areas(room));
         if room.runs.is_empty() {
@@ -152,29 +268,25 @@ impl DesignerApp {
             }
         });
         ui.separator();
-        self.length(ui, "room.width", "Room width", &mut room.width);
-        self.length(ui, "room.depth", "Room depth", &mut room.depth);
-        self.length(
-            ui,
-            "room.ceiling",
-            "Default ceiling height",
-            &mut room.ceiling,
-        );
-        ui.small("Measure your room first. You can set a different ceiling height for each wall above the elevation.");
-        ui.separator();
         ui.label(
             "Add doors, windows and appliances to the selected wall or island with Add opening.",
         );
         if !room.obstacles.is_empty() {
-            ui.collapsing("Existing room site records", |ui| {
-                ui.small("Older projects can contain site records positioned in room coordinates.");
+            let records=egui::CollapsingHeader::new(if unresolved.is_empty(){"Existing room site records"}else{"Site records needing a wall"}).default_open(!unresolved.is_empty()).show(ui,|ui| {
+                if !unresolved.is_empty() { ui.colored_label(appearance::AMBER_INK,"Choose the wall above, then select an unassigned record below to assign it. Unassigned records do not reserve space on an elevation."); }
                 for record in &room.obstacles {
-                    if self.button(ui, &format!("room.record.{}", record.id), &record.name) {
-                        self.select(record.id.clone());
-                    }
+                    let label=if unresolved.contains(&record.id){format!("{} · no wall assigned",record.name)}else{record.name.clone()};
+                    if self.button(ui,&format!("room.record.{}",record.id),&label) { self.select(record.id.clone()); }
                 }
             });
+            self.remember_disclosure("room.site_records", &records);
         }
+        let defaults = ui.collapsing("Small top cabinet defaults", |ui| {
+            self.optional_length(ui, "upper.room_default", "Room box height (blank = project)", &mut room.top_box_height);
+            self.optional_length(ui, "upper.project_default", "Project box height (blank = square doors)", &mut project.top_box_height);
+            ui.small("Existing cabinets without their own height and new small top cabinets use these settings. Their lower boxes fill the remaining space.");
+        });
+        self.remember_disclosure("room.upper_defaults", &defaults);
         true
     }
 }

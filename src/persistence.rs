@@ -9,8 +9,21 @@ use std::{
 };
 
 pub fn parse_project(input: &str) -> Result<Project, String> {
-    let value: Value = serde_json::from_str(input).map_err(|e| format!("JSON: {e}"))?;
+    let mut value: Value = serde_json::from_str(input).map_err(|e| format!("JSON: {e}"))?;
     validate_document(&value, false)?;
+    // Retired room placement is consumed only after original-version validation.
+    // Coordinates still locate existing wall-owned openings; do not reset them.
+    if let Some(rooms) = value.get_mut("rooms").and_then(Value::as_array_mut) {
+        for room in rooms {
+            if let Some(runs) = room.get_mut("runs").and_then(Value::as_array_mut) {
+                for run in runs {
+                    if let Some(run) = run.as_object_mut() {
+                        run.remove("room_positioned");
+                    }
+                }
+            }
+        }
+    }
     let mut project: Project =
         serde_json::from_value(value).map_err(|e| format!("Project: {e}"))?;
     if project.format_version == 1 {
@@ -55,7 +68,7 @@ pub fn parse_project(input: &str) -> Result<Project, String> {
             }
         }
     }
-    project.format_version = 11;
+    project.format_version = 18;
     crate::planning::ensure_glass_catalog(&mut project);
     crate::bookcase::normalize(&mut project, None)?;
     validate_references(&project)?;
@@ -93,7 +106,7 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
             .entry(material.id.clone())
             .or_default();
     }
-    doc.format_version = 8;
+    doc.format_version = 9;
     let mut wrapper = crate::defaults::empty_project();
     wrapper.profiles = doc.profiles.clone();
     wrapper.materials = doc.materials.clone();
@@ -127,12 +140,27 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             | Some(9)
             | Some(10)
             | Some(11)
-    ) || (cabinet && version.is_some_and(|v| v > 8))
+            | Some(12)
+            | Some(13)
+            | Some(14)
+            | Some(15)
+            | Some(16)
+            | Some(17)
+            | Some(18)
+    ) || (cabinet && version.is_some_and(|v| v > 9))
     {
-        return Err("Unsupported format_version. This application reads project versions 1 through 11 and cabinet versions 1 through 8; keep the original file and use a compatible application.".into());
+        return Err("Unsupported format_version. This application reads project versions 1 through 18 and cabinet versions 1 through 9; keep the original file and use a compatible application.".into());
     }
     static V9_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V6_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V17_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V16_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V15_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V14_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V13_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V12_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V8_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V11_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V10_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V7_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -219,6 +247,38 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             &V7_CABINET,
             include_str!("../schema/cabinet-v7.schema.json"),
         ),
+        (false, Some(11)) => (
+            &V11_PROJECT,
+            include_str!("../schema/project-v11.schema.json"),
+        ),
+        (false, Some(17)) => (
+            &V17_PROJECT,
+            include_str!("../schema/project-v17.schema.json"),
+        ),
+        (false, Some(16)) => (
+            &V16_PROJECT,
+            include_str!("../schema/project-v16.schema.json"),
+        ),
+        (false, Some(15)) => (
+            &V15_PROJECT,
+            include_str!("../schema/project-v15.schema.json"),
+        ),
+        (false, Some(14)) => (
+            &V14_PROJECT,
+            include_str!("../schema/project-v14.schema.json"),
+        ),
+        (false, Some(13)) => (
+            &V13_PROJECT,
+            include_str!("../schema/project-v13.schema.json"),
+        ),
+        (false, Some(12)) => (
+            &V12_PROJECT,
+            include_str!("../schema/project-v12.schema.json"),
+        ),
+        (true, Some(8)) => (
+            &V8_CABINET,
+            include_str!("../schema/cabinet-v8.schema.json"),
+        ),
         (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
         (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),
     };
@@ -240,6 +300,7 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
 pub fn validate_references(p: &Project) -> Result<(), String> {
     crate::upper_layout::validate_square_stacks(p)?;
     crate::bookcase::validate(p)?;
+    crate::full_height::validate(p)?;
     crate::crown::validate(p)?;
     let mut ids = BTreeSet::new();
     let mut add = |id: &str| -> Result<(), String> {
@@ -323,6 +384,21 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
         add(&room.id)?;
         for obstacle in &room.obstacles {
             add(&obstacle.id)?;
+            if let Some(face) = &obstacle.wall_face {
+                let owner = room
+                    .runs
+                    .iter()
+                    .find(|run| run.id == face.run_id)
+                    .ok_or_else(|| {
+                        format!(
+                            "{}: site record wall must belong to the same room",
+                            obstacle.id
+                        )
+                    })?;
+                if face.row > 1 || face.row == 1 && owner.kind != RunKind::Island {
+                    return Err(format!("{}: invalid site-record wall or face", obstacle.id));
+                }
+            }
             if obstacle.kind == ObstacleKind::PassThrough
                 && obstacle.z != crate::measure::Length::ZERO
             {
@@ -332,6 +408,13 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
         for run in &room.runs {
             add(&run.id)?;
             let mut grouped = BTreeSet::new();
+            if run.cabinets.iter().any(|c| {
+                c.above_appliance
+                    .as_ref()
+                    .is_some_and(|l| l.gap_above_opening < crate::measure::Length::ZERO)
+            }) {
+                return Err("Linked-appliance extra gap cannot be negative.".into());
+            }
             for opening in &run.appliance_openings {
                 add(&opening.id)?;
                 if !opening.valid_plain_reservation() {
@@ -424,12 +507,13 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
                 }
                 if let Some(link) = &cabinet.above_appliance
                     && (cabinet.kind != CabinetKind::Upper
-                        || !run.appliance_openings.iter().any(|o| {
-                            o.id == link.opening_id && o.kind == ApplianceKind::Refrigerator
-                        }))
+                        || !run
+                            .appliance_openings
+                            .iter()
+                            .any(|o| o.id == link.opening_id && o.supports_linked_upper()))
                 {
                     return Err(format!(
-                        "{}: refrigerator-upper link must reference a refrigerator opening on this run",
+                        "{}: appliance-upper link must reference a refrigerator or upright freezer opening on this run",
                         cabinet.id
                     ));
                 }
@@ -915,6 +999,21 @@ pub fn save_recovery(project: &Project, path: &Path) -> Result<PathBuf, String> 
     Ok(recovery)
 }
 pub fn atomic_write(path: &Path, data: &[u8], backup: bool) -> Result<(), String> {
+    // Loading follows file links; saving must update that same physical document,
+    // rather than replacing the link and leaving its target with older content.
+    let resolved = if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        Some(
+            fs::canonicalize(path)
+                .map_err(|e| format!("Resolve saved-file link {}: {e}", path.display()))?,
+        )
+    } else {
+        None
+    };
+    let path = resolved.as_deref().unwrap_or(path);
+    // Repeated Save/auto-save must not evict distinct history with identical copies.
+    if fs::read(path).is_ok_and(|old| old == data) {
+        return Ok(());
+    }
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -982,13 +1081,16 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
             .to_owned(),
     );
     if c.above_appliance.take().is_some() {
-        c.notes.push_str("\nStandalone export detached the refrigerator link; saved cabinet dimensions and mounting elevation are retained. Verify the target appliance opening before installation.");
+        c.notes.push_str("\nStandalone export detached the appliance link; saved cabinet dimensions and mounting elevation are retained. Verify the target appliance opening before installation.");
     }
     if let Some(owner) = crate::crown::owner(p, id)
         && owner.group
         && owner.cabinet_id == id
     {
         c.crown = crate::crown::spec(p, &owner).cloned();
+    }
+    if crate::full_height::group(p, id).is_some() {
+        c.notes.push_str("\nStandalone export is one physical box from a full-height unit; the other boxes and assembly settings remain in the project.");
     }
     c.stack_group = None;
     if c.bookcase.take().is_some() {
@@ -999,6 +1101,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
         c.height_locked = false;
     }
     c.square_top_doors = false;
+    c.top_box_height = None;
     c.shelf_pin_id = Some(
         p.effective_hardware_id(&c, HardwareKind::ShelfPin)
             .unwrap_or("")
@@ -1006,7 +1109,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     );
     Ok(CabinetDocument {
         format: "cabinet-designer-cabinet".into(),
-        format_version: 8,
+        format_version: 9,
         hardwood_purchasing: p.materials.iter().filter(|m|m.kind==MaterialKind::Hardwood).map(|m|{let offer=p.hardwood_purchasing.get(&m.id).or_else(||p.bulk_hardwood(&m.id)).cloned().unwrap_or(HardwoodPurchasing{mode:HardwoodMode::MeasuredBoards,..Default::default()});(m.id.clone(),offer)}).collect(),
         operating_clearances: p
             .operating_clearances

@@ -316,3 +316,56 @@ fn appliance_evidence_is_provisional_and_impossible_clearances_are_errors() {
             .any(|e| e.message.contains("clearances exceed"))
     );
 }
+
+#[test]
+fn fit_uses_its_wall_length_without_requiring_a_room_position() {
+    let mut p = project(120);
+    p.rooms[0].width = inches(120);
+    for offset in [0, 30, 60] {
+        cabinet(&mut p, CabinetKind::Base, inches(offset), inches(30));
+    }
+    let run = p.rooms[0].runs[0].id.clone();
+    let gap = layout::gaps(&p, &run, 0, Z, inches(35)).pop().unwrap();
+    let mut c = Cabinet::preset(CabinetKind::Base, "Last cabinet");
+    c.offset = inches(90);
+    c.width = inches(30);
+    let before = p.clone();
+    let origin = p.rooms[0].runs[0].x;
+    let fitted = layout::fit_cabinet_to_gap(&p, &gap, &c).unwrap();
+    assert_eq!((fitted.offset, fitted.width), (inches(90), inches(30)));
+    assert_eq!(p.rooms[0].runs[0].x, origin);
+    assert_eq!(p, before, "Fit preview must not alter the saved wall");
+    let next = layout::place_in_gap(&p, &gap, &layout::GapItem::cabinet(fitted)).unwrap();
+    assert!(
+        !engine::calculate(&next)
+            .issues
+            .iter()
+            .any(|i| i.field == "placement")
+    );
+}
+
+#[test]
+fn local_wall_bounds_include_installed_panels_at_every_saved_rotation() {
+    for (rotation, x, y) in [(0, 0, 12), (90, 48, 0), (180, 120, 48), (270, 12, 120)] {
+        let mut p = project(120);
+        p.rooms[0].width = inches(120);
+        p.rooms[0].depth = inches(120);
+        let r = &mut p.rooms[0].runs[0];
+        r.x = inches(x);
+        r.y = inches(y);
+        r.rotation = rotation;
+        let id = cabinet(&mut p, CabinetKind::Base, Z, inches(120));
+        assert!(
+            !errors(&p).iter().any(|i| i.entity_id == id),
+            "rotation {rotation}: {:?}",
+            errors(&p)
+        );
+        // An applied side panel extends past this wall end in every transform.
+        p.cabinet_mut(&id).unwrap().surfaces.right = Surface::PlainPanel;
+        assert!(
+            errors(&p)
+                .iter()
+                .any(|i| i.entity_id == id && i.message.contains("beyond this wall"))
+        );
+    }
+}

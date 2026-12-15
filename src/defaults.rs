@@ -223,7 +223,7 @@ pub fn legacy_project() -> Project {
             )
         })
         .collect();
-    Project{hardwood_purchasing,material_records:vec![],workshop_handoff:None,operating_clearances:vec![],format:"cabinet-designer".into(),format_version:11,id:new_id("project"),name:"My cabinet project".into(),revision:1,currency:"USD".into(),
+    Project{top_box_height:None,hardwood_purchasing,material_records:vec![],workshop_handoff:None,operating_clearances:vec![],format:"cabinet-designer".into(),format_version:18,id:new_id("project"),name:"My cabinet project".into(),revision:1,currency:"USD".into(),
         rooms:vec![Room::new("Kitchen")],profiles:vec![ConstructionProfile{
             id:"house-face-frame-v1".into(),name:"Face frame / self-built Shaker fronts".into(),revision:2,
             source:"Standard Cabinet Plans (local reference), clarified with Blum 2025 hardware; Ana White wall-carcass and Woodshop Diaries pantry construction. See docs/CONSTRUCTION.md; no structural load certification.".into(),
@@ -328,7 +328,7 @@ fn demo_with_project(mut p: Project) -> Project {
     sink.sinks
         .push(example_sink(Length::whole(45), Length::whole(48)));
     if let Some(f) = sink.sections[0].fronts.first_mut() {
-        f.height = Some(Length::whole(8));
+        f.height = Some(Length::whole(6));
     }
     let mut drawers = Cabinet::preset(CabinetKind::Base, "Three equal drawers");
     drawers.offset = Length::whole(48);

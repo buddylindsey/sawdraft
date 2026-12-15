@@ -82,6 +82,9 @@ pub(super) fn prepare_candidate(previous: &Project, mut project: Project) -> Pre
     if let Err(error) = crate::bookcase::normalize(&mut project, Some(previous)) {
         operation_errors.push(error);
     }
+    if let Err(error) = crate::full_height::sync(&mut project) {
+        operation_errors.push(error);
+    }
     let groups: Vec<_> = project
         .rooms
         .iter()
@@ -103,6 +106,7 @@ pub(super) fn prepare_candidate(previous: &Project, mut project: Project) -> Pre
             Err(error) => operation_errors.push(error),
         }
     }
+    crate::full_height::ensure_hinges(&mut project, Some(previous));
     operation_errors.extend(sizing_notes.iter().cloned());
     // Numeric edits and group resizing follow the same independent-base changes as dragging.
     // Keep an explicitly edited base dimension; update only dimensions still equal to their prior snapshot.

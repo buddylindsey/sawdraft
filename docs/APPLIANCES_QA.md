@@ -1,5 +1,33 @@
 # Common-appliance implementation and QA
 
+## Upright-freezer uppers · 1 December 2026
+
+TICKET-051 extends the existing linked-upper workflow to upright freezers. One
+opening-level eligibility check combines refrigerator/freezer kinds with the
+non-reserved requirement. Creation, resizing, persistence validation, the clickable
+elevation target and both contextual editors use it. Existing `FridgeLink`, API
+names and control/hit IDs remain compatible; visible text includes freezers.
+
+Worked regression: a 30-inch-wide, 72-inch-high freezer at offset 24 under a
+108-inch ceiling receives a 30×36 upper at height 72. A 6-inch extra gap produces
+mount 78 / height 30; changing the opening to 74 produces mount 80 / height 28. Crown uses
+the existing top-reservation rules. Opening product/source/clearance data remains
+unchanged. Unsupported kinds, reservations and changing a linked opening to an
+ineligible type are rejected.
+
+Three numerical/reference cases and one repeated actual-input case pass. The
+input case runs at 1000×700 and 1600×1000 and covers canvas/context Add, Preview,
+gap edits, Undo/Redo, linked Edit, Delete/re-add and disk save/reopen. Target
+geometry tests exercise both cold-appliance kinds across both island faces and
+four rotations. Native `freezer-upper` passes at both sizes with 9 captures and 11
+input/click receipts each, plus accepted count/dimension assertions. Screens were
+visually inspected. Evidence is under ignored `output/ui/freezer-upper/`.
+
+Full make verify passed 515 all-feature / 316 headless tests, formatting, strict
+Clippy and release build. The local debug executable was also rebuilt. No schema
+shape/version or installation-approval change; older builds may reject new freezer
+links under their previous reference validation.
+
 Date: 2026-11-24. TICKET-015. Developer-operated checks; no independent user trial or physical installation is claimed.
 
 ## Delivered behavior

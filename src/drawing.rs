@@ -2,7 +2,9 @@
 mod appliance_art;
 pub(crate) use appliance_art::appliance_art;
 pub(crate) const APPLIANCE_CAPTION: &str = "Appliance caption background";
+mod island;
 mod parts;
+pub use island::{IslandView, island_scene};
 mod room_context;
 use crate::{measure::Length, model::*};
 pub use parts::parts_scene;
@@ -535,7 +537,7 @@ pub fn plan_scene_band(
         2.,
         3.,
         format!(
-            "{} | Floor plan | ceiling {}",
+            "{} | Legacy coordinate schematic | ceiling {}",
             room.name,
             room.ceiling.display()
         ),
@@ -1074,15 +1076,57 @@ pub fn elevation_scene_band(
                 "none"
             },
         );
-        s.text(
-            margin + group.offset.inches(),
-            margin + h - group.height.inches() - 1.,
-            group.name.clone(),
-            1.2,
-        );
+        if group.full_height.is_none() {
+            s.text(
+                margin + group.offset.inches(),
+                margin + h - group.height.inches() - 1.,
+                group.name.clone(),
+                1.2,
+            );
+        }
     }
     for obstacle in room.obstacles.iter().filter(|o| o.kind.is_wall_opening()) {
         let Some(zone) = crate::placement::raw_obstacle_in_run(p, run, row, obstacle) else {
+            // Measured volumes/clearances can still constrain a neighboring wall.
+            // Show a named reserve, without making its opening editable on this face.
+            if let Some(zone) = crate::placement::obstacle_in_run(p, run, row, obstacle)
+                && zone.x < run.length
+                && zone.x + zone.width > Length::ZERO
+            {
+                let x = margin + zone.x.inches();
+                let y = margin + h - zone.z.inches() - zone.height.inches();
+                s.rect(
+                    x,
+                    y,
+                    zone.width.inches(),
+                    zone.height.inches(),
+                    format!("Room clearance · {}", obstacle.name),
+                    None,
+                    "#f6ead1",
+                );
+                let owner_name = obstacle
+                    .wall_face
+                    .as_ref()
+                    .and_then(|f| room.runs.iter().find(|r| r.id == f.run_id))
+                    .map(|r| r.name.as_str())
+                    .unwrap_or("another wall");
+                let max_chars = ((zone.width.inches() - 2.) / 0.7).max(1.) as usize;
+                s.text(
+                    x + 1.,
+                    y + 3.,
+                    "Room clearance".chars().take(max_chars).collect::<String>(),
+                    1.2,
+                );
+                s.text(
+                    x + 1.,
+                    y + 13.,
+                    format!("On {owner_name}")
+                        .chars()
+                        .take(max_chars)
+                        .collect::<String>(),
+                    1.2,
+                );
+            }
             continue;
         };
         let ox = margin + zone.x.inches();

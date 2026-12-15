@@ -48,7 +48,7 @@ impl DesignerApp {
         materials: &[Material],
     ) -> bool {
         let before = item.clone();
-        ui.collapsing("Enclosure panels and reserved service space",|ui|{
+        let extras=ui.collapsing("Enclosure panels and reserved service space",|ui|{
             ui.small("Panels use actual material thickness outside the clear opening. Zones are opening-local, measured from its left/front/floor reference; enter the appliance manual's requirements.");
             for (side,label) in [(Alignment::Left,"Add left enclosure panel"),(Alignment::Right,"Add right enclosure panel")] {
                 if !item.enclosure_panels.iter().any(|p|p.side==side) && self.button(ui,&format!("opening.panel.add.{side:?}"),label) && let Some(material)=materials.first(){
@@ -63,23 +63,24 @@ impl DesignerApp {
                     for (key,label,value) in [("height","Panel height",&mut panel.height),("depth","Panel depth",&mut panel.depth),("mount","Panel bottom elevation",&mut panel.mount_height)] {self.length(ui,&format!("panel.{}.{}",panel.id,key),label,value);}
                     ui.label("Panel construction/mounting source");ui.text_edit_singleline(&mut panel.source);
                     ui.checkbox(&mut panel.verified,"Panel dimensions and fastening verified");
-                    if ui.button("Remove panel").clicked(){remove=Some(i);}
+                    if self.button(ui,&format!("opening.panel.{}.remove",panel.id),"Remove panel"){remove=Some(i);}
                 });
             }
             if let Some(i)=remove{item.enclosure_panels.remove(i);}
             for (kind,zones) in [("Service",&mut item.service_zones),("Door swing",&mut item.door_swing_zones)] {
-                if ui.button(format!("Add {kind} reservation")).clicked(){zones.push(Zone{name:kind.into(),x:Length::ZERO,y:Length::ZERO,z:Length::ZERO,width:item.width,depth:l("6"),height:item.height});}
+                if self.button(ui,&format!("opening.zone.{kind}.add"),&format!("Add {kind} reservation")){zones.push(Zone{name:kind.into(),x:Length::ZERO,y:Length::ZERO,z:Length::ZERO,width:item.width,depth:l("6"),height:item.height});}
                 let mut remove=None;
                 for (i,zone) in zones.iter_mut().enumerate(){
                     ui.push_id((kind,i),|ui|{
                         ui.text_edit_singleline(&mut zone.name);
                         for (key,label,value) in [("x","Left offset",&mut zone.x),("y","Front offset",&mut zone.y),("z","Bottom elevation",&mut zone.z),("width","Reserved width",&mut zone.width),("depth","Reserved depth",&mut zone.depth),("height","Reserved height",&mut zone.height)] {self.length(ui,&format!("zone.{}.{kind}.{i}.{key}",item.id),label,value);}
-                        if ui.button("Remove reservation").clicked(){remove=Some(i);}
+                        if self.button(ui,&format!("opening.zone.{kind}.{i}.remove"),"Remove reservation"){remove=Some(i);}
                     });
                 }
                 if let Some(i)=remove{zones.remove(i);}
             }
         });
+        self.remember_disclosure("opening.extras", &extras);
         *item != before
     }
     pub(super) fn built_in_structure(&mut self, ui: &mut egui::Ui, project: &Project, id: &str) {

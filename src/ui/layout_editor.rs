@@ -116,65 +116,16 @@ impl DesignerApp {
                     "Mount height",
                     &mut item.mount_height,
                 );
-                changed |= self.edit_optional(
-                    ui,
-                    "layout.opening.body_width",
-                    "Appliance body width",
-                    &mut item.body_width,
-                );
-                changed |= self.edit_optional(
-                    ui,
-                    "layout.opening.body_depth",
-                    "Appliance body depth",
-                    &mut item.body_depth,
-                );
-                changed |= self.edit_optional(
-                    ui,
-                    "layout.opening.body_height",
-                    "Appliance body height",
-                    &mut item.body_height,
-                );
-                changed |= self.edit_optional(
-                    ui,
-                    "layout.opening.clearance_left",
-                    "Clearance left",
-                    &mut item.clearance_left,
-                );
-                changed |= self.edit_optional(
-                    ui,
-                    "layout.opening.clearance_right",
-                    "Clearance right",
-                    &mut item.clearance_right,
-                );
-                changed |= self.edit_optional(
-                    ui,
-                    "layout.opening.clearance_top",
-                    "Clearance top",
-                    &mut item.clearance_top,
-                );
-                changed |= self.edit_optional(
-                    ui,
-                    "layout.opening.clearance_back",
-                    "Clearance back",
-                    &mut item.clearance_back,
-                );
-                changed |= self.opening_extras(ui, item, &project.materials);
                 let name = ui.text_edit_singleline(&mut item.name);
                 changed |= name.changed();
-                ui.label("Appliance evidence");
-                ui.label("Appliance model");
-                let model = ui.text_edit_singleline(&mut item.model);
-                changed |= model.changed();
-                ui.label("Manufacturer/source reference");
-                let source = ui.text_edit_singleline(&mut item.source);
-                changed |= source.changed();
-                changed |= ui
-                    .checkbox(
-                        &mut item.clearances_verified,
-                        "Supplied clearances verified",
-                    )
-                    .changed();
-                if item.kind == ApplianceKind::Refrigerator {
+                if item.kind.is_misc_element() {
+                    ui.small(
+                        "Visual planning only. No cabinet parts or purchase quantities are added.",
+                    );
+                } else {
+                    changed |= self.appliance_installation_fields(ui, item, &project.materials);
+                }
+                if item.supports_linked_upper() {
                     if let Some((cabinet_id, cabinet_name)) = &linked_upper {
                         ui.label(format!("Linked upper: {cabinet_name}"));
                         if self.button(
@@ -187,13 +138,13 @@ impl DesignerApp {
                     } else if self.button(
                         ui,
                         "layout.opening.add_fridge_upper",
-                        "Add cabinet above refrigerator",
+                        &format!("Add cabinet above {}", item.kind.label().to_lowercase()),
                     ) {
                         add_fridge_upper = true;
                     }
                 }
                 if linked_upper.is_some() {
-                    ui.label("Delete the linked upper before deleting this refrigerator opening.");
+                    ui.label("Delete the linked upper before deleting this appliance opening.");
                 } else if self.button(ui, "layout.opening.delete", "Delete opening") {
                     let mut deletion = project.clone();
                     for r in deletion.rooms.iter_mut().flat_map(|r| &mut r.runs) {
@@ -333,24 +284,95 @@ impl DesignerApp {
         false
     }
 
+    pub(super) fn appliance_installation_fields(
+        &mut self,
+        ui: &mut egui::Ui,
+        item: &mut ApplianceOpening,
+        materials: &[Material],
+    ) -> bool {
+        let mut changed = false;
+        changed |= self.edit_optional(
+            ui,
+            "layout.opening.body_width",
+            "Appliance body width",
+            &mut item.body_width,
+        );
+        changed |= self.edit_optional(
+            ui,
+            "layout.opening.body_depth",
+            "Appliance body depth",
+            &mut item.body_depth,
+        );
+        changed |= self.edit_optional(
+            ui,
+            "layout.opening.body_height",
+            "Appliance body height",
+            &mut item.body_height,
+        );
+        changed |= self.edit_optional(
+            ui,
+            "layout.opening.clearance_left",
+            "Clearance left",
+            &mut item.clearance_left,
+        );
+        changed |= self.edit_optional(
+            ui,
+            "layout.opening.clearance_right",
+            "Clearance right",
+            &mut item.clearance_right,
+        );
+        changed |= self.edit_optional(
+            ui,
+            "layout.opening.clearance_top",
+            "Clearance top",
+            &mut item.clearance_top,
+        );
+        changed |= self.edit_optional(
+            ui,
+            "layout.opening.clearance_back",
+            "Clearance back",
+            &mut item.clearance_back,
+        );
+        changed |= self.opening_extras(ui, item, materials);
+        ui.label("Appliance evidence");
+        ui.label("Appliance model");
+        let model = ui.text_edit_singleline(&mut item.model);
+        self.remember("layout.opening.model", &model);
+        changed |= model.changed();
+        ui.label("Manufacturer/source reference");
+        let source = ui.text_edit_singleline(&mut item.source);
+        self.remember("layout.opening.source", &source);
+        changed |= source.changed();
+        changed |= ui
+            .checkbox(
+                &mut item.clearances_verified,
+                "Supplied clearances verified",
+            )
+            .changed();
+        changed
+    }
+
     /// Align selected cabinet against another cabinet/opening in the same run.
     pub(super) fn alignment_controls(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         let Some((_, run, cabinet)) = project.cabinet(&self.selected) else {
             return;
         };
         let cabinet_id = cabinet.id.clone();
-        let run_id = run.id.clone();
         let targets: Vec<(String, String)> = run
             .cabinets
             .iter()
-            .filter(|c| c.id != cabinet_id)
+            .filter(|c| c.id != cabinet_id && c.row == cabinet.row)
             .map(|c| (c.id.clone(), c.name.clone()))
             .chain(
                 run.appliance_openings
                     .iter()
+                    .filter(|o| o.row == cabinet.row)
                     .map(|o| (o.id.clone(), o.name.clone())),
             )
             .collect();
+        if targets.is_empty() {
+            return;
+        }
         let align = ui.collapsing("Align edges", |ui| {
             let chooser = egui::ComboBox::from_id_salt("layout.alignment.target")
                 .width((ui.available_width() - 8.).max(100.))
@@ -369,12 +391,15 @@ impl DesignerApp {
                     }
                 });
             self.remember("layout.alignment.target", &chooser.response);
+            let target_selected = targets.iter().any(|(id, _)| id == &self.alignment_target);
             for (align, label) in [
                 (Alignment::Left, "Align left"),
                 (Alignment::Center, "Align center"),
                 (Alignment::Right, "Align right"),
             ] {
-                if self.button(ui, &format!("layout.align.{align:?}"), label) {
+                let r = ui.add_enabled(target_selected, egui::Button::new(label));
+                self.remember(format!("layout.align.{align:?}"), &r);
+                if r.clicked() {
                     match crate::layout::align_cabinet(
                         project,
                         &cabinet_id,
@@ -385,10 +410,10 @@ impl DesignerApp {
                         Err(e) => self.status = e,
                     }
                 }
+                r.on_disabled_hover_text("Choose a cabinet or appliance to align with first.");
             }
         });
-        self.remember("cabinet.alignment", &align.header_response);
-        let _ = run_id;
+        self.remember_disclosure("cabinet.alignment", &align);
     }
 
     fn edit_length(

@@ -403,9 +403,9 @@ impl DesignerApp {
                 if self.button(
                     ui,
                     &format!("drawer.part.{}", part.id),
-                    format!("Select {}", part.id).as_str(),
+                    &format!("Inspect {}", part.name),
                 ) {
-                    self.select(part.id.clone());
+                    self.open_detail(part.id.clone());
                 }
             });
         }

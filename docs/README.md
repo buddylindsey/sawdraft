@@ -24,6 +24,7 @@ Start with the guide for the job you are doing. The product workflow is **Design
 | [Visual style](VISUAL_STYLE.md) | Shared appearance, controls and native/printed presentation rules |
 | [ADR 0001: physical work and supply](adr/0001-project-work-facts.md) | Why physical facts survive design undo |
 | [ADR 0002: accepted candidates](adr/0002-accepted-candidates.md) | Session ownership, preparation order, verification and preview binding |
+| [ADR 0003: independent elevations](adr/0003-independent-elevations.md) | Why separate walls never collide and legacy coordinates are retained |
 | [Project schema](../schema/project.schema.json) / [cabinet schema](../schema/cabinet.schema.json) | Current public document contracts; frozen older schemas live alongside them |
 | [Tickets](../TICKETS.md) | Detailed requirements and implementation history, including later refinements |
 
@@ -38,6 +39,12 @@ Run `make verify` from the repository root for the same automated checks as CI. 
 | [Test architecture review](TEST_ARCHITECTURE_REVIEW.md) | Current prioritized test-hardening recommendations and complete test-family map |
 | [Architecture QA](ARCHITECTURE_QA.md) | Accepted-state, verification, preparation and shared sizing evidence |
 | [Design / UI QA](SIMPLE_DESIGN_QA.md) | Native walkthroughs, UI regressions, dimensions and presentation |
+| [Interactive-control audit](CONTROL_AUDIT.md) | Field/button inventory, necessity and placement decisions, fixes and coverage limits |
+| [Expandable-options review](EXPANDABLE_OPTIONS_REVIEW.md) | Task-based menu placement, unnecessary expansions, reveal behavior and retained advanced controls |
+| [Repeat-use audit](REPEAT_USE_AUDIT.md) | Same-project control reuse, growing lists, cancellation/retry, real Linux dialogs and fixes |
+| [Island QA](ISLAND_QA.md) | Two-sided placement, top/end views, appliance anchoring and island-only collision checks |
+| [File workflow QA](FILE_WORKFLOW_QA.md) | Reproduced Open reversion, preserved house file, backup retention and save/recovery checks |
+| [First-time-user audit](NOVICE_USABILITY_QA.md) | Exploratory native testing, beginner dead ends and prioritized follow-ups |
 | [Construction QA](CONSTRUCTION_QA.md) | Approved DIY recipe, compatibility, native inspection and printed build evidence |
 | [Workshop QA](WORKSHOP_QA.md) | Physical parts, cutting, procurement and packet checks |
 | [Planning additions QA](PLANNING_ADDITIONS_QA.md) | Drawer layouts, upper stacks, countertop references and sinks |

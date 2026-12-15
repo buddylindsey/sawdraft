@@ -38,13 +38,7 @@ Role TOML files select task-specific models and reasoning. The project default f
 
 For each delegation provide a compact brief: relevant ticket sections, current decisions, named files, input/expected output, and completion criteria. Use a fresh bounded context when supported rather than copying the whole conversation. Reuse existing source evidence and test results where still applicable.
 
-Use at most two concurrent subagents; use one for tightly coupled work. Agent count is a concurrency limit, not a spending cap. Subagents return concise evidence and avoid nested delegation unless specifically assigned.
-
 Escalate Luna work to a focused Sol task for a demonstrated capability mismatch: conflicting technical evidence, cross-module architecture or migration, numerical correctness beyond the assigned check, or two failed approaches with a reproducible remaining problem. Return partial evidence first instead of repeatedly restarting the same attempt. Resolve the task through the coordinator; this rule does not waive acceptance criteria.
-
-Use higher reasoning only for the unresolved issue. Astra-class models and max/ultra effort require an explicit user request for that escalation. Apply required testing/review workflows, but avoid repeating the same investigation or unchanged successful checks across several agents. Run independent review after a coherent change passes its implementation checks, and re-review only changed risk areas after fixes.
-
-Keep budget claims factual: report models and checks used; claim measured savings only when actual comparable usage is available. These settings are routing preferences, not a hard credit/token cap. Prefer Standard speed in the client when available for cost-sensitive work; role files inherit the parent's service tier.
 
 ## Completion and scope
 

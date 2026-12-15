@@ -143,6 +143,22 @@ impl DesignerApp {
             self.pan = origin.pan;
             self.show_details = origin.show_details;
             self.show_house = origin.show_house;
+            self.restore_elevation_selection();
+        }
+    }
+
+    fn restore_elevation_selection(&mut self) {
+        // A calculated part has no everyday editor. Elevation editing selects its cabinet.
+        if self.workspace == Workspace::Elevation
+            && self
+                .session
+                .design()
+                .parts
+                .iter()
+                .any(|p| p.id == self.selected)
+            && let Some(id) = self.cabinet_id.clone()
+        {
+            self.select(id);
         }
     }
 
@@ -202,7 +218,7 @@ impl DesignerApp {
                                 if self.button(ui, "open", "Open project…") {
                                     if let Some(path) = self.open_dialog().pick_file()
                                     {
-                                        self.request_replace(ReplaceAction::Open(path));
+                                        self.queue_open_project(path);
                                     }
                                     ui.close();
                                 }
@@ -241,20 +257,22 @@ impl DesignerApp {
                                 }
                                 let tools = ui.collapsing("Advanced tools", |ui| {
                                     if self.button(ui, "import", "Import JSON…") {
+                                        self.json_error = None;
                                         self.import_open = true;
-                                        ui.close();
+                                        ui.close_kind(egui::UiKind::Menu);
                                     }
                                     if self.button(ui, "source", "Source JSON…") {
                                         self.advanced_text = serde_json::to_string_pretty(project)
                                             .unwrap_or_default();
+                                        self.json_error = None;
                                         self.advanced_open = true;
-                                        ui.close();
+                                        ui.close_kind(egui::UiKind::Menu);
                                     }
                                     if self.button(ui, "management.open", "Recorded supply & work")
                                     {
                                         self.destination = Destination::Progress;
                                         self.show_details = Some(false);
-                                        ui.close();
+                                        ui.close_kind(egui::UiKind::Menu);
                                     }
                                     let mut house = self.show_house.unwrap_or(false);
                                     let r = ui.checkbox(&mut house, "Project navigator");
@@ -338,6 +356,7 @@ impl DesignerApp {
                                 Destination::Shopping => Workspace::Purchases,
                                 Destination::Progress => self.workspace,
                             };
+                            self.restore_elevation_selection();
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -365,12 +384,18 @@ impl DesignerApp {
                         if r.clicked() {
                             self.save_requested = Some(false);
                         }
-                        if self.button(ui, "redo", "Redo") {
+                        let redo = ui.add_enabled(self.session.can_redo(), egui::Button::new("Redo"));
+                        self.remember("redo", &redo);
+                        redo.clone().on_disabled_hover_text("No later design change to restore.");
+                        if redo.clicked() {
                             self.session.redo();
                             self.clear_input_drafts();
                             *project = self.session.project().clone();
                         }
-                        if self.button(ui, "undo", "Undo") {
+                        let undo = ui.add_enabled(self.session.can_undo(), egui::Button::new("Undo"));
+                        self.remember("undo", &undo);
+                        undo.clone().on_disabled_hover_text("No earlier design change to restore.");
+                        if undo.clicked() {
                             self.session.undo();
                             self.clear_input_drafts();
                             *project = self.session.project().clone();
@@ -399,16 +424,10 @@ impl DesignerApp {
         }
         let Some((_, run)) = crate::layout::run(p, &self.run_id) else {
             ui.horizontal_wrapped(|ui| {
-                ui.label("This room is empty. Add a wall or island to start designing.");
+                ui.label("This room is empty. Use + Wall or + Island above to start designing.");
                 if self.button(ui, "guide.details", "Room measurements") {
                     self.show_details = Some(true);
                     self.selected = self.room_id.clone();
-                }
-                if self.button(ui, "guide.run", "+ Add wall") {
-                    self.add_run(p, RunKind::Wall);
-                }
-                if self.button(ui, "guide.island", "+ Add island") {
-                    self.add_run(p, RunKind::Island);
                 }
             });
             return;
@@ -452,18 +471,24 @@ impl DesignerApp {
                 else{ui.label(&self.status);}
             });
             if !self.show_checks { return; }
+            if !self.session.design().issues.iter().any(|i| i.severity == Severity::Error) {
+                ui.small("Keep designing. These checks are decisions to complete before building.");
+            }
+            let selected_owner = self.session.design().parts.iter().find(|p| p.id == self.selected).map(|p|p.cabinet_id.clone()).unwrap_or_else(||issue_owner_for(self.session.project(), &self.selected));
+            let mut groups: Vec<_> = groups.into_iter().collect();
+            groups.sort_by_key(|((severity,_,owner,_,_),_)| (*severity, owner != &selected_owner));
             egui::ScrollArea::vertical().id_salt("issues_scroll").show(ui,|ui|{
                 if groups.is_empty()&&self.field_errors.is_empty(){ui.colored_label(Color32::from_rgb(30,111,106),"Accepted design has no issues. Review the cutting plan before making cuts.");}
                 for (i,((severity,name,_owner,field,message),members)) in groups.into_iter().enumerate(){
-                    let label=match severity{0=>"Fix",1=>"Verify",_=>"Note"};
+                    let label=match severity{0=>"Fix design",1=>"Before building",_=>"Note"};
                     let text=format!("{label} · {} · {name}{}",issue_action(&members[0]),if members.len()>1{format!(" ({} occurrences)",members.len())}else{String::new()});
                     let r=ui.add(egui::Button::new(text).wrap());self.remember(format!("issue.{i}"),&r);
-                    if r.clicked(){self.show_details=Some(true);self.select(self.object_target(&members[0].entity_id));self.status=format!("{name}: {message}");}
+                    if r.clicked(){self.open_issue_target(&members[0].entity_id);self.status=format!("{name}: {message}");}
                     ui.label(&message);
                     let details=egui::CollapsingHeader::new("Affected items / technical details").id_salt(("issue_details",i)).show(ui,|ui|{let mut shown=std::collections::BTreeSet::new();for item in &members{
                         if !shown.insert(&item.entity_id){continue;}
                         let label=self.issue_item_name(&item.entity_id);
-                        if self.button(ui,&format!("issue.inspect.{}",item.entity_id),&format!("Inspect {label}")){self.show_details=Some(true);self.select(self.object_target(&item.entity_id));}
+                        if self.button(ui,&format!("issue.inspect.{}",item.entity_id),&format!("Inspect {label}")){self.open_issue_target(&item.entity_id);}
                         ui.small(&item.entity_id);
                     }ui.small(format!("Controlling input: {field}"));});self.remember(format!("issue.details.{i}"),&details.header_response);
                 }
@@ -525,9 +550,11 @@ impl DesignerApp {
                 }
                 for c in &run.cabinets {
                     if c.id == id
-                        || c.sections
-                            .iter()
-                            .any(|s| s.id == id || s.fronts.iter().any(|f| f.id == id))
+                        || c.sections.iter().any(|s| {
+                            s.id == id
+                                || s.fronts.iter().any(|f| f.id == id)
+                                || s.shelves.iter().any(|sh| sh.id == id)
+                        })
                         || c.sinks.iter().any(|s| s.id == id)
                     {
                         return c.name.clone();
@@ -546,16 +573,36 @@ impl DesignerApp {
         }
         "Project settings".into()
     }
-    fn object_target(&self, id: &str) -> String {
-        self.session
-            .project()
+    pub(super) fn open_issue_target(&mut self, id: &str) {
+        self.show_details = Some(true);
+        if self.session.design().parts.iter().any(|p| p.id == id) {
+            self.open_detail(id.to_owned());
+            return;
+        }
+        let project = self.session.project();
+        let target = project
             .rooms
             .iter()
             .flat_map(|r| &r.runs)
             .flat_map(|r| &r.appliance_openings)
-            .find(|o| o.enclosure_panels.iter().any(|v| v.id == id))
+            .find(|o| o.enclosure_panels.iter().any(|p| p.id == id))
             .map(|o| o.id.clone())
-            .unwrap_or_else(|| id.into())
+            .unwrap_or_else(|| {
+                let drawer = project
+                    .rooms
+                    .iter()
+                    .flat_map(|r| &r.runs)
+                    .flat_map(|r| &r.cabinets)
+                    .flat_map(|c| &c.sections)
+                    .flat_map(|s| &s.fronts)
+                    .any(|f| f.id == id && f.kind == FrontKind::Drawer);
+                if drawer {
+                    id.to_owned()
+                } else {
+                    issue_owner_for(project, id)
+                }
+            });
+        self.select(target);
     }
 }
 pub(super) fn issue_owner_for(project: &Project, id: &str) -> String {
@@ -566,9 +613,11 @@ pub(super) fn issue_owner_for(project: &Project, id: &str) -> String {
         .flat_map(|r| &r.cabinets)
         .find(|c| {
             c.id == id
-                || c.sections
-                    .iter()
-                    .any(|s| s.id == id || s.fronts.iter().any(|f| f.id == id))
+                || c.sections.iter().any(|s| {
+                    s.id == id
+                        || s.fronts.iter().any(|f| f.id == id)
+                        || s.shelves.iter().any(|sh| sh.id == id)
+                })
                 || c.sinks.iter().any(|s| s.id == id)
         })
         .map(|c| c.id.clone())
@@ -619,4 +668,28 @@ pub(super) fn room_areas(room: &Room) -> String {
         islands,
         if islands == 1 { "" } else { "s" }
     )
+}
+
+/// Relevant cabinet/part decisions, rather than unrelated project checks, lead inspection.
+pub(super) fn part_issues(project: &Project, design: &Design, part: &Part) -> Vec<Issue> {
+    let mut issues: Vec<_> = design
+        .issues
+        .iter()
+        .filter(|issue| {
+            issue.entity_id == part.id
+                || part.id.starts_with(&format!("{}/", issue.entity_id))
+                || issue_owner_for(project, &issue.entity_id) == part.cabinet_id
+        })
+        .cloned()
+        .collect();
+    if part.role == "shelf" && issues.iter().any(|i| i.field == "shelf_pin_id") {
+        issues.retain(|i| i.field == "shelf_pin_id" || i.severity == Severity::Error);
+    }
+    issues.sort_by_key(|i| match i.severity {
+        Severity::Error => 0,
+        Severity::Provisional => 1,
+        Severity::Warning => 2,
+    });
+    issues.dedup_by(|a, b| a.message == b.message && a.field == b.field);
+    issues
 }

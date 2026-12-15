@@ -3,6 +3,7 @@ use crate::{
     cutting::{self, CutPlan},
     estimate::{self, Estimate},
 };
+use std::rc::Rc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PurchaseBasis {
     Standalone,
@@ -52,7 +53,7 @@ impl DesignerApp {
         }
         .unwrap_or_else(|| "Target no longer exists — choose a target".into())
     }
-    pub(super) fn cached_reports(&mut self, full: bool) -> Result<ReportCache, String> {
+    pub(super) fn cached_reports(&mut self, full: bool) -> Result<Rc<ReportCache>, String> {
         let scope = if full { "project" } else { self.scope_kind() };
         let id = if full {
             self.session.project().id.clone()
@@ -82,13 +83,13 @@ impl DesignerApp {
         )?;
         let cuts = cutting::optimize(&project, &design);
         let estimate = estimate::estimate(&project, &design, &cuts);
-        let report = ReportCache {
+        let report = Rc::new(ReportCache {
             key,
             project,
             design,
             cuts,
             estimate,
-        };
+        });
         if full {
             self.project_reports_cache = Some(report.clone());
         } else {
@@ -124,10 +125,7 @@ impl DesignerApp {
         });
         self.remember("shopping.basis.options", &basis.header_response);
         if self.button(ui, "project.catalog", "Materials & prices…") {
-            self.show_details = Some(true);
-            self.cabinet_id = None;
-            self.selected = self.session.project().id.clone();
-            self.buffers.clear();
+            self.project_setup_open = true;
         }
         let report = match self.cached_reports(false) {
             Ok(r) => r,

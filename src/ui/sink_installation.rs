@@ -48,6 +48,7 @@ impl DesignerApp {
         if cab.sinks.is_empty() {
             return;
         }
+        let box_mid_height = cab.height / 2;
         let panel=ui.collapsing("Sink installation details",|ui| {
             ui.small("Use the sink manufacturer's instructions for mounting, supports and plumbing space. Dimensions above remain the source for basin size and position.");
             for (i,sink) in cab.sinks.iter_mut().enumerate() {
@@ -91,18 +92,24 @@ impl DesignerApp {
                                 ui.small("This records supplied construction instructions; it does not certify a load rating.");
                             }
                             ui.small("Outside width alone does not establish cabinet fit. Enter the manufacturer's minimum and actual bowl envelope.");
-                            if self.button(ui,&format!("sink.{i}.plumbing"),"+ Plumbing reservation"){sink.plumbing.push(Zone{name:"Drain / supply".into(),x:l("12"),y:l("0"),z:l("0"),width:l("8"),depth:l("12"),height:l("24")});}
+                            if self.button(ui,&format!("sink.{i}.plumbing"),"+ Plumbing reservation"){sink.plumbing.push(Zone{name:"Drain / supply".into(),x:sink.center_x,y:sink.center_y,z:box_mid_height,width:Length::ZERO,depth:Length::ZERO,height:Length::ZERO});}
+                            let mut remove_zone = None;
                             for (zi,z) in sink.plumbing.iter_mut().enumerate(){
-                                ui.collapsing(format!("Plumbing zone {}",zi+1),|ui|{
-                                    ui.text_edit_singleline(&mut z.name);
-                                    for (label,v) in [("x",&mut z.x),("y",&mut z.y),("z",&mut z.z),("Width",&mut z.width),("Depth",&mut z.depth),("Height",&mut z.height)]{self.length(ui,&format!("sink.{i}.zone.{zi}.{label}"),label,v);}
+                                let zone_panel=ui.collapsing(format!("Plumbing zone {}",zi+1),|ui|{
+                                    if z.width <= Length::ZERO || z.depth <= Length::ZERO || z.height <= Length::ZERO { ui.small("Enter the measured size and position. An empty reservation is not installation evidence."); }
+                                    let name=ui.text_edit_singleline(&mut z.name);
+                                    self.remember(format!("sink.{i}.zone.{zi}.name"), &name);
+                                    for (key,label,v) in [("x","From box left",&mut z.x),("y","From box rear",&mut z.y),("z","Above box bottom",&mut z.z),("Width","Width",&mut z.width),("Depth","Depth",&mut z.depth),("Height","Height",&mut z.height)]{self.length(ui,&format!("sink.{i}.zone.{zi}.{key}"),label,v);}
+                                    if self.button(ui,&format!("sink.{i}.zone.{zi}.remove"),"Remove plumbing reservation") { remove_zone=Some(zi); }
                                 });
+                                self.remember_disclosure(format!("sink.{i}.zone.{zi}.open"), &zone_panel);
                             }
+                            if let Some(index)=remove_zone { sink.plumbing.remove(index); }
 
                 });
             }
         });
-        self.remember("cabinet.sink_installation", &panel.header_response);
+        self.remember_disclosure("cabinet.sink_installation", &panel);
     }
 }
 fn sink_mount_name(mount: SinkMount) -> &'static str {

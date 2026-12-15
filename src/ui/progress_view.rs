@@ -52,7 +52,7 @@ impl DesignerApp {
                 ui.collapsing(format!("Review {} design / installation checks",report.design.issues.len()),|ui|{
                 for (index,issue) in report.design.issues.iter().enumerate(){ui.horizontal_wrapped(|ui|{
                     ui.label(format!("{:?} · {}",issue.severity,issue.message));
-                    if self.button(ui,&format!("progress.issue.{index}"),"Open item") {if report.project.cabinet(&issue.entity_id).is_some()||report.design.parts.iter().any(|p|p.id==issue.entity_id){self.open_detail(issue.entity_id.clone());}else{self.destination=Destination::Design;self.workspace=Workspace::Elevation;self.select(issue.entity_id.clone());self.show_details=Some(true);}}
+                    if self.button(ui,&format!("progress.issue.{index}"),"Open item") {if report.project.cabinet(&issue.entity_id).is_some()||report.design.parts.iter().any(|p|p.id==issue.entity_id){self.open_detail(issue.entity_id.clone());}else{self.destination=Destination::Design;self.workspace=Workspace::Elevation;self.open_issue_target(&issue.entity_id);}}
                 });}
                 });
             });

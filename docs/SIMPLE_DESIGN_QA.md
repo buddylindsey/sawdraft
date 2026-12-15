@@ -1,5 +1,387 @@
 # Simple cabinet planning verification
 
+
+## TICKET-060 — Responsive, measurement-first Plans (2026-12-14)
+
+Cabinet guides prepare only the selected sheet over immutable scoped inputs; they
+never optimize cutting/purchasing just to read instructions. House-Main's measured
+median scroll frame drops from 735.01 to 9.26 ms, with cold guide opening from
+2,772 to 142 ms. Cut tables lead, selected pieces highlight in assembly views,
+and machining shows exact finished-edge references, face and cut dimensions.
+Detailed methods are secondary; every physical alias and existing check remains.
+
+Full verification passes 560 all-feature and 335 headless tests, formatting, strict
+Clippy and release/debug builds. Ten native runs pass at both window sizes: 124
+captures / 166 input attempts / 162 receipts, including Plans, construction,
+cutting and Shopping. Each size's 15 read-only guide snapshots remains identical.
+Additional groove close-ups are in `output/ui/plans-closeups/`. Source ownership,
+worked shelf-pin/allowance checks, review findings, timing method and screenshots
+are documented in [PLANS_QA.md](PLANS_QA.md). Control inventory: 708 call sites.
+
+## Streamlined Materials & hardware — 2026-12-08
+
+TICKET-059 replaces the settings window's accordion hierarchy with direct task
+views. Materials starts with per-build-method assignments in a striped role table;
+Hardware starts with the project's four default product choices. Flat navigation
+opens a single-material editor, searchable product catalog, saw settings or stock/
+offcut catalog. Catalog lists select one adjacent editor; added entries reveal their
+own form. Construction uses one selected method with its direct frame/overlay form.
+No construction recipe, schema, purchasing arithmetic or user design was changed.
+
+The window is centered with a bounded non-shrinking scroll body and green Done
+outside it. Native review caught and fixed an initial horizontal list layout; the
+new list viewport is explicitly bounded so a wheel input reaches the list rather
+than the adjacent editor. Material-popup tests likewise scroll the actual popup
+viewport to reach later choices. The prior unconfigured-hardwood regression now
+actually selects Maple and asserts its editor is present before checking that no
+buying defaults, allowance clamping or revision were inserted.
+
+Two new actual-input cases run at both sizes: selected-method assignments remain
+isolated, reach the calculated side-part material, serialize and Undo correctly;
+and flat view/catalog navigation leaves the project unchanged while showing one
+selected editor and keeping Done visible. Existing add/search/rename/remove,
+protected removal, invalid measurement/correct/retry, focused shelf drilling,
+package-unit and background-command checks retain their operation seams.
+
+The twelve final broad native runs pass at 1000×700 and 1600×1000: settings-simple,
+catalog, controls, cleanup, shopping and repeat-controls. There are 168 captures,
+306 attempted inputs and 302 click/edit receipts. Eight settings snapshots at each
+size are deeply equal, verifying that browsing did not alter the project. Inspected
+actual small materials/hardware/stock screens, wide product/hardwood editors and
+fresh screenshots confirming the footer remains visible. Evidence is under ignored
+output/ui/settings-final/ and output/ui/settings-layout-check/. The added native
+settings assertions check unchanged revision and footer bounds for every page.
+
+The final settings-only rerun under output/ui/settings-approved/ passes at both
+sizes (16 captures / 28 receipts), with unchanged-revision and visible-Done
+assertions on every view. All sixteen saved settings snapshots are deeply equal.
+Full make verify passes **554 all-feature / 332 headless tests**, formatting, strict
+all-target/all-feature Clippy and release build; debug app and audit rebuilt.
+These are Linux software checks;
+they do not validate a supplier's product, a physical build or Windows behavior.
+
+## Expandable options and completed preview follow-up — 2026-12-05
+
+TICKET-058 reviews expandable sections by actual task. The complete keep/change
+table is in [EXPANDABLE_OPTIONS_REVIEW.md](EXPANDABLE_OPTIONS_REVIEW.md). Source
+inspection covers 79 remaining disclosure call sites, not every generated runtime
+combination. Before edits, 14 native walkthroughs passed at both supported sizes
+(158 captures, 302 attempted inputs, 296 click/edit receipts).
+
+Removed a single-choice More layouts wrapper in favor of a direct 108-inch vanity
+option; suppressed empty/inapplicable Add above, per-front hardware and alignment,
+empty Plans checks/progress, empty reusable-remnant and buying-note sections.
+Same-face alignment excludes an island's other row and waits for a valid target.
+Actual physical progress remains accessible. Common inspector disclosures reveal
+their first controls in the owning scroll area on opening; closing does not scroll.
+Position retains occasional fitting/site settings as purposeful nested groups.
+
+The first after-run found that animated scrolling could move the next native click
+target; the reveal is now immediate. All 18 final native runs pass: disclosures,
+cleanup, cleanup-deep, controls, catalog, full-height, shopping, upper-instructions
+and vanity-add at 1000×700 and 1600×1000. There are 184 captures, 350 attempted inputs
+and 344 click/edit receipts (some canvas/menu/drag inputs are different receipt
+types). Inspected expanded narrow drawer/position/fitting, wide Other layouts and
+Plans, plus the earlier review screens. Final evidence is under ignored
+output/ui/disclosure-review-final/. Three new actual-input regressions check first
+control visibility without project edits, contextual sections/retained physical work,
+and same-face targets. Existing direct-vanity failure/retry, stale draft, history,
+save/open and other interaction regressions pass.
+
+This also completes TICKET-057's interrupted checks. Stacked-upper input initially
+failed with preparation count 6→26 over 20 idle frames. Wood/glass idle/edit/Add/Undo
+tests now pass at both sizes with stable preparation and displayed/applied identities.
+Two unit cases cover exact cabinet/context/Session keys and matching rendered box
+proportions/accepted geometry. Bookcase painting consumes the same prepared assembly;
+no secondary generation remains. Native assembly-previews/bookcase/full-height/
+responsive runs in output/ui/improvement-pass-final/ passed, with actual invalid
+width/retry, rendered shelves/two-box fronts, accepted sizes and disk reopen inspected.
+The architect's focused read-only review found no concrete regression.
+
+Final make verify passes **552 all-feature / 332 headless tests**, formatting,
+strict all-target/all-feature Clippy and release build. The existing standalone
+performance audit remains intentionally ignored in normal tests. Debug app and
+native audit rebuilt. No original user project changed. These are Linux software
+checks, not an independent novice trial, Windows test or physical build approval.
+
+
+## Responsive Add dialogs, island setup and laundry — 2026-12-01
+
+TICKET-056 addresses the reported 15-second button wait, difficult island setup and
+half-inch row mismatch, and adds Washer/Dryer. The user confirmed front-first design
+with a visible Copy front to back action, followed by independent back editing.
+
+### Performance evidence and boundaries
+
+Source inspection found two whole-project cut optimizations and purchase estimates
+inside each new-cabinet Session preview, plus whole-project engine recalculation in
+insertion artwork. These ran during modal redraws. A generated 30-cabinet
+fixture (six independent walls with five three-drawer cabinets each) produces
+31 cabinets / 1,488 parts after its proposed addition. Developer-operated debug
+measurement of the same candidate fell from **437.31 ms** before to **6.15 ms** after
+removing eager purchase comparison work. This does not reproduce the user's exact
+15-second delay or benchmark their personal file.
+
+Ordinary previews still prepare geometry, calculate readiness, compute physical-work
+impacts and validate. Explicit preview_purchase_comparison retains cost comparison;
+Shopping/Plans retain their reports. No-op bookcase/full-height normalization avoids
+unnecessary project copies. The transient insertion cache stores exact surrounding
+context, candidate input, Session UUID/revision, prepared Design and validation.
+Multi-box caches include all draft configuration/placement/error inputs, preventing
+regeneration of identities between unchanged frames. Acceptance still follows normal
+Session preparation/validation. Cached artwork requires its exact surrounding context
+(or exact prepared multi-box project), resolving the architect's rendering caveat.
+
+A normal actual-input regression measures 20 unchanged modal frames at **2.54 ms/frame
+(1000×700)** and **2.53 ms/frame (1600×1000)**, with **zero repeated full-preview
+preparations**. Width editing rebuilds the preview, then unchanged frames reuse it;
+Add and Undo produce the expected model. Normal lightweight layout checks still run.
+The cache test covers exact-input changes, accepted revision changes and a different
+Session with matching project/revision; assembly tests cover bookcase/full-height
+stable redraws. Timing has no flaky CI threshold; deterministic reuse and geometry
+assertions are the regression gate. Reproduce the candidate timing with
+`cargo test --locked --test modal_performance -- --ignored --nocapture`.
+
+### Island behavior
+
+New islands use zero wall-fitting allowance; old saves retain their values. Copy
+maps `back.offset = length − front.offset − width`, swaps left/right side treatments
+and scribes, renews identities and copies each independent plinth. The promoted action
+explains clearing a legacy fitting allowance before applying it. Equal end fillers
+stay; asymmetric fillers, unsupported groups/support links and back appliances have
+explicit blockers. Align back to front repositions an existing matching width/count
+set without adding, resizing or replacing cabinets. Back matches front prevents a
+second copy. Independent editing and Undo remain available.
+
+Three domain cases verify unequal widths 15 / 30 / 44½ on a 90-inch island with a
+legacy half-inch reserve, exact matching physical ends, unchanged front records,
+fresh copied IDs, six independent plinths, existing-row alignment, unsupported cases,
+no mutation on failure, Undo/Redo and save/reopen. A new actual-input case creates a
+90-inch island, adds three 30-inch front cabinets, copies once and checks Top down;
+the six existing island input cases pass, including repeat guards and other views.
+
+### Laundry
+
+Washer and Dryer are typed planning examples in both appliance entry routes. Editable
+27×39×30-inch initial sizes, floor height, duplication/deletion/Undo and source/service
+fields use existing operations. Shared vector art is schematic. They add no invented
+cabinet parts, countertop bridge, refrigerator link or installation verification.
+Project v18 freezes v17; cabinet v9 stays unchanged. A domain case and both-size input
+case verify kind/geometry, artwork, pending installation checks, no extra materials,
+old-schema rejection, save/reopen, duplicate/delete/Undo and empty-space insertion.
+
+All six first native runs pass at both sizes: responsive (5 captures / 5 inputs),
+island-setup (6 / 7), laundry (4 / 13), with accepted counts/dimensions, repeated copy,
+alignment, Preview and disk save/reopen assertions. Actual narrow island top view,
+washer dialog, wide laundry elevation and large-house modal inspected. Final evidence
+is under `output/ui/responsive-island-laundry-final/`. No independent user trial,
+Windows trial or appliance installation is claimed.
+
+The six final native runs also pass (30 captures / 50 inputs total). The final
+large-house native audit records 158 frames per size, median **3.693 / 3.909 ms**
+and p95 **9.652 / 9.794 ms** for 1000 / 1600 widths. Startup/edited frames reached
+about 111 ms; these local fixtures are not a universal latency guarantee. The full
+app frame timer includes drawing, unlike the isolated candidate-preparation timing.
+Final edited-modal and aligned-island screenshots were also visually inspected.
+
+Full `make verify` passes: **546 all-feature / 332 headless tests**, formatting,
+strict Clippy and release build; the standalone timing audit is ignored in normal CI.
+Debug executable and native audit rebuilt. No original user project file rewritten.
+
+## Configurable full-height cabinet — 2026-12-01
+
+TICKET-055 implements the confirmed separate-box approach: one drawers-only floor
+Base, ordinary door Upper boxes vertically above, and one independent kick plate.
+The new Cabinets tile and focused editor set overall size/ceiling, drawer count and
+shared visible-front height, individual bottom-numbered drawer heights and door-box
+count. Box sizes & build views opens each physical box. Whole-unit move/duplicate/
+delete, Session Undo/Redo and save/open use shared operations. Marked assemblies
+have no countertop drawn between boxes. Grid editing is deferred.
+
+`full_height.rs` owns the inverse front-height calculation and assembly operations.
+Optional BuiltInGroup intent keeps old generic groups unchanged. Geometry-only
+preparation resolves the locked lower height before ordinary group sizing; standard
+hinge counts follow box height while explicit higher counts remain preserved.
+Counts and actual dimensions remain in real Front/Cabinet records. Surviving IDs,
+front settings and shelves remain stable; removing started boxes still produces
+physical-work impacts. Architect review found and resolved one boundary issue:
+managed door boxes now require exactly one Door/DoorPair front. No new stacking
+fastener/joinery approval is invented; existing source/verification checks remain.
+
+Six domain cases pass: a worked 3×8-inch drawer layout under a 108-inch ceiling
+with 1 1/2-inch frame rails, half-inch overlays and a 4-inch kick plate yields a
+27-inch drawer carcass (31 installed) and two 38 1/2-inch door boxes at 31 and
+69 1/2 inches. Each box has its own side/bottom parts; only the lower has a plinth.
+Tests also cover count/individual edits, new/removed/surviving IDs, ceiling/crown,
+shelf/height-lock preservation, exact group movement, duplicate/delete/Undo, started
+part review, one-to-eight door-box hinge resizing, minimum Shaker width, malformed
+metadata, frozen v16 migration, project serialization and standalone one-box export.
+
+Two actual-input regressions pass at 1000×700 and 1600×1000: create/configure/inspect/
+save/reopen/delete/Undo; and oversized/invalid typed measurements with in-dialog
+feedback, no partial changes and a successful retry. Four six-inch fronts produce
+31 1/2 installed inches; changing one to ten produces 35 1/2, with upper boxes
+sharing the remaining space. Count controls use simple minus/count/plus steppers;
+a native trial exposed typing into DragValue not reliably committing, so that
+interaction was replaced and rerun.
+
+Final native `full-height` passes at both sizes: 7 captures / 13 attempted inputs
+(12 click/edit receipts plus an accepted drag), with measured count/height/plinth
+assertions, duplicate/delete/Undo and disk save/reopen. Actual small/wide controls,
+individual front edits, whole-unit highlights and elevation inspected. A stray group
+caption over the ceiling was removed. Evidence: `output/ui/full-height-complete/`.
+No independent user trial or physical construction is claimed.
+
+Full `make verify` passes: 537 all-feature / 328 headless tests, formatting, strict
+Clippy and release build. Debug app and native audit example rebuilt.
+
+## Mirrors — 2026-12-01
+
+TICKET-054 extends the existing typed Misc element lifecycle with rectangular
+mirrors. Both Add opening → Misc elements and empty-space → Other layouts offer
+Mirror; exact size, offset, floor height, horizontal drag, Duplicate/Delete and
+Undo/Redo use the same checked operations. Shared native/print vector artwork shows
+a pale reflective rectangle without inventing frame/glass/mount fabrication or
+purchases. Project v16 adds only the kind and version/title to frozen v15's schema;
+old geometry and IDs migrate unchanged. Cabinet v9 remains unchanged. Architect
+consultation found no blocker in the existing Misc extension.
+
+The two new domain cases verify editable 24×36×1-inch / 40-inch-bottom defaults;
+placement above a 72-inch vanity; exact move from offset 6 to 18; unchanged parts
+and hardware; mirror/vanity/ceiling rejection; identity/type after rename/reopen;
+and unchanged v15 migration with old-version rejection of mirror. The existing
+Misc geometry/art/Undo/save tests now cover Mirror too. The repeated input test
+adds, edits, duplicates, saves/reopens and deletes Mirror at both sizes; an additional
+actual-input case enters through empty upper space, sets bottom to 42, drags and
+uses Undo/Redo. These three focused test commands passed.
+
+Native `mirrors` passes at 1000×700 and 1600×1000: 7 captures, 14 attempted inputs
+(13 click/edit receipts and one drag) each, with accepted geometry assertions.
+The actual drag moves the first mirror exactly from 6 to 18 inches; Undo restores
+6. Duplication and editing place a second at 42 inches (centers 18/54 above the two
+sinks), then Delete/Undo, Preview and disk save/reopen preserve the pair. Inspected
+the small-window selected editor and large-window two-mirror Preview. Both remain
+readable with fixed Duplicate/Delete controls. Evidence: `output/ui/mirrors/`.
+Rectangular planning only; no mirror product/mounting specification or independent
+user/physical installation trial is claimed.
+
+Full `make verify` passes: 529 all-feature / 322 headless tests, formatting, strict
+Clippy and release build. Local debug app rebuilt.
+
+## Double-vanity insertion — 2026-12-01
+
+TICKET-053 reproduces the user's reported Proposed changes window. This was a
+forced review (`proposal(..., true)`) on the More layouts shortcut, not a crash.
+A second-room reproduction showed 1→4 cabinets, 48→160 parts and 18 issues,
+including every provisional sink, installation and pricing check. No old cabinet
+was being removed. The helper also switched to the all-sides Cabinet workspace.
+
+The shortcut now submits its entire checked batch through the normal end-of-frame
+Session path, stays in elevation and closes Add after success. It does not suppress
+real physical-progress impacts or remove construction-readiness checks. Fit errors
+stay above Add/Cancel in the same modal; a failed/retried batch adds nothing. Stale
+insertion revisions reject and require reopening. No schema or construction change.
+
+Three actual-input regressions run at both supported sizes: successful three-cabinet
+insertion on a second room, unchanged other room and recorded cut-part progress,
+no forced review, one-step Undo/Redo and serialization; repeated insufficient-space
+failure, visible feedback, cancel/resize/retry and repeated success; stale dialog
+rejection followed by successful reopening. Existing seven placement-sizing cases
+also pass. A normal preset currently consists of three 36-inch cabinets (108 inches
+plus any fitting allowance); this change does not silently resize that recipe.
+
+Native `vanity-add` passes at 1000×700 and 1600×1000 with 6 captures and 12 received
+click/input receipts each. The walkthrough tries twice on a 60-inch wall, resizes
+to 120 inches, adds exactly three cabinets at offsets 0/36/72, uses Undo/Redo and
+saves/reopens. Explicit assertions check no review/Add dialog remains after success.
+Actual small-window inline feedback and large-window accepted elevation inspected.
+Evidence: `output/ui/vanity-add/results.json`, screenshots and native logs. The
+regression failed against the original code before the production fix.
+
+Full `make verify` passes: 526 all-feature / 320 headless tests, formatting, strict
+Clippy and release build. Local debug executable rebuilt.
+
+## Sink fronts, room dimensions and Misc elements — 2026-12-01
+
+TICKET-052 adds a six-inch **visible** false front to new sink presets, starts new
+walls at their owning room width (ceiling still inherited), and adds explicit room
+width/depth shortcuts to Wall settings. Existing walls, island defaults, custom
+sink fronts and automatic saved fronts are not resized on load. An older sink has
+a direct Use standard 6-inch front action, tested from eight to six inches with Undo restoring eight.
+
+Add opening → Misc elements offers TV, Fireplace and Custom element. Empty-space
+insertion → Other layouts has the same entry points. Each uses the existing checked
+opening dialog and exact width/height/depth/offset/bottom fields, selection, horizontal
+movement and Duplicate/Delete/Undo/save/open behavior. Misc types persist separately
+from custom appliances and produce no automatic parts or hardware, appliance-readiness
+warnings, countertop bridge or linked refrigerator upper. Shared native/print vector
+art remains an envelope illustration; fireplace heat/vent/combustible clearances are
+not inferred. Manual reservations remain subject to existing placement checks.
+
+Four domain cases verify a six-inch front with a five-inch clear opening under the
+legacy half-inch-overlay recipe; unchanged existing eight-inch/automatic v14 fronts;
+v14 rejection of new kinds and lossless migration; exact 47 1/2-inch element geometry;
+TV above a base, floor fireplace, rejected overlaps/ceiling overflow, no extra parts,
+hardware or counters, and Session Undo/Redo/serialization. Four actual-input cases
+at both supported sizes cover menus, add/edit/duplicate/delete/re-add, disk save/open,
+room-specific dimensions, independent walls/islands, insertion and explicit old-sink
+conversion. Focused architect review found no architecture/compatibility blocker.
+
+Developer-operated native `misc-elements` walkthrough passes at 1000×700 and
+1600×1000: 13 captures and 28 received input/click receipts each, with accepted
+sink/element/wall dimension assertions. Inspected the modal, existing sink action,
+accepted TV/fireplace elevation, Preview and room-depth screen. Controls fit;
+long inspector contents scroll above fixed actions. Evidence:
+`output/ui/misc-elements-final/results.json` and its per-size screenshots/logs.
+No independent user trial or physical fireplace installation is claimed.
+
+Full `make verify` passed: 523 all-feature / 320 headless tests, formatting, strict
+all-target/all-feature Clippy and release build. Local debug app rebuilt.
+
+## Exploratory first-time-user testing — 2026-11-27
+
+See [the beginner usability audit](NOVICE_USABILITY_QA.md) for the actual native
+walkthrough, six prioritized findings, reproduction steps, evidence and limits.
+This pass found issues not exposed by the established expert workflows; it does
+not mark the application as validated for inexperienced users. TICKET-037 now
+records their fixes and the repeated native walkthrough, including the additional
+part-inspection return defect. Final checks: 384 all-feature and 257 headless tests,
+strict lint, formatting, optimized build and native release smoke passed.
+
+The developer harness now supports screenshot-driven coordinate input:
+
+```sh
+cargo build --all-features --example layout_visual_audit
+xvfb-run -a -s '-screen 0 1000x700x24' env -u WAYLAND_DISPLAY \
+  XDG_STATE_HOME=/tmp/sawdraft-explore-state LIBGL_ALWAYS_SOFTWARE=1 \
+  target/debug/examples/layout_visual_audit 1000 700 output/ui/explore explore
+```
+
+Use a fresh output directory and isolated state directory for each run. The first
+capture is `explore-000.png`, from an empty project. An optional project path after
+`explore` instead loads that design as scratch; it does not become the active saved
+file. Repeat at 1600×1000 when investigating size-dependent behavior.
+
+Write one JSON command to `<output>/action.json`, with a strictly increasing `id`,
+then wait for `explore-NNN.png` and its matching project snapshot before deciding
+the next action. Coordinates are native logical window points. Examples:
+
+```json
+{"id":1,"click":[409,33]}
+{"id":2,"text":"10 ft","replace":true,"enter":true}
+{"id":3,"scroll":-300,"at":[910,580]}
+{"id":4,"down":[210,346]}
+{"id":5,"move":[281,346]}
+{"id":6,"up":[281,346]}
+{"id":7,"key":"Z","ctrl":true}
+{"id":8,"quit":true}
+```
+
+Each line is a separate command, not one combined JSON document. Supported key
+names are Escape, Enter, Delete, Backspace, Z and S. Existing scripted audit modes
+remain available. This mode bypasses widget lookup/automatic scrolling, while
+delivering pointer and keyboard events through the actual application UI.
+
 ## SawDraft branding verification — 2026-11-26
 
 The product header, native window title and command-line help now use SawDraft;
@@ -447,3 +829,489 @@ states still cover Save, New, restore and error paths. This pass changes explana
 and prompt filtering, not checkpoint format or the safe lifecycle from TICKET-035.
 
 Final verification: **375 all-feature tests, 253 headless tests**, formatting, strict all-target/all-feature Clippy and release build passed. The final native file walkthrough completed 17 states per supported size; the optimized release passed launch/elevation smoke.
+
+
+## Interactive-control audit · 2026-11-28 (TICKET-038)
+
+[The control audit](CONTROL_AUDIT.md) records intent, screen/location and necessity
+for every inventoried rendering family, with a reproducible **667-call-site**
+[CSV inventory](CONTROL_INVENTORY.csv). This is a source inventory, not 667 unique
+runtime widgets or a manual-click count. Conditional cases, implicit egui chrome
+and OS controls have explicitly different evidence levels.
+
+Concrete fixes include one appliance editor, direct reserved-space insertion,
+category-specific opening/appliance choices, individual-upper manual/automatic
+height, applicable hardware/locks, no misleading Customize/Reset/current-check
+buttons, removable incomplete plumbing reservations, removable opening checks,
+working drawer-part/issue destinations, protected countertop/position dialogs,
+local text undo and correct disabled design history, named bookcase/base/source
+behavior, supported new hardware selling units/project currency, a working shared
+Materials route, honest packet export labels, and no duplicate empty-room buttons.
+Native inspection additionally caught a project menu left over its new Advanced
+tools destination; an input regression now verifies it closes. Invalid JSON errors
+are shown in the editing dialog rather than only on the background status line.
+
+Actual native walkthroughs inspected **21 main-journey states and 15 advanced
+states per size**, at **1000×700 and 1600×1000** (72 distinct saved screen states).
+Screenshots and accepted-project JSON are under `output/ui/control-audit/<size>/`.
+The final JSON-dialog correction was recaptured at both sizes. The primary loop
+includes room settings, all insertion categories, dimensions/drawer/construction
+editors, Materials/Hardware/Construction tabs, Plans, cut sizes/maps, Shopping,
+price entry and grouped review. Advanced states include appliance evidence,
+manual/automatic uppers, plumbing remove, clearances, bookcase source/split,
+product specifications, Saw & stock/addition, source/invalid import, recorded work
+and supply, and countertop appearance. A fixture load now resets egui popup and
+disclosure memory so independent fixtures cannot accidentally inherit open menus.
+
+Final `make verify` passed formatting, strict all-target/all-feature Clippy,
+**398 all-feature tests**, **257 headless tests**, and the optimized release build.
+The control-focused actual-input suite has **45 tests**, including 14 added in
+this pass. Final optimized native launch/elevation capture passed:
+`output/ui/control-audit/release-elevation.png`. `verify.log` holds the command
+output. The inventory generator compiles and reproduces the checked-in CSV exactly.
+
+Remaining deliberate follow-ups are guarded catalog deletion, advanced-catalog
+list density and narrow-window name abbreviation. Existing source JSON remains an
+advanced route rather than a new beginner feature. OS file/folder chooser clicks,
+all implicit window-chrome combinations, Windows behavior, every possible project
+combination and physical construction were not tested by this audit. PDF output
+composition was not changed.
+
+
+## Catalog cleanup and narrow names · 2026-11-28 (TICKET-039)
+
+Completed the three actionable follow-ups from the control audit. Hardware and
+stock catalogs now have compact expandable entries, case-insensitive multi-word
+search, result counts and Clear search. Full names remain available on hover.
+Renaming an entry keeps it visible through the edit, and new entries scroll until
+the name field is visible. Opening products collapses hardware defaults; opening
+stock collapses saw settings, leaving each section available to reopen. Focused
+shelf-product inspection still opens its drilling inputs directly. Narrow area
+selectors prioritize the actual name, and a canvas narrower than 850 logical
+pixels puts the elevation title on its own line above controls.
+
+Removal uses new shared Session previews in `src/application/catalog.rs`; the GUI
+queues a request until current edits have been accepted. It refuses live hardware
+references/uses (including unverified demand), historical product records, owned
+stock/offcuts, matching recorded stock shapes, current cutting maps and selected
+purchase offers. It reuses `project_work::stock_basis`. Successful removal requires
+Apply in the normal review and is undoable; refusal reveals its explanation.
+Progress, build history, supply records and handoff snapshots remain unchanged.
+An existing handoff becomes stale through its normal source fingerprint rather
+than being removed. Architect review found no blocker in these boundaries.
+
+Eight application-operation regressions independently cover successful removal,
+reference families, history, owned/recorded stock, mapped sheets/boards, a separate
+procurement-selected offer, undo/redo, stale previews, reload and unchanged physical
+facts. Five added actual-input cases cover search/rename/clear, removal/cancel/undo,
+visible refusal feedback, new-stock field reveal and accepted edits, invalid-input
+protection, and long-name navigation. The existing heading test now checks
+nonintersection and usable title width rather than requiring one horizontal row.
+The control-focused input suite has **50 tests**.
+
+Inspected **10 native states at each of 1000×700 and 1600×1000**: long names,
+compact/filtered products, removal review/apply/undo, protected product, filtered
+stock, stock review and newly revealed stock. Screenshots and accepted JSON are
+under `output/ui/catalog-cleanup/<size>/`. Native inspection caught and corrected
+search-row expansion, list visibility beneath settings, and hidden new-entry/
+refusal feedback; final captures show the corrected layout. The generated control
+inventory now contains **679 call sites**, not a unique-widget/manual-click count.
+
+Final `make verify` passed formatting, strict all-target/all-feature Clippy,
+**411 all-feature tests**, **265 headless tests**, and optimized release build.
+Final optimized native launch and long-name elevation capture also passed:
+`output/ui/catalog-cleanup/release-elevation.png`. The complete verification log
+is `output/ui/catalog-cleanup/verify.log`. The regenerated inventory is reproducible
+and its generator passes Python compilation. No saved-format, cabinet-construction
+or PDF-composition changes. Windows and native OS picker interaction remain manual
+platform checks; these captures are Linux software QA, not physical build tests.
+
+
+## Whole-cabinet multi-selection · 2026-11-28 (TICKET-040)
+
+Single-cabinet Duplicate remains beside Delete. Design now supports Ctrl+click
+(⌘+click input on Mac) to toggle whole cabinets in the active wall/island face.
+All selected cabinets receive green outlines; a compact inspector shows their
+names/sizes and fixed Duplicate selected, Delete selected and Clear selection
+buttons. Ordinary click restores single editing; selection-only clicks change no
+project data. Preview hides the controls/outlines while retaining selection.
+Changing destination/area/face and removing stale objects clears transient IDs.
+Group dragging is deliberately not offered; select one normally before moving it.
+
+`application/selection.rs` owns accepted batch previews. Exact-size copies use
+existing gap/fit/place operations in deterministic source order; every copy must
+fit or the whole action is refused. Each successful batch is one Undo step.
+Linked/grouped assemblies are rejected in full rather than silently detached;
+the existing single-bookcase copy route remains. New cabinet/section/front/shelf/
+sink identities are independent, copied site approvals are cleared, and original
+supply/work/handoff facts are retained. Deleting started work uses the existing
+review and preserves those records. Queueing actions after accepted field edits
+keeps pending input/reviews from being bypassed.
+
+Architect review caught an absent-base/legacy shared-base edge case. The shared
+layout base-copy helper now resolves a materialized source snapshot. An explicit
+no-base source uses a fresh disabled singleton record on its copy, preventing
+new-cabinet preparation or later defaults from adding an unintended kick plate.
+Custom/disabled and legacy base settings retain their meaning. The architect
+confirmed this existing-format representation and found no further blocker.
+
+Nine new Session-operation tests cover successful atomic copies, insufficient
+space for a later copy, exact sizes/IDs/names, custom/disabled/absent/shared bases,
+sink approval reset, saved reload, stale preview rejection, dependent-group/context
+refusal, batch deletion/history and undo/redo. Eight new actual-input tests cover
+modifier toggling (including simulated Command), ordinary click, Duplicate/Delete/
+Clear, one-step undo, no-space feedback, protected text input and Preview, prevented
+partial dragging, destination/face changes and started-work review/cancellation.
+The control-focused input suite now has **58 tests**. The source inventory is
+regenerated at **683 call sites**, not a unique-widget/manual-click count.
+
+Inspected **eight native screen states at each of 1000×700 and 1600×1000**: single,
+two selected, copies selected, undo, deletion, clearing, no room and ordinary
+selection restored. Actual modifier pointer events drive the native harness;
+project snapshots assert expected counts. Final captures are under
+`output/ui/multi-selection/<size>/`, with source JSON and logs. Native inspection
+led to a shorter count heading, named selection buttons, visible batch failure
+feedback and consistent green duplication styling.
+
+Final `make verify` passed formatting, strict all-target/all-feature Clippy,
+**428 all-feature tests**, **274 headless tests**, and optimized release build.
+The optimized executable also loaded the actual four-cabinet result and rendered
+its elevation: `output/ui/multi-selection/release-elevation.png`. Full check output
+is `output/ui/multi-selection/verify.log`. The inventory generator compiles and
+reproduces its checked-in CSV. This is Linux native/input and operation testing;
+it does not establish Windows/macOS OS integration or physical construction.
+No saved schema, construction recipe, report composition or catalog selection
+workflow was changed.
+
+
+## Appliance copying, contextual choices and crown investigation · 30 November 2026
+
+Appliance Duplicate/Delete are visible at the bottom of the ordinary Design
+inspector. The new checked Session copy operation retains exact dimensions and
+mount height, moves relative reserves, fits the full footprint (including negative-x
+zones and enclosure panels), renews identities and resets installation approval.
+The original refrigerator's upper stays linked to its original opening. Preview,
+validation, accepted-input safeguards and Undo use the established application path.
+Focused architecture review found no concrete blocker.
+
+The inline chooser exposes all contextual appliance choices directly. Cooktop,
+wall oven and custom appliance join lower choices; hood/vent, microwave and custom
+appliance appear in the upper list. More appliances is removed. Explicit mounting
+height and the checked actual-height placement path support elevated items.
+
+Four new Session tests cover footprint/identity/verification/undo, no-room refusal,
+original fridge links and hood height. Three new input tests at both documented
+sizes cover visible appliance copying/undo, chooser membership/hood insertion and
+adjacent upper crown plus local rejection feedback. Three new crown input tests
+cover right-to-left ordinary uppers, both orders with current construction, and
+multiple adjacent two-piece glass-top stacks selected through lower and upper boxes
+with legacy/current profiles and different widths.
+
+Native walkthroughs captured nine appliance/ordinary crown states plus four
+stacked-upper states at each size. Inspected action/footer placement, both chooser
+bands, draft/accepted hood, ordinary crowns and multi-stack crown results. Evidence:
+`output/ui/appliance-crown-fixes/{appliances,stacks}/{1000,1600}/`, with accepted
+project JSON next to PNGs. These include successful right-to-left crown application
+to three neighboring two-piece stacks, selecting both the lower and square top.
+
+**Unconfirmed reported case:** the user identified two-piece uppers, but the original
+failure has not reproduced in these fresh projects. Crown rejects an over-ceiling
+locked box and overlapping trim rather than silently modifying measured geometry;
+that reason now appears in the inspector. No crown sizing/collision rule was weakened.
+The affected saved project is needed to reproduce the remaining report confidently.
+
+Final `make verify` passed formatting, strict Clippy, **438 all-feature tests**,
+**278 headless tests**, and the optimized build. The release executable opened the
+actual three-stack result and captured `release-elevation.png`. Full output is
+`output/ui/appliance-crown-fixes/verify.log`. Linux software/input verification
+does not establish Windows integration or physical-build verification.
+
+
+## Replace cabinet layout · 30 November 2026
+
+The existing single-section base/tall front selector is now explicitly labeled
+Replace cabinet layout, with its current recipe and a statement that width, height,
+depth and position are kept. The five existing recipes and Session acceptance,
+work-review and Undo paths are unchanged. The popup height now accommodates all
+five choices rather than partly clipping the last option at the default height.
+This is local discoverability work; no domain/schema or construction rule changed.
+
+Expanded the 25 recipe-transition operation examples to use a 29½-inch wide,
+35-inch high, 24¼-inch deep cabinet at 6¾ inches from the wall start. Aside from
+intentional new fronts/generated names, the complete cabinet data stays identical;
+save/reload and Undo remain covered. Two added actual-input tests cover switching
+both two drawers and drawer-over-one-door to three drawers with custom name and
+measurements at both sizes, three slide sets in derived hardware, Undo, and review/
+cancel when an old drawer part is already cut.
+
+Native before/menu/after/Undo states use those same nonstandard measurements at
+1000×700 and 1600×1000. Screens and accepted-project snapshots are under
+`output/ui/cabinet-replacement/<size>/`. Native inspection checked visible wording,
+all menu options, the changed drawer fronts, unchanged outer geometry and Undo.
+Final `make verify` passed **440 all-feature tests**, **278 headless tests**,
+formatting, strict Clippy and optimized build. Full output is
+`output/ui/cabinet-replacement/verify.log`. These are Linux software/input checks;
+no physical build or Windows test is implied.
+
+
+## Windows stay on their wall · 30 November 2026
+
+Reproduced the reported bug with actual input before implementation: add a window
+on A, click + Wall, and the new wall displays the same obstacle. The model stored
+only room coordinates; coincident default wall origins made one opening appear
+editable on both. New openings now store their owner wall/face, and the shared raw
+projection enforces that owner for drawing, selection and editing. Wrong-owner
+operations reject before changing coordinates. Native inspection then found an invisible reserve on the blank new wall. Architecture
+follow-up approved scoping assigned zero-depth/zero-clearance wall planes to their
+owning face through one shared reservation gate. Measured volumes and explicit
+clearances retain spatial intersections and draw a named noneditable Room clearance
+reserve on neighboring elevations. Fabrication and operating-clearance checks use
+the same rule as layout, reorder and crown checks.
+
+Old files load without guessed ownership or altered geometry/source basis. Before
+GUI wall creation, only uniquely attributable unowned openings in the selected room
+are pinned to an existing face. Ambiguous ones remain shared until the user selects
+Keep on this wall only. Source IDs, depth and clearance survive assignment. New-wall
+Undo also now restores an existing active elevation rather than leaving a removed
+run selected. Scoped output omits openings owned by omitted walls and clears affected
+adjacent-object verification, preventing foreign openings in printed elevations.
+
+Two added input regressions exercise windows/doors/pass-throughs at both sizes,
+new-wall blankness, original-object retention, Undo, old-file attribution, ambiguous
+manual assignment, new independent window creation and deletion without touching
+the original. Six new operation tests cover exact ownership/moves/undo/redo,
+v11/v12 validation and source basis, unique/ambiguous attribution and other-room
+preservation, invalid same-room/face/kind references, and scoped elevation/reference
+validity while measured-volume conflicts remain intact. Additional worked examples
+verify that all four rotated plane orientations leave a co-located neighboring
+wall's entire upper gap usable, accept a cabinet there, preserve explicit-clearance
+reserves, and isolate island rear-plane ownership from the front face. Existing
+quarter-turn and opposing-face transform tests remain applicable. The v11 schema is frozen;
+project v12 adds optional ownership, cabinet v8 remains unchanged.
+
+The native walkthrough captured eleven states at each of 1000×700 and 1600×1000:
+original window, new empty wall, new wall's own window, its deletion, original-wall
+return, original edit, Undo, shared older window, explicit assignment, the other
+wall after assignment, and a labeled measured room reserve. Inspected the relevant
+original/new/assigned/reserve screens at both sizes, including preserved 36×30-inch
+original measurements and usable full-width space on the new wall. Evidence is
+`output/ui/wall-opening-ownership/<size>/` with accepted-project JSON next to PNGs;
+`before-fix-regression.log` records the reproduced failure. The developer native
+harness was corrected to target floating opening-dialog fields/navigation popups
+without scrolling the inspector behind them; app interaction regressions use
+independent real egui input.
+
+Final `make verify` passed **448 all-feature tests**, **284 headless tests**,
+formatting, strict all-feature/all-target Clippy and optimized build. The release
+executable reopened the actual saved two-wall/two-window result and displayed only
+the original wall's own window (`release-elevation.png`). `verify.log` contains full
+check output. Final architecture inspection found no concrete blocker. These are
+Linux software/input and shared print-scene checks, not Windows/physical-build
+verification or a manually inspected PDF packet.
+
+
+## Aligned upper heights, refrigerator gap and second-wall insertion · 30 November 2026
+
+The user confirmed matching top-box height takes precedence over square door aspect.
+Added a shared local → room → project height resolver and explicit scope application
+for managed wood/glass tops. Generic split stacks remain untouched; scope application
+clears narrower exceptions and supplies future managed additions. Lower remainders,
+width/depth/position locks, crown, 8/9-foot ceilings and actual materials/parts remain
+owned by existing preparation/derivation. Generic upper resizing now skips managed
+tops after their authoritative synchronization. A final architecture inspection
+found no blocker, including the retained legacy flag's conditional square fallback.
+
+Refrigerator uppers expose the existing box height and fit mode, plus nonnegative
+extra gap above the clear opening. A worked case uses 72-inch body + 2-inch required
+clearance = 74-inch opening, another 2-inch gap = 76-inch mount, then 108 − 1 top
+allowance − 4 crown − 76 mount = 27-inch box. This explicitly verifies no doubled
+manufacturer clearance; manual height, negative/oversized refusal and restoration
+of automatic sizing are covered.
+
+Reproduced the reported failure BEFORE fixing it through actual input: first wall
+has a cabinet at 90 inches; second default-position wall receives a 30-inch cabinet,
+two 30-inch ranges and a final 30-inch cabinet. The dialog closed and lost the new
+cabinet after whole-project collision rejection against the first wall's placeholder
+origin. New GUI walls/islands now begin as independent elevations. A shared placement
+relationship preserves same-run fit/opposing faces and real positioned-room checks,
+while independent elevations use local bounds and their own openings/reserves. Older
+files keep their positioned meaning until explicitly changed. Scoped height edits
+and physical-work reviews retain ordinary Session acceptance/Undo.
+
+Insertion now validates the complete cabinet/bookcase/appliance candidate before
+changing selection/closing. Rejections retain the entered form, with visible feedback
+above the footer. Older-wall overlap can be corrected in place by Use this wall as a
+separate elevation; rebase observes successful Session acceptance/review and retains
+width/offset. The actual-input test asserts visible feedback, unchanged accepted
+source before correction, retained 30-inch entry and successful subsequent Add.
+Native inspection prompted moving feedback outside the scroll area and compacting
+the height-scope buttons, keeping door/glass controls reachable.
+
+Five new upper operation tests cover scopes/inheritance/future additions, differing
+wood/glass widths, width edits, crown/exact lower dimensions, 8/9-foot ceilings,
+repeat preparation, generic split protection, locks/atomic failure, old/new formats,
+source basis, portable dimensions, Undo and refrigerator equations. Three placement
+operation tests cover independent/mixed/positioned pairs, preserved genuine collision
+rejection, local bounds/crown and owned/unassigned measured reserves. Five added input
+tests cover the exact sequence, visible retained failure and inline correction, scope
+controls/reset, manual/automatic fridge sizing, and canceling a height edit to a cut
+box. Existing glass-toggle checks were corrected to scroll the inspector to the actual
+control after the added panel changed its position. A shared measured fixture supplies
+operation, input and native checks.
+
+Final native walkthrough captured 15 states at each supported size (1000×700 and
+1600×1000), covering local/room/project heights, retained height after width edits,
+an 8-foot room, fridge extra gap/manual/automatic modes, the exact second-wall
+sequence, and retained error/inline correction in older positioned files. Inspected
+native screenshots confirmed matching top heights, accessible scope controls, visible
+failure feedback and the retained final cabinet. The optimized release also reopened
+the saved width-edited project and rendered its accepted elevation successfully.
+
+Evidence: `output/ui/upper-settings/{1000,1600}/`, native logs, the before-fix
+second-wall reproduction, `release-elevation.png` and `verify.log`. Final `make verify`
+passed 461 all-feature tests, 292 headless tests, formatting, strict all-feature
+Clippy and optimized release build. A preexisting unused reexport warning remains
+in the headless configuration; the strict all-feature check passes. These fixtures
+verify the reported workflows; they do not claim an inspection of the user's actual
+saved project or physical construction.
+
+
+## Attached-house regression: wall placement and fridge elevation (2026-11-30)
+
+Used an in-memory copy of the user's supplied v12 project, leaving the original
+untouched. South Wall and West Wall both save origin (0,12) and rotation 0, with no
+placement-intent field. Loading preserves their original positioned meaning. The
+West lower band has a 36-inch cabinet at 0, two 30-inch ranges at36/66 and empty space
+from 96 to 167½. A36-inch insertion there overlaps the South sink case in shared
+room coordinates. The new conditional toolbar notice explains the shared position
+and offers one explicit active-wall correction. Error feedback names West as the
+target and both colliding walls, rather than appearing to change selection.
+
+The actual refrigerator opening is 72 inches high; its linked upper was 36 high at 72.
+The before-fix input test deliberately failed: editing height 30/mount 78 left the
+accepted mount at 72. The fixed mount editor writes the link's extra-gap input while
+leaving the derived mount for geometry preparation, preserving position-lock
+checks. Both height 30 then mount 78 and automatic fit with gap 6 now produce a30-inch
+box at 78, with its top at 108. Negative/beyond-ceiling requests reject atomically.
+
+The same native walkthrough exposed another obstruction: after selecting an upper,
+switching the Add dialog to Bases could reject because the upper gap started at 0,
+where a base already stood. Band switches now use the sole available gap when none
+contains the original anchor. Multiple-gap ambiguity and full-band refusal remain.
+No measured run positions are inferred or automatically changed.
+
+Four new actual-input tests use a reduced nonpersonal fixture matching the relevant
+v12 dimensions. They cover manual and automatic gap equivalence, save/reopen, Undo,
+negative/oversized/position-locked rejection, named retained Add failure, explicit
+West-only correction with unchanged South/coordinates, the upper-to-base band
+switch, and a pre-Add correction hidden in Preview. The 74-test usability suite
+passed. Focused architecture consultation and follow-up found no remaining blocker;
+linked upper generic height-lock and island-face inputs are removed because those
+values already follow dedicated controls/the opening.
+
+Final native walkthrough captured eight states at each supported size (1000×700
+and 1600×1000) using the actual supplied file: original South, manual fridge move,
+West before insertion, named retained rejection, explicit separate elevation,
+successful 36-inch test addition, Undo of that test addition, and final automatic
+6-inch fridge gap. Inspected the error/footer, notice, accepted West cabinet and
+South fridge at both sizes. Saved captures verify height 30/mount 78/gap 6; the final
+project retains all 11 original cabinet identities, all original coordinates and
+all other dimensions. The only design changes in the corrected copy are West's
+explicit independent mode and the fridge gap/height/mount; version/revision also
+advance. The temporary test cabinet was undone before producing the copy.
+
+Evidence is in ignored `output/ui/house-wall-recovery/{1000,1600}/`, native logs,
+the failing before-fix fridge test, `verify.log` and `tooling-lint.log`. Final
+`make verify` passed 465 all-feature and 292 headless tests, format, strict Clippy
+and optimized release build. The final developer-tool Undo change also passed
+format and strict all-target Clippy. The corrected project passed release CLI
+validation (no design errors); construction/manufacturer verification warnings
+remain the user's original unresolved information. A corrected copy is delivered
+separately from the untouched original. The optimized native release reopened it
+and rendered its accepted elevation (`release-reopened.png`).
+
+
+## Independent elevations replace room positioning (2026-11-30)
+
+TICKET-046 deliberately supersedes the positioning-mode compatibility and repair
+controls from TICKET-044/045, following the user's explicit acceptance of a breaking
+change. Removed the flag from the runtime model/current schema, both repair actions,
+mode checkboxes, advanced room-position controls, position dialog and insertion
+rebase lifecycle. Project v14 validates frozen v13/older documents first, consumes
+old flags and saves without them. Coordinates remain unchanged for saved opening
+transforms. Cabinet v9's portable behavior stays unchanged.
+
+Validation now uses local measured wall/island ends and ceilings. Cabinets, trim,
+appliances and operating reserves on other elevations do not collide. Same-wall
+bounds/overlaps, assigned site records and physical interactions between the two
+faces of one island remain. A worked island case has a rear-face front operating
+reserve intersected by a front-face appliance's measured service zone; it still
+reports the conflict. The former room-coordinate collision tests now assert wall
+independence while retaining their local physical-bound checks.
+
+Legacy ownership uses a pure geometry projection below ownership resolution, so
+unique candidates are deterministic and ambiguous records never leak onto several
+walls. Unresolved records are preserved, carry a provisional issue and appear in
+Room settings for explicit assignment. Focused architecture review caught missing
+assignment for non-opening site records; v14 now accepts wall/face ownership for all
+site kinds, and one shared assignment operation preserves every measured coordinate,
+size and clearance. Added operation/input regressions cover ambiguous plumbing,
+assignment and Undo. Room settings retains the selected wall, preventing assignment
+from accidentally switching to the room's first wall. New wall creation pins all
+uniquely attributable site records first. Follow-up architecture review found no
+remaining concrete blocker.
+
+Operation tests verify v12 absent and v13 true/false inputs become independent, v14
+omits/rejects the retired flag, old coordinates persist, save/reopen, local bounds,
+owned volumes, unresolved/unique attribution, and exact physical-progress/history/
+handoff evidence. Input checks add directly on West after selecting a fridge upper
+on South, preserve South and both coordinates, retain rejected oversized additions,
+and confirm removed controls in ordinary/Preview/settings screens. Existing fridge
+height/gap regressions remain intact.
+
+Native walkthrough uses the captured original supplied 11-cabinet house (the user's
+live source changed to 30 cabinets while testing, so no test action writes to it).
+At both 1000×700 and 1600×1000, seven states cover original South, fridge move,
+West before/ready insertion, direct accepted 36-inch addition, Undo and final fridge
+gap. Thirteen additional states per size exercise owned and older ambiguous windows,
+window geometry/Undo, generic plumbing assignment and clearance isolation. Inspected
+the actual Add footer with no error/repair step, accepted West cabinet, selected
+site records and their measured assignment controls. Final `make verify` passed 469 all-feature and 295 headless tests, formatting,
+strict all-target Clippy and optimized release build. The latest saved project
+snapshot also passed release CLI validation with zero design errors and reopened
+in the optimized native app. Its existing construction/product verification issues
+remain explicit; this change does not certify the build. Evidence is in ignored
+`output/ui/independent-elevations/{1000,1600}/`, native logs, `verify.log`,
+`current-project-validation.json` and `release-current-project.png`. No test action
+modified the live house file.
+
+
+## Repeated room creation (2026-11-30)
+
+Reproduced TICKET-047 with actual input: after creating/renaming a second room and
+adding its wall, the next New room click closed the menu without creating a third.
+A native fixture starting with two rooms could create the third, then clipped the
+New room button on the next opening. Saved JSON counts confirmed the apparent
+creation screenshot still contained only three rooms. There is no two-room model
+limit. The selector reused cached popup bounds from a shorter list; increasing its
+maximum height alone did not repair that retained size.
+
+The Room selector now keys its popup size/scroll state to room count, puts choices
+in a bounded inner scroll list and keeps New room in a visible footer. It explicitly
+closes after choosing/creating. Undoing room creation returns navigation to a room
+that still exists. This remains a local GUI fix with no schema/calculation change
+or extra top-level control.
+
+The added actual-input regression creates ten rooms at each supported size, renames
+each and adds its own wall, preserves the original room, scrolls to/selects the last
+room, verifies footer placement, undoes the last room/wall/name, creates again and
+saves/reopens the whole project. Native walkthroughs create rooms three through
+eleven at 1000×700 and 1600×1000, with nine captures per size. Assertions check
+accepted counts and selection, rather than relying only on screenshots. Inspected
+the fourth-room menu and the ten-room scrolled menu: the footer remains readable
+and clickable beneath the choices. Before-fix and final evidence is in ignored
+`output/ui/room-creation/`.
+
+Final make verify passed 470 all-feature / 295 headless tests, formatting, strict
+Clippy and optimized release build. The final native-audit assertion adjustment
+also passed strict all-target Clippy. No test action edited the user's live project.

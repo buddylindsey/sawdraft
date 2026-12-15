@@ -2,8 +2,10 @@
 use crate::{layout, measure::Length, model::*};
 
 impl ApplianceKind {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Dishwasher,
+        Self::Washer,
+        Self::Dryer,
         Self::Refrigerator,
         Self::Freezer,
         Self::Range,
@@ -15,6 +17,22 @@ impl ApplianceKind {
         Self::IceMachine,
         Self::Other,
     ];
+    /// Historical opening storage also carries non-cabinet room elements.
+    pub const MISC: [Self; 4] = [
+        Self::Television,
+        Self::Fireplace,
+        Self::Mirror,
+        Self::CustomElement,
+    ];
+    pub fn is_misc_element(self) -> bool {
+        matches!(
+            self,
+            Self::Television | Self::Fireplace | Self::Mirror | Self::CustomElement
+        )
+    }
+    pub fn supports_linked_upper(self) -> bool {
+        matches!(self, Self::Refrigerator | Self::Freezer)
+    }
     pub fn label(self) -> &'static str {
         match self {
             Self::Dishwasher => "Dishwasher",
@@ -28,12 +46,29 @@ impl ApplianceKind {
             Self::WineCooler => "Wine / beverage cooler",
             Self::IceMachine => "Ice machine",
             Self::Other => "Custom appliance",
+            Self::Television => "TV",
+            Self::Fireplace => "Fireplace",
+            Self::CustomElement => "Custom element",
+            Self::Mirror => "Mirror",
+            Self::Washer => "Washer",
+            Self::Dryer => "Dryer",
         }
+    }
+}
+
+impl ApplianceOpening {
+    pub fn supports_linked_upper(&self) -> bool {
+        !self.reserved_space && self.kind.supports_linked_upper()
     }
 }
 
 pub fn preset(kind: ApplianceKind, run: &Run, row: u8, offset: Length) -> ApplianceOpening {
     let (width, height, depth, bottom) = match kind {
+        ApplianceKind::Washer | ApplianceKind::Dryer => (l("27"), l("39"), l("30"), Length::ZERO),
+        ApplianceKind::Mirror => (l("24"), l("36"), l("1"), l("40")),
+        ApplianceKind::Television => (l("48"), l("27"), l("4"), l("48")),
+        ApplianceKind::Fireplace => (l("48"), l("32"), l("16"), Length::ZERO),
+        ApplianceKind::CustomElement => (l("24"), l("24"), l("12"), Length::ZERO),
         ApplianceKind::Range => (l("30"), l("36"), l("25"), Length::ZERO),
         ApplianceKind::Refrigerator => (l("36"), l("72"), l("30"), Length::ZERO),
         ApplianceKind::Freezer => (l("30"), l("72"), l("30"), Length::ZERO),
@@ -89,12 +124,12 @@ pub fn target(
         || opening.mount_height + opening.height > run.effective_ceiling(room.ceiling)
     {
         return Err(
-            "Enter positive dimensions and keep the appliance between floor and ceiling.".into(),
+            "Enter positive dimensions and keep the item between floor and ceiling.".into(),
         );
     }
     layout::gaps(p, run_id, opening.row, opening.mount_height, opening.height)
         .into_iter().find(|g| g.start <= opening.offset && opening.offset + opening.width <= g.end)
-        .ok_or_else(|| "No free opening at this position and height. Adjust the position, width or bottom above floor.".into())
+        .ok_or_else(|| "No free space at this position and height. Adjust the position, width or bottom above floor.".into())
 }
 
 pub fn place(p: &Project, run_id: &str, opening: &ApplianceOpening) -> Result<Project, String> {

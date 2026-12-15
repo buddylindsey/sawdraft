@@ -1,25 +1,41 @@
 //! Developer-operated native visual audit. See docs/SIMPLE_DESIGN_QA.md for invocation.
+#[path = "../tests/support/island_variations.rs"]
+mod island_variations;
+#[path = "../tests/support/performance_house.rs"]
+mod performance_house;
+#[path = "../tests/support/upper_settings.rs"]
+mod upper_variations;
 #[path = "../tests/support/layout_variations.rs"]
 mod variations;
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2};
 use sawdraft::{persistence, ui::DesignerApp};
 use std::{collections::VecDeque, path::PathBuf};
 enum Step {
+    RawClick(Pos2),
+    CtrlClick(String),
+    RawInput(Vec<Event>),
     Load(&'static str),
     SelectBookcase,
     SelectShelf,
+    DragMirror,
+    TweakFullHeightDrawer,
+    DragFullHeight,
+    SelectFullHeight,
     RecordHandoff,
     RecordRecovery,
     SaveScratch,
     ReopenScratch,
+    OpenSibling(&'static str),
     Click(String),
     Edit(String, String),
     Shot(String),
     Drag(String, f32, bool),
     Scroll(f32),
+    Reveal(String),
 }
 struct Audit {
     app: DesignerApp,
+    screen: egui::Vec2,
     steps: VecDeque<Step>,
     pending: Vec<Event>,
     delay: u32,
@@ -28,6 +44,8 @@ struct Audit {
     output: PathBuf,
     drag: Option<(Pos2, Pos2)>,
     modifiers: Modifiers,
+    exploratory: bool,
+    command_id: u64,
 }
 fn click(key: &str) -> Step {
     Step::Click(key.into())
@@ -85,7 +103,305 @@ fn crown_fixture() -> sawdraft::model::Project {
 }
 fn app(name: &str) -> DesignerApp {
     let mut project_path = None;
-    let mut project = if matches!(name, "build-standard" | "build-legacy") {
+    let mut project = if name == "responsive" {
+        let mut p = performance_house::house();
+        p.name = "Large design responsiveness".into();
+        p
+    } else if matches!(name, "island-setup" | "island-misaligned") {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = defaults::legacy_project();
+        p.name = "Matching island rows".into();
+        let mut r = Run::new("Kitchen island", RunKind::Island);
+        r.id = "island".into();
+        r.length = Length::whole(90);
+        r.fitting_allowance = "1/2".parse().unwrap();
+        for (row, prefix) in [(0, "front"), (1, "back")] {
+            if row == 1 && name == "island-setup" {
+                continue;
+            }
+            for (i, (x, w)) in [("0", "15"), ("15", "30"), ("45", "44 1/2")]
+                .into_iter()
+                .enumerate()
+            {
+                let mut c = Cabinet::preset(CabinetKind::Base, "Island drawers");
+                c.id = format!("{prefix}-{i}");
+                c.row = row;
+                c.offset = x.parse().unwrap();
+                c.width = w.parse().unwrap();
+                r.cabinets.push(c);
+            }
+        }
+        p.rooms[0].runs = vec![r];
+        p
+    } else if name == "laundry" {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = defaults::empty_project();
+        p.name = "Laundry planning".into();
+        p.rooms[0].name = "Laundry".into();
+        let mut r = Run::new("Laundry wall", RunKind::Wall);
+        r.id = "wall".into();
+        r.length = Length::whole(90);
+        p.rooms[0].runs = vec![r];
+        p
+    } else if name == "full-height" {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = defaults::empty_project();
+        p.name = "Build a full-height cabinet".into();
+        p.rooms[0].name = "Study".into();
+        let mut r = Run::new("Built-in wall", RunKind::Wall);
+        r.id = "wall".into();
+        r.length = Length::whole(120);
+        p.rooms[0].runs = vec![r];
+        p
+    } else if name == "mirrors" {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = defaults::empty_project();
+        p.name = "Bathroom mirrors".into();
+        p.rooms[0].name = "Bathroom".into();
+        let mut r = Run::new("Double vanity", RunKind::Wall);
+        r.id = "wall".into();
+        r.length = Length::whole(96);
+        let mut c = Cabinet::preset(CabinetKind::Sink, "Double sink vanity");
+        c.id = "vanity".into();
+        c.width = Length::whole(72);
+        c.max_width = c.width;
+        c.height = Length::whole(35);
+        for center in [18, 54] {
+            let mut sink = defaults::example_sink(Length::whole(20), Length::whole(24));
+            sink.center_x = Length::whole(center);
+            c.sinks.push(sink);
+        }
+        r.cabinets.push(c);
+        p.rooms[0].runs = vec![r];
+        p
+    } else if name == "vanity-add" {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = defaults::empty_project();
+        p.name = "Bathroom vanity insertion".into();
+        p.rooms[0].name = "Bathroom".into();
+        let mut r = Run::new("Vanity wall", RunKind::Wall);
+        r.id = "wall".into();
+        r.length = Length::whole(60);
+        p.rooms[0].runs = vec![r];
+        p
+    } else if name == "misc-elements" {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = defaults::legacy_project();
+        p.name = "Living room elements".into();
+        p.rooms[0].name = "Living room".into();
+        p.rooms[0].width = Length::whole(180);
+        p.rooms[0].depth = Length::whole(144);
+        let mut r = Run::new("Media wall", RunKind::Wall);
+        r.id = "wall".into();
+        r.length = Length::whole(180);
+        r.fitting_allowance = Length::ZERO;
+        for (id, offset, kind) in [
+            ("sink", 0, CabinetKind::Sink),
+            ("base", 132, CabinetKind::Base),
+        ] {
+            let mut c = Cabinet::preset(kind, id);
+            c.id = id.into();
+            c.width = Length::whole(36);
+            c.height = Length::whole(35);
+            c.offset = Length::whole(offset);
+            if kind == CabinetKind::Sink {
+                c.sections[0].fronts[0].id = "sink-front".into();
+                c.sections[0].fronts[0].height = Some(Length::whole(8));
+            }
+            r.cabinets.push(c);
+        }
+        p.rooms[0].runs = vec![r];
+        p
+    } else if name == "freezer-upper" {
+        use sawdraft::{appliances, defaults, measure::Length, model::*};
+        let mut p = defaults::legacy_project();
+        p.name = "Upright freezer upper".into();
+        let mut r = Run::new("Freezer wall", RunKind::Wall);
+        r.id = "wall".into();
+        r.length = Length::whole(96);
+        r.fitting_allowance = Length::ZERO;
+        let mut o = appliances::preset(ApplianceKind::Freezer, &r, 0, Length::whole(24));
+        o.id = "freezer".into();
+        r.appliance_openings.push(o);
+        p.rooms[0].runs = vec![r];
+        p
+    } else if let Some(name) = name.strip_prefix("island-qa-") {
+        island_variations::fixture(name)
+    } else if name == "upper-settings" {
+        upper_variations::fixture()
+    } else if name == "fridge-settings" {
+        upper_variations::fridge_fixture()
+    } else if matches!(name, "second-wall" | "second-wall-legacy") {
+        use sawdraft::{appliances, defaults, measure::Length, model::*};
+        let n = Length::whole;
+        let mut p = defaults::legacy_project();
+        p.name = "Independent kitchen walls".into();
+        let mut r = Run::new("First kitchen wall", RunKind::Wall);
+        r.id = "first".into();
+        r.x = n(0);
+        r.length = n(144);
+        let mut c = Cabinet::preset(CabinetKind::Base, "First wall cabinet");
+        c.offset = n(90);
+        c.width = n(30);
+        r.cabinets.push(c);
+        p.rooms[0].runs = vec![r];
+        if name == "second-wall-legacy" {
+            let mut r = Run::new("Positioned second wall", RunKind::Wall);
+            r.id = "second".into();
+            r.x = n(0);
+            let mut c = Cabinet::preset(CabinetKind::Base, "Second wall base");
+            c.width = n(30);
+            r.cabinets.push(c);
+            for x in [30, 60] {
+                r.appliance_openings
+                    .push(appliances::preset(ApplianceKind::Range, &r, 0, n(x)));
+            }
+            p.rooms[0].runs.push(r);
+        }
+        p
+    } else if matches!(
+        name,
+        "wall-ownership" | "wall-legacy-shared" | "wall-room-clearance"
+    ) {
+        use sawdraft::{defaults, layout, measure::Length, model::*};
+        let n = Length::whole;
+        let mut p = defaults::legacy_project();
+        p.name = "Windows stay on their walls".into();
+        let mut run = Run::new("Window wall", RunKind::Wall);
+        run.id = "wall".into();
+        run.x = n(0);
+        run.length = n(120);
+        p.rooms[0].runs = vec![run.clone()];
+        p = layout::add_wall_opening(
+            &p,
+            "wall",
+            0,
+            ObstacleKind::Window,
+            "Original window",
+            n(30),
+            n(36),
+            n(30),
+            n(42),
+        )
+        .unwrap();
+        p.rooms[0].obstacles[0].id = "window-a".into();
+        if matches!(name, "wall-legacy-shared" | "wall-room-clearance") {
+            if name == "wall-legacy-shared" {
+                p.rooms[0].obstacles[0].wall_face = None;
+            } else {
+                p.rooms[0].obstacles[0].depth = n(2);
+            }
+            run.id = "other-wall".into();
+            run.name = "Other wall".into();
+            p.rooms[0].runs.push(run);
+            if name == "wall-legacy-shared" {
+                p.rooms[0].obstacles.push(Obstacle {
+                    wall_face: None,
+                    id: "legacy-pipe".into(),
+                    name: "Pipe chase".into(),
+                    kind: ObstacleKind::Plumbing,
+                    x: n(80),
+                    y: n(12),
+                    z: n(0),
+                    width: n(10),
+                    depth: n(4),
+                    height: n(80),
+                    clearance: n(1),
+                });
+            }
+        }
+        p
+    } else if matches!(name, "selection" | "selection-full" | "replacement") {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = defaults::legacy_project();
+        p.name = "Cabinet selection".into();
+        p.rooms[0].width = Length::whole(180);
+        let mut run = Run::new("Kitchen cabinets", RunKind::Wall);
+        run.id = "wall".into();
+        run.x = Length::ZERO;
+        run.length = Length::whole(if name == "selection-full" { 90 } else { 120 });
+        run.fitting_allowance = Length::ZERO;
+        for (id, x, label) in [
+            ("select-a", 0, "Left drawer cabinet"),
+            ("select-b", 30, "Right drawer cabinet"),
+        ] {
+            let mut c = Cabinet::preset(CabinetKind::Base, label);
+            c.id = id.into();
+            c.offset = Length::whole(x);
+            c.width = Length::whole(30);
+            if name == "replacement" && id == "select-a" {
+                c.name = "Beside the sink".into();
+                c.width = "29 1/2".parse().unwrap();
+                c.height = Length::whole(35);
+                c.depth = "24 1/4".parse().unwrap();
+                c.offset = "6 3/4".parse().unwrap();
+                sawdraft::planning::BaseFrontLayout::TwoDrawers.apply(&mut c);
+            }
+            run.cabinets.push(c);
+        }
+        p.rooms[0].runs = vec![run];
+        p
+    } else if matches!(name, "appliance-fixes" | "stacked-fixes") {
+        use sawdraft::{appliances, defaults, measure::Length, model::*};
+        let n = Length::whole;
+        let mut p = defaults::legacy_project();
+        p.name = "Appliance and crown checks".into();
+        let mut run = Run::new("Kitchen wall", RunKind::Wall);
+        run.id = "wall".into();
+        run.length = n(120);
+        run.fitting_allowance = Length::ZERO;
+        let mut o = appliances::preset(ApplianceKind::Dishwasher, &run, 0, n(0));
+        o.id = "dishwasher".into();
+        run.appliance_openings.push(o);
+        for (id, x) in [("left", 0), ("middle", 30), ("right", 60)] {
+            let mut c = Cabinet::preset(CabinetKind::Upper, id);
+            c.id = id.into();
+            c.offset = n(x);
+            c.width = n(30);
+            c.height = n(54);
+            c.mount_height = n(54);
+            run.cabinets.push(c);
+        }
+        p.rooms[0].runs = vec![run];
+        if name == "stacked-fixes" {
+            for id in ["left", "middle", "right"] {
+                p = sawdraft::planning::stack_upper(&p, id, DoorInfill::Glass).unwrap();
+                let owner = sawdraft::crown::owner(&p, id).unwrap();
+                p.cabinet_mut(&owner.id).unwrap().id = format!("top-{id}");
+            }
+        }
+        p
+    } else if name == "catalog" {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = defaults::legacy_project();
+        p.name = "House cabinets".into();
+        p.rooms[0].name = "Kitchen and breakfast room".into();
+        let mut run = Run::new("Kitchen sink and dishwasher wall", RunKind::Wall);
+        run.id = "wall".into();
+        run.length = Length::whole(120);
+        let mut c = Cabinet::preset(CabinetKind::Base, "Three drawer cabinet");
+        c.id = "base".into();
+        c.width = Length::whole(30);
+        run.cabinets.push(c);
+        p.rooms[0].runs = vec![run];
+        let mut spare = p
+            .hardware
+            .iter()
+            .find(|h| h.kind == HardwareKind::ShelfPin)
+            .unwrap()
+            .clone();
+        spare.id = "catalog-spare".into();
+        spare.name = "Spare shelf support for garage".into();
+        spare.sku = "SPARE-08".into();
+        p.hardware.push(spare);
+        let mut stock = p.stocks[0].clone();
+        stock.id = "catalog-offer".into();
+        stock.name = "Spare small supplier sample".into();
+        stock.width = Length::whole(1);
+        stock.length = Length::whole(1);
+        p.stocks.push(stock);
+        p
+    } else if matches!(name, "build-standard" | "build-legacy") {
         use sawdraft::{defaults, measure::Length, model::*};
         let mut p = if name == "build-legacy" {
             defaults::legacy_project()
@@ -156,6 +472,34 @@ fn app(name: &str) -> DesignerApp {
         }
         p.rooms[0].runs = vec![run];
         p
+    } else if name == "files-replace" {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = defaults::legacy_project();
+        p.name = "Outgoing saved design".into();
+        p.revision = 132;
+        let mut r = Run::new("Saved wall", RunKind::Wall);
+        r.id = "wall".into();
+        r.length = Length::whole(120);
+        let mut c = Cabinet::preset(CabinetKind::Base, "Original cabinet");
+        c.id = "original".into();
+        c.width = Length::whole(30);
+        r.cabinets.push(c);
+        p.rooms[0].runs = vec![r];
+        let folder =
+            std::env::temp_dir().join(format!("sawdraft-open-native-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&folder).unwrap();
+        let first = folder.join("First.cabinet.json");
+        persistence::save_project(&p, &first).unwrap();
+        let mut incoming = p.clone();
+        incoming.name = "Incoming saved design".into();
+        let mut c = Cabinet::preset(CabinetKind::Base, "Incoming cabinet");
+        c.id = "incoming".into();
+        c.offset = Length::whole(36);
+        c.width = Length::whole(30);
+        incoming.rooms[0].runs[0].cabinets.push(c);
+        persistence::save_project(&incoming, &folder.join("Second.cabinet.json")).unwrap();
+        project_path = Some(first);
+        p
     } else if name.starts_with("files-") {
         use sawdraft::{defaults, measure::Length, model::*, persistence};
         let mut p = defaults::empty_project();
@@ -216,6 +560,28 @@ fn app(name: &str) -> DesignerApp {
         let mut library = Room::new("Library");
         library.id = "library".into();
         p.rooms.push(library);
+        p
+    } else if name == "novice" {
+        sawdraft::defaults::empty_project()
+    } else if name == "repeat-shelves" {
+        use sawdraft::{defaults, measure::Length, model::*};
+        let mut p = defaults::legacy_project();
+        let mut r = Run::new("Shelf test wall", RunKind::Wall);
+        r.id = "wall".into();
+        r.length = Length::whole(120);
+        let mut c = Cabinet::preset(CabinetKind::Upper, "Upper cabinet");
+        c.id = "upper".into();
+        c.width = Length::whole(30);
+        c.height = Length::whole(54);
+        c.mount_height = Length::whole(54);
+        c.sections[0].shelves.push(Shelf {
+            id: "old-shelf".into(),
+            kind: ShelfKind::Adjustable,
+            elevation: Length::whole(18),
+            depth: Length::whole(10),
+        });
+        r.cabinets.push(c);
+        p.rooms[0].runs = vec![r];
         p
     } else if name == "cleanup" {
         let mut p = sawdraft::defaults::empty_project();
@@ -338,14 +704,135 @@ fn app(name: &str) -> DesignerApp {
         app.session.path = None;
     }
     app.set_view_for_capture("elevation");
-    if !(name.starts_with("shopping") || name.starts_with("plans")) {
+    if !(name.starts_with("shopping") || name.starts_with("plans") || name == "novice") {
         app.cabinet_id = None;
-        app.selected = "wall".into();
+        app.selected = if name.starts_with("island-qa-") {
+            "island"
+        } else {
+            "wall"
+        }
+        .into();
     }
     app
 }
 impl Audit {
+    /// Coordinate-only control for exploratory audits: actions are chosen from screenshots.
+    fn exploratory_action(&mut self) {
+        let path = self.output.join("action.json");
+        let Ok(bytes) = std::fs::read(path) else {
+            return;
+        };
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+            return;
+        };
+        let id = v["id"].as_u64().unwrap_or(0);
+        if id <= self.command_id {
+            return;
+        }
+        self.command_id = id;
+        if v["quit"].as_bool() == Some(true) {
+            std::process::exit(0);
+        }
+        let pos = |key: &str| {
+            egui::pos2(
+                v[key][0].as_f64().unwrap() as f32,
+                v[key][1].as_f64().unwrap() as f32,
+            )
+        };
+        self.modifiers = Modifiers::NONE;
+        if v.get("click").is_some() {
+            self.steps.push_back(Step::RawClick(pos("click")));
+        } else {
+            let mut events = vec![];
+            for (key, pressed) in [("down", true), ("up", false)] {
+                if v.get(key).is_some() {
+                    let p = pos(key);
+                    events.extend([
+                        Event::PointerMoved(p),
+                        Event::PointerButton {
+                            pos: p,
+                            button: PointerButton::Primary,
+                            pressed,
+                            modifiers: Modifiers::NONE,
+                        },
+                    ]);
+                }
+            }
+            if v.get("move").is_some() {
+                events.push(Event::PointerMoved(pos("move")));
+            }
+            if let Some(text) = v["text"].as_str() {
+                if v["replace"].as_bool() == Some(true) {
+                    events.push(Event::Key {
+                        key: Key::A,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Modifiers {
+                            ctrl: true,
+                            command: true,
+                            ..Modifiers::NONE
+                        },
+                    });
+                }
+                events.push(Event::Text(text.into()));
+                if v["enter"].as_bool() == Some(true) {
+                    events.push(Event::Key {
+                        key: Key::Enter,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Modifiers::NONE,
+                    });
+                }
+            }
+            if let Some(key) = v["key"].as_str() {
+                let key = match key {
+                    "Escape" => Key::Escape,
+                    "Enter" => Key::Enter,
+                    "Delete" => Key::Delete,
+                    "Backspace" => Key::Backspace,
+                    "Z" => Key::Z,
+                    "S" => Key::S,
+                    _ => panic!("Unsupported exploratory key"),
+                };
+                self.modifiers = Modifiers {
+                    ctrl: v["ctrl"].as_bool() == Some(true),
+                    command: v["ctrl"].as_bool() == Some(true),
+                    ..Modifiers::NONE
+                };
+                events.push(Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: self.modifiers,
+                });
+            }
+            if let Some(amount) = v["scroll"].as_f64() {
+                events.extend([
+                    Event::PointerMoved(pos("at")),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0., amount as f32),
+                        modifiers: Modifiers::NONE,
+                    },
+                ]);
+            }
+            self.steps.push_back(Step::RawInput(events));
+        }
+        self.steps.push_back(shot(&format!("explore-{id:03}")));
+    }
     fn advance(&mut self) {
+        // Input traces record attempted actions; accepted-state assertions/snapshots
+        // supply outcome evidence. Never log imported JSON or user-entered text.
+        match self.steps.front() {
+            Some(Step::Click(key)) => println!("INPUT\tclick\t{key}"),
+            Some(Step::Edit(key, _)) => println!("INPUT\tedit\t{key}"),
+            Some(Step::CtrlClick(key)) => println!("INPUT\tmodified-click\t{key}"),
+            Some(Step::Drag(key, _, _)) => println!("INPUT\tdrag\t{key}"),
+            _ => {}
+        }
         self.steps.pop_front();
         self.phase = 0;
         self.delay = 12;
@@ -353,6 +840,521 @@ impl Audit {
     }
     fn check(&self, label: &str) {
         let p = self.app.session.project();
+        if label.starts_with("settings-") {
+            assert!(
+                egui::Rect::from_min_size(Pos2::ZERO, self.screen)
+                    .contains_rect(self.app.widget_rects["setup.close"]),
+                "Done must remain visible in {label}"
+            );
+            assert_eq!(p.revision, 1, "Browsing settings must not edit the project");
+        }
+        if label.starts_with("disclosure-") {
+            let field = match label {
+                "disclosure-drawers" => Some(format!(
+                    "front.{}.height",
+                    p.cabinet("drawers").unwrap().2.sections[0].fronts[0].id
+                )),
+                "disclosure-position" => Some("cabinet.offset".into()),
+                "disclosure-fitting" => Some("cabinet.scribe_left".into()),
+                "disclosure-construction" => Some("construction.upgrade".into()),
+                _ => None,
+            };
+            if let Some(field) = field {
+                assert!(
+                    self.app.widget_rects["details.viewport"]
+                        .contains(self.app.widget_rects[&field].center()),
+                    "Expanded field is hidden: {field}"
+                );
+            }
+            if label == "disclosure-stacked" {
+                assert!(!self.app.widget_rects.contains_key("cabinet.add_above"));
+            }
+            if label == "disclosure-new-plans" {
+                assert!(!self.app.widget_rects.contains_key("plans.recorded_work"));
+            }
+            if label == "disclosure-add-layouts" {
+                assert!(self.app.widget_rects.contains_key("preset.vanity"));
+                assert!(!self.app.widget_rects.contains_key("insert.more_layouts"));
+            }
+        }
+        if matches!(
+            label,
+            "assembly-stack-modal" | "assembly-stack-edited" | "assembly-bookcase-modal"
+        ) {
+            assert_eq!(
+                self.app.insertion_preparation_count(),
+                if label == "assembly-stack-modal" {
+                    1
+                } else {
+                    2
+                }
+            );
+            let previews = self
+                .app
+                .widget_rects
+                .keys()
+                .filter(|key| key.starts_with("insert.preview."))
+                .count();
+            if label == "assembly-bookcase-modal" {
+                assert!(
+                    self.app
+                        .widget_rects
+                        .contains_key("bookcase.insert.preview")
+                );
+                assert!(previews > 0);
+            } else {
+                assert_eq!(previews, 2);
+            }
+            assert!(self.app.widget_rects.contains_key("insert.destination"));
+        }
+        if matches!(label, "assembly-stack-added" | "assembly-stack-reopened") {
+            use sawdraft::{measure::Length, model::*};
+            let uppers: Vec<_> = p.rooms[0].runs[0]
+                .cabinets
+                .iter()
+                .filter(|c| c.kind == CabinetKind::Upper)
+                .collect();
+            assert_eq!(uppers.len(), 2);
+            assert!(uppers.iter().all(|c| c.width == Length::whole(27)));
+            assert_eq!(uppers[0].stack_group, uppers[1].stack_group);
+            assert_eq!(
+                uppers.iter().find(|c| c.square_top_doors).unwrap().sections[0].fronts[0].infill,
+                DoorInfill::Glass
+            );
+        }
+        if matches!(
+            label,
+            "assembly-bookcase-added" | "assembly-bookcase-reopened"
+        ) {
+            let root = p.rooms[0].runs[0]
+                .cabinets
+                .iter()
+                .find(|c| c.bookcase.is_some())
+                .unwrap();
+            assert_eq!(root.width, sawdraft::measure::Length::whole(24));
+            assert_eq!(root.offset, sawdraft::measure::Length::whole(150));
+        }
+        if label.starts_with("island-matched") || label == "island-aligned-existing" {
+            let r = &p.rooms[0].runs[0];
+            assert_eq!(r.cabinets.len(), 6);
+            assert!(sawdraft::layout::island_back_matches(r));
+            assert_eq!(r.fitting_allowance, sawdraft::measure::Length::ZERO);
+        }
+        if label == "responsive-modal" || label == "responsive-edited" {
+            assert_eq!(
+                self.app.insertion_preparation_count(),
+                if label == "responsive-modal" { 1 } else { 2 }
+            );
+        }
+        if label == "responsive-added" {
+            assert_eq!(p.rooms[0].runs[0].cabinets.len(), 6);
+            assert_eq!(
+                p.cabinet(&self.app.selected).unwrap().2.width,
+                sawdraft::measure::Length::whole(27)
+            );
+        }
+        if label == "laundry-added" || label == "laundry-reopened" {
+            use sawdraft::model::*;
+            let r = &p.rooms[0].runs[0];
+            assert_eq!(r.appliance_openings.len(), 2);
+            assert_eq!(r.appliance_openings[0].kind, ApplianceKind::Washer);
+            assert_eq!(r.appliance_openings[1].kind, ApplianceKind::Dryer);
+            assert_eq!(
+                r.appliance_openings[1].offset,
+                sawdraft::measure::Length::whole(32)
+            );
+        }
+        if label.starts_with("full-height-")
+            && label != "full-height-dialog"
+            && label != "full-height-deleted"
+        {
+            use sawdraft::{measure::Length, model::*};
+            let r = &p.rooms[0].runs[0];
+            let g = &r.built_ins[0];
+            let root = p.cabinet(&g.columns[0].modules[0]).unwrap().2;
+            assert!(g.full_height.is_some());
+            assert_eq!(root.sections[0].fronts.len(), 4);
+            assert_eq!(g.columns[0].modules.len(), 3);
+            assert!(
+                root.sections[0]
+                    .fronts
+                    .iter()
+                    .all(|f| f.kind == FrontKind::Drawer)
+            );
+            assert_eq!(
+                root.height,
+                Length::whole(31)
+                    + Length::inch(1, 2)
+                    + if label == "full-height-added" {
+                        Length::ZERO
+                    } else {
+                        Length::whole(4)
+                    }
+            );
+            if label == "full-height-dragged" {
+                assert_eq!(g.offset, Length::whole(6));
+            }
+            assert_eq!(
+                r.platform_spans
+                    .as_ref()
+                    .unwrap()
+                    .iter()
+                    .filter(|s| s.platform.enabled)
+                    .count(),
+                r.built_ins.len()
+            );
+            assert!(!self.app.widget_rects.contains_key("preview.apply"));
+        }
+        if label == "full-height-deleted" {
+            assert!(p.rooms[0].runs[0].cabinets.is_empty());
+        }
+        if label.starts_with("mirror-") {
+            use sawdraft::{measure::Length, model::*};
+            let mirrors: Vec<_> = p.rooms[0].runs[0]
+                .appliance_openings
+                .iter()
+                .filter(|o| o.kind == ApplianceKind::Mirror)
+                .collect();
+            assert_eq!(
+                mirrors.len(),
+                if matches!(label, "mirror-pair" | "mirror-preview" | "mirror-reopened") {
+                    2
+                } else {
+                    1
+                }
+            );
+            assert_eq!(
+                (
+                    mirrors[0].width,
+                    mirrors[0].height,
+                    mirrors[0].depth,
+                    mirrors[0].mount_height
+                ),
+                (
+                    Length::whole(24),
+                    Length::whole(36),
+                    Length::whole(1),
+                    Length::whole(42)
+                )
+            );
+            assert_eq!(
+                mirrors[0].offset,
+                Length::whole(if label == "mirror-dragged" { 18 } else { 6 })
+            );
+            if mirrors.len() == 2 {
+                assert_eq!(mirrors[1].offset, Length::whole(42));
+            }
+            assert!(!self.app.widget_rects.contains_key("preview.apply"));
+        }
+        if label.starts_with("vanity-added") || label == "vanity-reopened" {
+            use sawdraft::{measure::Length, model::*};
+            let c = &p.rooms[0].runs[0].cabinets;
+            assert_eq!(c.len(), 3);
+            assert_eq!(c[0].kind, CabinetKind::Sink);
+            assert_eq!(c[1].kind, CabinetKind::Base);
+            assert_eq!(c[2].kind, CabinetKind::Sink);
+            for (index, cabinet) in c.iter().enumerate() {
+                assert_eq!(cabinet.width, Length::whole(36));
+                assert_eq!(cabinet.offset, Length::whole(index as i64 * 36));
+            }
+            assert_eq!(self.app.workspace, sawdraft::ui::Workspace::Elevation);
+            assert!(!self.app.widget_rects.contains_key("preview.apply"));
+            assert!(!self.app.widget_rects.contains_key("insert.cancel"));
+        }
+        if label == "vanity-too-small" || label == "vanity-too-small-again" {
+            assert!(p.rooms[0].runs[0].cabinets.is_empty());
+            assert!(self.app.widget_rects.contains_key("insert.feedback"));
+            assert!(!self.app.widget_rects.contains_key("preview.apply"));
+        }
+        if label == "vanity-undone" {
+            assert!(p.rooms[0].runs[0].cabinets.is_empty());
+        }
+        if label == "misc-sink-existing" || label == "misc-sink-standard" {
+            assert_eq!(
+                p.rooms[0].runs[0].cabinets[0].sections[0].fronts[0].height,
+                Some(sawdraft::measure::Length::whole(
+                    if label == "misc-sink-existing" { 8 } else { 6 }
+                ))
+            );
+        }
+        if label.starts_with("misc-accepted") || label == "misc-reopened" {
+            use sawdraft::{measure::Length, model::*};
+            let r = &p.rooms[0].runs[0];
+            assert_eq!(
+                r.cabinets[0].sections[0].fronts[0].height,
+                Some(Length::whole(6))
+            );
+            assert!(r.appliance_openings.iter().any(
+                |o| o.kind == ApplianceKind::Television && o.mount_height == Length::whole(48)
+            ));
+            if label != "misc-accepted-tv" {
+                assert!(
+                    r.appliance_openings
+                        .iter()
+                        .any(|o| o.kind == ApplianceKind::Fireplace
+                            && o.mount_height == Length::ZERO)
+                );
+            }
+            assert!(
+                !self
+                    .app
+                    .session
+                    .design()
+                    .issues
+                    .iter()
+                    .any(|i| i.field == "appliance")
+            );
+        }
+        if label == "misc-room-width" || label == "misc-room-depth" {
+            assert_eq!(p.rooms[0].runs.len(), 2);
+            assert_eq!(
+                p.rooms[0].runs[1].length,
+                sawdraft::measure::Length::whole(if label == "misc-room-width" {
+                    180
+                } else {
+                    144
+                })
+            );
+            assert_eq!(
+                p.rooms[0].runs[0].length,
+                sawdraft::measure::Length::whole(180)
+            );
+        }
+        if matches!(
+            label,
+            "freezer-upper-added"
+                | "freezer-upper-undo"
+                | "freezer-upper-readded"
+                | "freezer-upper-reopened"
+                | "freezer-upper-gap"
+        ) {
+            assert_eq!(p.rooms[0].runs[0].cabinets.len(), 1);
+            let c = &p.rooms[0].runs[0].cabinets[0];
+            assert_eq!(c.above_appliance.as_ref().unwrap().opening_id, "freezer");
+            assert_eq!(c.width, sawdraft::measure::Length::whole(30));
+            let gap = label == "freezer-upper-gap";
+            assert_eq!(
+                (c.mount_height, c.height),
+                (
+                    sawdraft::measure::Length::whole(if gap { 78 } else { 72 }),
+                    sawdraft::measure::Length::whole(if gap { 30 } else { 36 })
+                )
+            );
+            assert!(
+                !self
+                    .app
+                    .widget_rects
+                    .contains_key("drawing.fridge-upper:freezer")
+            );
+        }
+        if label == "freezer-upper-deleted" {
+            assert!(p.rooms[0].runs[0].cabinets.is_empty());
+            assert!(
+                self.app
+                    .widget_rects
+                    .contains_key("drawing.fridge-upper:freezer")
+            );
+        }
+
+        if label.starts_with("open-incoming-") || label.starts_with("open-saved-") {
+            assert_eq!(p.rooms[0].runs[0].cabinets.len(), 2);
+            assert_eq!(p.name, "Incoming saved design");
+            assert_eq!(p.revision, 132);
+            assert!(!self.app.session.dirty);
+            assert!(!self.app.widget_rects.contains_key("preview.cancel"));
+        }
+        if label.starts_with("open-original-") {
+            assert_eq!(p.rooms[0].runs[0].cabinets.len(), 1);
+            assert_eq!(p.name, "Outgoing saved design");
+            assert!(!self.app.session.dirty);
+        }
+        if label == "open-clean-new" {
+            assert!(
+                p.rooms
+                    .iter()
+                    .flat_map(|r| &r.runs)
+                    .all(|r| r.cabinets.is_empty())
+            );
+            assert!(!self.app.session.dirty);
+            assert!(!self.app.widget_rects.contains_key("preview.cancel"));
+        }
+
+        if label == "island-back-copy" {
+            assert_eq!(p.rooms[0].runs[0].cabinets.len(), 5);
+            assert_eq!(p.cabinet(&self.app.selected).unwrap().2.row, 1);
+        }
+        if label == "island-back-copy-deleted" {
+            assert_eq!(p.rooms[0].runs[0].cabinets.len(), 4);
+        }
+        if label == "appliance-only-top" {
+            let r = &p.rooms[0].runs[0];
+            assert_eq!(
+                sawdraft::placement::body_origin(p, r, &r.cabinets[0])[1],
+                sawdraft::measure::Length::whole(33)
+            );
+        }
+        if let Some(count) = label
+            .strip_prefix("wall-created-")
+            .and_then(|v| v.parse::<usize>().ok())
+        {
+            assert_eq!(p.rooms[0].runs.len(), count);
+            assert_eq!(self.app.run_id, p.rooms[0].runs[count - 1].id);
+        }
+        if label.starts_with("wall-menu-") {
+            let footer = self.app.widget_rects["space.add_run"];
+            assert!(
+                footer.top() > self.app.widget_rects["design.run"].bottom()
+                    && footer.bottom() < 700.
+            );
+        }
+        if let Some(count) = label
+            .strip_prefix("shelf-created-")
+            .and_then(|v| v.parse::<usize>().ok())
+        {
+            let shelves = &p.cabinet("upper").unwrap().2.sections[0].shelves;
+            assert_eq!(shelves.len(), count);
+            assert_eq!(shelves[0].id, "old-shelf");
+            assert_eq!(shelves[0].elevation, sawdraft::measure::Length::whole(18));
+            let mut z = shelves.iter().map(|s| s.elevation).collect::<Vec<_>>();
+            z.sort();
+            assert!(z.windows(2).all(|w| w[1] - w[0] >= "3/4".parse().unwrap()));
+        }
+        if let Some(count) = label
+            .strip_prefix("room-created-")
+            .and_then(|s| s.parse::<usize>().ok())
+        {
+            assert_eq!(
+                p.rooms.len(),
+                count,
+                "Room creation must be accepted, not just captured"
+            );
+            assert_eq!(self.app.room_id, p.rooms.last().unwrap().id);
+        }
+        if label.starts_with("room-menu-") || label.starts_with("many-rooms-") {
+            let footer = self.app.widget_rects["space.add_room"];
+            assert!(footer.top() > self.app.widget_rects["design.room"].bottom());
+            assert!(footer.bottom() < 700.);
+        }
+        if matches!(
+            label,
+            "upper-room-height" | "upper-project-height" | "upper-width-retained"
+        ) {
+            for id in ["kitchen-a", "kitchen-b", "kitchen-other-wall"] {
+                assert_eq!(upper_variations::height(p, id), upper_variations::n(16));
+            }
+            if label != "upper-room-height" {
+                assert_eq!(
+                    upper_variations::height(p, "laundry-a"),
+                    upper_variations::n(16)
+                );
+            }
+        }
+        if label == "fridge-extra-gap" {
+            let c = p.cabinet("fridge-upper").unwrap().2;
+            assert_eq!(
+                (c.mount_height, c.height),
+                (upper_variations::n(76), upper_variations::n(32))
+            );
+        }
+        if label == "fridge-manual-height" {
+            let c = p.cabinet("fridge-upper").unwrap().2;
+            assert_eq!(c.height, upper_variations::n(20));
+            assert!(!c.above_appliance.as_ref().unwrap().auto_height);
+        }
+        if label == "second-wall-filled" || label == "legacy-wall-fixed" {
+            let r = &p.rooms[0].runs[1];
+            assert_eq!((r.cabinets.len(), r.appliance_openings.len()), (2, 2));
+        }
+        if label == "legacy-add-ready" {
+            assert!(self.app.widget_rects.contains_key("insert.width"));
+            assert_eq!(p.rooms[0].runs[1].cabinets.len(), 1);
+        }
+        if label.starts_with("wall-window-") {
+            let original = p.rooms[0]
+                .obstacles
+                .iter()
+                .find(|o| o.id == "window-a")
+                .unwrap();
+            assert_eq!(
+                original.width,
+                sawdraft::measure::Length::whole(if label == "wall-window-edited" {
+                    42
+                } else {
+                    36
+                })
+            );
+            assert_eq!(original.wall_face.as_ref().unwrap().run_id, "wall");
+            if matches!(label, "wall-window-new-empty" | "wall-window-new-deleted") {
+                assert!(!self.app.widget_rects.contains_key("drawing.window-a"));
+                assert_eq!(p.rooms[0].obstacles.len(), 1);
+            }
+            if label == "wall-window-new-own" {
+                assert_eq!(p.rooms[0].obstacles.len(), 2);
+                assert!(!self.app.widget_rects.contains_key("drawing.window-a"));
+            }
+        }
+        if label.starts_with("replace-") {
+            let c = p.cabinet("select-a").unwrap().2;
+            assert_eq!(
+                (c.width, c.height, c.depth, c.offset),
+                (
+                    "29 1/2".parse().unwrap(),
+                    "35".parse().unwrap(),
+                    "24 1/4".parse().unwrap(),
+                    "6 3/4".parse().unwrap()
+                )
+            );
+            assert_eq!(
+                c.sections[0].fronts.len(),
+                if label == "replace-after" { 3 } else { 2 }
+            );
+        }
+        if label == "appliance-copied" {
+            assert_eq!(p.rooms[0].runs[0].appliance_openings.len(), 2);
+        }
+        if label == "crowns-all" {
+            assert_eq!(
+                p.rooms[0].runs[0]
+                    .cabinets
+                    .iter()
+                    .filter(|c| c.crown.is_some())
+                    .count(),
+                3
+            );
+        }
+        if label == "hood-added" {
+            assert!(
+                p.rooms[0].runs[0]
+                    .appliance_openings
+                    .iter()
+                    .any(|o| o.kind == sawdraft::model::ApplianceKind::RangeHood)
+            );
+        }
+        if label == "selection-copied" {
+            assert_eq!(p.rooms[0].runs[0].cabinets.len(), 4);
+        }
+        if label == "selection-deleted" {
+            assert!(p.rooms[0].runs[0].cabinets.is_empty());
+        }
+        if matches!(
+            label,
+            "selection-two"
+                | "selection-undo"
+                | "selection-cleared"
+                | "selection-no-room"
+                | "selection-single-again"
+        ) {
+            assert_eq!(p.rooms[0].runs[0].cabinets.len(), 2);
+        }
+        if label == "catalog-removed" {
+            assert!(p.hardware_item("catalog-spare").is_none());
+        }
+        if matches!(label, "catalog-restored" | "catalog-protected") {
+            assert!(p.hardware_item("catalog-spare").is_some());
+        }
+        if label == "catalog-protected" {
+            assert!(p.hardware_item("blum-563h5330b-v15").is_some());
+        }
         if label.starts_with("standard-upgrade-") {
             let c = p.cabinet("build-base").unwrap().2;
             assert_eq!(
@@ -497,22 +1499,98 @@ impl eframe::App for Audit {
     }
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.frames += 1;
-        assert!(self.frames < 15000, "Native audit timeout");
+        assert!(
+            self.exploratory || self.frames < 15000,
+            "Native audit timeout"
+        );
+        let started = std::time::Instant::now();
         self.app.show(ctx);
+        if self.app.session.project().name == "Large design responsiveness" {
+            println!(
+                "FRAME_MS {:.3} preparations={}",
+                started.elapsed().as_secs_f64() * 1000.,
+                self.app.insertion_preparation_count()
+            );
+        }
+        for key in &self.app.activated_controls {
+            println!("RECEIVED\t{key}");
+        }
+
         ctx.request_repaint();
         if self.delay > 0 {
             self.delay -= 1;
             return;
         }
+        if self.steps.is_empty() && self.exploratory {
+            self.exploratory_action();
+        }
         let Some(step) = self.steps.front() else {
+            if self.exploratory {
+                return;
+            }
             std::process::exit(0);
         };
         match step {
+            Step::RawInput(events) => {
+                self.pending = events.clone();
+                self.advance();
+            }
+            Step::CtrlClick(key) => {
+                self.modifiers = Modifiers {
+                    ctrl: true,
+                    command: true,
+                    ..Modifiers::NONE
+                };
+                let pos = self.app.widget_rects[key].center();
+                self.pending = vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: self.phase == 0,
+                        modifiers: self.modifiers,
+                    },
+                ];
+                if self.phase == 0 {
+                    self.phase = 1;
+                } else {
+                    self.advance();
+                }
+            }
+            Step::RawClick(pos) => {
+                self.pending = vec![
+                    Event::PointerMoved(*pos),
+                    Event::PointerButton {
+                        pos: *pos,
+                        button: PointerButton::Primary,
+                        pressed: self.phase == 0,
+                        modifiers: Modifiers::NONE,
+                    },
+                ];
+                if self.phase == 0 {
+                    self.phase = 1;
+                } else {
+                    self.advance();
+                }
+            }
             Step::SaveScratch => {
                 self.app
                     .session
                     .save_as(&self.output.join("My first project.cabinet.json"))
                     .unwrap();
+                self.advance();
+            }
+            Step::OpenSibling(name) => {
+                let path = self
+                    .app
+                    .session
+                    .path
+                    .as_ref()
+                    .unwrap()
+                    .parent()
+                    .unwrap()
+                    .join(name);
+                self.app.queue_open_project(path);
                 self.advance();
             }
             Step::ReopenScratch => {
@@ -527,6 +1605,24 @@ impl eframe::App for Audit {
             Step::RecordHandoff => {
                 self.app.session.record_handoff().unwrap();
                 self.advance();
+            }
+            Step::Reveal(key) => {
+                let rect = self.app.widget_rects[key];
+                let view = self.app.widget_rects["workshop.viewport"];
+                let target_y = view.top() + 16.;
+                if (rect.top() - target_y).abs() < 16. || view.shrink(4.).contains_rect(rect) {
+                    self.advance();
+                } else {
+                    self.pending = vec![
+                        Event::PointerMoved(view.center()),
+                        Event::MouseWheel {
+                            unit: egui::MouseWheelUnit::Point,
+                            delta: egui::vec2(0., (target_y - rect.top()).clamp(-650., 650.)),
+                            modifiers: Modifiers::NONE,
+                        },
+                    ];
+                    self.delay = 8;
+                }
             }
             Step::Scroll(amount) => {
                 let pos = self
@@ -564,6 +1660,47 @@ impl eframe::App for Audit {
                 self.steps.push_front(click(&format!("drawing.{id}")));
                 self.phase = 0;
             }
+            Step::TweakFullHeightDrawer => {
+                let g = &self.app.session.project().rooms[0].runs[0].built_ins[0];
+                let root = self
+                    .app
+                    .session
+                    .project()
+                    .cabinet(&g.columns[0].modules[0])
+                    .unwrap()
+                    .2;
+                let key = format!("full.drawer.{}", root.sections[0].fronts[0].id);
+                self.steps.pop_front();
+                self.steps.push_front(Step::Edit(key, "10".into()));
+                self.phase = 0;
+            }
+            Step::SelectFullHeight => {
+                let root =
+                    &self.app.session.project().rooms[0].runs[0].built_ins[0].columns[0].modules[0];
+                let key = format!("drawing.{root}");
+                self.steps.pop_front();
+                self.steps.push_front(click(&key));
+                self.phase = 0;
+            }
+            Step::DragFullHeight => {
+                let root =
+                    &self.app.session.project().rooms[0].runs[0].built_ins[0].columns[0].modules[0];
+                let key = format!("drawing.{root}");
+                self.steps.pop_front();
+                self.steps.push_front(Step::Drag(key, 6., true));
+                self.phase = 0;
+            }
+            Step::DragMirror => {
+                let mirror = self.app.session.project().rooms[0].runs[0]
+                    .appliance_openings
+                    .iter()
+                    .find(|o| o.kind == sawdraft::model::ApplianceKind::Mirror)
+                    .unwrap();
+                let key = format!("drawing.{}", mirror.id);
+                self.steps.pop_front();
+                self.steps.push_front(Step::Drag(key, 12., true));
+                self.phase = 0;
+            }
             Step::SelectShelf => {
                 let id = self.app.cabinet_id.as_deref().unwrap();
                 let shelf = &sawdraft::bookcase::shelves(self.app.session.project(), id)[0].0;
@@ -573,6 +1710,8 @@ impl eframe::App for Audit {
                 self.phase = 0;
             }
             Step::Load(name) => {
+                // Fixtures are independent launches: do not carry popup/disclosure state.
+                ctx.memory_mut(|memory| *memory = Default::default());
                 self.app = app(name);
                 self.advance();
             }
@@ -617,12 +1756,29 @@ impl eframe::App for Audit {
                     *self.app.widget_rects.get(key).unwrap_or_else(|| {
                         panic!("Missing {key}: {:?}", self.app.widget_rects.keys())
                     });
-                let view_key = if key.starts_with("material.") || key.starts_with("setup.profile.")
+                let view_key = if key.starts_with("setup.profile.") && key.split('.').count() > 4 {
+                    "settings.material.options"
+                } else if key.starts_with("material.select.") {
+                    "settings.material.details.options"
+                } else if key.starts_with("settings.profile.") {
+                    "settings.profile.options"
+                } else if key.starts_with("catalog.hardware.") && key.ends_with(".open") {
+                    "catalog.hardware.list"
+                } else if key.starts_with("catalog.stock.") && key.ends_with(".open") {
+                    "catalog.stock.list"
+                } else if key.starts_with("material.")
+                    || key.starts_with("setup.profile.")
+                    || key.starts_with("catalog.")
+                    || key.starts_with("stock.")
+                    || key.starts_with("price.")
                 {
                     "setup.viewport"
                 } else if key.starts_with("insert.choice.") {
                     "insert.choices_viewport"
-                } else if key.starts_with("insert.")
+                } else if (key.starts_with("insert.")
+                    || key.starts_with("full.insert.")
+                    || key.starts_with("bookcase.insert.")
+                    || key == "preset.vanity")
                     && !matches!(
                         key.as_str(),
                         "insert.add" | "insert.cancel" | "insert.choice"
@@ -633,9 +1789,18 @@ impl eframe::App for Audit {
                     "cabinet.",
                     "drawer.",
                     "construction.",
+                    "profile.",
+                    "bookcase.",
+                    "full.",
+                    "upper.",
+                    "site.",
+                    "fridge.",
+                    "clearance.",
+                    "layout.opening.",
                     "crown.",
                     "wall.",
                     "run.",
+                    "room.record.",
                     "room.area.",
                     "room.add_",
                     "room.name",
@@ -644,6 +1809,7 @@ impl eframe::App for Audit {
                     "room.ceiling",
                     "front.",
                     "section.",
+                    "shelf.",
                     "sink.",
                     "layout.alignment.",
                 ]
@@ -651,13 +1817,24 @@ impl eframe::App for Audit {
                 .any(|prefix| key.starts_with(prefix))
                 {
                     "details.viewport"
+                } else if key.starts_with("plans.part-select.")
+                    || key == "plans.inspect-part"
+                    || key == "plans.method"
+                {
+                    "workshop.viewport"
                 } else if key.starts_with("cutting.material.") {
                     "cutting.material.viewport"
                 } else {
                     "cutting.viewport"
                 };
+                let floating_control = key.starts_with("wall.")
+                    && self.app.widget_rects.contains_key("wall.add")
+                    || egui::Popup::is_any_open(ctx) && key.starts_with("run.");
                 if self.phase == 0
-                    && !matches!(key.as_str(), "cabinet.delete" | "cabinet.duplicate")
+                    && !floating_control
+                    && !matches!(key.as_str(), "run.opposing" | "cabinet.delete" | "cabinet.duplicate" | "layout.opening.duplicate" | "layout.opening.delete")
+                    && !matches!(key.as_str(), "insert.separate_elevation" | "insert.room_position")
+                    && !key.starts_with("crown.style.")
                     && !key.starts_with("insert.category.")
                     // Popup options can intentionally extend outside the inspector.
                     && !key.contains(".rail_width.")
@@ -668,9 +1845,14 @@ impl eframe::App for Audit {
                             "crown.",
                             "drawer.",
                             "construction.",
+                    "profile.",
+                    "bookcase.", "full.",
+                    "upper.", "site.", "fridge.", "clearance.",
+                    "layout.opening.",
                             "wall.",
                             "run.",
-                            "room.area.",
+                            "room.record.",
+                    "room.area.",
                             "room.add_",
                             "room.name",
                             "room.width",
@@ -678,16 +1860,23 @@ impl eframe::App for Audit {
                             "room.ceiling",
                             "front.",
                             "section.",
+                    "shelf.",
                             "sink.",
                             "layout.alignment.",
                         ]
                         .iter()
                         .any(|prefix| key.starts_with(prefix))
                         || key.starts_with("insert.")
+                        || key == "preset.vanity"
                         || key.starts_with("material.")
                         || key.starts_with("setup.profile.")
+                        || key.starts_with("catalog.")
+                        || key.starts_with("stock.")
+                        || key.starts_with("price.")
                         || key.starts_with("shopping.details.")
                         || key.starts_with("shopping.price.")
+                        || key.starts_with("plans.part-select.")
+                        || key == "plans.inspect-part" || key == "plans.method"
                         || key.starts_with("blank.")
                         || key.starts_with("cutting.material.")
                         || key.starts_with("cutting.placement.")
@@ -701,7 +1890,7 @@ impl eframe::App for Audit {
                     && !view.shrink(3.).contains(rect.center())
                 {
                     self.pending = vec![
-                        Event::PointerMoved(egui::pos2(view.left() + 5., view.center().y)),
+                        Event::PointerMoved(view.center()),
                         Event::MouseWheel {
                             unit: egui::MouseWheelUnit::Point,
                             delta: egui::vec2(
@@ -771,14 +1960,12 @@ impl eframe::App for Audit {
                 let (start, end) = *self.drag.get_or_insert_with(|| {
                     let rect = self.app.widget_rects[key];
                     let id = key.strip_prefix("drawing.").unwrap();
-                    let width = self
-                        .app
-                        .session
-                        .project()
+                    let p = self.app.session.project();
+                    let width = p
                         .cabinet(id)
-                        .unwrap()
-                        .2
-                        .width
+                        .map(|(_, _, c)| c.width)
+                        .or_else(|| sawdraft::layout::appliance(p, id).map(|(_, _, o)| o.width))
+                        .expect("draggable cabinet or element")
                         .inches() as f32;
                     let start = rect.center();
                     (start, start + egui::vec2(inches * rect.width() / width, 0.))
@@ -1117,6 +2304,36 @@ fn main() -> eframe::Result {
         ]
         .into();
     }
+    if args.get(4).is_some_and(|s| s == "disclosures") {
+        steps = vec![
+            Step::Load("compact"),
+            click("drawing.drawers"),
+            click("cabinet.drawer_sizes"),
+            shot("disclosure-drawers"),
+            click("cabinet.drawer_sizes"),
+            click("cabinet.more"),
+            shot("disclosure-position"),
+            click("cabinet.fitting"),
+            shot("disclosure-fitting"),
+            click("cabinet.fitting"),
+            click("cabinet.more"),
+            click("cabinet.construction"),
+            shot("disclosure-construction"),
+            Step::Load("stacked-fixes"),
+            click("drawing.left"),
+            shot("disclosure-stacked"),
+            Step::Load("build-standard"),
+            click("destination.Plans"),
+            click("workshop.tab.assembly"),
+            Step::Scroll(-700.),
+            shot("disclosure-new-plans"),
+            Step::Load("cleanup"),
+            click("design.add"),
+            click("insert.category.2"),
+            shot("disclosure-add-layouts"),
+        ]
+        .into();
+    }
     if args.get(4).is_some_and(|s| s == "cleanup-deep") {
         steps = vec![
             Step::Load("compact"),
@@ -1231,7 +2448,7 @@ fn main() -> eframe::Result {
             click("new"),
             click("unsaved.discard"),
             shot("files-new"),
-            click("guide.run"),
+            click("space.add_wall_direct"),
             Step::Edit("design.run_length".into(), "96".into()),
             click("design.add"),
             click("insert.choice"),
@@ -1293,6 +2510,72 @@ fn main() -> eframe::Result {
         ]
         .into();
     }
+    if args.get(4).is_some_and(|s| s == "plans-simple") {
+        steps = vec![
+            Step::Load("build-standard"),
+            click("destination.Plans"),
+            click("workshop.tab.assembly"),
+            shot("simple-base-cuts"),
+            click("plans.cabinet.chooser"),
+            click("plans.cabinet.build-upper"),
+            shot("simple-upper-cuts"),
+            Step::Reveal("plans.inspect-part".into()),
+            shot("simple-upper-machining"),
+            Step::Reveal("plans.joint.build-upper/case-left.groove".into()),
+            shot("simple-upper-groove"),
+            click("plans.part-select.build-upper/case-bottom"),
+            Step::Reveal("plans.inspect-part".into()),
+            shot("simple-upper-bottom"),
+            Step::Reveal("plans.assembly.Carcass.Front".into()),
+            shot("simple-upper-fit"),
+            click("plans.inspect-part"),
+            shot("simple-part-inspection"),
+            click("detail.back"),
+            click("plans.section.2"),
+            shot("simple-frame-cuts"),
+            Step::Reveal("plans.inspect-part".into()),
+            shot("simple-frame-machining"),
+            click("plans.section.4"),
+            shot("simple-door-cuts"),
+            Step::Reveal("plans.inspect-part".into()),
+            shot("simple-door-machining"),
+            click("plans.cabinet.chooser"),
+            click("plans.cabinet.build-base"),
+            click("plans.section.3"),
+            shot("simple-drawer-cuts"),
+            Step::Reveal("plans.inspect-part".into()),
+            shot("simple-drawer-machining"),
+            click("plans.section.0"),
+            shot("simple-kick-cuts"),
+            Step::Reveal("plans.assembly.Kick plate.Front".into()),
+            shot("simple-kick-fit"),
+            click("plans.section.5"),
+            shot("simple-hardware"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "upper-instructions") {
+        steps = vec![
+            Step::Load("build-standard"),
+            click("destination.Plans"),
+            click("workshop.tab.assembly"),
+            click("plans.cabinet.chooser"),
+            click("plans.cabinet.build-upper"),
+            click("plans.section.1"),
+            shot("upper-box-overview"),
+            Step::Scroll(-540.),
+            shot("upper-box-parts-and-steps"),
+            click("plans.section.2"),
+            Step::Scroll(-540.),
+            shot("upper-face-frame-steps"),
+            click("plans.section.4"),
+            Step::Scroll(-620.),
+            shot("upper-door-steps"),
+            click("plans.section.5"),
+            shot("upper-hardware"),
+        ]
+        .into();
+    }
     if args.get(4).is_some_and(|s| s == "construction") {
         steps = vec![
             Step::Load("build-standard"),
@@ -1338,6 +2621,839 @@ fn main() -> eframe::Result {
         ]
         .into();
     }
+    if args.get(4).is_some_and(|s| s == "controls") {
+        steps = vec![
+            Step::Load("compact"),
+            click("drawing.dw"),
+            click("opening.advanced"),
+            Step::Edit("layout.opening.model".into(), "Measured dishwasher".into()),
+            shot("controls-appliance"),
+            click("drawing.drawers"),
+            click("cabinet.more"),
+            click("cabinet.clearances"),
+            click("clearance.Left.add"),
+            click("clearance.Left.remove"),
+            shot("controls-clearance-removed"),
+            Step::Load("kitchen"),
+            click("drawing.upper-a"),
+            click("cabinet.manual_height"),
+            Step::Edit("cabinet.height".into(), "42".into()),
+            shot("controls-manual-upper"),
+            click("cabinet.auto_height"),
+            shot("controls-auto-upper"),
+            Step::Load("sink-review"),
+            click("drawing.sink-base"),
+            click("cabinet.sink_installation"),
+            click("sink.0.plumbing"),
+            click("sink.0.zone.0.open"),
+            click("sink.0.zone.0.Height"),
+            shot("controls-plumbing"),
+            click("sink.0.zone.0.remove"),
+            Step::Load("bookcase"),
+            Step::SelectBookcase,
+            click("bookcase.verification"),
+            Step::Edit("bookcase.source".into(), "Measured shop reference".into()),
+            shot("controls-bookcase-source"),
+            click("bookcase.split"),
+            shot("controls-bookcase-split"),
+            Step::Load("compact"),
+            click("setup.materials"),
+            click("setup.tab.1"),
+            click("project.hardware"),
+            shot("controls-product-catalog"),
+            click("setup.tab.3"),
+            shot("controls-saw"),
+            click("project.stocks"),
+            click("stock.add"),
+            shot("controls-stock-added"),
+            click("setup.close"),
+            click("file.menu"),
+            click("tools.advanced"),
+            click("source"),
+            shot("controls-source-json"),
+            Step::Load("compact"),
+            click("file.menu"),
+            click("tools.advanced"),
+            click("import"),
+            Step::Edit("import.text".into(), "{ invalid".into()),
+            click("import.preview"),
+            shot("controls-invalid-import"),
+            Step::Load("compact"),
+            click("file.menu"),
+            click("tools.advanced"),
+            click("management.open"),
+            shot("controls-progress"),
+            click("progress.materials"),
+            shot("controls-record-supply"),
+            Step::Load("compact"),
+            click("space.menu"),
+            click("design.countertop"),
+            shot("controls-countertop"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "controls-json") {
+        steps = vec![
+            Step::Load("compact"),
+            click("file.menu"),
+            click("tools.advanced"),
+            click("source"),
+            shot("controls-source-json"),
+            Step::Load("compact"),
+            click("file.menu"),
+            click("tools.advanced"),
+            click("import"),
+            Step::Edit("import.text".into(), "{ invalid".into()),
+            click("import.preview"),
+            shot("controls-invalid-import"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "settings-simple") {
+        steps = vec![
+            Step::Load("build-standard"),
+            click("setup.materials"),
+            shot("settings-material-choices"),
+            click("project.materials"),
+            shot("settings-material-details"),
+            click("material.select"),
+            click("material.select.walnut34"),
+            shot("settings-hardwood"),
+            click("setup.tab.1"),
+            shot("settings-hardware-choices"),
+            click("project.hardware"),
+            Step::Edit("catalog.hardware.search".into(), "Blum".into()),
+            click("catalog.hardware.blum-563f5330b-v15.open"),
+            shot("settings-product-details"),
+            click("setup.tab.2"),
+            shot("settings-construction"),
+            click("setup.tab.3"),
+            shot("settings-saw"),
+            click("project.stocks"),
+            Step::Edit("catalog.stock.search".into(), "plywood".into()),
+            click("catalog.stock.stock-diy-ply34.open"),
+            shot("settings-stock"),
+            click("setup.close"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "catalog") {
+        steps = vec![
+            Step::Load("catalog"),
+            click("drawing.base"),
+            shot("catalog-long-names"),
+            click("setup.materials"),
+            click("setup.tab.1"),
+            click("project.hardware"),
+            shot("catalog-compact"),
+            Step::Edit("catalog.hardware.search".into(), "spare 08".into()),
+            shot("catalog-filtered"),
+            click("catalog.hardware.catalog-spare.open"),
+            click("catalog.hardware.catalog-spare.remove"),
+            shot("catalog-removal-review"),
+            click("preview.cancel"),
+            click("setup.materials"),
+            click("catalog.hardware.catalog-spare.remove"),
+            click("preview.apply"),
+            shot("catalog-removed"),
+            click("undo"),
+            shot("catalog-restored"),
+            click("setup.materials"),
+            Step::Edit("catalog.hardware.search".into(), "563h".into()),
+            click("catalog.hardware.blum-563h5330b-v15.open"),
+            click("catalog.hardware.blum-563h5330b-v15.remove"),
+            shot("catalog-protected"),
+            click("setup.close"),
+            click("setup.materials"),
+            click("setup.tab.3"),
+            click("project.stocks"),
+            Step::Edit("catalog.stock.search".into(), "sample".into()),
+            click("catalog.stock.catalog-offer.open"),
+            shot("catalog-stock"),
+            click("catalog.stock.catalog-offer.remove"),
+            shot("catalog-stock-review"),
+            click("preview.apply"),
+            click("undo"),
+            click("setup.materials"),
+            click("stock.add"),
+            shot("catalog-new-stock"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "selection") {
+        steps = vec![
+            Step::Load("selection"),
+            click("drawing.select-a"),
+            shot("selection-single"),
+            Step::CtrlClick("drawing.select-b".into()),
+            shot("selection-two"),
+            click("selection.duplicate"),
+            shot("selection-copied"),
+            click("undo"),
+            shot("selection-undo"),
+            click("drawing.select-a"),
+            Step::CtrlClick("drawing.select-b".into()),
+            click("selection.delete"),
+            shot("selection-deleted"),
+            click("undo"),
+            click("drawing.select-a"),
+            Step::CtrlClick("drawing.select-b".into()),
+            click("selection.clear"),
+            shot("selection-cleared"),
+            Step::Load("selection-full"),
+            click("drawing.select-a"),
+            Step::CtrlClick("drawing.select-b".into()),
+            click("selection.duplicate"),
+            shot("selection-no-room"),
+            click("drawing.select-a"),
+            shot("selection-single-again"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "appliance-fixes") {
+        steps = vec![
+            Step::Load("appliance-fixes"),
+            click("drawing.dishwasher"),
+            shot("appliance-actions"),
+            click("layout.opening.duplicate"),
+            shot("appliance-copied"),
+            click("undo"),
+            click("design.add"),
+            click("insert.category.1"),
+            shot("appliances-lower"),
+            click("insert.cancel"),
+            click("drawing.right"),
+            click("crown.style"),
+            click("crown.style.SquareStepped"),
+            shot("crown-right"),
+            click("drawing.middle"),
+            click("crown.style"),
+            click("crown.style.AngledShaker"),
+            shot("crown-middle"),
+            click("drawing.left"),
+            click("crown.style"),
+            click("crown.style.SoftCove"),
+            shot("crowns-all"),
+            click("design.add"),
+            click("insert.category.1"),
+            shot("appliances-upper"),
+            click("insert.choice.RangeHood"),
+            shot("hood-draft"),
+            click("insert.add"),
+            shot("hood-added"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "stacked-fixes") {
+        steps = vec![
+            Step::Load("stacked-fixes"),
+            shot("stacks-start"),
+            click("drawing.right"),
+            click("crown.style"),
+            click("crown.style.SquareStepped"),
+            shot("stack-right-crown"),
+            click("drawing.top-middle"),
+            click("crown.style"),
+            click("crown.style.SquareStepped"),
+            shot("stack-middle-crown"),
+            click("drawing.left"),
+            click("crown.style"),
+            click("crown.style.SquareStepped"),
+            shot("crowns-all"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "replacement") {
+        steps = vec![
+            Step::Load("replacement"),
+            click("drawing.select-a"),
+            shot("replace-before"),
+            click("cabinet.fronts"),
+            shot("replace-choices"),
+            click("cabinet.fronts.0"),
+            shot("replace-after"),
+            click("undo"),
+            shot("replace-undo"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "wall-ownership") {
+        steps = vec![
+            Step::Load("wall-ownership"),
+            click("drawing.window-a"),
+            shot("wall-window-original"),
+            click("space.add_wall_direct"),
+            shot("wall-window-new-empty"),
+            click("opening.menu"),
+            click("opening.add.window"),
+            Step::Edit("wall.name".into(), "New wall window".into()),
+            Step::Edit("wall.offset".into(), "60".into()),
+            Step::Edit("wall.width".into(), "30".into()),
+            click("wall.add"),
+            shot("wall-window-new-own"),
+            click("wall.delete"),
+            shot("wall-window-new-deleted"),
+            click("design.run"),
+            click("run.wall"),
+            click("drawing.window-a"),
+            shot("wall-window-original-return"),
+            Step::Edit("wall.width".into(), "42".into()),
+            shot("wall-window-edited"),
+            click("undo"),
+            shot("wall-window-undo"),
+            Step::Load("wall-legacy-shared"),
+            click("setup.room"),
+            click("room.record.window-a"),
+            shot("legacy-window-shared"),
+            click("wall.assign"),
+            shot("legacy-window-assigned"),
+            click("design.run"),
+            click("run.other-wall"),
+            shot("legacy-window-other-empty"),
+            click("setup.room"),
+            click("room.record.legacy-pipe"),
+            shot("legacy-site-unassigned"),
+            click("site.assign"),
+            shot("legacy-site-assigned"),
+            Step::Load("wall-room-clearance"),
+            click("design.run"),
+            click("run.other-wall"),
+            shot("window-room-clearance"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "upper-settings") {
+        steps = vec![
+            Step::Load("upper-settings"),
+            click("drawing.kitchen-a"),
+            shot("upper-before"),
+            Step::Edit("upper.top_height".into(), "16".into()),
+            shot("upper-local-height"),
+            click("upper.apply_room"),
+            shot("upper-room-height"),
+            click("upper.apply_project"),
+            shot("upper-project-height"),
+            click("drawing.kitchen-b"),
+            Step::Edit("cabinet.width".into(), "48".into()),
+            shot("upper-width-retained"),
+            click("design.room"),
+            click("room.laundry-room"),
+            click("drawing.laundry-a"),
+            shot("upper-eight-foot-room"),
+            Step::Load("fridge-settings"),
+            click("drawing.fridge-upper"),
+            shot("fridge-before"),
+            Step::Edit("fridge.gap".into(), "2".into()),
+            shot("fridge-extra-gap"),
+            Step::Edit("cabinet.height".into(), "20".into()),
+            shot("fridge-manual-height"),
+            click("fridge.auto_height"),
+            shot("fridge-auto-height"),
+            Step::Load("second-wall"),
+            click("space.add_wall_direct"),
+            shot("second-wall-empty"),
+            click("design.add"),
+            click("insert.choice.ThreeDrawers"),
+            Step::Edit("insert.width".into(), "30".into()),
+            click("insert.add"),
+            click("design.add"),
+            click("insert.category.1"),
+            click("insert.choice.Range"),
+            click("insert.add"),
+            click("design.add"),
+            click("insert.category.1"),
+            click("insert.choice.Range"),
+            click("insert.add"),
+            click("design.add"),
+            click("insert.choice.ThreeDrawers"),
+            Step::Edit("insert.width".into(), "30".into()),
+            click("insert.add"),
+            shot("second-wall-filled"),
+            Step::Load("second-wall-legacy"),
+            click("design.run"),
+            click("run.second"),
+            click("design.add"),
+            click("insert.choice.ThreeDrawers"),
+            Step::Edit("insert.width".into(), "30".into()),
+            shot("legacy-add-ready"),
+            click("insert.add"),
+            shot("legacy-wall-fixed"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "room-creation") {
+        steps = vec![Step::Load("rooms")].into();
+        for count in 3..=10 {
+            steps.push_back(click("design.room"));
+            if [3, 4, 10].contains(&count) {
+                steps.push_back(shot(&format!("room-menu-{count}")));
+            }
+            steps.push_back(click("space.add_room"));
+            if [3, 4, 10].contains(&count) {
+                steps.push_back(shot(&format!("room-created-{count}")));
+            }
+            steps.push_back(Step::Edit("room.name".into(), format!("Room {count}")));
+            steps.push_back(click("room.add_wall"));
+        }
+        steps.extend([
+            click("design.room"),
+            shot("many-rooms-menu"),
+            Step::RawInput(vec![
+                Event::PointerMoved(egui::pos2(150., 190.)),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0., -500.),
+                    modifiers: Modifiers::NONE,
+                },
+            ]),
+            shot("many-rooms-scrolled"),
+            click("space.add_room"),
+            shot("room-created-11"),
+        ]);
+    }
+    if args.get(4).is_some_and(|s| s == "repeat-controls") {
+        steps = vec![Step::Load("cleanup")].into();
+        for count in 2..=10 {
+            steps.push_back(click("design.run"));
+            if [2, 4, 10].contains(&count) {
+                steps.push_back(shot(&format!("wall-menu-{count}")));
+            }
+            steps.push_back(click(if count % 2 == 0 {
+                "space.add_run"
+            } else {
+                "space.add_island"
+            }));
+            steps.push_back(shot(&format!("wall-created-{count}")));
+        }
+        steps.extend([
+            Step::Load("repeat-shelves"),
+            click("drawing.upper"),
+            click("cabinet.arrangement"),
+        ]);
+        for count in 2..=4 {
+            steps.push_back(click("section.0.shelf"));
+            steps.push_back(Step::Scroll(-900.));
+            steps.push_back(shot(&format!("shelf-created-{count}")));
+        }
+        steps.extend([
+            click("destination.Plans"),
+            shot("repeat-plans"),
+            click("workshop.tab.cutting"),
+            shot("repeat-cuts"),
+            click("destination.Shopping"),
+            shot("repeat-shopping"),
+        ]);
+    }
+    if args.get(4).is_some_and(|s| s == "islands") {
+        steps = vec![
+            Step::Load("island-qa-standard"),
+            shot("island-front"),
+            click("layout.row.1"),
+            shot("island-back"),
+            click("island.view.top"),
+            shot("island-top"),
+            click("drawing.back-a"),
+            shot("island-selected-back"),
+            click("cabinet.duplicate"),
+            shot("island-back-copy"),
+            click("cabinet.delete"),
+            shot("island-back-copy-deleted"),
+            click("undo"),
+            shot("island-copy-undo"),
+            click("redo"),
+            click("island.view.left"),
+            shot("island-left"),
+            click("island.view.right"),
+            shot("island-right"),
+            click("island.view.top"),
+            click("drawing.preview"),
+            shot("island-top-preview"),
+            click("drawing.preview"),
+            click("destination.Plans"),
+            shot("island-plans"),
+            click("destination.Shopping"),
+            shot("island-shopping"),
+            click("destination.Design"),
+            click("design.run"),
+            click("run.wall"),
+            shot("island-return-wall"),
+        ]
+        .into();
+        for name in [
+            "island-qa-appliance-only",
+            "island-qa-empty",
+            "island-qa-panels",
+            "island-qa-overhead",
+            "island-qa-sinks",
+        ] {
+            steps.push_back(Step::Load(name));
+            steps.push_back(click("island.view.top"));
+            steps.push_back(shot(&format!(
+                "{}-top",
+                name.trim_start_matches("island-qa-")
+            )));
+            steps.push_back(click("island.view.left"));
+            steps.push_back(shot(&format!(
+                "{}-left",
+                name.trim_start_matches("island-qa-")
+            )));
+            steps.push_back(click("island.view.right"));
+            steps.push_back(shot(&format!(
+                "{}-right",
+                name.trim_start_matches("island-qa-")
+            )));
+            if name == "island-qa-overhead" {
+                steps.push_back(click("island.view.top"));
+                steps.push_back(click("fit.band.true"));
+                steps.push_back(shot("island-overhead-top"));
+            }
+        }
+    }
+    if args.get(4).is_some_and(|s| s == "open-replace") {
+        steps = vec![Step::Load("files-replace"), shot("open-original-start")].into();
+        for index in 0..3 {
+            steps.extend([
+                Step::OpenSibling("Second.cabinet.json"),
+                shot(&format!("open-incoming-{index}")),
+                click("save"),
+                shot(&format!("open-saved-{index}")),
+                Step::OpenSibling("First.cabinet.json"),
+                shot(&format!("open-original-{index}")),
+            ]);
+        }
+        steps.extend([click("file.menu"), click("new"), shot("open-clean-new")]);
+    }
+    if args.get(4).is_some_and(|s| s == "freezer-upper") {
+        steps = vec![
+            Step::Load("freezer-upper"),
+            shot("freezer-upper-target"),
+            click("drawing.preview"),
+            shot("freezer-upper-preview"),
+            click("drawing.preview"),
+            click("drawing.fridge-upper:freezer"),
+            shot("freezer-upper-added"),
+            Step::Edit("fridge.gap".into(), "6".into()),
+            shot("freezer-upper-gap"),
+            click("undo"),
+            shot("freezer-upper-undo"),
+            click("redo"),
+            click("cabinet.delete"),
+            shot("freezer-upper-deleted"),
+            click("drawing.freezer"),
+            shot("freezer-upper-action"),
+            click("layout.opening.add_fridge_upper"),
+            shot("freezer-upper-readded"),
+            Step::SaveScratch,
+            Step::ReopenScratch,
+            click("drawing.freezer"),
+            click("layout.opening.inspect_fridge_upper"),
+            shot("freezer-upper-reopened"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "misc-elements") {
+        steps = vec![
+            Step::Load("misc-elements"),
+            click("drawing.sink"),
+            shot("misc-sink-existing"),
+            click("cabinet.sink_front.sink-front.standard"),
+            shot("misc-sink-standard"),
+            shot("misc-start"),
+            click("opening.menu"),
+            click("opening.misc"),
+            shot("misc-menu"),
+            click("opening.add.Television"),
+            shot("misc-tv-dialog"),
+            Step::Edit("appliance.offset".into(), "60".into()),
+            click("appliance.add"),
+            shot("misc-accepted-tv"),
+            click("opening.menu"),
+            click("opening.misc"),
+            click("opening.add.Fireplace"),
+            Step::Edit("appliance.offset".into(), "60".into()),
+            click("appliance.add"),
+            shot("misc-accepted-fireplace"),
+            click("opening.menu"),
+            click("opening.misc"),
+            click("opening.add.CustomElement"),
+            Step::Edit("appliance.width".into(), "18".into()),
+            Step::Edit("appliance.height".into(), "20".into()),
+            Step::Edit("appliance.offset".into(), "108".into()),
+            Step::Edit("appliance.bottom".into(), "40".into()),
+            click("appliance.add"),
+            shot("misc-accepted-custom"),
+            click("layout.opening.duplicate"),
+            shot("misc-duplicated"),
+            click("layout.opening.delete"),
+            click("undo"),
+            click("redo"),
+            click("drawing.preview"),
+            shot("misc-preview"),
+            click("drawing.preview"),
+            Step::SaveScratch,
+            Step::ReopenScratch,
+            shot("misc-reopened"),
+            click("space.add_wall_direct"),
+            shot("misc-room-width"),
+            click("run.use_room_depth"),
+            shot("misc-room-depth"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "vanity-add") {
+        steps = vec![
+            Step::Load("vanity-add"),
+            click("design.add"),
+            click("insert.category.2"),
+            click("preset.vanity"),
+            shot("vanity-too-small"),
+            click("preset.vanity"),
+            shot("vanity-too-small-again"),
+            click("insert.cancel"),
+            Step::Edit("design.run_length".into(), "120".into()),
+            click("design.add"),
+            click("insert.category.2"),
+            click("preset.vanity"),
+            shot("vanity-added"),
+            click("undo"),
+            shot("vanity-undone"),
+            click("redo"),
+            shot("vanity-added-redone"),
+            Step::SaveScratch,
+            Step::ReopenScratch,
+            shot("vanity-reopened"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "mirrors") {
+        steps = vec![
+            Step::Load("mirrors"),
+            click("opening.menu"),
+            click("opening.misc"),
+            click("opening.add.Mirror"),
+            Step::Edit("appliance.offset".into(), "6".into()),
+            Step::Edit("appliance.bottom".into(), "42".into()),
+            click("appliance.add"),
+            shot("mirror-added"),
+            Step::DragMirror,
+            shot("mirror-dragged"),
+            click("undo"),
+            shot("mirror-undone"),
+            click("layout.opening.duplicate"),
+            Step::Edit("layout.opening.offset".into(), "42".into()),
+            shot("mirror-pair"),
+            click("layout.opening.delete"),
+            shot("mirror-deleted"),
+            click("undo"),
+            click("drawing.preview"),
+            shot("mirror-preview"),
+            click("drawing.preview"),
+            Step::SaveScratch,
+            Step::ReopenScratch,
+            shot("mirror-reopened"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "full-height") {
+        steps = vec![
+            Step::Load("full-height"),
+            click("design.add"),
+            click("insert.choice.FullHeight"),
+            click("full.insert.drawers.increase"),
+            Step::Edit("full.insert.drawer_height".into(), "6".into()),
+            shot("full-height-dialog"),
+            click("insert.add"),
+            shot("full-height-added"),
+            click("full.individual"),
+            Step::TweakFullHeightDrawer,
+            shot("full-height-configured"),
+            Step::DragFullHeight,
+            shot("full-height-dragged"),
+            click("cabinet.duplicate"),
+            shot("full-height-duplicated"),
+            click("undo"),
+            Step::SelectFullHeight,
+            click("cabinet.delete"),
+            shot("full-height-deleted"),
+            click("undo"),
+            Step::SaveScratch,
+            Step::ReopenScratch,
+            shot("full-height-reopened"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "responsive") {
+        steps = vec![
+            Step::Load("responsive"),
+            shot("responsive-baseline"),
+            click("design.add"),
+            click("insert.choice.ThreeDrawers"),
+            shot("responsive-modal"),
+            Step::Edit("insert.width".into(), "27".into()),
+            shot("responsive-edited"),
+            click("insert.add"),
+            shot("responsive-added"),
+            click("undo"),
+            shot("responsive-undone"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "assembly-previews") {
+        steps = vec![
+            Step::Load("responsive"),
+            click("design.add"),
+            click("insert.band.upper"),
+            click("insert.choice.StackedUpperGlass"),
+            shot("assembly-stack-modal"),
+            Step::Edit("insert.width".into(), "27".into()),
+            shot("assembly-stack-edited"),
+            click("insert.add"),
+            shot("assembly-stack-added"),
+            Step::SaveScratch,
+            Step::ReopenScratch,
+            shot("assembly-stack-reopened"),
+            Step::Load("responsive"),
+            click("design.add"),
+            click("insert.category.2"),
+            click("insert.choice.Bookcase"),
+            Step::Edit("bookcase.insert.width".into(), "36".into()),
+            shot("assembly-bookcase-too-wide"),
+            Step::Edit("bookcase.insert.width".into(), "24".into()),
+            shot("assembly-bookcase-modal"),
+            click("insert.add"),
+            shot("assembly-bookcase-added"),
+            Step::SaveScratch,
+            Step::ReopenScratch,
+            shot("assembly-bookcase-reopened"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "island-setup") {
+        steps = vec![
+            Step::Load("island-setup"),
+            shot("island-copy-ready"),
+            click("run.opposing"),
+            shot("island-matched"),
+            click("island.view.top"),
+            shot("island-matched-top"),
+            click("undo"),
+            click("run.opposing"),
+            Step::SaveScratch,
+            Step::ReopenScratch,
+            click("island.view.top"),
+            shot("island-matched-reopened"),
+            Step::Load("island-misaligned"),
+            shot("island-alignment-ready"),
+            click("run.opposing"),
+            click("island.view.top"),
+            shot("island-aligned-existing"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "laundry") {
+        steps = vec![
+            Step::Load("laundry"),
+            click("opening.menu"),
+            click("opening.add.appliance"),
+            click("appliance.kind"),
+            click("appliance.kind.Washer"),
+            shot("laundry-washer-dialog"),
+            click("appliance.add"),
+            click("opening.menu"),
+            click("opening.add.appliance"),
+            click("appliance.kind"),
+            click("appliance.kind.Dryer"),
+            Step::Edit("appliance.offset".into(), "32".into()),
+            click("appliance.add"),
+            shot("laundry-added"),
+            click("drawing.preview"),
+            shot("laundry-preview"),
+            click("drawing.preview"),
+            Step::SaveScratch,
+            Step::ReopenScratch,
+            shot("laundry-reopened"),
+        ]
+        .into();
+    }
+    let exploratory = args.get(4).is_some_and(|s| s == "explore");
+    let house_file = args.get(4).is_some_and(|s| s == "house-file");
+    let initial_app = if house_file {
+        // Work on an in-memory copy. Never save over or recover the supplied source.
+        let project = persistence::load_project(&PathBuf::from(
+            args.get(5).expect("house-file needs a project path"),
+        ))
+        .unwrap();
+        let room = project
+            .rooms
+            .iter()
+            .find(|r| r.runs.iter().any(|r| r.name == "West Wall"))
+            .unwrap();
+        let west = room
+            .runs
+            .iter()
+            .find(|r| r.name == "West Wall")
+            .unwrap()
+            .id
+            .clone();
+        let south = room.runs.iter().find(|r| r.name == "South Wall").unwrap();
+        let fridge = south
+            .cabinets
+            .iter()
+            .find(|c| c.above_appliance.is_some())
+            .unwrap()
+            .id
+            .clone();
+        let south_id = south.id.clone();
+        steps = vec![
+            shot("house-south-before"),
+            click(&format!("drawing.{fridge}")),
+            Step::Edit("cabinet.height".into(), "30".into()),
+            Step::Edit("cabinet.mount".into(), "78".into()),
+            shot("house-fridge-moved"),
+            click("design.run"),
+            click(&format!("run.{west}")),
+            shot("house-west-before"),
+            click("design.add"),
+            click("insert.band.lower"),
+            click("insert.choice.ThreeDrawers"),
+            Step::Edit("insert.width".into(), "36".into()),
+            shot("house-west-add-ready"),
+            click("insert.add"),
+            shot("house-west-filled"),
+            click("undo"),
+            shot("house-west-restored"),
+            click("design.run"),
+            click(&format!("run.{south_id}")),
+            click(&format!("drawing.{fridge}")),
+            Step::Edit("fridge.gap".into(), "6".into()),
+            click("fridge.auto_height"),
+            shot("house-fridge-final"),
+        ]
+        .into();
+        let mut app = DesignerApp::new(
+            project,
+            Some(std::env::temp_dir().join(format!("house-audit-{}.json", uuid::Uuid::new_v4()))),
+        );
+        app.session.path = None;
+        app.set_view_for_capture("elevation");
+        app.cabinet_id = None;
+        app
+    } else if exploratory {
+        if let Some(path) = args.get(5) {
+            // Treat a captured project as scratch, never as the user's active saved file.
+            DesignerApp::new(
+                persistence::load_project(&PathBuf::from(path)).unwrap(),
+                None,
+            )
+        } else {
+            app("novice")
+        }
+    } else {
+        app("compact")
+    };
+    if exploratory {
+        steps = vec![shot("explore-000")].into();
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([width, height]),
         renderer: eframe::Renderer::Glow,
@@ -1348,7 +3464,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |_| {
             Ok(Box::new(Audit {
-                app: app("compact"),
+                app: initial_app,
                 steps,
                 pending: vec![],
                 delay: 15,
@@ -1357,6 +3473,9 @@ fn main() -> eframe::Result {
                 output,
                 drag: None,
                 modifiers: Modifiers::NONE,
+                exploratory,
+                command_id: 0,
+                screen: egui::vec2(width, height),
             }))
         }),
     )

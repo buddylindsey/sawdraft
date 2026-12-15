@@ -1,3 +1,7 @@
+mod appliances;
+mod catalog;
+mod selection;
+pub(crate) use selection::renew_cabinet;
 mod preparation;
 use preparation::prepare_candidate;
 pub(crate) use preparation::prepare_geometry;
@@ -111,6 +115,24 @@ impl Session {
     pub fn preview_project(&self, project: Project) -> ChangePreview {
         self.preview_project_with_sink_checks(project, &[])
     }
+    /// Explicit purchase comparison; ordinary edits never run the cut optimizer.
+    pub fn preview_purchase_comparison(&self, project: Project) -> ChangePreview {
+        let mut preview = self.preview_project(project);
+        let mut summary = vec![];
+        let project = preview.project();
+        let design = preview.design();
+        let before_cuts = crate::cutting::optimize(&self.project, &self.design);
+        let before = crate::estimate::estimate(&self.project, &self.design, &before_cuts);
+        let after_cuts = crate::cutting::optimize(project, design);
+        let after = crate::estimate::estimate(project, design, &after_cuts);
+        match (before.purchase_total_cents,after.purchase_total_cents) {
+            (Some(old),Some(new))=>summary.push(format!("Combined project purchase estimate: {} {:.2} → {:.2} (change {:.2}); whole stock/packages recalculated.",project.currency,old as f64/100.,new as f64/100.,(new-old)as f64/100.)),
+            _=>summary.push(format!("Purchase estimate INCOMPLETE: known project purchases {} {:.2} → {:.2}; proposed plan has {} missing prices and {} excluded part entries. Resolve readiness/pricing before buying.",project.currency,before.known_purchase_cents as f64/100.,after.known_purchase_cents as f64/100.,after.missing_prices.len(),after_cuts.exclusions.len())),
+        }
+        preview.summary.extend(summary);
+        preview
+    }
+
     /// Check requests are consumed by preparing this one candidate, after all sizing.
     pub fn preview_project_with_sink_checks(
         &self,
@@ -210,14 +232,9 @@ impl Session {
                     .join(", ");
                 summary.push(format!("Remaining gaps in run {run_id}, face {}: {}. No automatic filler is purchased.",row+1,if remaining.is_empty(){"none"}else{&remaining}));
             }
-            let before_cuts = crate::cutting::optimize(&self.project, &self.design);
-            let before = crate::estimate::estimate(&self.project, &self.design, &before_cuts);
-            let after_cuts = crate::cutting::optimize(&project, &design);
-            let after = crate::estimate::estimate(&project, &design, &after_cuts);
-            match (before.purchase_total_cents,after.purchase_total_cents) {
-                (Some(old),Some(new))=>summary.push(format!("Combined project purchase estimate: {} {:.2} → {:.2} (change {:.2}); whole stock/packages recalculated.",project.currency,old as f64/100.,new as f64/100.,(new-old)as f64/100.)),
-                _=>summary.push(format!("Purchase estimate INCOMPLETE: known project purchases {} {:.2} → {:.2}; proposed plan has {} missing prices and {} excluded part entries. Resolve readiness/pricing before buying.",project.currency,before.known_purchase_cents as f64/100.,after.known_purchase_cents as f64/100.,after.missing_prices.len(),after_cuts.exclusions.len())),
-            }
+            summary.push(
+                "Purchasing and optimized cut layouts are calculated in Shopping and Plans.".into(),
+            );
         }
         if project.materials != self.project.materials
             || project.hardware != self.project.hardware
@@ -337,6 +354,12 @@ impl Session {
         self.dirty = true;
         Ok(())
     }
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
     pub fn undo(&mut self) -> bool {
         if let Some(mut previous) = self.undo.pop() {
             previous.progress = self.project.progress.clone();
@@ -426,15 +449,21 @@ impl Session {
     }
     pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
         persistence::save_project(&self.project, path)?;
-        self.path = Some(path.to_owned());
+        self.path = Some(path.canonicalize().unwrap_or_else(|_| path.to_owned()));
         self.dirty = false;
         self.save_warning = self.discard_changes().err();
         // An identical destination checkpoint is redundant; different data is preserved.
-        let target = persistence::recovery_path(path);
-        if target.exists() && self.checkpoint.as_ref().is_none_or(|c| c.base != path) {
+        let saved_path = self.path.as_ref().unwrap();
+        let target = persistence::recovery_path(saved_path);
+        if target.exists()
+            && self
+                .checkpoint
+                .as_ref()
+                .is_none_or(|c| c.base != *saved_path)
+        {
             match persistence::load_project(&target) {
                 Ok(snapshot) if snapshot == self.project => {
-                    if let Err(e) = persistence::remove_recovery(path, &snapshot) {
+                    if let Err(e) = persistence::remove_recovery(saved_path, &snapshot) {
                         self.save_warning = Some(e);
                     }
                 }
@@ -1093,17 +1122,47 @@ pub fn scoped_export(
     p.operating_clearances
         .retain(|c| selected.contains(&c.cabinet_id));
     p.rooms.retain(|r| rooms.contains(&r.id));
+    let mut removed_openings = std::collections::BTreeSet::new();
     for room in &mut p.rooms {
         room.runs.retain(|r| runs.contains(&r.id));
+        room.obstacles.retain(|o| {
+            let keep = o
+                .wall_face
+                .as_ref()
+                .is_none_or(|face| runs.contains(&face.run_id));
+            if !keep {
+                removed_openings.insert(o.id.clone());
+            }
+            keep
+        });
         for run in &mut room.runs {
             run.cabinets.retain(|c| selected.contains(&c.id));
             for group in &mut run.built_ins {
+                if group.full_height.is_some()
+                    && group
+                        .columns
+                        .iter()
+                        .flat_map(|c| &c.modules)
+                        .any(|id| !selected.contains(id))
+                {
+                    group.full_height = None;
+                }
                 for column in &mut group.columns {
                     column.modules.retain(|id| selected.contains(id));
                 }
                 group.columns.retain(|column| !column.modules.is_empty());
             }
             run.built_ins.retain(|group| !group.columns.is_empty());
+        }
+    }
+    for clearance in &mut p.operating_clearances {
+        if clearance
+            .adjacent_object_id
+            .as_ref()
+            .is_some_and(|id| removed_openings.contains(id))
+        {
+            clearance.adjacent_object_id = None;
+            clearance.verified_input_basis = None;
         }
     }
     p.name = format!(

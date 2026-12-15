@@ -525,7 +525,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
         click(ctx, app, "management.open");
         return;
     }
-    if key == "project.materials" {
+    if key == "project.materials" && !app.widget_rects.contains_key("setup.close") {
         click(ctx, app, "file.menu");
         click(ctx, app, "settings.project");
         return;
@@ -599,12 +599,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
         click(ctx, app, "cabinet.more");
     }
     if key == "add_run" {
-        if app.widget_rects.contains_key("guide.run") {
-            click(ctx, app, "guide.run");
-        } else {
-            click(ctx, app, "design.run");
-            click(ctx, app, "space.add_run");
-        }
+        click(ctx, app, "space.add_wall_direct");
         return;
     }
     if key == "project.settings" {
@@ -683,10 +678,17 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
     for _ in 0..4 {
         frame(ctx, app, vec![]);
     }
-    if key.starts_with("insert.choice.") {
+    if key.starts_with("insert.choice.") || key.starts_with("material.select.") {
         for _ in 0..12 {
             let target = app.widget_rects.get(key).copied();
-            let viewport = app.widget_rects.get("insert.choices_viewport").copied();
+            let viewport = app
+                .widget_rects
+                .get(if key.starts_with("material.select.") {
+                    "settings.material.details.options"
+                } else {
+                    "insert.choices_viewport"
+                })
+                .copied();
             if let (Some(target), Some(viewport)) = (target, viewport) {
                 if viewport.contains(target.center()) {
                     break;
@@ -1843,9 +1845,13 @@ fn inspecting_an_unconfigured_hardwood_never_changes_the_design() {
     let ctx = egui::Context::default();
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "project.materials");
+    click(&ctx, &mut app, "project.materials");
+    click(&ctx, &mut app, "material.select");
+    click(&ctx, &mut app, "material.select.maple");
     for _ in 0..5 {
         frame(&ctx, &mut app, vec![]);
     }
+    assert!(app.widget_rects.contains_key("material.maple.name"));
     assert_eq!(
         *app.session.project(),
         before,

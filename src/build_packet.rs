@@ -176,6 +176,28 @@ pub struct GroupedBuildPart<'a> {
     pub aliases: Vec<String>,
     pub names: Vec<String>,
 }
+impl GroupedBuildPart<'_> {
+    /// Short role name only for matching physical members; aliases retain every piece.
+    pub fn label(&self) -> String {
+        let mut names = self.names.clone();
+        names.sort();
+        names.dedup();
+        if names.len() > 1 {
+            let role = match self.part.role.as_str() {
+                "case-side" => Some("Cabinet sides"),
+                "drawer-side" => Some("Drawer sides"),
+                "front-stile" => Some("Front stiles"),
+                "front-rail" => Some("Front rails"),
+                "mounting-rail" => Some("Rear mounting rails"),
+                _ => None,
+            };
+            if let Some(name) = role {
+                return name.into();
+            }
+        }
+        names.join(" / ")
+    }
+}
 impl<'a> BuildChunk<'a> {
     pub fn grouped_parts(&self) -> Vec<GroupedBuildPart<'a>> {
         let mut groups: Vec<GroupedBuildPart<'a>> = vec![];
@@ -230,12 +252,36 @@ pub struct BuildPacket<'a> {
 }
 impl<'a> BuildPacket<'a> {
     pub fn new(project: &'a Project, design: &'a Design, aliases: &AliasMap) -> Self {
+        Self::selected(project, design, aliases, None)
+    }
+
+    /// Same packet rules, preparing only the selected cabinet for interactive guides.
+    pub fn for_cabinet(
+        project: &'a Project,
+        design: &'a Design,
+        aliases: &AliasMap,
+        id: &str,
+    ) -> Option<CabinetBuildSheet<'a>> {
+        Self::selected(project, design, aliases, Some(id))
+            .cabinet_sheets
+            .pop()
+    }
+
+    fn selected(
+        project: &'a Project,
+        design: &'a Design,
+        aliases: &AliasMap,
+        selected: Option<&str>,
+    ) -> Self {
         let mut cabinet_sheets = Vec::new();
         // Design checks retain the whole project's obstruction/evidence context before scope filtering.
         // Rechecking a filtered Project would falsely stale evidence and invent exposed ends.
         for room in &project.rooms {
             for run in &room.runs {
                 for cabinet in &run.cabinets {
+                    if selected.is_some_and(|id| id != cabinet.id) {
+                        continue;
+                    }
                     let mut parts = design
                         .parts
                         .iter()
@@ -425,6 +471,88 @@ pub fn part_scene(
         drawing::Shape::Text { text, .. } => !text.contains(part_id),
         _ => true,
     });
+    scene
+}
+
+/// Face operations can be located in the part's width/length coordinates.
+/// Edge/end recipes (e.g. a tongue on both ends) are described separately, not
+/// misrepresented as a rectangular cut through the broad face.
+pub fn machining_has_face_footprint(op: &Machining) -> bool {
+    matches!(
+        op.face.as_str(),
+        "inside" | "outside" | "underside" | "top" | "rear" | "front"
+    ) && matches!(
+        op.kind.as_str(),
+        "groove" | "rabbet" | "notch" | "bore" | "shelf_pin" | "hinge_cup" | "pull_hole"
+    )
+}
+
+/// Compact machining drawing on the finished part, after trimming blank allowances.
+/// Jig/template operations have no freehand geometry; they remain in the operation list.
+pub fn machining_scene(part: &Part) -> drawing::Scene {
+    let mut scene = drawing::Scene::new(120., 84.);
+    let width = part.finished_width.inches();
+    let length = part.finished_length.inches();
+    let scale = (82. / width.max(1.)).min(52. / length.max(1.));
+    let x = 16.;
+    let y = 8.;
+    let bottom = y + length * scale;
+    scene.rect(
+        x,
+        y,
+        width * scale,
+        length * scale,
+        part.name.clone(),
+        Some(part.id.clone()),
+        "#e2d1b4",
+    );
+    for (index, op) in part.machining.iter().enumerate() {
+        if !machining_has_face_footprint(op) {
+            continue;
+        }
+        let px = x + op.x.inches() * scale;
+        let py = bottom - op.y.inches() * scale;
+        if op.kind == "shelf_pin"
+            || op.kind.contains("bore")
+            || op.kind.contains("hole")
+            || op.kind.contains("cup")
+        {
+            scene.shapes.push(drawing::Shape::Circle {
+                x: px,
+                y: py,
+                r: op.width.inches() * scale / 2.,
+                fill: "#9abb91".into(),
+                stroke: "#344435".into(),
+            });
+        } else {
+            scene.rect(
+                px,
+                py - op.length.inches() * scale,
+                op.width.inches() * scale,
+                op.length.inches() * scale,
+                format!("Operation {}: {} / {}", index + 1, op.kind, op.face),
+                None,
+                "#9abb91",
+            );
+        }
+    }
+    scene.line(x, bottom + 5., x + width * scale, bottom + 5.);
+    scene.measurement(
+        x,
+        bottom + 6.,
+        vec![part.finished_width],
+        vec!["Width ", ""],
+        3.4,
+    );
+    scene.measurement(
+        x + width * scale + 3.,
+        y + 8.,
+        vec![part.finished_length],
+        vec!["Length\n", ""],
+        3.4,
+    );
+    scene.text(x, bottom + 13., "0 · left / bottom", 3.0);
+    scene.text(x, 1., "Part face", 3.);
     scene
 }
 

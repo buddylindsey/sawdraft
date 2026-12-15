@@ -474,9 +474,10 @@ impl Builder<'_> {
         {
             self.issue(Severity::Error,&c.id,"case_inset","Case insets and scribe blanks must be nonnegative, leave a usable carcass and keep each side behind its frame stile.");
         }
-        if c.square_top_doors && (crate::upper_layout::square_top_height(self.p, c) != Ok(c.height))
+        if c.square_top_doors
+            && (crate::upper_layout::resolved_top_box_height(self.p, room, c) != Ok(c.height))
         {
-            self.issue(Severity::Error,&c.id,"square_top_doors","The small upper's actual door leaves must remain square; resize the stack through its shared sizing operation.");
+            self.issue(Severity::Error,&c.id,"square_top_doors","The small upper must retain its configured top height; resize the stack through its shared sizing operation.");
         }
         if c.kind == CabinetKind::Tall
             && c.omit_tall_middle_shelf
@@ -863,6 +864,7 @@ impl Builder<'_> {
             Z
         };
         let mut sx = f;
+        let mut section_bounds = Vec::with_capacity(n);
         for (si, s) in c.sections.iter().enumerate() {
             let sw = s.width.unwrap_or(auto_w);
             if sw <= Z {
@@ -907,8 +909,13 @@ impl Builder<'_> {
                     3,
                 );
             }
-            self.section(room, run, c, p, s, sx, sw, h, inside_depth, inner_back);
+            section_bounds.push((s, sx, sw));
             sx = sx + sw + f;
+        }
+        // Shelf pins in an earlier column also need the partition belonging to
+        // the next column. Emit every support before generating section contents.
+        for (s, x, width) in section_bounds {
+            self.section(room, run, c, p, s, x, width, h, inside_depth, inner_back);
         }
         if c.kind == CabinetKind::Tall
             && !c.omit_tall_middle_shelf
@@ -1424,11 +1431,12 @@ impl Builder<'_> {
                     }
                     for j in support_ids {
                         let reference_y = self.d.parts[j].origin[1];
+                        let reference_z = self.d.parts[j].origin[2];
                         for y in [
                             inner_back + rule.rear_offset,
                             inner_back + depth - rule.front_offset,
                         ] {
-                            self.mach(j,"shelf_pin","inside",y-reference_y,shelf.elevation-rule.diameter/2,rule.diameter,rule.diameter,rule.depth,format!("Selected {} stopped bore, measured from this part's rear/bottom. Round peg top supports shelf at its specified bottom elevation; pitch {}.",id,p.shelf_pin_pitch));
+                            self.mach(j,"shelf_pin","inside",y-reference_y,shelf.elevation-reference_z-rule.diameter/2,rule.diameter,rule.diameter,rule.depth,format!("Selected {} stopped bore, measured from this part's rear/bottom. Round peg top supports shelf at its specified bottom elevation; pitch {}.",id,p.shelf_pin_pitch));
                         }
                     }
                 }
@@ -1994,7 +2002,7 @@ impl Builder<'_> {
             };
         if !ready {
             self.issue(Severity::Provisional,&c.id,"hinges_per_door",if rule.require_spacing_wider_than_door {
-                "Selected hinge requires outer-hinge spacing greater than door width; square top doors need another sourced hinge profile. Front parts/hinges remain excluded until overlay, thickness, count and spacing are supported."
+                "Selected hinge requires outer-hinge spacing greater than door width; these top doors need another sourced hinge profile. Front parts/hinges remain excluded until overlay, thickness, count and spacing are supported."
             } else { "Hinge overlay/thickness/count/spacing or source conflicts: select a verified product profile, keep cup positions distinct and confirm actual door weight." });
             self.block_since(start);
         }
@@ -2522,22 +2530,29 @@ impl Builder<'_> {
         }
     }
     fn scene(&mut self, room: &Room) {
-        let mut boxes = vec![];
+        for obstacle in &room.obstacles {
+            if crate::placement::obstacle_owner(self.p, obstacle).is_none() {
+                self.issue(Severity::Provisional,&obstacle.id,"obstacles.owner",
+                    format!("{} has no unambiguous wall assignment. Review it in Room settings before relying on wall fit; it is not reserved on any elevation.",obstacle.name));
+            }
+        }
         for run in &room.runs {
             for c in &run.cabinets {
                 let envelope = crate::placement::envelope(self.p, run, c);
                 let zone = crate::placement::local_to_room(run, &envelope);
-                let (bx, by, ex, ey) = (zone.x, zone.y, zone.x + zone.width, zone.y + zone.depth);
-                if bx < Z || by < Z || ex > room.width || ey > room.depth {
+                if !crate::placement::cabinet_within_run(self.p, run, c) {
                     self.issue(
                         Severity::Error,
                         &c.id,
                         "placement",
-                        "Installed cabinet/front/panel envelope extends beyond room bounds.",
+                        "Installed cabinet/front/panel envelope extends beyond this wall or island.",
                     );
                     self.block_cabinet(&c.id);
                 }
                 for obstacle in &room.obstacles {
+                    if !crate::placement::obstacle_affects_face(self.p, run, c.row, obstacle) {
+                        continue;
+                    }
                     let cl = obstacle.clearance;
                     let other = Zone {
                         name: obstacle.name.clone(),
@@ -2558,21 +2573,6 @@ impl Builder<'_> {
                         self.block_cabinet(&c.id);
                     }
                 }
-                boxes.push((&c.id, &run.id, zone));
-            }
-        }
-        for (i, (id, rid, zone)) in boxes.iter().enumerate() {
-            for (other, orid, oz) in boxes.iter().skip(i + 1) {
-                if rid != orid && zone_intersects(zone, oz) {
-                    self.issue(
-                        Severity::Error,
-                        id,
-                        "placement",
-                        format!("Cabinet envelope overlaps cabinet {other} on another run."),
-                    );
-                    self.block_cabinet(id);
-                    self.block_cabinet(other);
-                }
             }
         }
     }
@@ -2585,7 +2585,7 @@ fn zone_intersects(a: &Zone, b: &Zone) -> bool {
         && intersects(a.y, a.y + a.depth, b.y, b.y + b.depth)
         && intersects(a.z, a.z + a.height, b.z, b.z + b.height)
 }
-fn part_zone(p: &Part) -> Zone {
+pub(crate) fn part_zone(p: &Part) -> Zone {
     let mut size = [p.assembled_thickness(); 3];
     let axis = |a: Axis| match a {
         Axis::X => 0,

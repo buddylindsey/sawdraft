@@ -145,6 +145,15 @@ pub fn validate(p: &Project) -> Result<(), String> {
 }
 /// Normalize links and existing boxes atomically. Never silently add/delete modules.
 pub fn normalize(p: &mut Project, old: Option<&Project>) -> Result<(), String> {
+    if !p
+        .rooms
+        .iter()
+        .flat_map(|r| &r.runs)
+        .flat_map(|r| &r.cabinets)
+        .any(|c| c.bookcase.is_some())
+    {
+        return Ok(());
+    }
     let mut next = p.clone();
     // Removing a supporting base removes its dependent bookcase with the same transaction.
     let orphaned: Vec<_> = next
@@ -429,6 +438,7 @@ pub fn add(
         modules.push(c);
     }
     let g = BuiltInGroup {
+        full_height: None,
         crown: None,
         id: new_id("bookcase"),
         name: "Bookcase".into(),
@@ -817,6 +827,7 @@ fn copied(mut c: Cabinet) -> Cabinet {
     c.above_appliance = None;
     c.stack_group = None;
     c.square_top_doors = false;
+    c.top_box_height = None;
     c.stack_order = 0;
     c.position_locked = false;
     for section in &mut c.sections {
@@ -832,41 +843,6 @@ fn copied(mut c: Cabinet) -> Cabinet {
         sink.id = new_id("sink");
     }
     c
-}
-
-fn copy_platform(
-    previous: &Project,
-    next: &mut Project,
-    old_id: &str,
-    new_id: &str,
-) -> Result<(), String> {
-    crate::layout::materialize_platforms(next);
-    crate::layout::add_platform_for_cabinet(next, new_id)?;
-    let (_, old_run, old) = previous.cabinet(old_id).ok_or("Missing source cabinet")?;
-    let source = old_run
-        .platform_spans
-        .as_ref()
-        .and_then(|spans| spans.iter().find(|s| s.members == [old_id]));
-    if let Some(source) = source {
-        let (_, _, new) = next.cabinet(new_id).ok_or("Missing duplicate cabinet")?;
-        let mut span = source.clone();
-        span.id = crate::model::new_id("platform");
-        span.part_prefix = new_id.to_owned();
-        span.members = vec![new_id.to_owned()];
-        span.offset = span.offset + new.offset - old.offset;
-        span.row = new.row;
-        let run_id = old_run.id.clone();
-        let run = next
-            .rooms
-            .iter_mut()
-            .flat_map(|r| &mut r.runs)
-            .find(|r| r.id == run_id)
-            .unwrap();
-        let spans = run.platform_spans.as_mut().unwrap();
-        spans.retain(|s| !s.members.iter().any(|id| id == new_id));
-        spans.push(span);
-    }
-    Ok(())
 }
 
 /// Duplicate a whole bookcase. A raised bookcase copies its supporting base too.
@@ -899,7 +875,7 @@ pub fn duplicate(p: &Project, id: &str) -> Result<(Project, String), String> {
             .unwrap()
             .cabinets
             .push(c);
-        copy_platform(p, &mut next, &base.id, support_id.as_ref().unwrap())?;
+        crate::layout::copy_platform(p, &mut next, &base.id, support_id.as_ref().unwrap())?;
     }
     for cid in &g.columns[0].modules {
         let mut c = copied(run.cabinets.iter().find(|c| &c.id == cid).unwrap().clone());
@@ -927,7 +903,7 @@ pub fn duplicate(p: &Project, id: &str) -> Result<(Project, String), String> {
     rr.cabinets.extend(modules);
     rr.built_ins.push(new_group);
     if support.is_none() {
-        copy_platform(p, &mut next, &root.id, &new_id)?;
+        crate::layout::copy_platform(p, &mut next, &root.id, &new_id)?;
     }
     Ok((finish(p, next)?, new_id))
 }

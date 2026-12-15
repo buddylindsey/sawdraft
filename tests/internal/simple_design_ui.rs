@@ -143,6 +143,44 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
     for _ in 0..3 {
         step(ctx, app, vec![]);
     }
+    if (key.starts_with("cabinet.") || key.starts_with("upper.") || key.starts_with("fridge."))
+        && !matches!(key, "cabinet.duplicate" | "cabinet.delete")
+        && !egui::Popup::is_any_open(ctx)
+    {
+        for _ in 0..20 {
+            let (Some(target), Some(view)) = (
+                app.widget_rects.get(key).copied(),
+                app.widget_rects.get("details.viewport").copied(),
+            ) else {
+                break;
+            };
+            if view.contains(target.center()) {
+                break;
+            }
+            step(
+                ctx,
+                app,
+                vec![
+                    Event::PointerMoved(view.center()),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: Vec2::new(
+                            0.,
+                            if target.center().y > view.bottom() {
+                                -140.
+                            } else {
+                                140.
+                            },
+                        ),
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            );
+            for _ in 0..5 {
+                step(ctx, app, vec![]);
+            }
+        }
+    }
     let p = app
         .widget_rects
         .get(key)
@@ -506,7 +544,7 @@ fn fresh_project_reaches_its_first_cabinet_without_opening_a_navigator_or_needin
     step(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "design.room");
     click(&ctx, &mut app, "space.add_room");
-    click(&ctx, &mut app, "guide.run");
+    click(&ctx, &mut app, "space.add_wall_direct");
     assert!(
         !app.widget_rects.keys().any(|k| k.starts_with("tree.")),
         "Fresh setup must retain the simple canvas instead of opening a permanent rail"
@@ -536,6 +574,7 @@ fn choosing_a_window_from_empty_space_replaces_the_insertion_modal() {
         &mut app,
         &format!("drawing.{}", crate::drawing::gap_id(&gap)),
     );
+    click(&ctx, &mut app, "insert.category.2");
     click(&ctx, &mut app, "insert.wall.window");
     assert!(
         !app.widget_rects.contains_key("insert.choice"),
@@ -967,7 +1006,7 @@ fn long_elevation_heading_does_not_overlap_fit_controls_at_minimum_window_size()
     let title = app.widget_rects["drawing.title"];
     let details = app.widget_rects["layout.fit_details"];
     assert!(
-        title.right() + 2. <= details.left(),
+        !title.intersects(details) && title.width() > 500.,
         "{title:?} / {details:?}"
     );
 }

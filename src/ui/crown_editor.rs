@@ -102,9 +102,22 @@ impl DesignerApp {
         }
         if previous != next {
             match crate::crown::configure(project, id, next) {
-                Ok(p) => *project = p,
-                Err(error) => self.reject_edit(&error),
+                Ok(p) => {
+                    *project = p;
+                    self.crown_error = None;
+                }
+                Err(error) => {
+                    self.reject_edit(&error);
+                    self.crown_error = Some((owner.id.clone(), error));
+                }
             }
+        }
+        if let Some((id, error)) = &self.crown_error
+            && *id == owner.id
+        {
+            let r = ui.colored_label(appearance::RED, format!("Crown not changed: {error}"));
+            self.remember("crown.error", &r);
+            ui.small("If height is fixed, shorten the cabinet to leave room for crown, or choose automatic height above.");
         }
     }
 }

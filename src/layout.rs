@@ -1,6 +1,8 @@
 //! Exact, transactional run-layout operations shared by the GUI and headless clients.
 use crate::{measure::Length, model::*};
+mod island;
 mod reorder;
+pub use island::{island_back_matches, match_island_back};
 pub use reorder::move_or_reorder_item;
 const Z: Length = Length::ZERO;
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -222,6 +224,59 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
         return vec![issue(run_id, "Run does not exist")];
     };
     let mut errors = vec![];
+    if r.kind == RunKind::Island && r.row_gap < Z {
+        errors.push(issue(
+            &r.id,
+            "Space between backs must be zero or positive.",
+        ));
+    }
+    // Opposing island faces share one physical object. Independent walls do not.
+    if r.kind == RunKind::Island {
+        let mut envelopes = r
+            .cabinets
+            .iter()
+            .map(|c| {
+                (
+                    &c.id,
+                    &c.name,
+                    c.row,
+                    vec![crate::placement::envelope(p, r, c)],
+                )
+            })
+            .collect::<Vec<_>>();
+        envelopes.extend(r.appliance_openings.iter().map(|o| {
+            (
+                &o.id,
+                &o.name,
+                o.row,
+                crate::clearance::appliance_zones(p, r, o),
+            )
+        }));
+        for (i, (id, name, row, zones)) in envelopes.iter().enumerate() {
+            for (other_id, other_name, other_row, other_zones) in envelopes.iter().skip(i + 1) {
+                if row != other_row
+                    && zones.iter().any(|a| {
+                        other_zones
+                            .iter()
+                            .any(|b| crate::clearance::zone_overlap(a, b))
+                    })
+                {
+                    errors.push(issue(
+                        id,
+                        format!(
+                            "{name} overlaps {other_name} on the opposite side of this island."
+                        ),
+                    ));
+                    errors.push(issue(
+                        other_id,
+                        format!(
+                            "{other_name} overlaps {name} on the opposite side of this island."
+                        ),
+                    ));
+                }
+            }
+        }
+    }
     if r.effective_ceiling(room.ceiling) <= Z {
         errors.push(issue(&r.id, "Ceiling height must be positive"));
     }
@@ -236,6 +291,9 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
     let lo = r.filler_left;
     let hi = r.length - r.filler_right - r.fitting_allowance;
     for (i, c) in r.cabinets.iter().enumerate() {
+        if !crate::placement::cabinet_within_run(p, r, c) {
+            errors.push(issue(&c.id, format!("{} extends beyond this wall or island. Adjust its position, width or the measured area length.", c.name)));
+        }
         let (a, b) = installed_horizontal(p, c);
         let (z, top) = vertical(c);
         if c.width <= Z
@@ -425,6 +483,7 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
             }
         }
         if !o.reserved_space
+            && !o.kind.is_misc_element()
             && (!o.clearances_verified
                 || o.model.trim().is_empty()
                 || o.source.trim().is_empty()
@@ -503,7 +562,11 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
     );
     errors
 }
-fn checked(previous: &Project, mut next: Project, run_id: &str) -> Result<Project, String> {
+pub(crate) fn checked(
+    previous: &Project,
+    mut next: Project,
+    run_id: &str,
+) -> Result<Project, String> {
     next = crate::application::prepare_geometry(previous, next)?;
     let prior = conflicts(previous, run_id);
     let platforms_changed = run(previous, run_id).map(|(_, r)| &r.platform_spans)
@@ -590,6 +653,52 @@ pub fn add_platform_for_cabinet(p: &mut Project, id: &str) -> Result<(), String>
     }
     Ok(())
 }
+pub(crate) fn copy_platform(
+    previous: &Project,
+    next: &mut Project,
+    old_id: &str,
+    new_id: &str,
+) -> Result<(), String> {
+    crate::layout::materialize_platforms(next);
+    crate::layout::add_platform_for_cabinet(next, new_id)?;
+    let (_, original_run, old) = previous.cabinet(old_id).ok_or("Missing source cabinet")?;
+    let mut old_run = original_run.clone();
+    materialize_run_platforms(&mut old_run);
+    let source = old_run
+        .platform_spans
+        .as_ref()
+        .and_then(|spans| spans.iter().find(|s| s.members == [old_id]));
+    if let Some(source) = source {
+        let (_, _, new) = next.cabinet(new_id).ok_or("Missing duplicate cabinet")?;
+        let mut span = source.clone();
+        span.id = crate::model::new_id("platform");
+        span.part_prefix = new_id.to_owned();
+        span.members = vec![new_id.to_owned()];
+        span.offset = span.offset + new.offset - old.offset;
+        span.row = new.row;
+        let run_id = old_run.id.clone();
+        let run = next
+            .rooms
+            .iter_mut()
+            .flat_map(|r| &mut r.runs)
+            .find(|r| r.id == run_id)
+            .unwrap();
+        let spans = run.platform_spans.as_mut().unwrap();
+        spans.retain(|s| !s.members.iter().any(|id| id == new_id));
+        spans.push(span);
+    } else {
+        let run = run_mut(next, &old_run.id)?;
+        if let Some(spans) = &mut run.platform_spans {
+            // New-cabinet preparation adds a default span when one is absent.
+            // Keep an explicit off record so a source without a base stays that way.
+            for span in spans.iter_mut().filter(|s| s.members == [new_id]) {
+                span.platform.enabled = false;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn sync_platform(p: &mut Project, id: &str, old: &Cabinet) {
     let Some((_, r, c)) = p.cabinet(id) else {
         return;
@@ -608,6 +717,9 @@ fn sync_platform(p: &mut Project, id: &str, old: &Cabinet) {
     }
 }
 pub fn delete_cabinet(p: &Project, id: &str) -> Result<Project, String> {
+    if crate::full_height::group(p, id).is_some() {
+        return crate::full_height::remove(p, id);
+    }
     if crate::bookcase::group(p, id).is_some() {
         return crate::bookcase::remove(p, id);
     }
@@ -629,6 +741,9 @@ pub fn delete_cabinet(p: &Project, id: &str) -> Result<Project, String> {
     crate::application::prepare_geometry(p, next)
 }
 pub fn move_cabinet(p: &Project, id: &str, offset: Length) -> Result<Project, String> {
+    if crate::full_height::group(p, id).is_some() {
+        return crate::full_height::move_group(p, id, offset);
+    }
     if crate::bookcase::group(p, id).is_some() {
         return crate::bookcase::move_group(p, id, offset);
     }
@@ -796,6 +911,10 @@ pub fn add_wall_opening(
         .unwrap()
         .obstacles
         .push(Obstacle {
+            wall_face: Some(WallFace {
+                run_id: run_id.into(),
+                row,
+            }),
             id: id.clone(),
             name: name.into(),
             kind,
@@ -834,6 +953,13 @@ pub fn edit_wall_opening(
         .ok_or("Select a wall opening")?;
     if !old.kind.is_wall_opening() {
         return Err("Select a room door, pass-through doorway or window".into());
+    }
+    if old
+        .wall_face
+        .as_ref()
+        .is_some_and(|face| face.run_id != run_id || face.row != row)
+    {
+        return Err("This opening belongs to another wall or island face. Select its original wall to edit it.".into());
     }
     if width <= Z
         || height <= Z
@@ -882,6 +1008,10 @@ pub fn edit_wall_opening(
         .iter_mut()
         .find(|o| o.id == obstacle_id)
         .unwrap();
+    obstacle.wall_face = Some(WallFace {
+        run_id: run_id.into(),
+        row,
+    });
     obstacle.x = world.x;
     obstacle.y = world.y;
     obstacle.z = sill;
@@ -1455,7 +1585,8 @@ pub fn fit_run(p: &Project, run_id: &str) -> Result<Project, String> {
     }
     Ok(next)
 }
-/// Add a linked planning cabinet above a refrigerator's required clear opening.
+/// Add a linked upper above a refrigerator or upright freezer's clear opening.
+/// The historical function/link names remain part of the existing API.
 pub fn add_fridge_upper(p: &Project, opening_id: &str) -> Result<Project, String> {
     let (room, r, o) = p
         .rooms
@@ -1468,18 +1599,25 @@ pub fn add_fridge_upper(p: &Project, opening_id: &str) -> Result<Project, String
                     .map(|o| (room, r, o))
             })
         })
-        .ok_or("Select a refrigerator opening")?;
-    if o.kind != ApplianceKind::Refrigerator {
-        return Err("Only a refrigerator opening supports this action".into());
+        .ok_or("Select a refrigerator or upright freezer opening")?;
+    if !o.supports_linked_upper() {
+        return Err("Only a refrigerator or upright freezer opening supports this action".into());
     }
     if r.cabinets.iter().any(|c| {
         c.above_appliance
             .as_ref()
             .is_some_and(|f| f.opening_id == opening_id)
     }) {
-        return Err("This refrigerator already has a linked cabinet".into());
+        return Err("This appliance already has a linked cabinet".into());
     }
-    let mut c = Cabinet::preset(CabinetKind::Upper, "Above refrigerator");
+    let mut c = Cabinet::preset(
+        CabinetKind::Upper,
+        if o.kind == ApplianceKind::Freezer {
+            "Above upright freezer"
+        } else {
+            "Above refrigerator"
+        },
+    );
     c.row = o.row;
     c.offset = o.offset;
     c.width = o.width;
@@ -1487,11 +1625,12 @@ pub fn add_fridge_upper(p: &Project, opening_id: &str) -> Result<Project, String
     c.height = r.effective_ceiling(room.ceiling) - r.ceiling_allowance - c.mount_height;
     if c.height <= Z {
         return Err(
-            "The refrigerator opening leaves no upper-cabinet height below the ceiling allowance"
+            "The appliance opening leaves no upper-cabinet height below the ceiling allowance"
                 .into(),
         );
     }
     c.above_appliance = Some(FridgeLink {
+        gap_above_opening: Z,
         opening_id: opening_id.into(),
         alignment: Alignment::Left,
         auto_height: true,
@@ -1517,9 +1656,12 @@ pub(crate) fn update_linked_upper_geometry(p: &mut Project, run_id: &str) -> Res
         let o = r
             .appliance_openings
             .iter()
-            .find(|o| o.id == link.opening_id && o.kind == ApplianceKind::Refrigerator)
-            .ok_or("Linked refrigerator opening is missing")?;
-        let mount = o.mount_height + o.height;
+            .find(|o| o.id == link.opening_id && o.supports_linked_upper())
+            .ok_or("Linked refrigerator or upright freezer opening is missing")?;
+        if link.gap_above_opening < Z {
+            return Err("Extra gap above the appliance opening cannot be negative.".into());
+        }
+        let mount = o.mount_height + o.height + link.gap_above_opening;
         let top = link.top_height.unwrap_or(r.effective_ceiling(room.ceiling))
             - link.ceiling_allowance
             - crate::crown::height(old.crown.as_ref());
@@ -1529,9 +1671,7 @@ pub(crate) fn update_linked_upper_geometry(p: &mut Project, run_id: &str) -> Res
             Alignment::Right => o.offset + o.width - old.width,
         };
         if top <= mount {
-            return Err(
-                "Refrigerator opening and ceiling references leave no cabinet height".into(),
-            );
+            return Err("Appliance opening and ceiling references leave no cabinet height".into());
         }
         if old.position_locked
             && (old.offset != offset || old.mount_height != mount || old.row != o.row)
@@ -1545,7 +1685,7 @@ pub(crate) fn update_linked_upper_geometry(p: &mut Project, run_id: &str) -> Res
         };
         if height <= Z || mount + height > top {
             return Err(format!(
-                "{} does not fit above the refrigerator with its locked/manual height",
+                "{} does not fit above the appliance with its locked/manual height",
                 old.name
             ));
         }
@@ -1604,6 +1744,7 @@ pub fn add_built_in(p: &Project, run_id: &str) -> Result<Project, String> {
     upper.height = Length::whole(36);
     upper.depth = lower.depth;
     let g = BuiltInGroup {
+        full_height: None,
         crown: None,
         id: new_id("builtin"),
         name: "Floor-to-ceiling built-in".into(),
@@ -1799,6 +1940,7 @@ fn renewed(mut c: Cabinet) -> Cabinet {
     c.id = new_id("cab");
     c.stack_group = None;
     c.square_top_doors = false;
+    c.top_box_height = None;
     c.above_appliance = None;
     c.width_locked = false;
     c.height_locked = false;
@@ -1945,4 +2087,109 @@ pub fn remove_built_in_module(p: &Project, id: &str, module_id: &str) -> Result<
         .columns
         .retain(|c| !c.modules.is_empty());
     resize_built_in(&next, id)
+}
+
+/// Attribute legacy site records only when exactly one existing elevation can own them.
+/// Call before adding another wall, so its coincident default origin cannot claim old windows.
+/// Loading an older project never invokes this operation or changes its geometry/source basis.
+pub fn pin_unambiguous_site_records(p: &mut Project, room_id: &str) {
+    let assignments: Vec<_> = p
+        .rooms
+        .iter()
+        .filter(|room| room.id == room_id)
+        .flat_map(|room| {
+            room.obstacles
+                .iter()
+                .filter(|o| o.wall_face.is_none())
+                .filter_map(|o| {
+                    crate::placement::obstacle_owner(p, o).map(|face| (o.id.clone(), face))
+                })
+        })
+        .collect();
+    for (id, face) in assignments {
+        if let Some(o) = p
+            .rooms
+            .iter_mut()
+            .flat_map(|r| &mut r.obstacles)
+            .find(|o| o.id == id)
+        {
+            o.wall_face = Some(face);
+        }
+    }
+}
+/// Assign a legacy site record without changing its coordinates, depth or clearance.
+pub fn assign_site_record(p: &Project, run_id: &str, row: u8, id: &str) -> Result<Project, String> {
+    let (room, run) = run(p, run_id).ok_or("Select an existing wall.")?;
+    let record = room
+        .obstacles
+        .iter()
+        .find(|o| o.id == id)
+        .ok_or("Select a site record in this room.")?;
+    if row > 1 || row == 1 && run.kind != RunKind::Island {
+        return Err("Choose a valid wall or island face.".into());
+    }
+    if record
+        .wall_face
+        .as_ref()
+        .is_some_and(|f| f.run_id != run.id || f.row != row)
+    {
+        return Err("This record belongs to another wall or island face.".into());
+    }
+    let mut body = record.clone();
+    body.clearance = Z;
+    let mut zone = crate::placement::room_to_local(
+        run,
+        &Zone {
+            name: body.name.clone(),
+            x: body.x,
+            y: body.y,
+            z: body.z,
+            width: body.width,
+            depth: body.depth,
+            height: body.height,
+        },
+    );
+    if row == 1 {
+        zone.x = run.length - zone.x - zone.width;
+    }
+    if zone.x < Z
+        || zone.x + zone.width > run.length
+        || zone.z < Z
+        || zone.z + zone.height > run.effective_ceiling(room.ceiling)
+        || record.kind.is_wall_opening()
+            && crate::placement::project_obstacle_in_run(p, run, row, &body).is_none()
+    {
+        return Err("This record does not fit the selected wall or island face.".into());
+    }
+    let mut next = p.clone();
+    next.rooms
+        .iter_mut()
+        .find(|r| r.id == room.id)
+        .unwrap()
+        .obstacles
+        .iter_mut()
+        .find(|o| o.id == id)
+        .unwrap()
+        .wall_face = Some(WallFace {
+        run_id: run_id.into(),
+        row,
+    });
+    checked(p, next, run_id)
+}
+/// Opening-specific entry point retained for callers editing windows/doorways.
+pub fn assign_wall_opening(
+    p: &Project,
+    run_id: &str,
+    row: u8,
+    id: &str,
+) -> Result<Project, String> {
+    let (room, _) = run(p, run_id).ok_or("Select an existing wall.")?;
+    if !room
+        .obstacles
+        .iter()
+        .any(|o| o.id == id && o.kind.is_wall_opening())
+    {
+        return Err("Select a room door, pass-through doorway or window.".into());
+    }
+    assign_site_record(p, run_id, row, id)
 }

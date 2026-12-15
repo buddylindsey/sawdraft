@@ -55,7 +55,7 @@ pub fn reserved_interval(p: &Project, c: &Cabinet) -> (Length, Length) {
 fn overlaps(a: Length, b: Length, c: Length, d: Length) -> bool {
     a < d && c < b
 }
-fn zone_overlap(a: &Zone, b: &Zone) -> bool {
+pub(crate) fn zone_overlap(a: &Zone, b: &Zone) -> bool {
     overlaps(a.x, a.x + a.width, b.x, b.x + b.width)
         && overlaps(a.y, a.y + a.depth, b.y, b.y + b.depth)
         && overlaps(a.z, a.z + a.height, b.z, b.z + b.height)
@@ -95,17 +95,8 @@ fn reserve_zone(p: &Project, r: &Run, c: &Cabinet, record: &OperatingClearance) 
     }
     zone
 }
-fn appliance_zones(p: &Project, r: &Run, o: &ApplianceOpening) -> Vec<Zone> {
-    let [x, y] = placement::row_origin(p, r, o.row, o.offset, o.width, Z);
-    let mut result = vec![Zone {
-        name: o.name.clone(),
-        x,
-        y,
-        z: o.mount_height,
-        width: o.width,
-        depth: o.depth,
-        height: o.height,
-    }];
+pub(crate) fn appliance_zones(p: &Project, r: &Run, o: &ApplianceOpening) -> Vec<Zone> {
+    let mut result = vec![placement::appliance_envelope(p, r, o)];
     for zone in o.service_zones.iter().chain(&o.door_swing_zones) {
         let [x, y] = placement::row_origin(p, r, o.row, o.offset + zone.x, zone.width, Z);
         let y = if o.row == 0 {
@@ -158,15 +149,11 @@ pub fn geometry_issues(p: &Project) -> Vec<Issue> {
             reasons.push("extends beyond the measured run".into());
         }
         let zone = world(run, &reserve_zone(p, run, c, reserve));
-        if zone.x < Z
-            || zone.y < Z
-            || zone.x + zone.width > room.width
-            || zone.y + zone.depth > room.depth
-        {
-            reasons.push("extends beyond the room".into());
-        }
         if reserve.reserved_width > Z {
             for other_run in &room.runs {
+                if !placement::same_elevation(run, other_run) {
+                    continue;
+                }
                 for other in &other_run.cabinets {
                     if other.id != c.id
                         && zone_overlap(
@@ -188,6 +175,9 @@ pub fn geometry_issues(p: &Project) -> Vec<Issue> {
                 }
             }
             for o in &room.obstacles {
+                if !placement::obstacle_affects_face(p, run, c.row, o) {
+                    continue;
+                }
                 let cl = o.clearance;
                 let other = Zone {
                     name: o.name.clone(),
@@ -203,6 +193,9 @@ pub fn geometry_issues(p: &Project) -> Vec<Issue> {
                 }
             }
             for other_run in &room.runs {
+                if !placement::same_elevation(run, other_run) {
+                    continue;
+                }
                 for opening in &other_run.appliance_openings {
                     if appliance_zones(p, other_run, opening)
                         .iter()

@@ -1,6 +1,8 @@
 //! Shared upper-column operations used by the desktop and project session.
 use crate::{measure::Length, model::*};
 use std::collections::BTreeMap;
+mod settings;
+pub use settings::{TopHeightScope, resolved_top_box_height, set_top_box_height, small_top};
 
 fn scaled(value: Length, target: Length, previous: Length) -> Length {
     Length(value.0 * target.0 / previous.0)
@@ -9,6 +11,7 @@ fn scaled(value: Length, target: Length, previous: Length) -> Length {
 /// Stack members preserve their height shares; shelves preserve local relative height.
 pub fn resize_uppers(project: &mut Project, run_id: &str) -> Result<(), String> {
     let mut next = project.clone();
+    crate::planning::sync_stacks(&mut next, None)?;
     let (ceiling, run) = next
         .rooms
         .iter_mut()
@@ -30,6 +33,11 @@ pub fn resize_uppers(project: &mut Project, run_id: &str) -> Result<(), String> 
     let mut groups: BTreeMap<(u8, String), Vec<usize>> = BTreeMap::new();
     for (index, c) in run.cabinets.iter().enumerate().filter(|(_, c)| {
         c.kind == CabinetKind::Upper
+            && !c.stack_group.as_ref().is_some_and(|group| {
+                run.cabinets
+                    .iter()
+                    .any(|top| top.square_top_doors && top.stack_group.as_ref() == Some(group))
+            })
             && c.above_appliance.is_none()
             && !run
                 .built_ins
@@ -234,8 +242,23 @@ pub fn square_top_height(p: &Project, c: &Cabinet) -> Result<Length, String> {
 
 /// Persisted square stacks must already be coherent; loading does not reposition boxes.
 pub fn validate_square_stacks(p: &Project) -> Result<(), String> {
+    if p.top_box_height.is_some_and(|h| h <= Length::ZERO) {
+        return Err("Project top cabinet height must be positive.".into());
+    }
     for room in &p.rooms {
+        if room.top_box_height.is_some_and(|h| h <= Length::ZERO) {
+            return Err("Room top cabinet height must be positive.".into());
+        }
         for run in &room.runs {
+            if run
+                .cabinets
+                .iter()
+                .any(|c| c.top_box_height.is_some() && !c.square_top_doors)
+            {
+                return Err(
+                    "A top-box height override belongs to a managed small-top cabinet.".into(),
+                );
+            }
             for top in run.cabinets.iter().filter(|c| c.square_top_doors) {
                 let group = top
                     .stack_group
@@ -267,9 +290,9 @@ pub fn validate_square_stacks(p: &Project) -> Result<(), String> {
                     || lower.depth != top.depth
                     || lower.row != top.row
                     || lower.mount_height + lower.height != top.mount_height
-                    || square_top_height(p, top)? != top.height
+                    || resolved_top_box_height(p, room, top)? != top.height
                 {
-                    return Err("Square upper-stack boxes must share position, width, depth and row, meet vertically and have square top door leaves.".into());
+                    return Err("Square upper-stack boxes must share position, width, depth and row, meet vertically and have the configured top height (or square door leaves when no height is configured).".into());
                 }
                 if run.auto_upper_height
                     && (lower.mount_height != run.counter_height + run.upper_gap
