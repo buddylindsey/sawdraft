@@ -307,14 +307,11 @@ impl DesignerApp {
             );
             let hint = if preview {
                 "Preview · scroll to zoom, middle-drag to pan. Back to design restores the editing tools."
-            } else if self.island_projection_active()
-                && !self.status.is_empty()
-                && !self.status.ends_with("-request")
-            {
+            } else if self.island_projection_active() && !self.status.is_empty() {
                 self.status.as_str()
             } else if self.island_projection_active() {
                 "Cabinet envelopes · countertop hidden. Click to edit or add. Use Front/Back to drag and arrange."
-            } else if self.status.is_empty() || self.status.ends_with("-request") {
+            } else if self.status.is_empty() {
                 "Click to edit · Ctrl/⌘+click cabinets to select several · Drag one to arrange · Click empty space to add."
             } else {
                 self.status.as_str()

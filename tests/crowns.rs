@@ -348,7 +348,7 @@ fn crown_keeps_legacy_group_allowances_and_survives_split_duplicate_and_undo() {
 }
 #[test]
 fn trim_requirements_export_without_fabricated_parts_and_started_case_changes_have_impacts() {
-    use sawdraft::{cutting, estimate, export};
+    use sawdraft::export;
     let p = crown::configure(
         &fixture(),
         "upper",
@@ -382,11 +382,19 @@ fn trim_requirements_export_without_fabricated_parts_and_started_case_changes_ha
     assert!(v.impacts().iter().any(|i| i.part_id == side));
     s.apply(v).unwrap();
     assert_eq!(s.project().progress[&side], record);
-    let cuts = cutting::optimize(s.project(), s.design());
-    let estimate = estimate::estimate(s.project(), s.design(), &cuts);
     let dir = std::env::temp_dir().join(format!("crown-export-{}", uuid::Uuid::new_v4()));
-    export::export_all(s.project(), s.design(), &cuts, &estimate, &dir).unwrap();
-    let csv = std::fs::read_to_string(dir.join("crown-requirements.csv")).unwrap();
+    let source = s.report_source();
+    let files = export::export_all(&source, &dir).unwrap();
+    let csv = std::fs::read_to_string(
+        files
+            .iter()
+            .find(|path| {
+                path.file_name()
+                    .is_some_and(|name| name == "crown-requirements.csv")
+            })
+            .unwrap(),
+    )
+    .unwrap();
     assert!(csv.contains("Soft cove crown"));
     assert!(csv.contains("provisional trim requirement"));
     assert!(csv.contains("6 in"));

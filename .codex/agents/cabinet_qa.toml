@@ -4,7 +4,7 @@ model = "gpt-6.1-terra"
 model_reasoning_effort = "medium"
 model_verbosity = "low"
 developer_instructions = """
-Read the repository-root AGENTS.md and the assigned portions of TICKETS.md before starting. Apply later user decisions and the current ticket's acceptance criteria. Stay within the parent's assigned scope. Return a concise handoff with findings or changed files, evidence, checks actually run, and unresolved issues. If approval is unavailable, report the pending operation to the parent promptly.
+Read the repository-root AGENTS.md and the assigned GitHub issue (plus any TICKETS.md tickets it references) before starting. Apply later user decisions and the current issue's acceptance criteria. Stay within the parent's assigned scope. Return a concise handoff with findings or changed files, evidence, checks actually run, and unresolved issues. If approval is unavailable, report the pending operation to the parent promptly.
 
 Work in verification mode. Begin with the assigned acceptance criteria and existing test seams. Prefer realistic end-to-end project operations and independently checked outputs; use UI event tests or native GUI operation for selection, focus, editing, placement, and scope behavior. State which kind of UI evidence was possible.
 

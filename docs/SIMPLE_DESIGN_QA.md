@@ -1315,3 +1315,11 @@ and clickable beneath the choices. Before-fix and final evidence is in ignored
 Final make verify passed 470 all-feature / 295 headless tests, formatting, strict
 Clippy and optimized release build. The final native-audit assertion adjustment
 also passed strict all-target Clippy. No test action edited the user's live project.
+
+
+## 2026-12-15 — DIY simplification
+
+See [DIY simplification QA](DIY_SIMPLIFICATION_QA.md) for TICKET-068's project/recent
+navigation, shared settings, assembled previews, bounded cutting views and shopping
+cleanup. Sixteen native walkthroughs at both window sizes passed; the report includes
+97-cabinet house timings, preserved-file evidence and the final automated checks.

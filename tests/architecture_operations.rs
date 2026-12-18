@@ -57,6 +57,20 @@ fn sink(p: &Project) -> &Sink {
 fn sink_mut(p: &mut Project) -> &mut Sink {
     &mut p.cabinet_mut("base").unwrap().sinks[0]
 }
+fn verified(sink: &Sink, check: SinkCheck) -> bool {
+    match check {
+        SinkCheck::Installation => sink.installation_verified,
+        SinkCheck::Apron => sink.apron.as_ref().unwrap().verified,
+        SinkCheck::Support => sink.support.as_ref().unwrap().verified,
+    }
+}
+fn set_verified(sink: &mut Sink, check: SinkCheck, value: bool) {
+    match check {
+        SinkCheck::Installation => sink.installation_verified = value,
+        SinkCheck::Apron => sink.apron.as_mut().unwrap().verified = value,
+        SinkCheck::Support => sink.support.as_mut().unwrap().verified = value,
+    }
+}
 #[test]
 fn installation_checks_follow_shared_edits_and_preserve_entered_facts() {
     let session = Session::new(fixture());
@@ -93,10 +107,33 @@ fn installation_checks_follow_shared_edits_and_preserve_entered_facts() {
 }
 #[test]
 fn independent_checks_invalidate_only_when_their_basis_changes() {
-    let session = Session::new(fixture());
+    let mut project = fixture();
+    for check in [
+        SinkCheck::Installation,
+        SinkCheck::Apron,
+        SinkCheck::Support,
+    ] {
+        set_verified(sink_mut(&mut project), check, false);
+    }
+    let mut session = Session::new(project);
+    for check in [
+        SinkCheck::Installation,
+        SinkCheck::Apron,
+        SinkCheck::Support,
+    ] {
+        let request = session.sink_check_request("sink", check, true);
+        let preview =
+            session.preview_project_with_sink_checks(session.project().clone(), &[request]);
+        session.apply(preview).unwrap();
+    }
+    assert!(sink(session.project()).installation_verified);
+    assert!(sink(session.project()).apron.as_ref().unwrap().verified);
+    assert!(sink(session.project()).support.as_ref().unwrap().verified);
+
     let mut draft = session.project().clone();
     sink_mut(&mut draft).support.as_mut().unwrap().width = n("2");
     let preview = session.preview_project(draft);
+    assert!(!sink(preview.project()).installation_verified);
     assert!(!sink(preview.project()).support.as_ref().unwrap().verified);
     assert!(sink(preview.project()).apron.as_ref().unwrap().verified);
     let mut draft = session.project().clone();
@@ -252,4 +289,146 @@ fn changing_external_handles_or_hinge_counts_preserves_installation_checks() {
     assert!(sink.installation_verified);
     assert!(sink.apron.as_ref().unwrap().verified);
     assert!(sink.support.as_ref().unwrap().verified);
+}
+
+#[test]
+fn all_sink_checks_accept_withdraw_undo_redo_and_survive_save_reopen() {
+    let checks = [
+        SinkCheck::Installation,
+        SinkCheck::Apron,
+        SinkCheck::Support,
+    ];
+    let mut project = fixture();
+    for check in checks {
+        set_verified(sink_mut(&mut project), check, false);
+    }
+    let mut session = Session::new(project);
+    let entered = sink(session.project()).clone();
+    for check in checks {
+        let request = session.sink_check_request("sink", check, true);
+        let preview =
+            session.preview_project_with_sink_checks(session.project().clone(), &[request]);
+        assert!(verified(sink(preview.project()), check));
+        session.validate_change(&preview).unwrap();
+        session.apply(preview).unwrap();
+        assert!(verified(sink(session.project()), check));
+        assert_eq!(sink(session.project()).source, entered.source);
+        assert_eq!(sink(session.project()).plumbing, entered.plumbing);
+        assert_eq!(
+            sink(session.project()).support.as_ref().unwrap().notes,
+            entered.support.as_ref().unwrap().notes
+        );
+        assert!(session.undo());
+        assert!(!verified(sink(session.project()), check));
+        assert!(session.redo());
+        assert!(verified(sink(session.project()), check));
+    }
+
+    let path = std::env::temp_dir().join(format!("sink-checks-{}.json", uuid::Uuid::new_v4()));
+    session.save_as(&path).unwrap();
+    let saved = sawdraft::persistence::load_project(&path).unwrap();
+    for check in checks {
+        assert!(verified(sink(&saved), check));
+    }
+
+    for check in checks {
+        let request = session.sink_check_request("sink", check, false);
+        let preview =
+            session.preview_project_with_sink_checks(session.project().clone(), &[request]);
+        session.apply(preview).unwrap();
+        assert!(!verified(sink(session.project()), check));
+        assert!(session.undo());
+        assert!(verified(sink(session.project()), check));
+        assert!(session.redo());
+        assert!(!verified(sink(session.project()), check));
+    }
+    session.save_as(&path).unwrap();
+    let mut reopened = Session::new(fixture());
+    reopened.open(&path).unwrap();
+    for check in checks {
+        assert!(!verified(sink(reopened.project()), check));
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn cancellation_stale_requests_and_removed_sink_configurations_are_atomic_for_each_check() {
+    for check in [
+        SinkCheck::Installation,
+        SinkCheck::Apron,
+        SinkCheck::Support,
+    ] {
+        let mut project = fixture();
+        set_verified(sink_mut(&mut project), check, false);
+        let mut session = Session::new(project);
+        let before = session.project().clone();
+        let request = session.sink_check_request("sink", check, true);
+        let cancelled = session.preview_project_with_sink_checks(
+            session.project().clone(),
+            std::slice::from_ref(&request),
+        );
+        assert!(verified(sink(cancelled.project()), check));
+        drop(cancelled);
+        assert_eq!(session.project(), &before);
+
+        let mut changed = session.project().clone();
+        changed.stocks[0].price_cents = Some(9000);
+        session.apply(session.preview_project(changed)).unwrap();
+        let accepted = session.project().clone();
+        let stale = session.preview_project_with_sink_checks(session.project().clone(), &[request]);
+        assert!(
+            session
+                .validate_change(&stale)
+                .unwrap_err()
+                .contains("out of date")
+        );
+        assert_eq!(session.project(), &accepted);
+
+        let other = Session::new(accepted.clone());
+        let matching_request = session.sink_check_request("sink", check, true);
+        let replaced =
+            other.preview_project_with_sink_checks(other.project().clone(), &[matching_request]);
+        assert!(other.validate_change(&replaced).is_err());
+        assert_eq!(other.project(), &accepted);
+    }
+
+    for check in [SinkCheck::Apron, SinkCheck::Support] {
+        let session = Session::new(fixture());
+        let before = session.project().clone();
+        let mut candidate = session.project().clone();
+        let target = sink_mut(&mut candidate);
+        if matches!(check, SinkCheck::Apron) {
+            target.apron = None;
+        } else {
+            target.support = None;
+        }
+        let request = session.sink_check_request("sink", check, true);
+        let preview = session.preview_project_with_sink_checks(candidate, &[request]);
+        let expected = if matches!(check, SinkCheck::Apron) {
+            "apron opening"
+        } else {
+            "sink support"
+        };
+        assert!(
+            session
+                .validate_change(&preview)
+                .unwrap_err()
+                .contains(expected)
+        );
+        assert_eq!(session.project(), &before);
+    }
+
+    let session = Session::new(fixture());
+    let before = session.project().clone();
+    let mut candidate = session.project().clone();
+    candidate.cabinet_mut("base").unwrap().sinks.clear();
+    let request = session.sink_check_request("sink", SinkCheck::Installation, true);
+    let preview = session.preview_project_with_sink_checks(candidate, &[request]);
+    assert!(
+        session
+            .validate_change(&preview)
+            .unwrap_err()
+            .contains("no longer exists")
+    );
+    assert_eq!(session.project(), &before);
 }

@@ -1,5 +1,4 @@
 use super::*;
-use crate::measure::DisplayUnits;
 use std::collections::BTreeSet;
 impl DesignerApp {
     pub(super) fn contextual_target(&mut self, ui: &mut egui::Ui) {
@@ -174,36 +173,14 @@ impl DesignerApp {
                     ui.disable();
                 }
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("SawDraft").font(appearance::bold(
-                        ui.ctx(),
-                        if ctx.content_rect().width() < 1200. {
-                            22.
-                        } else {
-                            28.
-                        },
-                    )));
-                    ui.separator();
-                    let mut project_label = project.name.clone();
-                    let mut short: String = project.name.chars().take(32).collect();
-                    let max_name_width = if ctx.content_rect().width() < 1200. {
-                        60.
-                    } else {
-                        195.
-                    };
-                    let font = egui::TextStyle::Button.resolve(ui.style());
-                    ui.fonts_mut(|fonts| {
-                        while fonts
-                            .layout_no_wrap(project_label.clone(), font.clone(), appearance::INK)
-                            .size()
-                            .x
-                            > max_name_width
-                        {
-                            short.pop();
-                            project_label = format!("{short}…");
-                        }
+                    ui.vertical(|ui| {
+                        ui.set_width(if ctx.content_rect().width()<1200. {100.} else {125.});
+                        ui.label(egui::RichText::new("SawDraft").font(appearance::bold(ui.ctx(), if ctx.content_rect().width()<1200. {22.}else{28.})));
+                        if ctx.content_rect().width()<1200. {ui.add(egui::Label::new(egui::RichText::new(&project.name).size(11.)).truncate()).on_hover_text(&project.name);}
                     });
+                    ui.separator();
                     let (menu, _) =
-                        egui::containers::menu::MenuButton::new(format!("{project_label}   "))
+                        egui::containers::menu::MenuButton::new("Project   ")
                             .config(
                                 egui::containers::menu::MenuConfig::new()
                                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
@@ -227,34 +204,14 @@ impl DesignerApp {
                                     ui.close();
                                 }
                                 ui.separator();
-                                if self.button(ui, "project.details", "Project name & currency…")
-                                {
-                                    self.project_info_open = true;
-                                    ui.close();
-                                }
-                                if self.button(ui, "settings.project", "Materials & hardware") {
+                                if self.button(ui, "settings.project", "Project settings…") {
+                                    self.project_setup_tab = 4;
                                     self.project_setup_open = true;
                                     ui.close();
                                 }
-                                let old = self.units;
-                                ui.horizontal(|ui| {
-                                    ui.label("Display");
-                                    let r = ui.selectable_value(
-                                        &mut self.units,
-                                        DisplayUnits::Inches,
-                                        "Inches",
-                                    );
-                                    self.remember("units.Inches", &r);
-                                    let r = ui.selectable_value(
-                                        &mut self.units,
-                                        DisplayUnits::Millimeters,
-                                        "mm",
-                                    );
-                                    self.remember("units.Millimeters", &r);
-                                });
-                                if old != self.units {
-                                    self.clear_input_drafts();
-                                }
+                                ui.separator();
+                                self.recent_project_list(ui);
+                                ui.separator();
                                 let tools = ui.collapsing("Advanced tools", |ui| {
                                     if self.button(ui, "import", "Import JSON…") {
                                         self.json_error = None;
@@ -266,6 +223,13 @@ impl DesignerApp {
                                             .unwrap_or_default();
                                         self.json_error = None;
                                         self.advanced_open = true;
+                                        ui.close_kind(egui::UiKind::Menu);
+                                    }
+                                    if self.button(ui, "shopping.records", "Order records & cost allocation") {
+                                        self.destination = Destination::Shopping;
+                                        self.advanced_shopping = true;
+                                        self.supply_records_open = true;
+                                        self.show_details = Some(false);
                                         ui.close_kind(egui::UiKind::Menu);
                                     }
                                     if self.button(ui, "management.open", "Recorded supply & work")
@@ -294,7 +258,10 @@ impl DesignerApp {
                         Stroke::NONE,
                     ));
                     self.remember("file.menu", &menu);
-                    menu.on_hover_text(&project.name);
+                    menu.on_hover_text("New, open, recent projects and settings");
+                    if ctx.content_rect().width()>=1200. {
+                        ui.add_sized([190.,24.],egui::Label::new(&project.name).truncate().sense(Sense::hover())).on_hover_text(&project.name);
+                    }
                     let tabs_width = if ctx.content_rect().width() < 1200. {
                         300.
                     } else {
@@ -346,6 +313,7 @@ impl DesignerApp {
                             self.destination = destination;
                             if destination == Destination::Shopping {
                                 self.advanced_shopping = false;
+                                self.supply_records_open = false;
                             }
                             self.show_details = Some(
                                 destination == Destination::Design && self.cabinet_id.is_some(),
@@ -424,7 +392,7 @@ impl DesignerApp {
         }
         let Some((_, run)) = crate::layout::run(p, &self.run_id) else {
             ui.horizontal_wrapped(|ui| {
-                ui.label("This room is empty. Use + Wall or + Island above to start designing.");
+                ui.label("This room is empty. Use + Wall (or its Island option) above to start designing.");
                 if self.button(ui, "guide.details", "Room measurements") {
                     self.show_details = Some(true);
                     self.selected = self.room_id.clone();

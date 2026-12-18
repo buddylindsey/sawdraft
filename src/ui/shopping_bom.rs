@@ -141,7 +141,7 @@ fn used_for(row: &ProcurementRow, report: &ReportCache) -> String {
 }
 fn cost(report: &ReportCache, amount: Option<i64>) -> String {
     amount
-        .map(|c| format!("{} {:.2}", report.project.currency, c as f64 / 100.))
+        .map(|c| crate::money::format(&report.project.currency, c))
         .unwrap_or_else(|| "Price needed".into())
 }
 fn cell(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
@@ -325,11 +325,7 @@ impl DesignerApp {
         ui.add_space(12.);
         ui.small("Quantities include whole sheets and packages. Open a row to see its calculation and enter prices.");
         ui.small("Illustrations and wood colors are visual cues. Buy using the listed product and specification.");
-        if self.button(
-            ui,
-            "shopping.advanced",
-            "Advanced purchasing & recorded supply…",
-        ) {
+        if self.button(ui, "shopping.advanced", "Use supplies I already have…") {
             self.advanced_shopping = true;
         }
     }

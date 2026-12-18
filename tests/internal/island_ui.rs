@@ -237,6 +237,7 @@ fn creating_an_island_from_the_toolbar_supports_back_appliances_and_repeated_act
         let mut a = app();
         settle(&ctx, &mut a, size);
         let wall = a.session.project().rooms[0].runs[0].clone();
+        click(&ctx, &mut a, size, "space.add_options");
         click(&ctx, &mut a, size, "space.add_island_direct");
         let island = a.run_id.clone();
         edit(&ctx, &mut a, size, "design.run_length", "96");
@@ -314,6 +315,7 @@ fn creating_an_island_from_the_toolbar_supports_back_appliances_and_repeated_act
         click(&ctx, &mut a, size, "layout.row.1");
         click(&ctx, &mut a, size, "island.view.top");
         click(&ctx, &mut a, size, "fit.band.true");
+        click(&ctx, &mut a, size, "space.add_options");
         click(&ctx, &mut a, size, "space.add_island_direct");
         let text = settle(&ctx, &mut a, size);
         assert!(text.contains("Island 2 · Front elevation"), "{text}");

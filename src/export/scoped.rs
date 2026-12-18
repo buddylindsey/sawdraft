@@ -1,36 +1,22 @@
 //! Scope context for independent plans and shares of combined purchases.
 use super::*;
-use crate::purchasing::{allocated_cost, contributors, scope_members};
-
-pub struct ReportScope<'a> {
-    pub kind: &'a str,
-    pub id: &'a str,
-    pub name: &'a str,
-}
-fn validate(
-    p: &Project,
-    cuts: &CutPlan,
-    e: &Estimate,
-    scope: &ReportScope<'_>,
-) -> Result<(), String> {
-    scope_members(p, scope.kind, scope.id)?;
-    if cuts.project_id != p.id
-        || e.project_id != p.id
-        || cuts.revision != p.revision
-        || e.revision != p.revision
-    {
-        return Err("Refusing export: reports do not match project/revision".into());
-    }
-    Ok(())
-}
+use crate::{
+    application::{ReportScopeSelection, ReportSource},
+    purchasing::{allocated_cost, contributors, scope_members},
+};
 /// Prefix records without splitting quoted multiline fields or escaped quotes.
-fn contextualize(path: &Path, scope: &ReportScope<'_>, basis: &str) -> Result<(), String> {
+fn contextualize(path: &Path, scope: &ReportScopeSelection, basis: &str) -> Result<(), String> {
     let data = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let context = [scope.kind, scope.id, scope.name, basis]
-        .into_iter()
-        .map(csv)
-        .collect::<Vec<_>>()
-        .join(",")
+    let context = [
+        scope.kind.as_str(),
+        scope.id.as_str(),
+        scope.name.as_str(),
+        basis,
+    ]
+    .into_iter()
+    .map(csv)
+    .collect::<Vec<_>>()
+    .join(",")
         + ",";
     let mut output = String::from("report_scope,report_scope_id,report_scope_name,purchase_basis,");
     let mut quoted = false;
@@ -48,16 +34,16 @@ fn contextualize(path: &Path, scope: &ReportScope<'_>, basis: &str) -> Result<()
             output.push_str(&context);
         }
     }
-    fs::write(path, output).map_err(|e| e.to_string())
+    write_file(path, output)
 }
 fn relevant(
     p: &Project,
     d: &Design,
     c: &crate::purchasing::Contribution,
-    scope: &ReportScope<'_>,
+    scope: &ReportScopeSelection,
 ) -> bool {
     scope.kind == "project"
-        || scope_members(p, scope.kind, scope.id).is_ok_and(|m| m.contains(&c.cabinet_id))
+        || scope_members(p, &scope.kind, &scope.id).is_ok_and(|m| m.contains(&c.cabinet_id))
         || (c.cabinet_id.is_empty()
             && c.part_id.as_ref().is_some_and(|id| {
                 d.parts.iter().any(|part| {
@@ -72,7 +58,7 @@ fn provenance(
     d: &Design,
     cuts: &CutPlan,
     e: &Estimate,
-    scope: &ReportScope<'_>,
+    scope: &ReportScopeSelection,
 ) -> Vec<Vec<String>> {
     e.lines
         .iter()
@@ -114,24 +100,48 @@ fn write_provenance(
     )
 }
 /// Callers filter the original design, then recompute only stock/package allocation.
-#[allow(clippy::too_many_arguments)]
-pub fn export_scoped_plan(
-    p: &Project,
-    d: &Design,
-    cuts: &CutPlan,
-    e: &Estimate,
-    scope: &ReportScope<'_>,
+pub(super) fn export_scoped_plan_into(
+    source: &ReportSource,
     dir: &Path,
     detailed_parts: bool,
+    independent_scope_label: bool,
 ) -> Result<Vec<PathBuf>, String> {
-    validate(p, cuts, e, scope)?;
+    let scope = source.scope();
+    let p = source.project();
+    let d = source.design();
+    let calculations = source.calculations()?;
     let mut labeled = p.clone();
-    labeled.name = format!(
-        "Standalone shopping plan | {}: {} ({})",
-        scope.kind, scope.name, scope.id
-    );
-    let mut out = export_all_with_options(&labeled, d, cuts, e, dir, detailed_parts)?;
-    write_provenance(p, provenance(p, d, cuts, e, scope), dir, &mut out)?;
+    labeled.name = if independent_scope_label {
+        format!(
+            "Independent buying scope | {}: {} ({}) | {}",
+            scope.kind,
+            scope.name,
+            scope.id,
+            source.source_project().name
+        )
+    } else {
+        format!(
+            "Standalone shopping plan | {}: {} ({})",
+            scope.kind, scope.name, scope.id
+        )
+    };
+    let mut out = export_with_context(
+        &labeled,
+        d,
+        &calculations.cuts,
+        &calculations.estimate,
+        dir,
+        detailed_parts,
+        source.aliases(),
+        &scope.id,
+        source.source_project(),
+    )?;
+    write_provenance(
+        &labeled,
+        provenance(p, d, &calculations.cuts, &calculations.estimate, scope),
+        dir,
+        &mut out,
+    )?;
     for path in &out {
         if path.extension().is_some_and(|ext| ext == "csv") {
             contextualize(path, scope, "standalone_scope_plan")?;
@@ -140,18 +150,17 @@ pub fn export_scoped_plan(
     Ok(out)
 }
 /// No scoped buy counts or cutting maps: these are shares of combined purchases.
-pub fn export_allocation(
-    p: &Project,
-    d: &Design,
-    cuts: &CutPlan,
-    e: &Estimate,
-    scope: &ReportScope<'_>,
+pub(super) fn export_allocation_into(
+    source: &ReportSource,
     dir: &Path,
 ) -> Result<Vec<PathBuf>, String> {
-    validate(p, cuts, e, scope)?;
-    let amount = allocated_cost(p, e, scope.kind, scope.id)?;
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    retire_cut_sequence(dir)?;
+    let scope = source.scope();
+    let p = source.project();
+    let d = source.design();
+    let calculations = source.calculations()?;
+    let cuts = &calculations.cuts;
+    let e = &calculations.estimate;
+    let amount = allocated_cost(p, e, &scope.kind, &scope.id)?;
     let mut out = vec![];
     let note = "Share of combined project purchases; allocation only, not a standalone shopping list. Whole-stock/package rounding occurs once in the combined project plan.";
     write_csv(
@@ -166,9 +175,9 @@ pub fn export_allocation(
             "basis_note",
         ],
         vec![vec![
-            scope.kind.into(),
-            scope.id.into(),
-            scope.name.into(),
+            scope.kind.clone(),
+            scope.id.clone(),
+            scope.name.clone(),
             optional(amount),
             e.currency.clone(),
             note.into(),
@@ -233,48 +242,7 @@ pub fn export_allocation(
         &mut pages,
     );
     let path = dir.join(format!("allocation-revision-{}.pdf", p.revision));
-    fs::write(&path, pdf(&pages)).map_err(|e| e.to_string())?;
+    write_file(&path, pdf(&pages))?;
     out.push(path);
-    Ok(out)
-}
-
-/// Build a scoped packet from the whole project so labels and handoff identity never renumber.
-pub fn export_project_scope(
-    project: &Project,
-    design: &Design,
-    scope: &ReportScope<'_>,
-    dir: &Path,
-    detailed_parts: bool,
-) -> Result<Vec<PathBuf>, String> {
-    let aliases = crate::build_packet::AliasMap::new(project, design);
-    let (mut p, d) = crate::application::scoped_export(project, design, scope.kind, scope.id)?;
-    let cuts = crate::cutting::optimize(&p, &d);
-    let estimate = crate::estimate::estimate(&p, &d, &cuts);
-    p.name = format!(
-        "Independent buying scope | {}: {} ({}) | {}",
-        scope.kind, scope.name, scope.id, project.name
-    );
-    let mut out = export_with_context(
-        &p,
-        &d,
-        &cuts,
-        &estimate,
-        dir,
-        detailed_parts,
-        &aliases,
-        scope.id,
-        project,
-    )?;
-    write_provenance(
-        &p,
-        provenance(&p, &d, &cuts, &estimate, scope),
-        dir,
-        &mut out,
-    )?;
-    for path in &out {
-        if path.extension().is_some_and(|e| e == "csv") {
-            contextualize(path, scope, "standalone_scope_plan")?;
-        }
-    }
     Ok(out)
 }

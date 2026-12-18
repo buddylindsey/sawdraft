@@ -250,6 +250,7 @@ impl DesignerApp {
                 if unaccepted_text {
                     self.status.push_str(". Unapplied or rejected field text is not included; review the marked inputs.");
                 }
+                self.remember_project_file();
                 true
             }
             Err(e) => {
@@ -284,7 +285,13 @@ impl DesignerApp {
             None
         };
         if let Some((project, path, discover)) = replacement {
+            let outgoing_session = self.session.instance_id();
+            self.report_jobs.cancel_session(outgoing_session);
+            let jobs = std::mem::replace(&mut self.report_jobs, report_jobs::ReportJobs::new());
             let mut next = Self::new_with_recovery(project, path, discover);
+            // Transfer the sole bounded worker so repeated Open/New cannot leave
+            // abandoned, non-preemptible optimizers running in parallel.
+            next.report_jobs = jobs;
             next.status = if matches!(action, ReplaceAction::New) {
                 "New project. Choose Save to name its file and folder.".into()
             } else {
@@ -294,6 +301,8 @@ impl DesignerApp {
                 next.status
                     .push_str(&format!(" Recovery copy kept: {error}"));
             }
+            next.recents = self.recents.clone();
+            next.remember_project_file();
             *self = next;
         } else {
             self.allow_close = true;

@@ -80,6 +80,11 @@ mod tests {
                 app.project_reports_cache.is_none() && app.scope_reports_cache.is_none(),
                 "Guides must never prepare optimizer/pricing reports"
             );
+            assert_eq!(
+                app.report_jobs.submissions(),
+                0,
+                "Guide navigation must not schedule report calculations"
+            );
         }
         assert_eq!(*app.session.project(), original);
         let mut edited = original.clone();
@@ -128,8 +133,8 @@ mod tests {
         .unwrap();
         assert_eq!(scoped.project, expected);
         assert_eq!(scoped.design.parts, design.parts);
-        let a = app.cached_reports(false).unwrap();
-        let b = app.cached_reports(false).unwrap();
+        let a = wait_for_report(&mut app, false);
+        let b = wait_for_report(&mut app, false);
         assert!(
             Rc::ptr_eq(&a, &b),
             "Scrolling must not clone the full cutting/purchase report"
@@ -139,5 +144,60 @@ mod tests {
             app.cached_guide().is_err(),
             "A deleted scope must not show stale plans"
         );
+    }
+
+    #[test]
+    fn allocation_basis_keeps_the_visible_report_scoped_and_reuses_its_warm_whole_source() {
+        let mut app = app();
+        let cabinet_id = app.session.project().rooms[0].runs[0].cabinets[0]
+            .id
+            .clone();
+        app.output_scope = OutputScope::Cabinet;
+        app.output_target = cabinet_id.clone();
+        let scoped = wait_for_report(&mut app, false);
+        assert!(scoped.project.cabinet(&cabinet_id).is_some());
+        assert_eq!(
+            scoped
+                .project
+                .rooms
+                .iter()
+                .flat_map(|r| &r.runs)
+                .map(|r| r.cabinets.len())
+                .sum::<usize>(),
+            1
+        );
+
+        app.purchase_basis = super::super::shopping::PurchaseBasis::Allocation;
+        let selected = wait_for_report(&mut app, false);
+        assert!(
+            Rc::ptr_eq(&scoped, &selected),
+            "allocation display retains its scoped rows"
+        );
+        let whole = wait_for_report(&mut app, true);
+        assert!(whole.project.cabinet(&cabinet_id).is_some());
+        let source = app.report_source_for_export().unwrap();
+        assert_eq!(
+            source.key().purchase_basis,
+            crate::application::PurchaseBasis::CombinedAllocation
+        );
+        assert!(
+            source.calculations_ready(),
+            "allocation export shares the warm whole-project calculation bundle"
+        );
+    }
+
+    fn wait_for_report(app: &mut DesignerApp, full: bool) -> Rc<super::shopping::ReportCache> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        loop {
+            app.poll_report_jobs();
+            if let Ok(report) = app.cached_reports(full) {
+                return report;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "report worker did not settle"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
     }
 }

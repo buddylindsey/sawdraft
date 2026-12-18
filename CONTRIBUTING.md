@@ -85,6 +85,7 @@ Repeat with `1000 700` for the smaller window. Keep generated packets, captures 
 | Linked assemblies | `src/bookcase.rs`, `src/crown.rs`, `src/upper_layout.rs` | Existing cabinet modules and their relationships |
 | Cutting and buying | `src/cutting.rs`, `src/estimate.rs`, `src/purchasing.rs`, `src/project_work.rs` | Allocation, costs, scope and project supply/work facts |
 | Drawings and packets | `src/drawing.rs`, `src/build_packet.rs`, `src/export.rs` | Derived elevations, cabinet guides, PDF/CSV output |
+| Report sources | `src/application/reports.rs`, `docs/REPORTS.md` | Immutable accepted inputs, lazy purchase calculations and atomic packet publication |
 | Native interface | `src/ui.rs`, `src/ui/` | Contextual controls, navigation and drawing adapters |
 | File workflow | `src/ui/files.rs`, `src/application.rs` | File choices, draft protection and observed recovery lifecycle |
 | Saving and compatibility | `src/persistence.rs`, `schema/` | Strict versioned documents, references and migrations |
@@ -101,11 +102,11 @@ Read [ADR 0001](docs/adr/0001-project-work-facts.md) before changing physical wo
 - Preserve stable physical identities, original cut/assembled quantities and supply facts. Verify rejection/Cancel atomicity where an operation could change them.
 - Compare prepared results directly. Avoid assertion helpers that repair or normalize the result being checked.
 
-The [joint TDD/architecture review](docs/TEST_ARCHITECTURE_REVIEW.md) records three open hardening recommendations: source-demand reconciliation for cutting, raw changed-candidate preparation assertions, and successful/withdrawn apron/support confirmation coverage. These are known test gaps, not implemented fixes or evidence of incorrect current production cuts.
+The [joint TDD/architecture review](docs/TEST_ARCHITECTURE_REVIEW.md) records three hardening recommendations. Raw changed-candidate preparation assertions and complete apron/support confirmation coverage now have regression tests; source-demand reconciliation for cutting remains open. These findings concern test coverage and are not evidence of incorrect current production cuts.
 
 ## 🤝 Work with developers and agents
 
-Read [AGENTS.md](AGENTS.md), the relevant ticket in [TICKETS.md](TICKETS.md), and the applicable contracts before making changes. Later explicit product decisions supersede earlier overlapping ticket text. `TICKETS.md` is the requirement/history record; start at the [documentation index](docs/README.md) for the current workflow and known follow-ups.
+Read [AGENTS.md](AGENTS.md), the relevant GitHub issue, and the applicable contracts before making changes. New work is tracked in GitHub Issues; [TICKETS.md](TICKETS.md) is the requirement/history record for TICKET-001 to TICKET-075 and stays authoritative for the requirements it defines. Later explicit product decisions supersede earlier overlapping text. Start at the [documentation index](docs/README.md) for the current workflow and known follow-ups.
 
 [Project agent roles](.codex/agents/README.md) cover construction research, GUI work, workshop calculations, practical QA, independent review, architecture and TDD. Use the role needed for the task, with a bounded brief and explicit ownership. Consult the architect for shared-model/schema or cross-layer changes; small isolated fixes can follow existing decisions.
 

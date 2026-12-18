@@ -14,7 +14,7 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-MODES = "cleanup cleanup-deep controls controls-json catalog files rooms construction bookcase crown plans cutting shopping selection appliance-fixes stacked-fixes replacement wall-ownership upper-settings room-creation architecture drawer-rails shopping-long plans-upper repeat-controls islands open-replace freezer-upper misc-elements vanity-add mirrors full-height responsive island-setup laundry assembly-previews".split()
+MODES = "cleanup cleanup-deep controls controls-json catalog files rooms construction bookcase crown plans cutting shopping selection appliance-fixes stacked-fixes replacement wall-ownership upper-settings room-creation architecture drawer-rails shopping-long plans-upper repeat-controls islands open-replace freezer-upper misc-elements vanity-add mirrors full-height responsive island-setup laundry assembly-previews diy-cleanup diy-recents".split()
 
 
 def main():

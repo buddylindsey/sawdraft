@@ -8,7 +8,7 @@ use crate::{
 use std::collections::BTreeSet;
 
 pub(super) fn money(currency: &str, cents: i64) -> String {
-    format!("{currency} {:.2}", cents as f64 / 100.)
+    crate::money::format(currency, cents)
 }
 pub(super) fn price_unit(unit: PriceUnit) -> &'static str {
     match unit {
@@ -81,8 +81,13 @@ impl DesignerApp {
         if self.advanced_shopping {
             if self.button(ui, "shopping.back", "← Your shopping list") {
                 self.advanced_shopping = false;
+                self.supply_records_open = false;
             }
-            self.shopping_purchases(ui);
+            if self.supply_records_open {
+                self.shopping_purchases(ui);
+            } else {
+                self.shopping_existing(ui);
+            }
             return;
         }
         ui.add_space(8.);
@@ -123,7 +128,24 @@ impl DesignerApp {
                 }
             });
         });
-        egui::ScrollArea::vertical().id_salt("shopping_scroll").show(ui, |ui| {
+        // Loading contains fewer rows than a ready report. Preserve the user's
+        // position across that temporary contraction, especially while editing
+        // a price near the bottom of a long list. A different scope starts fresh.
+        let scroll_key = ui.id().with((
+            "shopping.report.scroll",
+            self.session.instance_id(),
+            self.scope_kind(),
+            &self.output_target,
+        ));
+        let previous = ui
+            .ctx()
+            .data_mut(|data| data.get_temp::<(bool, Vec2)>(scroll_key))
+            .unwrap_or_default();
+        let mut scroll = egui::ScrollArea::vertical().id_salt("shopping_scroll");
+        if previous.0 {
+            scroll = scroll.scroll_offset(previous.1);
+        }
+        let response = scroll.show(ui, |ui| {
             self.widget_rects.insert("shopping.viewport".into(), input_fields::scroll_viewport(ui));
         let initial = match self.cached_reports(false) {
             Ok(r) => r,
@@ -138,7 +160,7 @@ impl DesignerApp {
                 };
                 ui.add(egui::Label::new(format!("{label} · {}", self.scope_name())).wrap());
                 ui.label(e);
-                return;
+                return false;
             }
         };
         ui.add_space(5.);
@@ -175,7 +197,7 @@ impl DesignerApp {
             Ok(r) => r,
             Err(e) => {
                 ui.label(e);
-                return;
+                return false;
             }
         };
         let buying = project_work::procurement(
@@ -199,17 +221,6 @@ impl DesignerApp {
                 ui.colored_label(appearance::AMBER_INK,"Select matching profile/species and allow for miters, stock lengths and waste. Crown cost and cut parts are not included in totals.");
             });
         }
-        let supplies = crate::construction::consumable_notes(&report.project);
-        if !supplies.is_empty() {
-            ui.collapsing("Workshop supplies · quantities to specify", |ui| {
-                for note in &supplies {
-                    ui.label(*note);
-                }
-                ui.small(
-                    "Unquantified supplies are excluded from buying quantities and cost totals.",
-                );
-            });
-        }
         let fasteners = crate::construction::pending_fasteners(&report.project, &report.design);
         if !fasteners.is_empty() {
             egui::Frame::new().fill(appearance::ROW).stroke(Stroke::new(1.,appearance::BORDER)).corner_radius(8).inner_margin(14.).show(ui,|ui|{
@@ -221,7 +232,15 @@ impl DesignerApp {
         ui.add_space(4.);
         self.shopping_bom(ui, &report, &buying, project);
         self.shopping_price_dialog(ui.ctx(), &buying, project);
+        true
         });
+        let saved = if response.inner {
+            (false, response.state.offset)
+        } else {
+            (true, previous.1)
+        };
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(scroll_key, saved));
     }
 
     fn shopping_summary(
@@ -543,7 +562,7 @@ impl DesignerApp {
         project: &mut Project,
         row: &ProcurementRow,
     ) {
-        let currency = project.currency.clone();
+        let currency = crate::money::symbol(&project.currency).to_owned();
         match &row.basis {
             SupplyBasis::Hardware { hardware_id, .. } => {
                 if let Some(h) = project.hardware.iter_mut().find(|h| h.id == *hardware_id) {
@@ -587,7 +606,7 @@ impl DesignerApp {
                     );
                 }
                 if !found {
-                    ui.small("No priced supplier offer is available. Add compatible stock in Advanced purchasing.");
+                    ui.small("No priced supplier offer is available. Add compatible stock in Project settings → Saw & stock.");
                 }
             }
         }
@@ -663,5 +682,158 @@ impl DesignerApp {
         if !open {
             self.shopping_catalog_open = false;
         }
+    }
+}
+
+impl DesignerApp {
+    fn shopping_existing(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Supplies I already have");
+        ui.label("Enter usable supplies you checked for this project. These quantities reduce what you need to buy.");
+        ui.small("To arrange cuts on a particular offcut, add its dimensions in Project settings → Saw & stock.");
+        let report = match self.cached_reports(false) {
+            Ok(r) => r,
+            Err(e) => {
+                ui.label(e);
+                return;
+            }
+        };
+        let scope = self.output_target.clone();
+        let buying = project_work::procurement(
+            &report.project,
+            &report.design,
+            &report.cuts,
+            &report.estimate,
+            &scope,
+        );
+        egui::ScrollArea::vertical().id_salt("shopping.existing").show(ui,|ui|{
+            for row in &buying.rows {
+                let old=self.session.project().material_records.iter().find(|r|r.scope_id==scope&&r.basis==row.basis).cloned();
+                egui::Frame::new().fill(appearance::ROW).inner_margin(12.).show(ui,|ui|{
+                    ui.strong(&row.name);
+                    let key=format!("existing.{}.{}",scope,row.id);
+                    let value=self.buffers.entry(key).or_insert_with(||old.as_ref().map_or(0.,|r|r.available_quantity).to_string());
+                    let mut edited=None;
+                    ui.horizontal(|ui|{
+                        ui.label("Already have");
+                        let input=ui.add(egui::TextEdit::singleline(value).desired_width(90.));
+                        edited=Some(input);ui.label(project_work::supply_unit(&row.basis));
+                    });
+                    let value=value.parse::<f64>().unwrap_or(f64::NAN);
+                    self.remember(format!("supply.existing.{}",row.id),&edited.unwrap());
+                    if let Some(record)=&old && (record.ordered_quantity>0. || record.received_quantity>0.) {ui.small(format!("Recorded orders: {} · received: {}. These records are retained separately.",record.ordered_quantity,record.received_quantity));}
+                    if self.button(ui,&format!("supply.record.{}",row.id),"Update shopping list") {
+                        let record=MaterialRecord {id:old.as_ref().map(|r|r.id.clone()).unwrap_or_else(||new_id("supply")),scope_id:scope.clone(),basis:row.basis.clone(),available_quantity:value,ordered_quantity:old.as_ref().map_or(0.,|r|r.ordered_quantity),received_quantity:old.as_ref().map_or(0.,|r|r.received_quantity),source:old.as_ref().map(|r|r.source.clone()).filter(|s|!s.is_empty()).unwrap_or_else(||"Usable supplies checked for this project".into()),recorded_revision:self.session.project().revision};
+                        self.status=match self.session.record_material(record){Ok(())=>"Shopping quantities updated.".into(),Err(e)=>e};
+                    }
+                });ui.add_space(8.);
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn existing_supply_updates_preserve_orders_receipts_and_can_be_corrected() {
+        let p = crate::persistence::parse_project(include_str!(
+            "../../examples/planning-additions.cabinet.json"
+        ))
+        .unwrap();
+        let mut app = DesignerApp::new(
+            p,
+            Some(std::env::temp_dir().join(format!("supply-{}.json", uuid::Uuid::new_v4()))),
+        );
+        let _ = app.cached_reports(false);
+        app.report_jobs.wait_until_idle();
+        app.poll_report_jobs();
+        let report = app.cached_reports(false).unwrap();
+        let buying = project_work::procurement(
+            &report.project,
+            &report.design,
+            &report.cuts,
+            &report.estimate,
+            &app.output_target,
+        );
+        let row = &buying.rows[0];
+        let old = MaterialRecord {
+            id: "checked".into(),
+            scope_id: app.output_target.clone(),
+            basis: row.basis.clone(),
+            available_quantity: 0.,
+            ordered_quantity: 2.,
+            received_quantity: 1.,
+            source: "Previous receipt".into(),
+            recorded_revision: app.session.project().revision,
+        };
+        app.session.record_material(old.clone()).unwrap();
+        let _ = app.cached_reports(false);
+        app.report_jobs.wait_until_idle();
+        app.poll_report_jobs();
+        let before = app.session.project().clone();
+        app.destination = Destination::Shopping;
+        app.advanced_shopping = true;
+        app.show_details = Some(false);
+        let ctx = egui::Context::default();
+        let render = |app: &mut DesignerApp, events| {
+            let _ = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1600., 1000.))),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| app.show(ctx),
+            );
+        };
+        for _ in 0..4 {
+            render(&mut app, vec![]);
+        }
+        app.buffers.insert(
+            format!("existing.{}.{}", app.output_target, row.id),
+            "3".into(),
+        );
+        let pos = app.widget_rects[&format!("supply.record.{}", row.id)].center();
+        for pressed in [true, false] {
+            render(
+                &mut app,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+        let record = &app.session.project().material_records[0];
+        assert_eq!(record.available_quantity, 3.);
+        assert_eq!(
+            (record.ordered_quantity, record.received_quantity),
+            (2., 1.)
+        );
+        assert_eq!(record.source, old.source);
+        assert_eq!(record.basis, old.basis);
+        assert_eq!(record.id, old.id);
+        let reopened = crate::persistence::parse_project(
+            &serde_json::to_string(app.session.project()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            reopened.material_records,
+            app.session.project().material_records
+        );
+        app.session
+            .record_material(before.material_records[0].clone())
+            .unwrap();
+        assert_eq!(
+            app.session.project().material_records[0].available_quantity,
+            0.
+        );
+        assert_eq!(
+            app.session.project().material_records[0].received_quantity,
+            1.
+        );
     }
 }

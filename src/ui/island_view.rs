@@ -69,7 +69,9 @@ impl DesignerApp {
             );
             self.remember("run.opposing", &r);
             if r.clicked() {
-                self.status = "copy-island-back-request".into();
+                self.queue_ui_action(UiActionKind::CopyIslandBack {
+                    run_id: run.id.clone(),
+                });
             }
             if front && !matches && run.fitting_allowance > Length::ZERO {
                 ui.small(format!("Matching ends clears the {} wall-fitting allowance. Cabinet sizes stay unchanged.",self.dimension(run.fitting_allowance)));

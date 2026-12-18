@@ -188,7 +188,9 @@ fn repeat_audit_catalog_add_rename_close_reopen_remove_and_cancel() {
         let mut a = app();
         let original = a.session.project().hardware.clone();
         for cycle in 0..3 {
-            click(&ctx, &mut a, size, "setup.materials");
+            click(&ctx, &mut a, size, "file.menu");
+            click(&ctx, &mut a, size, "settings.project");
+            click(&ctx, &mut a, size, "setup.tab.0");
             click(&ctx, &mut a, size, "setup.tab.1");
             if !a.widget_rects.contains_key("hardware.add_pin") {
                 click(&ctx, &mut a, size, "project.hardware");
@@ -198,7 +200,9 @@ fn repeat_audit_catalog_add_rename_close_reopen_remove_and_cancel() {
             let key = format!("catalog.hardware.{id}.name");
             edit(&ctx, &mut a, size, &key, &format!("Repeat support {cycle}"));
             click(&ctx, &mut a, size, "setup.close");
-            click(&ctx, &mut a, size, "setup.materials");
+            click(&ctx, &mut a, size, "file.menu");
+            click(&ctx, &mut a, size, "settings.project");
+            click(&ctx, &mut a, size, "setup.tab.1");
             assert_eq!(
                 a.session.project().hardware_item(&id).unwrap().name,
                 format!("Repeat support {cycle}")
@@ -206,7 +210,9 @@ fn repeat_audit_catalog_add_rename_close_reopen_remove_and_cancel() {
             click(&ctx, &mut a, size, &format!("catalog.hardware.{id}.remove"));
             click(&ctx, &mut a, size, "preview.cancel");
             assert!(a.session.project().hardware_item(&id).is_some());
-            click(&ctx, &mut a, size, "setup.materials");
+            click(&ctx, &mut a, size, "file.menu");
+            click(&ctx, &mut a, size, "settings.project");
+            click(&ctx, &mut a, size, "setup.tab.1");
             click(&ctx, &mut a, size, &format!("catalog.hardware.{id}.remove"));
             click(&ctx, &mut a, size, "preview.apply");
             assert_eq!(a.session.project().hardware, original);
@@ -238,7 +244,9 @@ fn repeat_audit_navigation_preview_details_and_settings_never_mutate_source() {
             for tab in ["Plans", "Shopping", "Design"] {
                 click(&ctx, &mut a, size, &format!("destination.{tab}"));
             }
-            click(&ctx, &mut a, size, "setup.materials");
+            click(&ctx, &mut a, size, "file.menu");
+            click(&ctx, &mut a, size, "settings.project");
+            click(&ctx, &mut a, size, "setup.tab.0");
             for tab in [0, 1, 2, 3, 0] {
                 click(&ctx, &mut a, size, &format!("setup.tab.{tab}"));
             }
@@ -316,7 +324,9 @@ fn repeat_audit_stock_add_name_remove_reopens_the_same_workflow() {
         let mut a = app();
         let before = a.session.project().stocks.clone();
         for cycle in 0..3 {
-            click(&ctx, &mut a, size, "setup.materials");
+            click(&ctx, &mut a, size, "file.menu");
+            click(&ctx, &mut a, size, "settings.project");
+            click(&ctx, &mut a, size, "setup.tab.0");
             click(&ctx, &mut a, size, "setup.tab.3");
             if !a.widget_rects.contains_key("stock.add") {
                 click(&ctx, &mut a, size, "project.stocks");

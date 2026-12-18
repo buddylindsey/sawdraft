@@ -584,11 +584,6 @@ impl DesignerApp {
                 cancel |= self.button(ui,"insert.cancel","Cancel");
             });
         });
-        if self.status == "edit-fitting-request" {
-            cancel = true;
-            self.status =
-                "Edit the right-end fitting allowance, then click the empty space to add.".into();
-        }
         // A ComboBox closes its popup with a UI close command; that must not close this dialog.
         if !opening && !response.any_popup_open && !egui::Popup::is_any_open(ctx) {
             cancel |= response.backdrop_response.clicked()
@@ -852,11 +847,10 @@ impl DesignerApp {
                 self.dimension(run.length - run.fitting_allowance)
             ));
             if self.button(ui, "insert.edit_fitting", "Change fitting allowance…") {
-                self.selected = run.id.clone();
-                self.cabinet_id = None;
-                self.show_details = Some(true);
                 // Close the insertion dialog after this frame; return to the same gap to add.
-                self.status = "edit-fitting-request".into();
+                self.queue_ui_action(UiActionKind::OpenFittingSettings {
+                    run_id: run.id.clone(),
+                });
             }
         }
     }

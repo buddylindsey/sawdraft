@@ -1,12 +1,13 @@
 //! Focused project settings, using the existing project transaction and catalogs.
 use super::*;
+use crate::measure::DisplayUnits;
 impl DesignerApp {
     pub(super) fn project_setup_dialog(&mut self, ctx: &egui::Context, project: &mut Project) {
         if !self.project_setup_open {
             return;
         }
         let mut open = true;
-        egui::Window::new("Materials & hardware").id(egui::Id::new("project_setup"))
+        egui::Window::new("Project settings").id(egui::Id::new("project_setup"))
             .open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO).default_width(900.).max_width(ctx.content_rect().width()-48.)
             .show(ctx, |ui| {
                 ui.style_mut().spacing.item_spacing = Vec2::new(10., 8.);
@@ -14,8 +15,8 @@ impl DesignerApp {
                 ui.style_mut().text_styles.insert(egui::TextStyle::Button, appearance::bold(ctx, 14.));
                 ui.label("Project-wide choices. Individual cabinets can keep their own overrides.");
                 ui.horizontal_wrapped(|ui| {
-                    for (i, label) in ["Materials", "Hardware", "Construction", "Saw & stock"].iter().enumerate() {
-                        let r = ui.selectable_value(&mut self.project_setup_tab, i, *label);
+                    for (i, label) in [(4,"General"),(0,"Materials"),(1,"Hardware"),(2,"Construction"),(3,"Saw & stock")] {
+                        let r = ui.selectable_value(&mut self.project_setup_tab, i, label);
                         self.remember(format!("setup.tab.{i}"), &r);
                     }
                 });
@@ -39,6 +40,21 @@ impl DesignerApp {
                     .max_height((ctx.content_rect().height()-260.).clamp(230., 560.)).auto_shrink([false, false]).show(ui, |ui| {
                         self.widget_rects.insert("setup.viewport".into(), input_fields::scroll_viewport(ui));
                         match self.project_setup_tab {
+                            4 => {
+                                ui.heading("Project");
+                                ui.label("Name");
+                                let r=ui.text_edit_singleline(&mut project.name); self.remember("project.name",&r);
+                                ui.label("Currency code (USD, CAD, EUR, GBP…)");
+                                let r=ui.text_edit_singleline(&mut project.currency); self.remember("project.currency",&r);
+                                ui.add_space(12.);
+                                ui.label("Display measurements");
+                                let old=self.units;
+                                ui.horizontal(|ui|for (unit,label) in [(DisplayUnits::Inches,"Inches"),(DisplayUnits::Millimeters,"mm")] {
+                                    let r=ui.selectable_value(&mut self.units,unit,label); self.remember(format!("units.{unit:?}"),&r);
+                                });
+                                if old!=self.units {self.clear_input_drafts();}
+                                ui.small("Display units change how measurements are shown; they do not resize your design.");
+                            },
                             0 => {
                                 if self.catalog.material_details { self.project_materials(ui, project); }
                                 else {
@@ -261,10 +277,16 @@ impl DesignerApp {
         }
         ui.horizontal_wrapped(|ui| {
             if self.button(ui, "room.add_wall", "+ Add wall") {
-                self.status = "add-run-request".into();
+                self.queue_ui_action(UiActionKind::AddRun {
+                    room_id: room.id.clone(),
+                    kind: RunKind::Wall,
+                });
             }
             if self.button(ui, "room.add_island", "+ Add island") {
-                self.status = "add-island-request".into();
+                self.queue_ui_action(UiActionKind::AddRun {
+                    room_id: room.id.clone(),
+                    kind: RunKind::Island,
+                });
             }
         });
         ui.separator();
@@ -288,34 +310,5 @@ impl DesignerApp {
         });
         self.remember_disclosure("room.upper_defaults", &defaults);
         true
-    }
-}
-
-impl DesignerApp {
-    pub(super) fn project_info_dialog(&mut self, ctx: &egui::Context, project: &mut Project) {
-        if !self.project_info_open {
-            return;
-        }
-        let mut open = true;
-        egui::Window::new("Project name & currency")
-            .open(&mut open)
-            .default_width(420.)
-            .show(ctx, |ui| {
-                ui.label("Project name");
-                let name = ui.add(
-                    egui::TextEdit::singleline(&mut project.name)
-                        .desired_width(ui.available_width()),
-                );
-                self.remember("project.name", &name);
-                ui.label("Currency code for prices (for example USD)");
-                let currency = ui.text_edit_singleline(&mut project.currency);
-                self.remember("project.currency", &currency);
-                if self.button(ui, "project.info.close", "Done") {
-                    self.project_info_open = false;
-                }
-            });
-        if !open {
-            self.project_info_open = false;
-        }
     }
 }

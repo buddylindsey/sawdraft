@@ -48,7 +48,7 @@ That is the goal here: a visual design surface, understandable plans and a shopp
 - **Visual design:** elevation-based cabinet selection, dragging/reordering, neighbor snapping and click-to-fill spaces.
 - **Rooms and openings:** local ceiling heights, doors, windows, pass-throughs and appliance openings, including refrigerator uppers.
 - **Configurable cabinets:** drawer/door layouts, multiple measured sinks, square-door top uppers, open bookcases and crown choices.
-- **Building plans:** cabinet dimensions, all-side and part views, assembly breakouts and PDF/CSV packets.
+- **Building plans:** pictured cut pieces and labeled assembly views, plus separate PDFs for cut maps, paper part labels and exact machining details. CSV lists keep the underlying dimensions.
 - **Cutting:** grain-aware sheet and measured-board layouts, labeled parts, cut sizes and explicit exclusions for unresolved work.
 - **Shopping:** sheet totals, hardwood board feet, hardware, price entry and scoped costs with clear missing information.
 - **Portable projects:** readable, versioned JSON; save/reopen, undo/redo and reusable cabinet import/export with a review step.

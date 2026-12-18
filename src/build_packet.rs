@@ -2,10 +2,15 @@
 //!
 //! This module is presentation-only: all dimensions, openings, machining and assembly
 //! steps are read from the calculated project/design supplied by the caller.
+mod illustrations;
 use crate::{
     drawing::{self, View},
     measure::Length,
     model::*,
+};
+pub use illustrations::{
+    CutDisposition, CutIndex, assembly_preview_scene, blank_scene, blank_scene_in_units,
+    cut_instances, format_cut_measurement, labelled_assembly_scene,
 };
 use std::collections::BTreeMap;
 
@@ -25,6 +30,23 @@ pub fn format_measurement(value: Length, kind: MeasurementKind) -> String {
             value.to_string()
         }
         MeasurementKind::Ordinary | MeasurementKind::MetricCritical => format_metric(value),
+    }
+}
+
+/// Shared UI fabrication display with explicit ordinary-versus-critical context.
+/// Ordinary values follow the selected display units; critical hardware dimensions
+/// remain metric so manufacturer instructions cannot be mistaken for inch values.
+pub fn format_fabrication_measurement(
+    value: Length,
+    units: crate::measure::DisplayUnits,
+    kind: MeasurementKind,
+) -> String {
+    match kind {
+        MeasurementKind::MetricCritical => format_measurement(value, kind),
+        MeasurementKind::Ordinary => match units {
+            crate::measure::DisplayUnits::Inches => format_measurement(value, kind),
+            crate::measure::DisplayUnits::Millimeters => format_metric(value),
+        },
     }
 }
 
@@ -81,6 +103,8 @@ fn format_metric(value: Length) -> String {
     }
 }
 
+mod aliases;
+
 #[derive(Clone, Debug, Default)]
 pub struct AliasMap {
     cabinets: BTreeMap<String, String>,
@@ -109,6 +133,7 @@ impl AliasMap {
                 }
             }
         }
+        let codes = aliases::part_codes(project, design);
         let mut part_counts: BTreeMap<String, u32> = BTreeMap::new();
         for part in &design.parts {
             let cabinet = result
@@ -121,7 +146,16 @@ impl AliasMap {
                 *next += 1;
                 result.parts.insert(
                     (part.id.clone(), instance),
-                    format!("{cabinet}-P{:02}", *next),
+                    codes
+                        .get(&part.id)
+                        .map(|code| {
+                            if part.quantity > 1 {
+                                format!("{cabinet}-{code}-I{instance}")
+                            } else {
+                                format!("{cabinet}-{code}")
+                            }
+                        })
+                        .unwrap_or_else(|| format!("{cabinet}-P{:02}", *next)),
                 );
                 result.part_names.insert(part.id.clone(), part.name.clone());
             }
@@ -656,13 +690,21 @@ pub fn joint_scene(part: &Part, m: &Machining) -> drawing::Scene {
 
 /// Pocket-joint operations defer bore depth to the thickness-set jig; zero is not a drilling instruction.
 pub fn format_machining(part: &Part, m: &Machining) -> String {
+    format_machining_in_units(part, m, crate::measure::DisplayUnits::Inches)
+}
+
+pub fn format_machining_in_units(
+    part: &Part,
+    m: &Machining,
+    units: crate::measure::DisplayUnits,
+) -> String {
     let face = m.face.replace('_', " ");
     let kind = m.kind.replace('_', " ");
     if matches!(m.kind.as_str(), "pocket_holes" | "pocket_joint") && m.depth == Length::ZERO {
         format!(
             "Pocket jig / {}; set for {} stock. Bore depth follows the jig/recipe.",
             face,
-            format_measurement(part.thickness, MeasurementKind::Ordinary)
+            format_fabrication_measurement(part.thickness, units, MeasurementKind::Ordinary)
         )
     } else if m.kind == "template"
         && m.width == Length::ZERO
@@ -675,11 +717,11 @@ pub fn format_machining(part: &Part, m: &Machining) -> String {
             "{} / {}: {}, {}; {} x {} x {}",
             kind,
             face,
-            format_measurement(m.x, MeasurementKind::Ordinary),
-            format_measurement(m.y, MeasurementKind::Ordinary),
-            format_measurement(m.width, MeasurementKind::Ordinary),
-            format_measurement(m.length, MeasurementKind::Ordinary),
-            format_measurement(m.depth, MeasurementKind::Ordinary)
+            format_fabrication_measurement(m.x, units, MeasurementKind::Ordinary),
+            format_fabrication_measurement(m.y, units, MeasurementKind::Ordinary),
+            format_fabrication_measurement(m.width, units, MeasurementKind::Ordinary),
+            format_fabrication_measurement(m.length, units, MeasurementKind::Ordinary),
+            format_fabrication_measurement(m.depth, units, MeasurementKind::Ordinary)
         )
     }
 }

@@ -70,7 +70,7 @@ impl DesignerApp {
                             }
                             ui.separator();
                             if self.button(ui, "space.add_room", "+ New room") {
-                                self.status = "add-room-request".into();
+                                self.queue_ui_action(UiActionKind::AddRoom);
                                 ui.close();
                             }
                         })
@@ -84,8 +84,18 @@ impl DesignerApp {
                     .iter()
                     .find(|r| r.id == self.run_id)
                     .map(|r| r.name.clone())
-                    .unwrap_or_else(|| "Choose wall or island".into());
-                ui.label("›");
+                    .unwrap_or_else(|| "No walls yet".into());
+                ui.label(
+                    if room
+                        .runs
+                        .iter()
+                        .any(|r| r.id == self.run_id && r.kind == RunKind::Island)
+                    {
+                        "Island"
+                    } else {
+                        "Wall"
+                    },
+                );
                 let r = ui
                     .scope(|ui| {
                         ui.set_max_width(if ui.ctx().content_rect().width() < 1200. {
@@ -139,11 +149,17 @@ impl DesignerApp {
                                 }
                                 ui.separator();
                                 if self.button(ui, "space.add_run", "+ Add wall") {
-                                    self.status = "add-run-request".into();
+                                    self.queue_ui_action(UiActionKind::AddRun {
+                                        room_id: room.id.clone(),
+                                        kind: RunKind::Wall,
+                                    });
                                     ui.close();
                                 }
                                 if self.button(ui, "space.add_island", "+ Add island") {
-                                    self.status = "add-island-request".into();
+                                    self.queue_ui_action(UiActionKind::AddRun {
+                                        room_id: room.id.clone(),
+                                        kind: RunKind::Island,
+                                    });
                                     ui.close();
                                 }
                             })
@@ -156,17 +172,34 @@ impl DesignerApp {
                 return;
             }
             if self.button(ui, "space.add_wall_direct", "+ Wall") {
-                self.status = "add-run-request".into();
+                self.queue_ui_action(UiActionKind::AddRun {
+                    room_id: self.room_id.clone(),
+                    kind: RunKind::Wall,
+                });
             }
-            if self.button(ui, "space.add_island_direct", "+ Island") {
-                self.status = "add-island-request".into();
-            }
+            let add = ui.menu_button("", |ui| {
+                if self.button(ui, "space.add_island_direct", "Add island") {
+                    self.queue_ui_action(UiActionKind::AddRun {
+                        room_id: self.room_id.clone(),
+                        kind: RunKind::Island,
+                    });
+                    ui.close();
+                }
+            });
+            let center = add.response.rect.center();
+            ui.painter().add(egui::Shape::convex_polygon(
+                vec![
+                    center + Vec2::new(-4., -2.),
+                    center + Vec2::new(4., -2.),
+                    center + Vec2::new(0., 3.),
+                ],
+                appearance::INK,
+                Stroke::NONE,
+            ));
+            self.remember("space.add_options", &add.response);
             if self.button(ui, "setup.room", "Room settings") {
                 self.select(self.room_id.clone());
                 self.show_details = Some(true);
-            }
-            if self.button(ui, "setup.materials", "Materials & hardware") {
-                self.project_setup_open = true;
             }
         });
         if self.clean_elevation_preview() {
@@ -828,7 +861,7 @@ impl DesignerApp {
         if duplicate {
             self.simple_duplicate(project, &id);
         }
-        if delete || self.status == "remove-request" {
+        if delete {
             self.remove_selected_cabinet(project);
         }
     }

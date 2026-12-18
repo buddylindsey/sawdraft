@@ -66,7 +66,7 @@ pub(super) fn table_lines(text: &str, width: f64, size: f64) -> Vec<String> {
     result
 }
 
-struct Writer<'a> {
+pub(super) struct Writer<'a> {
     p: &'a Project,
     pages: &'a mut Vec<String>,
     title: String,
@@ -76,7 +76,7 @@ struct Writer<'a> {
     context: String,
 }
 impl<'a> Writer<'a> {
-    fn new(p: &'a Project, title: &str, pages: &'a mut Vec<String>) -> Self {
+    pub(super) fn new(p: &'a Project, title: &str, pages: &'a mut Vec<String>) -> Self {
         Self {
             p,
             pages,
@@ -117,7 +117,7 @@ impl<'a> Writer<'a> {
             false
         }
     }
-    fn paragraph(&mut self, text: &str) {
+    pub(super) fn paragraph(&mut self, text: &str) {
         for line in wrap(&plain(text), 116) {
             self.ensure(15.);
             text_at(&mut self.content, 36., self.y, 10., &line);
@@ -125,7 +125,7 @@ impl<'a> Writer<'a> {
         }
         self.y -= 7.;
     }
-    fn section(&mut self, title: &str) {
+    pub(super) fn section(&mut self, title: &str) {
         let lines = wrap(&plain(title), 88);
         self.ensure(65.);
         self.y -= 5.;
@@ -148,7 +148,7 @@ impl<'a> Writer<'a> {
         }
         self.y -= 29.;
     }
-    fn table(&mut self, headers: &[&str], widths: &[f64], rows: Vec<Vec<String>>) {
+    pub(super) fn table(&mut self, headers: &[&str], widths: &[f64], rows: Vec<Vec<String>>) {
         self.ensure(65.);
         self.table_header(headers, widths);
         for row in rows {
@@ -193,7 +193,7 @@ impl<'a> Writer<'a> {
         }
         self.y -= 8.;
     }
-    fn finish(self) {
+    pub(super) fn finish(self) {
         self.pages.push(self.content);
     }
 }
@@ -667,7 +667,7 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
         if !sheet.openings.is_empty() {
             w.table(
                 &[
-                    "Opening / P keys (cabinet prefix applies)",
+                    "Opening / full piece labels",
                     "Clear W x H / visible front W x H",
                     "Drawer inside / outside W / box H",
                 ],
@@ -681,12 +681,15 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
                             .parts
                             .iter()
                             .filter(|part| {
-                                part.cabinet_id == cab.id && part.id.contains(&opening.front_id)
+                                part.cabinet_id == cab.id
+                                    && part
+                                        .id
+                                        .split('/')
+                                        .any(|component| component == opening.front_id)
                             })
                             .flat_map(|part| {
                                 (1..=part.quantity.max(1)).filter_map(|n| aliases.part(&part.id, n))
                             })
-                            .map(|key| key.strip_prefix(&format!("{}-", label)).unwrap_or(key))
                             .collect::<Vec<_>>()
                             .join(", ");
                         let metric = |v: Option<Length>| {
@@ -714,7 +717,7 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
             );
         }
         let materials = &p.materials;
-        w.paragraph(&format!("Part keys below carry the {}- prefix. Material M keys, grain, machining N notes and assembly S steps use the shared guide. Sizes are raw = finished unless stated; T = thickness.", label));
+        w.paragraph(&format!("Full piece labels below include {}-. Material M keys, grain, machining N notes and assembly S steps use the shared guide. Sizes are raw = finished unless stated; T = thickness.", label));
         let mut part_rows = Vec::new();
         for chunk in &sheet.chunks {
             let rows: Vec<_> = chunk
@@ -733,13 +736,10 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
                                     .replace("drawer front ", "front "),
                             )
                             .or_default()
-                            .extend((1..=source.quantity.max(1)).filter_map(|n| {
-                                aliases.part(&source.id, n).map(|key| {
-                                    key.strip_prefix(&format!("{}-", label))
-                                        .unwrap_or(key)
-                                        .to_owned()
-                                })
-                            }));
+                            .extend(
+                                (1..=source.quantity.max(1))
+                                    .filter_map(|n| aliases.part(&source.id, n).map(str::to_owned)),
+                            );
                     }
                     let members = members
                         .into_iter()

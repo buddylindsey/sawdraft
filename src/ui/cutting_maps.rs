@@ -23,7 +23,7 @@ impl DesignerApp {
     ) {
         let wide = ui.available_width() > 1100.;
         let draw = |this: &mut Self, ui: &mut egui::Ui| {
-            this.cut_map_art(ui, stock, report, aliases, if wide { 260. } else { 210. })
+            this.cut_map_art(ui, stock, report, aliases, if wide { 340. } else { 180. })
         };
         if wide {
             let left = ui.available_width() * 0.60;
@@ -38,7 +38,7 @@ impl DesignerApp {
                 );
                 ui.vertical(|ui| {
                     ui.set_width(ui.available_width());
-                    ui.strong("Blank labels on this map");
+                    ui.strong("Pieces on this sheet / board");
                     egui::ScrollArea::vertical()
                         .id_salt((&stock.id, "legend"))
                         .max_height(260.)
@@ -48,7 +48,7 @@ impl DesignerApp {
         } else {
             draw(self, ui);
             let legend = egui::CollapsingHeader::new(format!(
-                "Blank labels on this map ({})",
+                "Pieces on this sheet / board ({})",
                 stock.placements.len()
             ))
             .id_salt((&stock.id, "labels"))
@@ -66,7 +66,7 @@ impl DesignerApp {
         let area = stock.width.inches() * stock.length.inches();
         ui.horizontal_wrapped(|ui| {
             ui.strong(format!(
-                "Cut part area yield {:.1}%",
+                "Sheet area used {:.1}%",
                 if area > 0. { used / area * 100. } else { 0. }
             ));
             ui.label(format!(
@@ -97,7 +97,7 @@ impl DesignerApp {
                 &leftovers.header_response,
             );
         }
-        ui.small("Layout only · use the stated dimensions; kerf/trim gaps are not additional parts. Click a blank or its legend entry to inspect.");
+        ui.small("Layout only · use the stated dimensions; kerf/trim gaps are not additional parts. Click a piece or its label below to inspect.");
     }
     fn cut_map_art(
         &mut self,

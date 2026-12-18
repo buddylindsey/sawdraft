@@ -4,7 +4,25 @@ use crate::{
     ui::{DesignerApp, Destination, WorkshopTab, Workspace},
 };
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
+// These rendered-content tests wait for the real worker; lifecycle tests keep it blocked.
 fn frame(ctx: &egui::Context, app: &mut DesignerApp, size: Vec2, events: Vec<Event>) -> String {
+    let mut text = raw_frame(ctx, app, size, events);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while app.report_work_pending() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "cutting report did not settle"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        text = raw_frame(ctx, app, size, vec![]);
+    }
+    // Poll the terminal result even if the worker completed between observations.
+    if text.contains("Preparing this report") {
+        text = raw_frame(ctx, app, size, vec![]);
+    }
+    text
+}
+fn raw_frame(ctx: &egui::Context, app: &mut DesignerApp, size: Vec2, events: Vec<Event>) -> String {
     let out = ctx.run(
         RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
@@ -38,7 +56,12 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, size: Vec2, key: &str) {
         frame(ctx, app, size, vec![]);
     }
     for _ in 0..24 {
-        let r = app.widget_rects[key];
+        let r = *app.widget_rects.get(key).unwrap_or_else(|| {
+            panic!(
+                "Missing {key}; available {:?}",
+                app.widget_rects.keys().collect::<Vec<_>>()
+            )
+        });
         let Some(view) = if key.starts_with("cutting.material.") {
             app.widget_rects.get("cutting.material.viewport")
         } else {
@@ -80,7 +103,12 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, size: Vec2, key: &str) {
             frame(ctx, app, size, vec![]);
         }
     }
-    let r = app.widget_rects[key];
+    let r = *app.widget_rects.get(key).unwrap_or_else(|| {
+        panic!(
+            "Missing {key}; available {:?}",
+            app.widget_rects.keys().collect::<Vec<_>>()
+        )
+    });
     assert!(
         Rect::from_min_size(Pos2::ZERO, size).contains_rect(r),
         "{key}: {r:?}"
@@ -139,7 +167,7 @@ fn material_filter_and_review_keep_scope_totals_and_project_truth_at_both_sizes(
         }
         let text = frame(&ctx, &mut app, size, vec![]);
         assert!(
-            text.contains("Cut your parts") && text.contains("Cut sizes"),
+            text.contains("Cut your parts") && text.contains("Batch cut list"),
             "{text}"
         );
         assert!(
@@ -147,16 +175,27 @@ fn material_filter_and_review_keep_scope_totals_and_project_truth_at_both_sizes(
             "{text}"
         );
         assert!(
-            text.contains("buying totals are in Shopping")
-                && text.contains("parts missing from the cut list")
+            text.contains("Buying quantities are in Shopping")
+                && text.contains("pieces aren't included yet")
         );
-        assert!(text.contains(&crate::measure::DisplayUnits::Inches.format(measured_width)));
+        assert!(
+            text.contains(&crate::build_packet::format_fabrication_measurement(
+                measured_width,
+                crate::measure::DisplayUnits::Inches,
+                crate::build_packet::MeasurementKind::Ordinary,
+            ))
+        );
         click(&ctx, &mut app, size, "file.menu");
+        click(&ctx, &mut app, size, "settings.project");
         click(&ctx, &mut app, size, "units.Millimeters");
+        click(&ctx, &mut app, size, "setup.close");
         let metric_text = frame(&ctx, &mut app, size, vec![]);
         assert!(
-            metric_text.contains(&crate::measure::DisplayUnits::Millimeters.format(measured_width))
-                && metric_text.contains("mm"),
+            metric_text.contains(&crate::build_packet::format_fabrication_measurement(
+                measured_width,
+                crate::measure::DisplayUnits::Millimeters,
+                crate::build_packet::MeasurementKind::Ordinary,
+            )) && metric_text.contains("mm"),
             "cut sizes follow selected millimeters: {metric_text}"
         );
         for key in [
@@ -168,7 +207,12 @@ fn material_filter_and_review_keep_scope_totals_and_project_truth_at_both_sizes(
             "cutting.review",
         ] {
             assert!(
-                Rect::from_min_size(Pos2::ZERO, size).contains_rect(app.widget_rects[key]),
+                Rect::from_min_size(Pos2::ZERO, size).contains_rect(
+                    *app.widget_rects.get(key).unwrap_or_else(|| panic!(
+                        "Missing {key}; available {:?}",
+                        app.widget_rects.keys().collect::<Vec<_>>()
+                    ))
+                ),
                 "{key}"
             );
         }
@@ -176,16 +220,16 @@ fn material_filter_and_review_keep_scope_totals_and_project_truth_at_both_sizes(
         click(&ctx, &mut app, size, "cutting.material.poplar");
         let text = frame(&ctx, &mut app, size, vec![]);
         assert!(
-            text.contains("totals cover the full selected scope") && text.contains("bulk hardwood"),
+            text.contains("Totals cover the selected") && text.contains("hardwood pieces"),
             "size={size:?}: {text}"
         );
         click(&ctx, &mut app, size, "cutting.tab.maps");
         let text = frame(&ctx, &mut app, size, vec![]);
-        assert!(text.contains("No physical stock layouts"), "{text}");
+        assert!(text.contains("No sheet layouts"), "{text}");
         click(&ctx, &mut app, size, "cutting.review");
         let text = frame(&ctx, &mut app, size, vec![]);
         assert!(
-            text.contains("Parts missing from the cut list") && text.contains("All materials"),
+            text.contains("These pieces are excluded") && text.contains("All materials"),
             "Review clears a stale material filter: {text}"
         );
         click(&ctx, &mut app, size, "cutting.tab.blanks");
@@ -291,17 +335,24 @@ fn limited_stock_shows_only_ready_keys_and_map_part_inspection_returns_without_c
         for _ in 0..25 {
             frame(&ctx, &mut app, size, vec![]);
         }
+        assert_eq!(
+            app.widget_rects
+                .keys()
+                .filter(|k| k.starts_with("cutting.map_header."))
+                .count(),
+            1,
+            "Only the selected sheet should be laid out"
+        );
         let viewport = app.widget_rects["cutting.viewport"];
         let header = app.widget_rects[&format!("cutting.map_header.{target}")];
         assert!(viewport.expand(2.).intersects(header));
         click(&ctx, &mut app, size, "file.menu");
+        click(&ctx, &mut app, size, "settings.project");
         click(&ctx, &mut app, size, "units.Millimeters");
+        click(&ctx, &mut app, size, "setup.close");
         let metric_map = frame(&ctx, &mut app, size, vec![]);
         assert!(
-            metric_map.contains(
-                &crate::measure::DisplayUnits::Millimeters
-                    .format(crate::measure::Length::whole(24))
-            ),
+            metric_map.contains("609.6 mm"),
             "map dimensions follow selected millimeters: {metric_map}"
         );
         click(
@@ -328,12 +379,12 @@ fn empty_cut_list_keeps_its_controls_and_has_explicit_empty_views() {
     for _ in 0..4 {
         frame(&ctx, &mut app, size, vec![]);
     }
-    assert!(frame(&ctx, &mut app, size, vec![]).contains("No parts to cut yet"));
+    assert!(frame(&ctx, &mut app, size, vec![]).contains("No ready pieces"));
     assert!(!app.widget_rects.contains_key("cutting.review"));
     click(&ctx, &mut app, size, "cutting.tab.maps");
-    assert!(frame(&ctx, &mut app, size, vec![]).contains("No physical stock layouts"));
+    assert!(frame(&ctx, &mut app, size, vec![]).contains("No sheet layouts"));
     click(&ctx, &mut app, size, "cutting.tab.unreleased");
-    assert!(frame(&ctx, &mut app, size, vec![]).contains("No missing parts in this view"));
+    assert!(frame(&ctx, &mut app, size, vec![]).contains("No excluded pieces in this view"));
     assert_eq!(app.session.project, before);
 }
 
@@ -364,8 +415,8 @@ fn existing_hardwood_map_and_bulk_remainder_keep_their_distinct_physical_keys() 
     click(&ctx, &mut app, size, "blank.labels.panel");
     let text = frame(&ctx, &mut app, size, vec![]);
     assert!(
-        text.contains("Mapped keys: B01-P01")
-            && text.contains("Schedule-only keys: B01-P02, B01-P03"),
+        text.contains("On layouts: B01-P01")
+            && text.contains("Label pieces: B01-P01, B01-P02, B01-P03"),
         "{text}"
     );
     assert!(!app.widget_rects.contains_key("cutting.review"));

@@ -1,8 +1,13 @@
 use super::appearance::{BORDER, GREEN, INK, SAGE};
 use super::*;
 use crate::build_packet::{
-    BuildChunk, BuildPacket, CabinetBuildSheet, MeasurementKind, format_measurement,
+    BuildChunk, BuildPacket, CabinetBuildSheet, MeasurementKind, format_fabrication_measurement,
+    format_measurement,
 };
+
+fn shop_measurement(value: crate::measure::Length, units: crate::measure::DisplayUnits) -> String {
+    format_fabrication_measurement(value, units, MeasurementKind::Ordinary)
+}
 
 fn title(name: &str) -> &str {
     match name {
@@ -546,10 +551,10 @@ impl DesignerApp {
                     ui.strong(format!(
                         "{} · clear opening {} × {} · visible front {} × {}",
                         index + 1,
-                        self.dimension(o.width),
-                        self.dimension(o.height),
-                        self.dimension(o.front_width),
-                        self.dimension(o.front_height)
+                        shop_measurement(o.width, self.units),
+                        shop_measurement(o.height, self.units),
+                        shop_measurement(o.front_width, self.units),
+                        shop_measurement(o.front_height, self.units)
                     ));
                     if let (Some(inside), Some(outside)) =
                         (o.drawer_inside_width, o.drawer_outside_width)
@@ -572,7 +577,9 @@ impl DesignerApp {
             for item in chunk.grouped_parts() {
                 ui.strong(&item.part.name);
                 for m in &item.part.machining {
-                    ui.label(crate::build_packet::format_machining(item.part, m));
+                    ui.label(crate::build_packet::format_machining_in_units(
+                        item.part, m, self.units,
+                    ));
                     ui.small(&m.note);
                 }
                 let scene = crate::build_packet::part_scene(project, design, &item.part.id, true);
@@ -606,8 +613,8 @@ impl DesignerApp {
         if part.width != part.finished_width || part.length != part.finished_length {
             ui.strong(format!(
                 "Trim to {} × {} before machining. References below use finished edges.",
-                format_measurement(part.finished_width, MeasurementKind::Ordinary),
-                format_measurement(part.finished_length, MeasurementKind::Ordinary)
+                shop_measurement(part.finished_width, self.units),
+                shop_measurement(part.finished_length, self.units)
             ));
         }
         let edge = |axis| match axis {
@@ -662,7 +669,7 @@ impl DesignerApp {
         }
     }
     fn plan_operations(&self, ui: &mut egui::Ui, part: &Part) {
-        let measure = |v| format_measurement(v, MeasurementKind::Ordinary);
+        let measure = |v| shop_measurement(v, self.units);
         for (index, m) in part.machining.iter().enumerate() {
             ui.separator();
             ui.strong(format!(
@@ -675,7 +682,9 @@ impl DesignerApp {
                 m.kind.as_str(),
                 "pocket_holes" | "pocket_joint" | "template"
             ) {
-                ui.label(crate::build_packet::format_machining(part, m));
+                ui.label(crate::build_packet::format_machining_in_units(
+                    part, m, self.units,
+                ));
                 if m.kind == "template" {
                     ui.label(&m.note);
                 }
@@ -743,7 +752,6 @@ impl DesignerApp {
         project: &Project,
         chunk: &BuildChunk<'_>,
     ) {
-        let parts: Vec<_> = chunk.parts.iter().map(|p| p.part).collect();
         ui.columns(2, |cols| {
             for (col, view) in cols.iter_mut().zip([
                 View::Front,
@@ -753,15 +761,13 @@ impl DesignerApp {
                     View::Right
                 },
             ]) {
-                let mut scene = drawing::parts_scene(&parts, view);
-                let selected_ids: Vec<_> = chunk.grouped_parts().into_iter()
+                let selected_ids: Vec<_> = chunk
+                    .grouped_parts()
+                    .into_iter()
                     .find(|g| Some(&g.part.id) == self.guide_part_id.as_ref())
-                    .map(|g| g.sources.into_iter().map(|p| p.id.as_str()).collect()).unwrap_or_default();
-                let highlights: Vec<_> = scene.shapes.iter().filter(|shape| matches!(shape, Shape::Rect { id: Some(id), .. } if selected_ids.contains(&id.as_str()))).cloned().collect();
-                for mut selected in highlights {
-                    if let Shape::Rect { fill, .. } = &mut selected { *fill = "#9abb91".into(); }
-                    scene.shapes.push(selected);
-                }
+                    .map(|g| g.sources.into_iter().map(|p| p.id.as_str()).collect())
+                    .unwrap_or_default();
+                let scene = crate::build_packet::assembly_preview_scene(chunk, view, &selected_ids);
                 self.plan_drawing(
                     col,
                     scene,
@@ -772,7 +778,7 @@ impl DesignerApp {
             }
         });
         ui.small(
-            "Green = selected pieces. Outlines show the other parts. Dimensions = finished assembly.",
+            "Match the full labels on your pieces. Highlighted wood shows the selected parts, including hidden members. Dimensions = finished assembly.",
         );
     }
     fn plan_joints(
@@ -813,13 +819,13 @@ impl DesignerApp {
             };
             ui.label(format!(
                 "Cut {} wide × {} deep · near edge {} from {edge}",
-                format_measurement(width, MeasurementKind::Ordinary),
-                format_measurement(m.depth, MeasurementKind::Ordinary),
-                format_measurement(offset, MeasurementKind::Ordinary)
+                shop_measurement(width, self.units),
+                shop_measurement(m.depth, self.units),
+                shop_measurement(offset, self.units)
             ));
             ui.small(format!(
                 "{} stock · section through the cut",
-                self.dimension(part.thickness)
+                shop_measurement(part.thickness, self.units)
             ));
             ui.add_space(10.);
         }
@@ -858,15 +864,15 @@ impl DesignerApp {
                         ui.set_width(width * 0.30);
                         ui.strong(format!(
                             "{} × {}",
-                            format_measurement(p.width, MeasurementKind::Ordinary),
-                            format_measurement(p.length, MeasurementKind::Ordinary)
+                            shop_measurement(p.width, self.units),
+                            shop_measurement(p.length, self.units)
                         ));
                         ui.small(crate::workshop::grain_label(p.grain, p.allow_rotation));
                         if p.width != p.finished_width || p.length != p.finished_length {
                             ui.small(format!(
                                 "Finished {} × {}",
-                                format_measurement(p.finished_width, MeasurementKind::Ordinary),
-                                format_measurement(p.finished_length, MeasurementKind::Ordinary)
+                                shop_measurement(p.finished_width, self.units),
+                                shop_measurement(p.finished_length, self.units)
                             ));
                         }
                     });
@@ -877,11 +883,14 @@ impl DesignerApp {
                             .map_or(p.material_id.as_str(), |m| m.name.as_str());
                         ui.add(egui::Label::new(material).truncate())
                             .on_hover_text(material);
-                        ui.small(format!("{} stock", self.dimension(p.thickness)));
+                        ui.small(format!(
+                            "{} stock",
+                            shop_measurement(p.thickness, self.units)
+                        ));
                         if p.finished_thickness.is_some() {
                             ui.small(format!(
                                 "Plane to {} finished",
-                                self.dimension(p.assembled_thickness())
+                                shop_measurement(p.assembled_thickness(), self.units)
                             ));
                         }
                     });
@@ -927,7 +936,7 @@ impl DesignerApp {
             }
         });
     }
-    fn plan_drawing(
+    pub(super) fn plan_drawing(
         &mut self,
         ui: &mut egui::Ui,
         mut scene: Scene,
@@ -943,7 +952,7 @@ impl DesignerApp {
             {
                 *text = value.labels.first().cloned().unwrap_or_default();
                 for (index, v) in value.values.iter().enumerate() {
-                    text.push_str(&format_measurement(*v, MeasurementKind::Ordinary));
+                    text.push_str(&crate::build_packet::format_cut_measurement(*v, self.units));
                     if let Some(label) = value.labels.get(index + 1) {
                         text.push_str(label);
                     }
@@ -975,7 +984,8 @@ impl DesignerApp {
                 } => {
                     let r =
                         Rect::from_min_size(point(*x, *y), Vec2::new(*w as f32, *h as f32) * scale);
-                    let ghost = key.starts_with("plans.assembly.") && fill != "#9abb91";
+                    let ghost = key.starts_with("plans.assembly.")
+                        && !matches!(fill.as_str(), "#9abb91" | "#dce6d4");
                     if !ghost {
                         painter.rect_filled(r, 0., color(fill));
                     }
@@ -990,7 +1000,7 @@ impl DesignerApp {
                             stroke_width,
                             if ghost {
                                 BORDER
-                            } else if fill == "#9abb91" {
+                            } else if matches!(fill.as_str(), "#9abb91" | "#dce6d4") {
                                 GREEN
                             } else {
                                 INK
@@ -1057,9 +1067,9 @@ impl DesignerApp {
             }
             if let Some(original) = record.and_then(|r| r.original.as_ref()) {
                 if !current {
-                    ui.small(format!("Original: {} × {} × {} · {cut} cut, {assembled} assembled of {basis_quantity}",format_measurement(original.width,MeasurementKind::Ordinary),format_measurement(original.length,MeasurementKind::Ordinary),format_measurement(original.thickness,MeasurementKind::Ordinary)));
+                    ui.small(format!("Original: {} × {} × {} · {cut} cut, {assembled} assembled of {basis_quantity}",shop_measurement(original.width,self.units),shop_measurement(original.length,self.units),shop_measurement(original.thickness,self.units)));
                 } else {
-                    ui.small(format!("Original part: {} x {} x {}; current planned: {} x {} x {}. Prior counts: {} cut, {} assembled of {}.", format_measurement(original.width, MeasurementKind::Ordinary), format_measurement(original.length, MeasurementKind::Ordinary), format_measurement(original.thickness, MeasurementKind::Ordinary), format_measurement(part.width, MeasurementKind::Ordinary), format_measurement(part.length, MeasurementKind::Ordinary), format_measurement(part.thickness, MeasurementKind::Ordinary), cut, assembled, basis_quantity));
+                    ui.small(format!("Original part: {} x {} x {}; current planned: {} x {} x {}. Prior counts: {} cut, {} assembled of {}.", shop_measurement(original.width,self.units), shop_measurement(original.length,self.units), shop_measurement(original.thickness,self.units), shop_measurement(part.width,self.units), shop_measurement(part.length,self.units), shop_measurement(part.thickness,self.units), cut, assembled, basis_quantity));
                 }
             }
             let correction = egui::CollapsingHeader::new("Correct recorded quantities")

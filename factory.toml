@@ -1,0 +1,141 @@
+# Software factory contract for this repository.
+# The runner (tools/factory/factory.py) knows nothing about Rust or this app:
+# everything project-specific lives here.
+
+[queue]
+type = "github"              # GitHub Issues on this repo's origin (buddylindsey/sawdraft)
+label = "agent-ready"        # add this label to hand an issue to the factory
+# Labels the runner moves the issue through:
+running_label = "factory-running"
+review_label = "factory-review"
+needs_human_label = "needs-human"
+# "Depends on #N" (or "Dependencies:" / "Blocked by:") lines in the issue body are
+# dependencies: the issue waits until those are closed. Comments on the issue are
+# passed to every agent, so answer open questions there.
+# TICKETS.md (TICKET-001..075) is the historical record; to use it again:
+#   type = "markdown"  file = "TICKETS.md"  ready = "ready"  done = "done"
+
+[run]
+max_attempts = 3
+base = "master"
+worktree_root = "../{repo}-factory"
+branch = "factory/{id}"
+agent_timeout_min = 60
+gate_timeout_min = 40
+setup = ""                   # e.g. "npm ci"; cargo fetches on first build
+
+# Which agent profile plays each role. Override per run:
+#   python3 tools/factory/factory.py run TICKET-076 --test-writer claude --implementer codex --reviewer claude-review
+# Flow: test writer -> implementer -> gates -> reviewer -> CI check -> PR.
+[roles]
+test_writer = "claude"       # decides the approach, writes failing tests (use a strong model)
+implementer = "claude"       # makes the locked tests pass (a cheaper model is fine)
+reviewer = "claude-review"   # validates everything (strong; ideally a different provider)
+
+# Tests the test writer may create. They must fail before implementation
+# (the runner checks), then they are locked: the implementer cannot change them.
+# Keep these to test-only files; Rust unit tests inside src/ can't be locked.
+[tests]
+paths = ["tests/**"]
+max_attempts = 2
+
+# Agent profiles. Any CLI agent works if it can take a prompt and edit files.
+#   prompt = "arg"   -> prompt appended as the last argument
+#   prompt = "stdin" -> prompt piped on standard input
+#   prompt = "file"  -> put {prompt_file} in cmd where the agent expects a file path
+# Agents report back by writing .factory-out/result.json or review.json, so no
+# output parsing is needed. Check flags against your installed versions
+# (claude --help, codex exec --help); CLIs change.
+
+[agents.claude]
+name = "Claude Code"
+cmd = '''claude -p --permission-mode acceptEdits --allowedTools "Read,Edit,Write,Glob,Grep,Bash(cargo:*),Bash(make:*),Bash(git status:*),Bash(git diff:*),Bash(rg:*)"'''
+prompt = "stdin"
+
+[agents.claude-review]
+name = "Claude Code"
+cmd = '''claude -p --permission-mode acceptEdits --allowedTools "Read,Glob,Grep,Write"'''
+prompt = "stdin"
+
+[agents.codex]
+name = "Codex"
+cmd = "codex exec --full-auto"
+prompt = "arg"
+
+[agents.codex-review]
+name = "Codex"
+cmd = "codex exec --sandbox workspace-write"
+prompt = "arg"
+
+# Example of a future agent: anything with a non-interactive mode.
+# [agents.other]
+# name = "Other Agent"
+# cmd = "other-agent run --yes --prompt-file {prompt_file}"
+# prompt = "file"
+
+# Fast checks after every attempt, in order; the first failure goes back to the
+# implementer. "summary" pulls one line of evidence for the PR body; named
+# groups are summed across all matches.
+[[gate]]
+name = "format"
+cmd = "make check-format"
+
+[[gate]]
+name = "lint"
+cmd = "make lint"
+
+[[gate]]
+name = "tests"
+cmd = "make test"
+summary = 'test result: \w+\. (?P<passed>\d+) passed; (?P<failed>\d+) failed'
+
+# Runs once after the review passes: the same checks as CI.
+[final]
+name = "CI verify"
+cmd = "make verify && python3 -m unittest discover -s tools/tests"
+summary = 'test result: \w+\. (?P<passed>\d+) passed; (?P<failed>\d+) failed'
+
+[protect]
+# The trust boundary: an agent diff touching these is rejected. Change them yourself.
+paths = [
+  "factory.toml",
+  "tools/factory/**",
+  ".github/**",
+  ".codex/**",
+  "Makefile",
+  "AGENTS.md",
+]
+# Frozen: existing files may not be edited or deleted, but new ones may be added.
+frozen = ["schema/*-v*.schema.json"]   # published schema versions; a migration adds a new one
+
+[risk]
+# Sets the PR's risk tier. Any high match -> high; every file low -> low; else medium.
+high = ["schema/**", "src/persistence.rs", "src/model.rs", "Cargo.toml", "Cargo.lock", "packaging/**"]
+low = ["docs/**", "*.md"]
+
+[pr]
+mode = "auto"                # "auto": push and gh pr create when possible, else a local branch + PR.md
+remote = "origin"
+
+[prompt]
+# Repo-specific instructions added to the implementer prompt.
+extra = """
+## This repository
+
+- Your ticket is a GitHub issue; the runner links the PR to it and tracks its status. Do not edit TICKETS.md: it is the historical record of TICKET-001 to TICKET-075 and the requirements behind them. Read the tickets there when the issue references them.
+- List only the checks you actually ran in result.json; the runner records its own evidence.
+- For UI controls, layout or elevation changes, follow docs/VISUAL_STYLE.md. Native screenshots need a display; if you could not take them, say so in notes rather than implying they were checked.
+- Prefer the Session/application operations the GUI uses as the test seam, as AGENTS.md describes.
+"""
+tests_extra = """
+## This repository
+
+- Acceptance tests go in tests/*.rs as integration tests, using the helpers in tests/support/ and the Session/application operations the GUI uses, as AGENTS.md describes.
+- A focused test command looks like: cargo test --locked --all-features --test <file_stem> <test_name>
+- Verify expected dimensions and quantities against independently worked numbers, not values copied from the current output.
+"""
+review_extra = """
+## This repository
+
+Check behavior through the Session/application seam AGENTS.md describes. Measurements, parts, cuts, purchases and costs must stay derived from one project model; flag any change that computes them a second way.
+"""

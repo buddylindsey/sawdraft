@@ -1,4 +1,6 @@
 //! Developer-operated native visual audit. See docs/SIMPLE_DESIGN_QA.md for invocation.
+#[path = "../tests/support/cut_accounting.rs"]
+mod cut_accounting;
 #[path = "../tests/support/island_variations.rs"]
 mod island_variations;
 #[path = "../tests/support/performance_house.rs"]
@@ -25,6 +27,10 @@ enum Step {
     RecordRecovery,
     SaveScratch,
     ReopenScratch,
+    EnableRecents,
+    ExportScratch,
+    QueueReportExport,
+    WaitReports,
     OpenSibling(&'static str),
     Click(String),
     Edit(String, String),
@@ -46,6 +52,11 @@ struct Audit {
     modifiers: Modifiers,
     exploratory: bool,
     command_id: u64,
+    report_audit: bool,
+    report_started: Option<std::time::Instant>,
+    report_busy_frames: u64,
+    report_stage: &'static str,
+    report_export_expected: Option<(sawdraft::application::ReportKey, String, String)>,
 }
 fn click(key: &str) -> Step {
     Step::Click(key.into())
@@ -103,7 +114,12 @@ fn crown_fixture() -> sawdraft::model::Project {
 }
 fn app(name: &str) -> DesignerApp {
     let mut project_path = None;
-    let mut project = if name == "responsive" {
+    let mut project = if name == "diy-house" {
+        persistence::load_project(std::path::Path::new(
+            "output/pdf/density-house-source/house.cabinet.json",
+        ))
+        .unwrap()
+    } else if name == "responsive" {
         let mut p = performance_house::house();
         p.name = "Large design responsiveness".into();
         p
@@ -840,6 +856,142 @@ impl Audit {
     }
     fn check(&self, label: &str) {
         let p = self.app.session.project();
+        if label.starts_with("fabrication-") && label != "fabrication-before" {
+            let before =
+                persistence::load_project(&self.output.join("fabrication-before.cabinet.json"))
+                    .unwrap();
+            assert_eq!(
+                *p, before,
+                "Changing fabrication display units must not resize or edit the project"
+            );
+        }
+        if label.starts_with("typed-upper-") {
+            let cabinets = &p.rooms[0].runs[0].cabinets;
+            let split = label != "typed-upper-resized";
+            assert_eq!(cabinets.len(), if split { 2 } else { 1 });
+            assert_eq!(
+                cabinets[0].height,
+                sawdraft::measure::Length::whole(if split { 27 } else { 54 })
+            );
+            if split {
+                assert_eq!(
+                    cabinets[1].mount_height,
+                    sawdraft::measure::Length::whole(81)
+                );
+                assert_eq!(cabinets[0].stack_group, cabinets[1].stack_group);
+            }
+        }
+        if label == "typed-fitting-return" {
+            assert_eq!(
+                p.rooms[0].runs[0].fitting_allowance,
+                sawdraft::measure::Length::whole(1)
+            );
+            assert!(self.app.widget_rects.contains_key("run.allowance"));
+        }
+        if label.starts_with("files-") {
+            use sawdraft::measure::Length;
+            match label {
+                "files-edited" | "files-saved" | "files-plans" | "files-shopping" => {
+                    assert_eq!(p.rooms[0].runs[0].length, Length::whole(108));
+                    assert_eq!(self.app.session.dirty, label == "files-edited");
+                }
+                "files-kept-editing" => {
+                    assert_eq!(p.rooms[0].runs[0].length, Length::whole(114));
+                    assert!(self.app.session.dirty);
+                }
+                "files-new" => assert!(p.rooms.iter().all(|r| r.runs.is_empty())),
+                "files-first-project-saved" | "files-first-project-reopened" => {
+                    assert_eq!(p.rooms[0].runs[0].cabinets.len(), 1);
+                    assert_eq!(p.rooms[0].runs[0].cabinets[0].width, Length::whole(30));
+                    assert_eq!(
+                        *p,
+                        persistence::load_project(self.app.session.path.as_ref().unwrap()).unwrap()
+                    );
+                    assert!(!self.app.session.dirty);
+                }
+                "files-restored" | "files-recovery-saved" => {
+                    assert_eq!(p.name, "Recovered workshop cabinets");
+                    assert_eq!(p.cabinet("file-base").unwrap().2.width, Length::whole(30));
+                    assert_eq!(self.app.session.dirty, label == "files-restored");
+                    let path = self.app.session.path.as_ref().unwrap();
+                    if label == "files-restored" {
+                        assert_eq!(
+                            persistence::load_project(path).unwrap().name,
+                            "Workshop cabinets"
+                        );
+                    } else {
+                        assert_eq!(*p, persistence::load_project(path).unwrap());
+                        assert!(!persistence::recovery_path(path).exists());
+                    }
+                }
+                "files-recovery-error-dismissed" => {
+                    assert_eq!(p.name, "Workshop cabinets");
+                    assert!(!self.app.session.dirty);
+                    assert!(
+                        persistence::recovery_path(self.app.session.path.as_ref().unwrap())
+                            .exists()
+                    );
+                }
+                _ => {}
+            }
+        }
+        if label == "alpha-cuts" {
+            assert!(
+                self.app
+                    .widget_rects
+                    .keys()
+                    .any(|key| key.starts_with("blank.labels.")),
+                "Cut batches must be rendered"
+            );
+        }
+        if label.starts_with("alpha-") && label != "alpha-empty" {
+            use sawdraft::{measure::Length, model::Severity};
+            let run = &p.rooms[0].runs[0];
+            assert_eq!(run.length, Length::whole(96));
+            let count = if matches!(
+                label,
+                "alpha-first" | "alpha-edited" | "alpha-undo" | "alpha-redo"
+            ) {
+                1
+            } else {
+                2
+            };
+            assert_eq!(run.cabinets.len(), count);
+            let first_width = if matches!(label, "alpha-first" | "alpha-undo") {
+                30
+            } else {
+                24
+            };
+            assert_eq!(run.cabinets[0].width, Length::whole(first_width));
+            assert!(
+                !self
+                    .app
+                    .session
+                    .design()
+                    .issues
+                    .iter()
+                    .any(|i| i.severity == Severity::Error),
+                "Unexpected blocking design error: {:?}",
+                self.app.session.design().issues
+            );
+            if count == 2 {
+                assert_eq!(run.cabinets[1].width, Length::whole(36));
+            }
+            if matches!(
+                label,
+                "alpha-reopened"
+                    | "alpha-shopping"
+                    | "alpha-plans"
+                    | "alpha-cuts"
+                    | "alpha-exported"
+            ) {
+                let saved =
+                    persistence::load_project(&self.output.join("My first project.cabinet.json"))
+                        .unwrap();
+                assert_eq!(*p, saved, "Browsing/output changed the saved design");
+                assert!(!self.app.session.dirty);
+            }
+        }
         if label.starts_with("settings-") {
             assert!(
                 egui::Rect::from_min_size(Pos2::ZERO, self.screen)
@@ -1505,11 +1657,35 @@ impl eframe::App for Audit {
         );
         let started = std::time::Instant::now();
         self.app.show(ctx);
-        if self.app.session.project().name == "Large design responsiveness" {
+        if self.app.session.project().name == "Large design responsiveness"
+            || self.output.to_string_lossy().contains("diy-house")
+        {
             println!(
                 "FRAME_MS {:.3} preparations={}",
                 started.elapsed().as_secs_f64() * 1000.,
                 self.app.insertion_preparation_count()
+            );
+        }
+        if self.report_audit {
+            let busy = self.app.report_work_pending();
+            if busy {
+                self.report_started.get_or_insert(started);
+                self.report_busy_frames += 1;
+            } else if let Some(begin) = self.report_started.take() {
+                println!(
+                    "REPORT_JOB_MS stage={} elapsed={:.3} frames={} status={}",
+                    self.report_stage,
+                    begin.elapsed().as_secs_f64() * 1000.,
+                    self.report_busy_frames,
+                    self.app.report_status()
+                );
+                self.report_busy_frames = 0;
+            }
+            println!(
+                "REPORT_FRAME_MS stage={} busy={} elapsed={:.3}",
+                self.report_stage,
+                busy,
+                started.elapsed().as_secs_f64() * 1000.
             );
         }
         for key in &self.app.activated_controls {
@@ -1573,6 +1749,11 @@ impl eframe::App for Audit {
                     self.advance();
                 }
             }
+            Step::EnableRecents => {
+                self.app
+                    .enable_recent_projects(self.output.join("recent-projects.json"));
+                self.advance();
+            }
             Step::SaveScratch => {
                 self.app
                     .session
@@ -1596,6 +1777,93 @@ impl eframe::App for Audit {
             Step::ReopenScratch => {
                 let path = self.output.join("My first project.cabinet.json");
                 self.app = DesignerApp::new(persistence::load_project(&path).unwrap(), Some(path));
+                self.advance();
+            }
+            Step::WaitReports => {
+                if !self.app.report_work_pending() {
+                    if self.report_stage == "export" {
+                        let (expected_key, project_name, scope_name) =
+                            self.report_export_expected.as_ref().unwrap();
+                        let (key, message, succeeded) = self.app.report_export_feedback().expect(
+                            "export must deliver terminal feedback before audit completion",
+                        );
+                        assert!(succeeded, "native export failed: {message}");
+                        assert_eq!(
+                            key, expected_key,
+                            "export feedback must name the captured source and scope"
+                        );
+                        assert!(
+                            message.contains(project_name) && message.contains(scope_name),
+                            "captured context missing from terminal feedback: {message}"
+                        );
+                        if let Some(rect) = self.app.widget_rects.get("report.export_feedback") {
+                            assert!(
+                                egui::Rect::from_min_size(Pos2::ZERO, self.screen)
+                                    .contains_rect(*rect),
+                                "terminal export feedback must fit in the native window"
+                            );
+                            println!("REPORT_EXPORT_DELIVERED_VISIBLE {message}");
+                        } else {
+                            self.phase += 1;
+                            assert!(
+                                self.phase < 3,
+                                "terminal export feedback was delivered but never rendered"
+                            );
+                            return;
+                        }
+                    }
+                    self.advance();
+                }
+            }
+            Step::QueueReportExport => {
+                self.report_stage = "export";
+                let started = std::time::Instant::now();
+                let (key, scope_name) = self
+                    .app
+                    .request_export_to(&self.output.join("background-packet"))
+                    .unwrap();
+                self.report_export_expected =
+                    Some((key, self.app.session.project().name.clone(), scope_name));
+                self.report_started = Some(started);
+                self.advance();
+            }
+            Step::ExportScratch => {
+                let p = self.app.session.project();
+                let d = self.app.session.design();
+                let cuts = sawdraft::cutting::optimize(p, d);
+                cut_accounting::reconcile(p, d, &cuts).unwrap();
+                let source = self
+                    .app
+                    .session
+                    .report_source()
+                    .with_scope(
+                        "project",
+                        &p.id,
+                        &p.name,
+                        sawdraft::application::PurchaseBasis::IndependentScope,
+                    )
+                    .unwrap();
+                let files = sawdraft::export::export_project_scope(
+                    &source,
+                    &self.output.join("packet"),
+                    false,
+                )
+                .unwrap();
+                assert!(
+                    files
+                        .iter()
+                        .any(|f| f.extension().is_some_and(|s| s == "pdf"))
+                );
+                assert!(
+                    files
+                        .iter()
+                        .all(|f| std::fs::metadata(f).unwrap().len() > 0)
+                );
+                println!(
+                    "EXPORT\t{} files; {} source part rows",
+                    files.len(),
+                    d.parts.len()
+                );
                 self.advance();
             }
             Step::RecordRecovery => {
@@ -1873,6 +2141,7 @@ impl eframe::App for Audit {
                         || key.starts_with("catalog.")
                         || key.starts_with("stock.")
                         || key.starts_with("price.")
+                        || key=="shopping.advanced"
                         || key.starts_with("shopping.details.")
                         || key.starts_with("shopping.price.")
                         || key.starts_with("plans.part-select.")
@@ -2167,6 +2436,72 @@ fn main() -> eframe::Result {
         ]
         .into();
     }
+    if args.get(4).is_some_and(|s| s == "diy-recents") {
+        steps = vec![
+            Step::Load("plans"),
+            Step::SaveScratch,
+            Step::EnableRecents,
+            click("file.menu"),
+            shot("recent-saved"),
+            click("new"),
+            shot("new-project"),
+            click("file.menu"),
+            shot("recent-from-new"),
+            click("file.recent.0"),
+            shot("recent-reopened"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "diy-house") {
+        steps = vec![
+            Step::Load("diy-house"),
+            click("destination.Plans"),
+            click("workshop.tab.cutting"),
+            shot("house-batches"),
+            Step::Scroll(-400.),
+            shot("house-scroll"),
+            click("cutting.page.next"),
+            shot("house-next-batches"),
+            click("cutting.tab.maps"),
+            shot("house-sheet"),
+            click("cutting.map.next"),
+            shot("house-next-sheet"),
+            click("workshop.tab.assembly"),
+            shot("house-plans"),
+            Step::Scroll(-400.),
+            shot("house-plans-scroll"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "diy-cleanup") {
+        steps = vec![
+            Step::Load("plans"),
+            shot("navigation"),
+            click("file.menu"),
+            shot("project-menu"),
+            click("settings.project"),
+            shot("project-settings"),
+            click("setup.tab.0"),
+            shot("materials-settings"),
+            click("setup.close"),
+            click("space.add_options"),
+            shot("add-wall-island"),
+            Step::RawInput(vec![Event::Key {
+                key: Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }]),
+            click("destination.Shopping"),
+            shot("shopping"),
+            click("shopping.advanced"),
+            shot("existing-supplies"),
+            click("shopping.back"),
+            shot("shopping-return"),
+        ]
+        .into();
+    }
     if args.get(4).is_some_and(|s| s == "cutting") {
         steps = vec![
             Step::Load("plans"),
@@ -2279,7 +2614,9 @@ fn main() -> eframe::Result {
             click("cabinet.construction"),
             shot("cleanup-construction"),
             click("cabinet.construction"),
-            click("setup.materials"),
+            click("file.menu"),
+            click("settings.project"),
+            click("setup.tab.0"),
             shot("cleanup-materials"),
             click("setup.tab.2"),
             shot("cleanup-material-assignments"),
@@ -2362,7 +2699,7 @@ fn main() -> eframe::Result {
             Step::Load("compact"),
             click("file.menu"),
             shot("deep-project-menu"),
-            click("project.details"),
+            click("settings.project"),
             shot("deep-project-details"),
             Step::Load("sink-review"),
             click("drawing.sink-base"),
@@ -2418,6 +2755,47 @@ fn main() -> eframe::Result {
             click("front.rail-front-0.rail_width.auto"),
             Step::Edit("front.rail-front-0.height".into(), "8".into()),
             shot("drawer-rails-taller"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "early-release") {
+        steps = vec![
+            Step::Load("novice"),
+            shot("alpha-empty"),
+            click("space.add_wall_direct"),
+            Step::Edit("design.run_length".into(), "96".into()),
+            click("design.add"),
+            click("insert.choice.ThreeDrawers"),
+            Step::Edit("insert.width".into(), "30".into()),
+            click("insert.add"),
+            shot("alpha-first"),
+            Step::Edit("cabinet.width".into(), "24".into()),
+            shot("alpha-edited"),
+            click("undo"),
+            shot("alpha-undo"),
+            click("redo"),
+            shot("alpha-redo"),
+            click("design.add"),
+            click("insert.choice.DrawerDoors"),
+            Step::Edit("insert.width".into(), "36".into()),
+            click("insert.add"),
+            shot("alpha-design"),
+            Step::SaveScratch,
+            Step::ReopenScratch,
+            shot("alpha-reopened"),
+            click("destination.Shopping"),
+            shot("alpha-shopping"),
+            Step::Scroll(-420.),
+            shot("alpha-shopping-scrolled"),
+            click("destination.Plans"),
+            click("workshop.tab.assembly"),
+            shot("alpha-plans"),
+            click("plans.section.1"),
+            shot("alpha-box-guide"),
+            click("workshop.tab.cutting"),
+            shot("alpha-cuts"),
+            Step::ExportScratch,
+            shot("alpha-exported"),
         ]
         .into();
     }
@@ -2657,7 +3035,9 @@ fn main() -> eframe::Result {
             click("bookcase.split"),
             shot("controls-bookcase-split"),
             Step::Load("compact"),
-            click("setup.materials"),
+            click("file.menu"),
+            click("settings.project"),
+            click("setup.tab.0"),
             click("setup.tab.1"),
             click("project.hardware"),
             shot("controls-product-catalog"),
@@ -2712,7 +3092,9 @@ fn main() -> eframe::Result {
     if args.get(4).is_some_and(|s| s == "settings-simple") {
         steps = vec![
             Step::Load("build-standard"),
-            click("setup.materials"),
+            click("file.menu"),
+            click("settings.project"),
+            click("setup.tab.0"),
             shot("settings-material-choices"),
             click("project.materials"),
             shot("settings-material-details"),
@@ -2742,7 +3124,9 @@ fn main() -> eframe::Result {
             Step::Load("catalog"),
             click("drawing.base"),
             shot("catalog-long-names"),
-            click("setup.materials"),
+            click("file.menu"),
+            click("settings.project"),
+            click("setup.tab.0"),
             click("setup.tab.1"),
             click("project.hardware"),
             shot("catalog-compact"),
@@ -2752,19 +3136,25 @@ fn main() -> eframe::Result {
             click("catalog.hardware.catalog-spare.remove"),
             shot("catalog-removal-review"),
             click("preview.cancel"),
-            click("setup.materials"),
+            click("file.menu"),
+            click("settings.project"),
+            click("setup.tab.1"),
             click("catalog.hardware.catalog-spare.remove"),
             click("preview.apply"),
             shot("catalog-removed"),
             click("undo"),
             shot("catalog-restored"),
-            click("setup.materials"),
+            click("file.menu"),
+            click("settings.project"),
+            click("setup.tab.1"),
             Step::Edit("catalog.hardware.search".into(), "563h".into()),
             click("catalog.hardware.blum-563h5330b-v15.open"),
             click("catalog.hardware.blum-563h5330b-v15.remove"),
             shot("catalog-protected"),
             click("setup.close"),
-            click("setup.materials"),
+            click("file.menu"),
+            click("settings.project"),
+            click("setup.tab.0"),
             click("setup.tab.3"),
             click("project.stocks"),
             Step::Edit("catalog.stock.search".into(), "sample".into()),
@@ -2774,7 +3164,9 @@ fn main() -> eframe::Result {
             shot("catalog-stock-review"),
             click("preview.apply"),
             click("undo"),
-            click("setup.materials"),
+            click("file.menu"),
+            click("settings.project"),
+            click("setup.tab.3"),
             click("stock.add"),
             shot("catalog-new-stock"),
         ]
@@ -3375,9 +3767,93 @@ fn main() -> eframe::Result {
         ]
         .into();
     }
+    if args.get(4).is_some_and(|s| s == "typed-actions") {
+        steps = vec![
+            Step::Load("repeat-shelves"),
+            click("space.menu"),
+            click("space.run_details"),
+            click("wall.heights"),
+            click("run.upper_auto"),
+            click("run.upper_auto"),
+            shot("typed-upper-resized"),
+            click("wall.upper_construction"),
+            click("run.upper_stack"),
+            shot("typed-upper-split"),
+            click("run.upper_stack"),
+            shot("typed-upper-repeated"),
+            click("undo"),
+            click("redo"),
+            shot("typed-upper-redone"),
+            Step::Load("cleanup"),
+            Step::Edit("design.run_length".into(), "120".into()),
+            click("design.add"),
+            click("insert.fitting"),
+            click("insert.edit_fitting"),
+            Step::Edit("run.allowance".into(), "1".into()),
+            shot("typed-fitting-return"),
+        ]
+        .into();
+    }
+    if args.get(4).is_some_and(|s| s == "fabrication-units") {
+        steps = vec![
+            Step::Load("plans"),
+            click("destination.Plans"),
+            click("workshop.tab.assembly"),
+            shot("fabrication-before"),
+            click("plans.section.3"),
+            shot("fabrication-drawers-inches"),
+            click("workshop.tab.cutting"),
+            Step::WaitReports,
+            shot("fabrication-cuts-inches"),
+            click("file.menu"),
+            click("settings.project"),
+            click("units.Millimeters"),
+            click("setup.close"),
+            shot("fabrication-cuts-mm"),
+            click("cutting.tab.maps"),
+            shot("fabrication-map-mm"),
+            click("workshop.tab.assembly"),
+            click("plans.section.3"),
+            shot("fabrication-drawers-mm"),
+            Step::Scroll(-450.),
+            shot("fabrication-drawer-parts-mm"),
+            click("plans.section.1"),
+            shot("fabrication-case-mm"),
+        ]
+        .into();
+    }
     let exploratory = args.get(4).is_some_and(|s| s == "explore");
     let house_file = args.get(4).is_some_and(|s| s == "house-file");
-    let initial_app = if house_file {
+    let report_audit = args.get(4).is_some_and(|s| s == "report-jobs");
+    let initial_app = if report_audit {
+        let project = if let Some(path) = args.get(5) {
+            persistence::load_project(&PathBuf::from(path)).unwrap()
+        } else {
+            performance_house::house()
+        };
+        let mut app = DesignerApp::new(project, None);
+        app.set_view_for_capture("costs");
+        steps = vec![
+            shot("reports-cold-busy"),
+            click("destination.Design"),
+            shot("reports-cold-navigation"),
+            click("destination.Shopping"),
+            Step::WaitReports,
+            shot("reports-shopping-warm"),
+            click("destination.Plans"),
+            click("workshop.tab.cutting"),
+            Step::WaitReports,
+            shot("reports-cut-list-warm"),
+            Step::QueueReportExport,
+            click("destination.Design"),
+            shot("reports-export-navigation"),
+            click("destination.Shopping"),
+            Step::WaitReports,
+            shot("reports-export-complete"),
+        ]
+        .into();
+        app
+    } else if house_file {
         // Work on an in-memory copy. Never save over or recover the supplied source.
         let project = persistence::load_project(&PathBuf::from(
             args.get(5).expect("house-file needs a project path"),
@@ -3475,6 +3951,11 @@ fn main() -> eframe::Result {
                 modifiers: Modifiers::NONE,
                 exploratory,
                 command_id: 0,
+                report_audit,
+                report_started: None,
+                report_busy_frames: 0,
+                report_stage: "cold-calculation",
+                report_export_expected: None,
                 screen: egui::vec2(width, height),
             }))
         }),

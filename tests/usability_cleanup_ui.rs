@@ -17,7 +17,25 @@ fn app() -> DesignerApp {
     a.session.path = None;
     a
 }
+// Content assertions wait for the real asynchronous reports. Blocked-worker
+// responsiveness is exercised separately by ui::report_job_tests.
 fn frame(ctx: &egui::Context, a: &mut DesignerApp, size: Vec2, events: Vec<Event>) -> String {
+    let mut text = raw_frame(ctx, a, size, events);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while a.report_work_pending() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "report did not settle"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        text = raw_frame(ctx, a, size, vec![]);
+    }
+    if text.contains("Preparing this report") {
+        text = raw_frame(ctx, a, size, vec![]);
+    }
+    text
+}
+fn raw_frame(ctx: &egui::Context, a: &mut DesignerApp, size: Vec2, events: Vec<Event>) -> String {
     let modifiers = events
         .iter()
         .rev()
@@ -346,7 +364,9 @@ fn material_setup_is_explicit_preserves_geometry_and_blocks_background_delete() 
         let mut a = app();
         let id = add_drawers(&ctx, &mut a, size);
         let before = a.session.project().clone();
-        click(&ctx, &mut a, size, "setup.materials");
+        click(&ctx, &mut a, size, "file.menu");
+        click(&ctx, &mut a, size, "settings.project");
+        click(&ctx, &mut a, size, "setup.tab.0");
         let text = settle(&ctx, &mut a, size);
         assert!(text.contains("visual preview") && text.contains("Choose wood for each part"));
         assert!(
@@ -435,7 +455,9 @@ fn material_choices_edit_the_selected_build_method_and_reach_calculated_parts() 
         let mut a = with_project(p);
         let id = add_drawers(&ctx, &mut a, size);
         let before = a.session.project().clone();
-        click(&ctx, &mut a, size, "setup.materials");
+        click(&ctx, &mut a, size, "file.menu");
+        click(&ctx, &mut a, size, "settings.project");
+        click(&ctx, &mut a, size, "setup.tab.0");
         click(&ctx, &mut a, size, "settings.profile");
         click(&ctx, &mut a, size, "settings.profile.garage-method");
         click(&ctx, &mut a, size, "setup.profile.garage-method.case");
@@ -500,7 +522,9 @@ fn flat_settings_navigation_and_single_item_editors_do_not_change_saved_choices(
         let hardware = before.hardware[0].id.clone();
         let stock = before.stocks[0].id.clone();
         settle(&ctx, &mut a, size);
-        click(&ctx, &mut a, size, "setup.materials");
+        click(&ctx, &mut a, size, "file.menu");
+        click(&ctx, &mut a, size, "settings.project");
+        click(&ctx, &mut a, size, "setup.tab.0");
         for key in [
             "project.materials",
             "settings.material.choices",
@@ -751,9 +775,9 @@ fn project_rename_is_available_from_shopping_and_a_single_method_is_not_a_fake_c
         assert!(a.widget_rects.contains_key("profile.override"));
         click(&ctx, &mut a, size, "destination.Shopping");
         click(&ctx, &mut a, size, "file.menu");
-        click(&ctx, &mut a, size, "project.details");
+        click(&ctx, &mut a, size, "settings.project");
         edit(&ctx, &mut a, size, "project.name", "Laundry cabinets");
-        click(&ctx, &mut a, size, "project.info.close");
+        click(&ctx, &mut a, size, "setup.close");
         assert_eq!(a.session.project().name, "Laundry cabinets");
         assert_eq!(a.destination, sawdraft::ui::Destination::Shopping);
         assert_eq!(a.session.project().rooms, before.rooms);
@@ -954,6 +978,84 @@ fn sink_installation_records_remain_reachable_without_a_second_size_editor() {
         assert!(!text.contains("Source specification"));
         assert_eq!(*a.session.project(), before);
     }
+}
+
+#[test]
+fn each_sink_confirmation_checkbox_dispatches_its_own_true_request() {
+    let size = Vec2::new(1600., 1000.);
+    let ctx = egui::Context::default();
+    let mut p = app().session.project().clone();
+    let mut cabinet = Cabinet::preset(CabinetKind::Sink, "Kitchen sink");
+    cabinet.id = "sink-base".into();
+    cabinet.width = l("36");
+    let mut basin = defaults::example_sink(l("30"), l("20"));
+    basin.id = "sink".into();
+    basin.mount = SinkMount::Apron;
+    basin.installation_verified = false;
+    basin.apron = Some(ApronSpec {
+        opening_width: l("30"),
+        opening_height: l("9"),
+        remove_front_stretcher: false,
+        verified: false,
+    });
+    basin.support = Some(SinkSupport {
+        material_id: "ply34".into(),
+        width: l("3"),
+        thickness: l("3/4"),
+        elevation: l("24"),
+        verified: false,
+        notes: "Review product support instructions".into(),
+    });
+    cabinet.sinks.push(basin);
+    p.rooms[0].runs[0].cabinets.push(cabinet);
+    let mut a = with_project(p);
+    settle(&ctx, &mut a, size);
+    click(&ctx, &mut a, size, "drawing.sink-base");
+    click(&ctx, &mut a, size, "cabinet.sink_installation");
+
+    for (key, is_verified) in [
+        ("sink.sink.check.Installation", 0),
+        ("sink.sink.check.Apron", 1),
+        ("sink.sink.check.Support", 2),
+    ] {
+        click(&ctx, &mut a, size, key);
+        let approved = &a.session.project().cabinet("sink-base").unwrap().2.sinks[0];
+        match is_verified {
+            0 => {
+                assert!(approved.installation_verified);
+                assert!(!approved.apron.as_ref().unwrap().verified);
+                assert!(!approved.support.as_ref().unwrap().verified);
+            }
+            1 => {
+                assert!(approved.installation_verified);
+                assert!(approved.apron.as_ref().unwrap().verified);
+                assert!(!approved.support.as_ref().unwrap().verified);
+            }
+            _ => {
+                assert!(approved.installation_verified);
+                assert!(approved.apron.as_ref().unwrap().verified);
+                assert!(approved.support.as_ref().unwrap().verified);
+            }
+        }
+    }
+
+    click(&ctx, &mut a, size, "sink.sink.check.Installation");
+    let withdrawn = &a.session.project().cabinet("sink-base").unwrap().2.sinks[0];
+    assert!(!withdrawn.installation_verified);
+    assert!(withdrawn.apron.as_ref().unwrap().verified);
+    assert!(withdrawn.support.as_ref().unwrap().verified);
+
+    click(&ctx, &mut a, size, "sink.sink.check.Apron");
+    let withdrawn = &a.session.project().cabinet("sink-base").unwrap().2.sinks[0];
+    assert!(!withdrawn.installation_verified);
+    assert!(!withdrawn.apron.as_ref().unwrap().verified);
+    assert!(withdrawn.support.as_ref().unwrap().verified);
+
+    click(&ctx, &mut a, size, "sink.sink.check.Support");
+    let withdrawn = &a.session.project().cabinet("sink-base").unwrap().2.sinks[0];
+    assert!(!withdrawn.installation_verified);
+    assert!(!withdrawn.apron.as_ref().unwrap().verified);
+    assert!(!withdrawn.support.as_ref().unwrap().verified);
 }
 #[test]
 fn returning_from_an_island_back_face_shows_the_straight_wall_front() {
@@ -1217,6 +1319,7 @@ fn room_navigation_exposes_multiple_walls_and_an_island_without_changing_source(
         settle(&ctx, &mut a, size);
         click(&ctx, &mut a, size, "space.add_wall_direct");
         click(&ctx, &mut a, size, "space.add_wall_direct");
+        click(&ctx, &mut a, size, "space.add_options");
         click(&ctx, &mut a, size, "space.add_island_direct");
         let room = &a.session.project().rooms[0];
         assert_eq!(room.runs.len(), 4);
@@ -1234,7 +1337,7 @@ fn room_navigation_exposes_multiple_walls_and_an_island_without_changing_source(
         click(&ctx, &mut a, size, &format!("room.{room_id}"));
         click(&ctx, &mut a, size, "setup.room");
         let text = settle(&ctx, &mut a, size);
-        assert!(text.contains("Walls & islands in this room"));
+        assert!(text.contains("Room settings"), "size={size:?}: {text}");
         let island_id = a.session.project().rooms[0].runs[3].id.clone();
         assert!(
             a.widget_rects
@@ -1260,7 +1363,7 @@ fn an_empty_room_can_add_its_first_wall_and_room_switching_keeps_areas_in_their_
     click(&ctx, &mut a, size, "design.room");
     click(&ctx, &mut a, size, "space.add_room");
     edit(&ctx, &mut a, size, "room.name", "Library");
-    assert!(settle(&ctx, &mut a, size).contains("Use + Wall or + Island"));
+    assert!(settle(&ctx, &mut a, size).contains("Use + Wall (or its Island option)"));
     click(&ctx, &mut a, size, "room.add_wall");
     let library_id = a.room_id.clone();
     assert_eq!(a.session.project().rooms[0], first_room);
@@ -1302,9 +1405,8 @@ fn long_area_names_keep_room_navigation_and_creation_actions_on_one_row() {
     for key in [
         "design.run",
         "space.add_wall_direct",
-        "space.add_island_direct",
+        "space.add_options",
         "setup.room",
-        "setup.materials",
     ] {
         assert!(
             (a.widget_rects[key].center().y - y).abs() < 3.,
@@ -1693,6 +1795,14 @@ fn excluded_shelf_leads_to_its_own_support_product_without_design_changes() {
         click(&ctx, &mut a, size, "destination.Plans");
         click(&ctx, &mut a, size, "workshop.tab.cutting");
         click(&ctx, &mut a, size, "cutting.tab.unreleased");
+        for _ in 0..12 {
+            if a.widget_rects
+                .contains_key(&format!("cutting.excluded.{}", part.id))
+            {
+                break;
+            }
+            click(&ctx, &mut a, size, "cutting.page.next");
+        }
         click(&ctx, &mut a, size, &format!("cutting.excluded.{}", part.id));
         let before = a.session.project().clone();
         let text = settle(&ctx, &mut a, size);
@@ -2091,7 +2201,9 @@ fn hardware_price_picker_preserves_loaded_units_but_only_offers_count_units() {
     let mut a = with_project(p);
     let before = a.session.project().clone();
     settle(&ctx, &mut a, size);
-    click(&ctx, &mut a, size, "setup.materials");
+    click(&ctx, &mut a, size, "file.menu");
+    click(&ctx, &mut a, size, "settings.project");
+    click(&ctx, &mut a, size, "setup.tab.0");
     click(&ctx, &mut a, size, "setup.tab.1");
     click(&ctx, &mut a, size, "project.hardware");
     click(&ctx, &mut a, size, &row);
@@ -2144,7 +2256,9 @@ fn catalog_search_expands_the_correct_product_and_removal_is_explicit_and_undoab
         let mut a = with_project(p);
         let before = a.session.project().clone();
         settle(&ctx, &mut a, size);
-        click(&ctx, &mut a, size, "setup.materials");
+        click(&ctx, &mut a, size, "file.menu");
+        click(&ctx, &mut a, size, "settings.project");
+        click(&ctx, &mut a, size, "setup.tab.1");
         click(&ctx, &mut a, size, "setup.tab.1");
         click(&ctx, &mut a, size, "project.hardware");
         assert!(
@@ -2189,7 +2303,9 @@ fn catalog_search_expands_the_correct_product_and_removal_is_explicit_and_undoab
         assert!(a.session.project().hardware_item("alternate").is_some());
         click(&ctx, &mut a, size, "preview.cancel");
         assert_eq!(a.session.project(), &before);
-        click(&ctx, &mut a, size, "setup.materials");
+        click(&ctx, &mut a, size, "file.menu");
+        click(&ctx, &mut a, size, "settings.project");
+        click(&ctx, &mut a, size, "setup.tab.1");
         click(&ctx, &mut a, size, "catalog.hardware.alternate.remove");
         click(&ctx, &mut a, size, "preview.apply");
         assert!(a.session.project().hardware_item("alternate").is_none());
@@ -2213,7 +2329,9 @@ fn referenced_catalog_product_explains_why_it_cannot_be_removed() {
         .unwrap();
     let before = a.session.project().clone();
     settle(&ctx, &mut a, size);
-    click(&ctx, &mut a, size, "setup.materials");
+    click(&ctx, &mut a, size, "file.menu");
+    click(&ctx, &mut a, size, "settings.project");
+    click(&ctx, &mut a, size, "setup.tab.0");
     click(&ctx, &mut a, size, "setup.tab.1");
     click(&ctx, &mut a, size, "project.hardware");
     click(&ctx, &mut a, size, &format!("catalog.hardware.{id}.open"));
@@ -2238,7 +2356,9 @@ fn new_stock_is_revealed_and_current_measurement_is_accepted_before_removal_revi
         let ctx = egui::Context::default();
         let mut a = app();
         settle(&ctx, &mut a, size);
-        click(&ctx, &mut a, size, "setup.materials");
+        click(&ctx, &mut a, size, "file.menu");
+        click(&ctx, &mut a, size, "settings.project");
+        click(&ctx, &mut a, size, "setup.tab.0");
         click(&ctx, &mut a, size, "setup.tab.3");
         click(&ctx, &mut a, size, "project.stocks");
         edit(&ctx, &mut a, size, "catalog.stock.search", "does not exist");
@@ -2283,9 +2403,8 @@ fn narrow_elevation_gives_long_names_a_separate_line_without_changing_navigation
     for key in [
         "design.run",
         "space.add_wall_direct",
-        "space.add_island_direct",
+        "space.add_options",
         "setup.room",
-        "setup.materials",
     ] {
         assert!((a.widget_rects[key].center().y - y).abs() < 3., "{key}");
     }
@@ -2305,7 +2424,9 @@ fn invalid_catalog_measurement_blocks_removal_until_it_is_corrected() {
     let mut a = with_project(p);
     let before = a.session.project().clone();
     settle(&ctx, &mut a, size);
-    click(&ctx, &mut a, size, "setup.materials");
+    click(&ctx, &mut a, size, "file.menu");
+    click(&ctx, &mut a, size, "settings.project");
+    click(&ctx, &mut a, size, "setup.tab.0");
     click(&ctx, &mut a, size, "setup.tab.3");
     click(&ctx, &mut a, size, "project.stocks");
     click(&ctx, &mut a, size, "catalog.stock.unused-stock.open");
@@ -3696,6 +3817,7 @@ fn walls_start_with_room_measurements_and_offer_independent_width_depth_shortcut
                 .length,
             l("150")
         );
+        click(&ctx, &mut a, size, "space.add_options");
         click(&ctx, &mut a, size, "space.add_island_direct");
         assert_eq!(
             a.session.project().rooms[0].runs.last().unwrap().length,
@@ -4261,6 +4383,7 @@ fn island_front_can_be_built_once_and_copied_from_visible_controls_with_no_half_
     for size in [Vec2::new(1000., 700.), Vec2::new(1600., 1000.)] {
         let ctx = egui::Context::default();
         let mut a = app();
+        click(&ctx, &mut a, size, "space.add_options");
         click(&ctx, &mut a, size, "space.add_island_direct");
         edit(&ctx, &mut a, size, "design.run_length", "90");
         assert_eq!(

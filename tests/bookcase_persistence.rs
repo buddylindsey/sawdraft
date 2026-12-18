@@ -212,3 +212,62 @@ fn detached_floor_module_import_preserves_parts_without_inventing_a_structural_s
             .any(|part| part.cabinet_id == "legacy-tall" && part.role == "fixed-shelf")
     );
 }
+
+#[test]
+fn canonical_bookcase_repeated_disk_open_save_preserves_whole_project_and_parts() {
+    use sawdraft::{application::Session, engine};
+    let (project, _) = linked_bookcase();
+    let expected_parts = engine::calculate(&project).parts;
+    let dir = std::env::temp_dir().join(format!("bookcase-roundtrip-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("bookcase.cabinet.json");
+    persistence::save_project(&project, &path).unwrap();
+    for _ in 0..5 {
+        let mut session = Session::new(defaults::empty_project());
+        session.open(&path).unwrap();
+        assert_eq!(session.project(), &project);
+        assert_eq!(session.design().parts, expected_parts);
+        assert!(!session.dirty);
+        session.save().unwrap();
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+// Characterization of a known alpha blocker, not an endorsement of silent repair.
+// Keep the original input outside Session::new: that constructor also normalizes.
+#[test]
+fn noncanonical_linked_bookcase_load_currently_changes_saved_geometry() {
+    let (mut project, root_id) = linked_bookcase();
+    project.cabinet_mut(&root_id).unwrap().width = Length::whole(30);
+    let dir = std::env::temp_dir().join(format!("bookcase-noncanonical-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("noncanonical.cabinet.json");
+    persistence::save_project(&project, &path).unwrap();
+    let saved_bytes = std::fs::read(&path).unwrap();
+    let written: sawdraft::model::Project = serde_json::from_slice(&saved_bytes).unwrap();
+    assert_eq!(
+        written, project,
+        "Save currently accepts this inconsistent geometry"
+    );
+    let loaded = persistence::load_project(&path).unwrap();
+    assert_eq!(
+        project.cabinet(&root_id).unwrap().2.width,
+        Length::whole(30)
+    );
+    assert_eq!(loaded.cabinet(&root_id).unwrap().2.width, Length::whole(36));
+    assert_ne!(
+        sawdraft::engine::calculate(&project).parts,
+        sawdraft::engine::calculate(&loaded).parts
+    );
+    let session = sawdraft::application::Session::new(loaded);
+    assert!(
+        !session.dirty,
+        "Current behavior does not expose the geometry repair as an edit"
+    );
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        saved_bytes,
+        "Loading alone must not write the file"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

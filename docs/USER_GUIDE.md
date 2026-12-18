@@ -8,13 +8,15 @@ preserves distinct previous-save backups instead of filling history with
 duplicates. Saving through a file link updates the target file and keeps the link;
 the current file location then identifies that physical file.
 
+**Project** contains New, Open, Save As, Project settings and a recent-project list. Recent projects show the saved project name and filename; hover for the full path. Clicking one follows the same unsaved-work and recovery checks as Open. The list remembers up to 12 files locally, outside your cabinet JSON.
+
 ## Design the space
 
 A **room** contains one or more **walls and islands**. For example, Kitchen can contain Sink wall, Range wall and Kitchen island; Library can contain three named walls. Choose **Room**, then the named **Wall** or **Island** beside it to change elevations. The room dropdown shows how many walls and islands belong to each room.
 
 Use **Room → + New room** to create additional rooms. The room list scrolls while **+ New room** stays visible beneath it.
 
-Use **+ Wall** or **+ Island** above the elevation to add one to the selected room. New areas receive distinct names such as Wall 1 and Wall 2. Rename them under **Wall settings → Name & fitting** or **Island settings → Name & fitting**. Every wall and island is an independent elevation, including in older projects. Cabinets and openings on a different wall cannot reserve space here; the two faces of one island still belong to that same island. Existing project names are preserved. The internal/save-file term for either kind is still `run`.
+Use **+ Wall**, or its adjacent arrow → **Add island**, above the elevation to add one to the selected room. New areas receive distinct names such as Wall 1 and Wall 2. Rename them under **Wall settings → Name & fitting** or **Island settings → Name & fitting**. Every wall and island is an independent elevation, including in older projects. Cabinets and openings on a different wall cannot reserve space here; the two faces of one island still belong to that same island. Existing project names are preserved. The internal/save-file term for either kind is still `run`.
 
 **Room settings** opens the room editor directly. Its **Walls & islands in this room** list shows the complete room organization; click an item to open its elevation, or add another wall/island there. Use **Room → New room** to add another room. Set room width, depth and default ceiling above that list. Enter the selected **Wall length** or **Island length** and **Ceiling height** above the elevation. A local 8-foot ceiling leaves other walls unchanged. Walls remain independent elevations; this does not automatically connect corners.
 
@@ -108,7 +110,7 @@ Walnut texture is appearance only; it does not replace your chosen material/spec
 
 ### Islands
 
-Choose **+ Island** in the room toolbar. An island has two opposing sides:
+Choose the arrow beside **+ Wall → Add island** in the room toolbar. An island has two opposing sides:
 **Front** and **Back**. The view buttons are always visible above its drawing:
 **Front**, **Back**, **Top down**, **Left end** and **Right end**.
 
@@ -171,31 +173,29 @@ Select a cut-table row to see **Machine the selected part** and its position in 
 
 **Joint method & part notes** and **Assembly method & notes** hold the longer explanations. Part keys match the cut list and printed packet. **Inspect all details** opens the selected part; **Part drawings & all machining** retains complete references. **All sides & details** opens the cabinet inspector, with **Back to task** returning to the guide. **Edit in Design** returns to the selected cabinet. Construction/installation checks and any previously recorded physical work remain below the guide. Reading and selecting parts do not record work as complete.
 
-The **Cut list** has **Cut sizes**, **Sheet & board maps** and **Not released**. Its illustrated totals separate mapped blanks, bulk-hardwood blanks and physical stock layouts; use Shopping for actual buying totals. The material selector filters the tables/maps while the summary continues to describe the whole selected scope. Totals scroll with the content so a small window can show an entire sheet map.
+The **Cut list** has **Batch cut list**, **Sheet layouts** and **Needs attention**. Totals distinguish pieces on layouts, hardwood pieces to cut from your boards, and actual sheets/boards. They cover the named scope; Shopping tells you what to buy. Filtering a material changes the rows and layouts, not the scope totals.
 
-Cut sizes groups raw blanks by material, thickness and rip width, with quantity, raw W × L, grain/orientation, any different finished size and the source cabinet together. Expand **Parts & maps** for individual part keys and direct sheet/board links. Excluded instances are kept out of mapped keys. Hardwood bought by board feet still has a complete ready blank schedule; a mixed owned-board/bulk requirement names each kind separately.
+Batch cut list groups matching raw sizes by material and thickness, with ten groups per page. Each row leads with count and W × L. Expand **Labels & cutting details** for full sticky-note labels, grain, any different finished size and links to the sheet containing those pieces. Pieces excluded from cutting are not given ready-piece labels. Bulk hardwood remains in the cut list even without measured board layouts.
 
-Maps preserve the calculated geometry. Part keys or local numbers match the clickable legend, a green arrow indicates stock length/grain, and sage areas are planned reusable leftovers. Width/length and cut-part area yield are stated; unused area includes remnants, trim and kerf. A map is a layout rather than a saw sequence. Exact board maps require real measured boards; a bulk-only material has an explicit no-map explanation. **Review before cutting** opens all unresolved work, clearing a material filter so it cannot hide the problem. Missing parts explains unsupported work; attractive diagrams do not resolve missing construction facts.
-
-**Export PDF & lists…** writes the named-scope PDF and CSV references. The ordinary packet reads Design, Buy, Cut, Build. It includes compact cabinet chunks and actual joint/drawer dimensions; exhaustive technical output remains optional. Printed fabrication drawings use clear outlines, not walnut textures. The optimizer uses feasible grain-aware strategies; it does not promise a global optimum or an executable saw sequence.
+Sheet layouts shows one sheet or measured board at a time. Use Previous/Next or the selector to change it. Rectangles represent actual cut pieces; their labels match cabinet plans. The clickable legend lists full names and dimensions. A grain arrow, stock dimensions, area used and optional reusable leftovers describe the layout. This is a layout, not a saw sequence. **Needs attention** explains excluded pieces in small pages with links to inspect the part or correct cabinet/stock settings. **Review** clears a material filter so it cannot hide unresolved work.
 
 ## Shopping
 
 Shopping uses the full window, with a small representative elevation and the full named buying scope. The selector chooses the whole project, room, run or cabinet; selecting another cabinet in Design does not silently change your buying scope. Large totals show sheets, hardwood board feet and a complete estimate or clearly labeled known subtotal. **Before you buy → Review items** separates missing prices from unresolved requirements and supplier checks. Excluded requirements keep totals incomplete.
 
-The grouped table reads **Buy**, **Material / specification**, **Used for** and **Estimated cost**. Quantity comes first, with real units, stock sizes and product names/SKUs. Illustrated plywood, hardwood, hardware and glass icons and approximate wood-color swatches help identify categories; the item text controls what to buy. Open a row or its chevron to see required/available/pending quantities, package rounding and price fields. A package price is explicitly labeled per package, including pairs/sets where applicable. **Enter prices** opens the compact price list. **Materials & hardware**, visible in Design and Shopping, opens direct tabs for material assignments, hardware choices, shared construction and saw/stock settings. Edit one material or catalog item at a time through the named detail views. The walnut preview is illustrative; actual buying materials are the saved names and assignments shown here. Enter a price and press Enter or leave the field; blank means unknown, zero means free, and invalid input keeps the accepted price. Undo/Redo and saving use the normal project operations.
+The grouped table reads **Buy**, **Material / specification**, **Used for** and **Estimated cost**. Quantity comes first, with real units, stock sizes and product names/SKUs. Illustrated plywood, hardwood, hardware and glass icons and approximate wood-color swatches help identify categories; the item text controls what to buy. Open a row or its chevron to see required/available/pending quantities, package rounding and price fields. A package price is explicitly labeled per package, including pairs/sets where applicable. **Enter prices** opens the compact price list. **Project → Project settings** brings together General, Materials, Hardware, Construction and Saw & stock. Shopping also links to the relevant material settings. Edit one material or catalog item at a time through the named detail views. The walnut preview is illustrative; actual buying materials are the saved names and assignments shown here. Enter a price and press Enter or leave the field; blank means unknown, zero means free, and invalid input keeps the accepted price. Undo/Redo and saving use the normal project operations.
 
 Hardwood defaults to species/rough thickness and board feet, with the configured allowance included once. You do not need to invent board widths or lengths. Select stock wide/long enough for the listed largest blanks. Optional measured boards retain exact layouts when actual stock is known. Plywood uses real sheet sizes and optimized layouts, rather than area division.
 
-Saved checked supply and pending orders continue to affect remaining purchases correctly. A short reconciliation appears when those facts exist. **Advanced purchasing & recorded supply** contains the previous detailed supply and allocation tools; fresh planning projects can simply use the ordinary totals. Required, Available for project, Pending, Physical shortage and Still to order retain separate meanings. Pending deliveries are not material already available for building.
+Saved checked supply and pending orders continue to affect remaining purchases correctly. A short reconciliation appears when those facts exist. **Use supplies I already have…** lets you enter checked quantities in sheets, board feet or the named hardware unit. Those quantities reduce purchases without replacing recorded orders or receipts. Historical order editing and cost allocation remain under **Project → Advanced tools → Order records & cost allocation**. Generic workshop consumables are omitted from the shopping list; project-specific hardware remains. Prices show currency symbols where supported. Required, Available for project, Pending, Physical shortage and Still to order retain separate meanings. Pending deliveries are not material already available for building.
 
 **Export PDF & lists…** uses the same scope and calculation as the visible list. It retains the existing scoped PDF packet and shopping CSV export.
 
 ## Measurements, saving and checks
 
-Enter lengths such as `30`, `34 1/2 in`, `533 mm` or `8 ft`. Edit a field and press Enter or leave it to apply. Rejected input keeps accepted geometry intact and explains the problem beside the field. Merely opening or focusing a rounded display never changes the stored exact dimension. Display units are in the project menu.
+Enter lengths such as `30`, `34 1/2 in`, `533 mm` or `8 ft`. Edit a field and press Enter or leave it to apply. Rejected input keeps accepted geometry intact and explains the problem beside the field. Merely opening or focusing a rounded display never changes the stored exact dimension. Display units are under **Project → Project settings → General**, alongside the project name and currency.
 
-**Save / Ctrl+S** writes the current project file. The first save asks for a name and folder, using your project name as the suggestion. Later saves update that same file. **Save As**, under **… beside Save** or the project-name menu, creates another file and makes it current; the original stays where it was. The chooser starts in the current file's folder with its filename. Ctrl+Shift+S also opens Save As.
+**Save / Ctrl+S** writes the current project file. The first save asks for a name and folder, using your project name as the suggestion. Later saves update that same file. **Save As**, under **… beside Save** or the **Project** menu, creates another file and makes it current; the original stays where it was. The chooser starts in the current file's folder with its filename. Ctrl+Shift+S also opens Save As.
 
 Open **… beside Save** to see the actual **File** and **Folder**, or choose **Copy file location**. The project title can differ from the filename. **Open project** starts in the current file's folder. Keep the editable project file as well as exported plans and shopping packets.
 
@@ -218,7 +218,7 @@ Native cut sizes and maps follow the selected inches/mm display. ≈ marks a pre
 
 ## Finding the deeper settings
 
-The project-name menu (beside SawDraft) contains **Project name & currency…** and explicit Advanced tools. **Project checks** always covers the whole project, even while a single wall is selected.
+The **Project** menu contains **Project settings…**, recent files and explicit Advanced tools. **Project checks** always covers the whole project, even while a single wall is selected.
 
 **Wall fit** summarizes free width for the selected Bases/Uppers band and retains the detailed width breakdown. Use **Fitting settings** for fillers and the right-end fitting allowance; click the elevation's empty areas to add objects. **Wall settings** groups fitting, counter/upper heights, default independent kick plates and advanced room placement. Upper-height explanations use that wall's local ceiling override when set.
 
@@ -277,7 +277,7 @@ unchanged.
 
 ## Find and clean up catalog entries
 
-**Materials & hardware → Materials → Choose materials** assigns wood to cabinet
+**Project → Project settings → Materials → Choose materials** assigns wood to cabinet
 boxes, backs, frames, drawers and panels. With several build methods, select the
 method first; individual cabinet overrides remain separate. **Edit material
 details** selects one material for its name, actual thickness, purchase thickness,

@@ -62,13 +62,79 @@ Cabinet guides lead with cut quantity, raw size, material/thickness and grain. A
 Machining uses exact stored operations and finished-edge references after any blank allowance is trimmed. Show face/reference/size/depth next to the part drawing; supported case/drawer groove close-ups remain direct. Do not turn jig instructions, edge grooves, both-end tongues or unmodeled hole patterns into invented face cuts. Keep exact metric dimensions when an ordinary inch fraction cannot express them. Longer method notes are secondary. Part inspection, unresolved checks and saved physical work remain accessible. Joinery revisions are separate construction decisions; the interactive guide and existing printed packet share the calculated parts and sheet classification.
 
 
+## Printed build kit
+
+The ordinary workshop PDF opens with an illustrated categorized shopping list:
+sheets, hardwood board feet, measured boards and named hardware. Show explicit
+purchase units, cost completeness and held-piece counts. Use the existing shopping
+atlas as illustrative category/material cues. Put exhaustive cabinet indexes,
+buying checks, exact material details and held lists after the cabinet drawings.
+
+Build pages use warm wood, sage section bands and charcoal dimensions/labels.
+Do not put green lettering over walnut. Compatible rails and stiles share an
+assembled frame drawing with cut dimensions alongside it; keep the matching panels
+and spacers nearby. Full labels identify left/right/top/bottom members, and equal
+frames share counts. For supported centered tongues, show a dimensioned side
+profile with both tenon lengths, tongue thickness and between-shoulder length.
+A conventional break shortens long rail drawings so their ends remain readable.
+Derive tongue thickness from finished stock minus the two recorded cheek cuts;
+never infer a joint from appearance or assign a default to unknown machining.
+Face-frame joints retain their separate recorded method.
+
+Matching braces share a dimensioned flat blank and separate top/rear placement
+views. Other cuts pair a dimensioned blank with a quiet assembled position view.
+Use direct labels where they fit, never crossing leaders. When parts coincide in
+projection, retain one readable locator and every physical key below the drawing.
+Nominal stock names (3/4 plywood, 1/4 plywood, 4/4 hardwood) stay concise; distinguish
+multiple materials sharing a name. Exact actual stock details remain in the legend
+and machining reference. Nominal naming never changes a calculated dimension.
+
+All dimensions and placements come from source geometry. Rail cut lengths include
+tenons; they are not the visible span between stiles. Retain separate cuts when
+parts need trimming/planing, unequal counterparts or mixed readiness/allocation.
+Matching blanks may share a row despite different machining only while every key
+and its complete machining recipe remain available in the reference. Preserve
+handedness, grain and shared ownership. Shared pieces are cut once under their
+owner; consumers reference those same keys. Held pieces remain explicit and are
+excluded from released paper labels.
+
+Introduce each wall or island with one elevation page immediately before its
+first cabinet guide. Name the room/wall, show the actual scoped layout with the
+same cabinet aliases, and list the upcoming build keys. Show both island faces on
+that one page. Reuse the shared elevation geometry, including appliances and
+openings; remove editing gaps and dimension clutter. Use readable paper badges
+for cabinet keys. An empty wall without build sheets gets no divider. Angled 3D
+views are a separate future feature, not part of the current export.
+
+Flow subassemblies, frame kits and plain cutting rows through shared pages within
+each cabinet. Keep cabinet boundaries, room/wall identification and section
+headings, with readable type sizes rather than shrinking text to pack more in.
+Allow extra height for finished-size exceptions and longer frame-key lists.
+Consolidate identical checks into one closing table with affected cabinet aliases;
+group held-part reasons with all affected physical keys. Never merge away a
+readiness difference or imply that held pieces are released for cutting.
+
+Export four clearly named printouts: the main workshop guide, cut maps, paper part
+labels, and the exact machining reference. The latter retains grooves, depths,
+reference edges, hardware and assembly methods. Paper labels are cut-out sheets,
+not a promise of alignment with commercial adhesive stock. Include raw dimensions,
+material/thickness, cabinet key, room/wall and revision. Full labels such as B01-CL (case left), B01-FF-SL (face-frame left stile),
+B01-DF1-SL (drawer front 1, left stile), B01-DB1-L (drawer box 1, left side),
+B01-DO1-RT (door 1, top rail), B01-SH1 (shelf 1) and B01-BTF (top front brace)
+come from one whole-project AliasMap shared by the app and every export. Drawers
+and doors number in project front order; drawer boxes/fronts share their number.
+Unknown/custom parts retain unique Pnn fallback labels. These are revision-bound
+presentation labels, not persistent IDs. Old Pnn paper labels must be reconciled
+against the native-id mapping in aliases.csv before mixing packets.
+After design changes, compare or relabel already-cut pieces.
+
 ## Cut list
 
-Keep the Plans shell, named scope and green printer action; the cutting heading is Cut your parts. Use a sage illustrated summary for blanks on physical maps, schedule-only hardwood and mapped sheets/boards. These counts are allocations, not purchasing totals. Amber announces excluded quantities or cutting checks once, with a direct review action. The material selector filters content while full-scope totals remain explicitly named. Keep the selector/view controls above the scrolling content; let summaries scroll away so small windows can show full maps.
+Keep the Plans shell, named scope and green printer action. Use **Batch cut list**, **Sheet layouts** and **Needs attention**. Plain totals distinguish cut pieces from stock quantities. Amber announces excluded quantities once, with a review action. Material filtering never changes the scope totals.
 
-Cut sizes uses outlined paper tables with sage column headers and alternating warm rows, grouped by material/thickness/rip width. Reserve real column widths and left-align headings with their values. Quantity and raw dimensions lead, with grain/orientation and different finished sizes kept visible. Parts & maps provides source members, stable per-instance keys and layout links. Reuse the existing supplies atlas for sheet/hardwood cues; illustrations never select a material.
+Batch rows lead with count, raw W × L, actual thickness/material and short part names. Bound the list to ten size groups per page. Full physical labels, grain, finishing dimensions and map links belong under Labels & cutting details. Excluded pieces use eight groups per page with direct inspection/correction links. Preserve exact measurements and whole-project part aliases across scopes.
 
-Physical map cards show actual proportions, stock width/length, a grain/length arrow, strong blank outlines and material-colored fills. Sage means a planned reusable remnant; it does not add inventory. Use the full part key where it fits and a local number otherwise, always backed by the matching legend and hover/inspection. Wide windows put a bounded scrolling legend beside the drawing; small windows use a labeled disclosure. Keep mapped versus bulk schedule-only versus excluded instances distinct. Human sheet/board numbers are local to the current report, with the original map reference on hover. Preserve exact optimizer output and the existing PDF/CSV export composition.
+Render one selected stock map only, using previous/next and a named selector. Actual geometry, full keys or local numbers with a matching legend, grain arrow, dimensions and leftovers remain available. Use a shorter diagram at minimum window height so its outline fits; the legend can scroll or expand. Cached display data must be owned, keyed by accepted session/revision/scope, and must never reference borrowed data inside itself.
 
 ## Open bookcases
 
@@ -82,7 +148,7 @@ Shopping shows provisional crown trim in a warm outlined section with named styl
 
 ## Everyday usability cleanup
 
-Use two stable Design toolbar rows: room/wall selection with Room setup and Materials & hardware, then wall length, ceiling, Add cabinet, Add opening and Wall settings. The cabinet name is one editable heading. Keep one set of dimensions/actions, direct Drawer sizes & style, View all sides & parts, Position, Construction & hardware and Custom layout sections. Occasional additions belong last under Add above this cabinet. Short collapsed kick-plate headings keep the inspector width stable; status and inheritance explanations belong inside. Never nest the complete old cabinet editor in this inspector.
+Use two stable Design toolbar rows: room/wall selection with Room settings and + Wall/Island dropdown, then wall length, ceiling, Add cabinet, Add opening and Wall settings. The cabinet name is one editable heading. Keep one set of dimensions/actions, direct Drawer sizes & style, View all sides & parts, Position, Construction & hardware and Custom layout sections. Occasional additions belong last under Add above this cabinet. Short collapsed kick-plate headings keep the inspector width stable; status and inheritance explanations belong inside. Never nest the complete old cabinet editor in this inspector.
 
 The insertion chooser groups small illustrative wood/appliance tiles under Cabinets, Appliances and Other layouts. Explain the right-end fitting allowance adjacent to available width, and call a fill-to-maximum action Fill this space. Material settings use their own focused window, separate from Enter prices; show actual material names and assignments and the preview-color distinction. Review headings describe build decisions while retaining full evidence/exclusion explanations. Native cutting uses the selected display units and an explicit approximation/precision note without rounding calculated geometry.
 
@@ -255,9 +321,9 @@ scroll area; closing does not initiate a reveal. Empty Plans progress/checks, ma
 remnants and purchasing notes do not create extra sections. Preserve real progress,
 source details and exact machining references behind their purposeful controls.
 
-## Materials & hardware window
+## Project settings window
 
-Keep Materials / Hardware / Construction / Saw & stock as stable task tabs. The
+Keep General / Materials / Hardware / Construction / Saw & stock as stable task tabs. The
 Materials landing view is a warm striped table of cabinet-part roles and actual
 material selectors; Hardware starts with the four project-default product choices.
 Use plain Choose materials / Edit material details, Choose hardware / Product
@@ -272,3 +338,20 @@ full-name hover text and the existing guarded Remove actions. Preserve the focus
 shelf-product route and all manufacturer/source/package fields. Keep the centered
 window body bounded and stable between pages, with a visible green Done action
 outside its scrolling content. Browsing and selection never change saved data.
+
+
+## DIY project navigation and assembled previews
+
+Use a stable Project menu, with the project title separate (beneath SawDraft on
+small windows). Keep the three destinations and Save unobstructed. Recent files
+form a bounded list with project name, filename and full-path hover. All global
+choices live in Project settings; Room and Wall settings stay contextual.
+The arrow beside + Wall offers Add island, using a painted triangle rather than a
+font-dependent glyph.
+
+Native Plans assembly previews retain fixed assembled bounds when selection
+changes. Highlight matching parts, including obscured members, without leader
+lines or external label gutters. Put full keys beside the view and retain measured
+machining detail. Shopping omits generic workshop supplies; checked existing
+supply has a focused quantity screen. Historical orders remain in Advanced tools.
+Use the shared currency formatter for normal shopping and printed prices.

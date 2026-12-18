@@ -296,12 +296,18 @@ fn side_mount_changes_width_without_undermount_machining_and_remains_honest_abou
             .iter()
             .any(|c| c.contains("prototype pending a physical test"))
     );
-    let cuts = cutting::optimize(s.project(), s.design());
-    let costs = estimate::estimate(s.project(), s.design(), &cuts);
     let dir = std::env::temp_dir().join(new_id("side-mount-packet"));
-    sawdraft::export::export_all(s.project(), s.design(), &cuts, &costs, &dir).unwrap();
+    let source = s.report_source();
+    let files = sawdraft::export::export_all(&source, &dir).unwrap();
+    let report_name = format!("machining-reference-revision-{}.pdf", s.project().revision);
     let pdf = std::fs::read_to_string(
-        dir.join(format!("workshop-revision-{}.pdf", s.project().revision)),
+        files
+            .iter()
+            .find(|path| {
+                path.file_name()
+                    .is_some_and(|name| name == std::ffi::OsStr::new(&report_name))
+            })
+            .unwrap(),
     )
     .unwrap();
     assert!(pdf.contains("Side-mount slide: outside-width allowance 1 9/16 in"));

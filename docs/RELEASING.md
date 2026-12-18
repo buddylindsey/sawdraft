@@ -4,6 +4,16 @@ The [release workflow](../.github/workflows/release.yml) builds native x86_64
 downloads when a GitHub Release is **published**, including a prerelease. Saving
 a draft release or pushing a tag alone does not trigger this workflow.
 
+## Readiness before the first public alpha
+
+See [the first three readiness gates](ALPHA_READINESS_QA.md) for the 2026-12-15
+save/recovery, cut-accounting and beginner-workflow evidence. Ordinary flows pass,
+but inconsistent linked bookcases can silently change geometry on load; resolve
+that behavior before treating the first alpha as ready. The packet readability
+follow-up is implemented and checked in [visual build QA](VISUAL_BUILD_QA.md),
+including pictured cut pieces and matching assembly/printable labels. A green
+build alone does not close the outstanding file-safety gate.
+
 ## Publish a version
 
 1. Start from reviewed code on `master` with passing Verify CI.

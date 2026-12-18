@@ -9,6 +9,7 @@ pub mod export;
 pub mod layout;
 pub mod measure;
 pub mod model;
+pub mod money;
 pub mod persistence;
 pub mod placement;
 pub mod planning;
@@ -32,3 +33,5 @@ pub mod crown;
 pub mod construction;
 
 pub mod full_height;
+#[cfg(test)]
+extern crate self as sawdraft;

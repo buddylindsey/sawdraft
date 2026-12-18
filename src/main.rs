@@ -1,4 +1,7 @@
-use sawdraft::{application::calculate_safely, cutting, defaults, estimate, export, persistence};
+use sawdraft::{
+    application::{Session, calculate_safely},
+    cutting, defaults, estimate, export, persistence,
+};
 use std::path::PathBuf;
 
 fn main() {
@@ -59,10 +62,9 @@ fn run() -> Result<(), String> {
             .ok_or("--export needs an input project and output folder")?;
         let folder = args.get(i + 2).ok_or("--export needs an output folder")?;
         let p = persistence::load_project(&PathBuf::from(path))?;
-        let d = calculate_safely(&p);
-        let cuts = cutting::optimize(&p, &d);
-        let costs = estimate::estimate(&p, &d, &cuts);
-        for output in export::export_all(&p, &d, &cuts, &costs, &PathBuf::from(folder))? {
+        let session = Session::new(p);
+        let source = session.report_source();
+        for output in export::export_all(&source, &PathBuf::from(folder))? {
             println!("{}", output.display());
         }
         return Ok(());
@@ -105,6 +107,12 @@ fn run() -> Result<(), String> {
             options,
             Box::new(move |_cc| {
                 let mut app = DesignerApp::new(project, path);
+                if snapshot.is_none() {
+                    app.enable_recent_projects(
+                        sawdraft::persistence::unsaved_project_path()
+                            .with_file_name("recent-projects.json"),
+                    );
+                }
                 if snapshot.is_some() {
                     app.set_view_for_capture(&view);
                 }

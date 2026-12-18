@@ -2,7 +2,7 @@
 
 ## Source of truth
 
-Read the applicable ticket in TICKETS.md before project work. TICKET-002 refines TICKET-001 where their requirements overlap; follow later explicit user decisions. Read relevant construction, format, cutting, and user documentation when that branch of the task needs it. Report conflicts rather than silently reducing required behavior.
+New work is tracked in GitHub Issues (buddylindsey/sawdraft). Read the assigned issue and its comments before project work; later comments and explicit user decisions supersede earlier text. TICKETS.md is the historical requirement record for TICKET-001 to TICKET-075: read the tickets an issue references, and treat their requirements as still in force unless an issue changes them. TICKET-002 refines TICKET-001 where their requirements overlap. Read relevant construction, format, cutting, and user documentation when that branch of the task needs it. Report conflicts rather than silently reducing required behavior.
 
 ## Visual consistency
 
@@ -20,7 +20,7 @@ For construction or hardware rules, record the exact source, product/profile app
 
 Project custom roles live in .codex/agents/*.toml; the adjacent README describes their use. When the user requests delegation or an applicable skill calls for it, choose roles by task and use only the concurrency the environment permits.
 
-The coordinating agent owns integration, shared-model changes, ticket status, and the user-facing result. Assign implementation agents explicit file ownership and acceptance criteria. Coordinate edits to shared model, application, schema, or report contracts before parallel writes. Research, QA, and independent review return evidence to the coordinator.
+The coordinating agent owns integration, shared-model changes, issue status, and the user-facing result. Assign implementation agents explicit file ownership and acceptance criteria. Coordinate edits to shared model, application, schema, or report contracts before parallel writes. Research, QA, and independent review return evidence to the coordinator.
 
 Agents inherit the current session's permissions. If a delegated action needs unavailable approval, report the exact pending operation to the coordinator instead of waiting indefinitely or attempting another route around permissions.
 

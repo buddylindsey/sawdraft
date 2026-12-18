@@ -10,6 +10,27 @@ fn frame(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) -> Stri
     frame_at(ctx, app, events, Vec2::new(1600., 1000.))
 }
 fn frame_at(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>, size: Vec2) -> String {
+    let mut text = raw_frame_at(ctx, app, events, size);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while app.report_work_pending() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "shopping report did not settle"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        text = raw_frame_at(ctx, app, vec![], size);
+    }
+    if text.contains("Preparing this report") {
+        text = raw_frame_at(ctx, app, vec![], size);
+    }
+    text
+}
+fn raw_frame_at(
+    ctx: &egui::Context,
+    app: &mut DesignerApp,
+    events: Vec<Event>,
+    size: Vec2,
+) -> String {
     let output = ctx.run(
         RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
@@ -90,7 +111,9 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
     frame(ctx, app, vec![]);
 }
 fn open_advanced_purchasing(ctx: &egui::Context, app: &mut DesignerApp) {
-    click(ctx, app, "shopping.advanced");
+    click(ctx, app, "file.menu");
+    click(ctx, app, "tools.advanced");
+    click(ctx, app, "shopping.records");
 }
 fn click_visible(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
     let pos = app
@@ -195,8 +218,8 @@ fn buying_rows_show_physical_stock_and_hardware_package_contents_then_reveal_det
     }
     let text = frame(&ctx, &mut app, vec![]);
     assert!(text.contains("2 sheets"), "{text}");
-    assert!(text.contains("USD 100.00 / package of 2 sheets"), "{text}");
-    assert!(text.contains("USD 12.00 / package of 3 pairs"), "{text}");
+    assert!(text.contains("$100.00 / package of 2 sheets"), "{text}");
+    assert!(text.contains("$12.00 / package of 3 pairs"), "{text}");
     assert!(
         text.contains("6 pairs")
             && text.contains("3 pairs per package")
@@ -343,7 +366,7 @@ fn cutting_view_groups_raw_blanks_before_stock_layouts() {
         frame(&ctx, &mut app, vec![]);
     }
     let text = frame(&ctx, &mut app, vec![]);
-    assert!(text.contains("Cut sizes"), "{text}");
+    assert!(text.contains("Batch cut list"), "{text}");
     assert!(text.contains("Cabinet side"), "{text}");
     assert!(!text.contains("Stock layouts by stock size"), "{text}");
     click(&ctx, &mut app, "blank.labels.panel");
@@ -358,13 +381,13 @@ fn cutting_view_groups_raw_blanks_before_stock_layouts() {
     click(&ctx, &mut app, &map);
 
     let text = frame(&ctx, &mut app, vec![]);
-    assert!(text.contains("Stock layouts by stock size"), "{text}");
-    assert!(text.contains("Cut part area yield"), "{text}");
+    assert!(text.contains("Each rectangle is one piece"), "{text}");
+    assert!(text.contains("Sheet area used"), "{text}");
     assert!(!text.contains("Executable cutting sequence"), "{text}");
-    assert!(text.contains("Blank labels on this map"), "{text}");
+    assert!(text.contains("Pieces on this sheet / board"), "{text}");
     click(&ctx, &mut app, "cutting.tab.unreleased");
     let text = frame(&ctx, &mut app, vec![]);
-    assert!(text.contains("No missing parts"), "{text}");
+    assert!(text.contains("No excluded pieces"), "{text}");
 }
 
 #[test]
@@ -712,7 +735,7 @@ fn shopping_row_price_edit_preserves_units_geometry_and_history_and_rejects_inva
     let key = format!("shopping.price.hardware.{}", h.id);
     edit_price(&ctx, &mut app, &key, "18.75");
     let text = frame(&ctx, &mut app, vec![]);
-    assert!(text.contains("USD / package of 3 pairs"), "{text}");
+    assert!(text.contains("$ / package of 3 pairs"), "{text}");
     let changed = app.session.project.hardware_item(&h.id).unwrap();
     assert_eq!(changed.price_cents, Some(1875));
     assert_eq!(changed.package_quantity, 3);
@@ -812,7 +835,7 @@ fn an_empty_shopping_list_guides_design_without_negative_zero_or_a_free_build_es
         text.contains("0 sheets") && text.contains("0.00 board ft"),
         "{text}"
     );
-    assert!(!text.contains("-0") && !text.contains("USD 0.00"), "{text}");
+    assert!(!text.contains("-0") && !text.contains("$0.00"), "{text}");
     assert!(
         text.contains("Add cabinets to calculate")
             && text.contains("Your shopping list starts with your design"),

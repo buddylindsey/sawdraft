@@ -5,8 +5,12 @@ pub(crate) use selection::renew_cabinet;
 mod preparation;
 use preparation::prepare_candidate;
 pub(crate) use preparation::prepare_geometry;
+mod reports;
 mod sink_verification;
 use crate::{engine, measure::Length, model::*, persistence};
+pub use reports::{
+    PurchaseBasis, ReportCalculations, ReportKey, ReportScopeSelection, ReportSource,
+};
 pub use sink_verification::{SinkCheck, SinkCheckRequest};
 use std::{
     collections::BTreeMap,
@@ -72,6 +76,10 @@ impl Session {
     /// Ephemeral identity separates reopened/recovered Sessions with matching file revisions.
     pub fn instance_id(&self) -> uuid::Uuid {
         self.identity
+    }
+    /// Capture accepted inputs for read-only report work. Optimization and pricing are lazy.
+    pub fn report_source(&self) -> ReportSource {
+        ReportSource::whole(self.identity, self.project.clone(), self.design.clone())
     }
 
     pub fn project(&self) -> &Project {

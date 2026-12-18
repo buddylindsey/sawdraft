@@ -40,6 +40,10 @@ Cutting plans have separate Cut sizes, Sheet & board maps, and Not released tabs
 
 The PDF opens with the buying summary, named cabinet front-view overview and named run elevations. The grouped raw blank schedule follows, then stock batch dividers, maps and their part-label/remnant legends. Cabinet inspection/assembly references follow. Executable sequence pages and the sequence CSV are no longer part of the handoff. Readable dimensions marked ~ are approximations; exact fabrication values remain in the grouped and existing technical CSVs.
 
+### Fabrication measurement display
+
+Native Plans and Cut List use the same fabrication formatter for raw blanks, finished sizes, diagrams, and ordinary machining dimensions. Inch mode keeps exact common fractions through 1/64; values that do not make a clear inch fraction use an exact terminating metric value when possible, otherwise an explicitly approximate metric value. Millimeter mode uses exact metric values where they terminate and marks non-terminating conversions with ~. Manufacturer-critical hardware dimensions remain in millimeters in either display mode. Exported shop packets have no display-unit setting and retain the inch-first policy; metric values remain explicit when inch fractions are not practical. Display choices do not change source geometry, optimizer inputs, or rational CSV values.
+
 ## Export tables
 
 All CSVs use UTF-8 with RFC-style quoting (commas, quotes, newlines), CRLF row endings, and project_id/revision columns. Inch lengths retain the exact readable measurement string, prices are currency cents, and unknown prices are the literal unknown.
@@ -60,9 +64,9 @@ All CSVs use UTF-8 with RFC-style quoting (commas, quotes, newlines), CRLF row e
 
 The normal landscape PDF follows Design, Buy, Cut and Build: a named cabinet schedule, run elevations/width reconciliation, project-supply reconciliation, grouped raw blanks, maps with their keys, and compact cabinet-specific construction chunks with actual joint/drawer details. Short aliases resolve each physical instance in aliases.csv. Exhaustive side/individual-part/check pages are optional. All dimensions derive from the same model as the GUI. Drawings are explanations, not full-size templates; unsupported work remains provisional. Purchase/receipt/build facts are snapshots and exporting never records them.
 
-Run cargo test --no-default-features --test workshop for physical guillotine replay, kerf/trim/grain/rotation checks, stock/offcut limits, thickness and lumber width, package/stock reconciliation, missing versus zero prices, hardwood volume distinctions, CSV quoting, revision identity and provisional export regression coverage.
+Run `cargo test --lib export::tests::workshop` for physical guillotine replay, kerf/trim/grain/rotation checks, stock/offcut limits, thickness and lumber width, package/stock reconciliation, missing versus zero prices, hardwood volume distinctions, CSV quoting, revision identity and provisional export regression coverage.
 
-Exports retire the previously generated cut-sequence.csv when the same report folder is reused; unrelated files are preserved. The internal cutting plan retains full cuts for feasibility/replay validation.
+Each complete packet is published in a unique revision subfolder and export returns its final paths. SawDraft preserves older packets and unrelated files in the chosen destination. The internal cutting plan retains full cuts for feasibility/replay validation. See [report ownership and publication](REPORTS.md) for the publication and recovery contract.
 
 ## Bulk purchasing and project supply (v3)
 

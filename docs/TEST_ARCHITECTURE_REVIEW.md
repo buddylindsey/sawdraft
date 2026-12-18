@@ -20,13 +20,13 @@ Pass the source Design into the existing helper. Reconcile exact raw dimensions 
 
 **Demonstrated test-helper weakness:** another temporary program included the existing candidate-preparation test file unchanged. It made a one-inch raw bookcase-width discrepancy, asserted the original projects were unequal, and then successfully called the current equality helper because Session construction normalized the mismatch away.
 
-Compare the existing previews' raw project and design directly, and calculate cuts/estimates from those same prepared outputs. Exercise a changed mixed dependency such as supporting-base width, top thickness or local ceiling. Use independently expected geometry and retained module/shelf identities, prepare twice, apply, then check an accepted no-op. This directly protects ADR 0002's finalization owner.
+**Resolution (2026-12-16):** `tests/candidate_preparation.rs` now compares the raw projects and designs from the existing `ChangePreview` values, and derives cuts and estimates from those same values. A negative control confirms a deliberately changed bookcase width fails the comparison before any new Session can normalize it. Additional cases exercise a supporting-base width, countertop thickness and crown fit; existing preview checks continue to cover repeated preparation, apply, no-op revision and identity preservation. This directly protects ADR 0002's finalization owner.
 
 ### 3. Cover successful and withdrawn apron/support confirmations (P2)
 
 `tests/architecture_operations.rs:152–167` covers an Installation request in a preview, cancellation and missing-target Support rejection. `tests/usability_cleanup_ui.rs:671–703` covers accepted Installation checkbox input. The successful Apron and Support request branches, and an explicit `verified=false` withdrawal, lack equivalent behavioral coverage.
 
-Add a compact Session-level table covering all three check types: accept a check, withdraw it, preserve unaffected flags/facts, save/reopen and undo/redo. Then change one independent installation basis and assert selective invalidation. Keep existing Installation UI and sink-resize persistence tests. This is a narrow request-branch gap, not a general absence of sink lifecycle coverage.
+**Resolution (2026-12-16):** `tests/architecture_operations.rs` now sends explicit true and false requests for Installation, Apron and Support through Session preview, validation and apply. It covers undo/redo, cancellation, stale requests, missing targets/configuration, preservation of entered product/support facts, and save/reopen. A thin UI-route test clicks each of the three actual checkboxes and confirms only the intended approval flag changes. Existing basis-change tests continue to cover selective invalidation. The original finding remains a coverage gap only; no production behavior change was required.
 
 ## Architecture agreement
 

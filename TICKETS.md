@@ -1,5 +1,7 @@
 # Project Tickets
 
+> **New work moved to GitHub Issues on 2026-12-18.** This file remains the requirement and history record for TICKET-001 to TICKET-075; issues reference these tickets by number. Do not add new tickets here.
+
 ---
 
 ## TICKET-001: Build the Cabinet Designer desktop application
@@ -2578,7 +2580,7 @@ retain their individual workflows; group dragging is outside this ticket.
 
 ## TICKET-041: Make appliance choices and copying consistent; investigate crown feedback
 
-**Status:** in progress
+**Status:** moved to GitHub Issues (2026-12-18)
 **Created:** 2026-11-30
 
 Appliances need a visible Duplicate action like cabinets. Copy through a checked
@@ -3363,3 +3365,720 @@ Full make verify: 560 all-feature / 335 headless tests, format, strict lint and
 release build; debug app rebuilt. Ten broad native runs at both sizes pass (124
 captures, 166 inputs, 162 receipts), with an additional focused close-up run. Full
 evidence and performance scope: docs/PLANS_QA.md. No commit/push or user-file edits.
+
+---
+
+## TICKET-061: Exercise the first three public-alpha readiness gates
+
+**Status:** done
+**Created:** 2026-12-15
+
+Test file preservation/recovery, source-to-cut-list accounting, and a beginner's
+native design → save/reopen → shopping → plans/export journey. Strengthen tests
+where current checks could pass despite missing or incorrectly sized parts. Use
+independent expected dimensions and counts; distinguish mapped hardwood from
+bulk purchase schedules and explicit exclusions. Check canonical bookcase
+round-trips and characterize any existing load-time geometry normalization.
+Run native flows at 1000×700 and 1600×1000, visually inspect screenshots and the
+actual exported PDF. Record observed passes, failures and untested limits. Do not
+change user files, publish a release or claim a physical build/Windows test.
+
+**Completion (2026-12-15):** Added independent source-demand cut accounting and
+mutation tests, canonical bookcase disk-cycle equality and a characterization of
+silent noncanonical-bookcase load repair. The supplied house file remains
+byte-identical; all 97 cabinets / 2,971 part rows round-trip in temporary copies.
+Native first-project/edit/Undo/Redo/save/reopen/shopping/guide/cut/export and file
+recovery/repeated Open flows pass at both window sizes. The actual 28-page packet
+was rendered and inspected; dense layout and awkward measurement presentation
+remain usability findings. Full suites: 565 all-feature / 340 headless tests;
+format and strict lint pass. This completes testing, not release approval: the
+silent repair remains a release blocker. Evidence/limits: docs/ALPHA_READINESS_QA.md.
+No production behavior or user files changed; no commit/push/release.
+
+---
+
+## TICKET-062: Visual cut pieces and matching assembly labels
+
+**Status:** done
+**Created:** 2026-12-15
+
+Make the cut list and ordinary PDF useful at the saw and assembly bench. Show a
+scaled blank drawing with raw width/length, thickness/material, quantity and every
+physical label. Reuse whole-project B01-P01-style aliases across scope, cut maps,
+CSV, cabinet guides, assembly callouts and printable paper labels. Keep handedness,
+shared ownership, grain, machining differences and mapped/scheduled/held status.
+Use the original supplied cabinet PDF only as a presentation reference; keep the
+app's existing construction rules and calculated geometry.
+
+Default packet should emphasize visual cut pieces and labeled orthographic
+assembly views, readable local machining instructions and brief checks. Avoid
+repeated dense reference tables; detailed output remains available. Provide a
+separate printable label sheet with cabinet/location/revision and raw size so
+users can copy labels to sticky notes or cut paper labels and sort cabinet kits.
+Labels are revision-bound, not permanent IDs. Do not print held instances as
+ready-to-cut labels. Keep purchasing quantities and exact CSV data intact.
+
+Use shared presentation scenes in native cut rows and guides; retain existing
+material/size grouping, maps, excluded-part review and inspection. Verify exact
+part/instance accounting, scope labels, shared pieces, machining/finished datums,
+quantity >1, long names/keys and rendering without edits. Run native checks at
+1000×700 and 1600×1000, render/inspect representative base/upper PDF pages and run
+required tests. No changes to file-normalization behavior in this task.
+
+
+**Completion (2026-12-15):** Implemented shared raw-blank and labeled assembly
+scenes, native pictured cut rows, a visual default build guide and separate
+cut-map, paper-label and full machining-reference PDFs. Per-instance mapped,
+bulk-stock and held status remains distinct; shared pieces keep whole-project
+aliases and are cut/printed once under their owner. Labels include raw dimensions,
+material, location and revision and are grouped by cabinet, including kick plates.
+Source geometry/construction/schema and existing CSV quantities remain intact.
+
+Worked raw/finished and metric checks, partial exclusions, consumer-before-owner
+scopes and 85-instance pagination pass. Fixed the unit-switching regression found
+by the full suite. `make verify`: 569 all-feature / 344 headless tests, format,
+strict lint and release build pass. Final spacing checks add 11 build-packet and
+four cutting-UI tests. Six native runs at both sizes pass (78 captures / 98 input
+receipts), plus two final spacing runs (26 captures / 36 receipts). Rendered and
+inspected base/upper packets and label sheets. Full evidence and limits:
+`docs/VISUAL_BUILD_QA.md`. Earlier file-normalization blocker remains open. No
+user-file edits, commit, push or release.
+
+---
+
+## TICKET-063: Simplify the printed workshop guide
+
+**Status:** done
+**Created:** 2026-12-15
+
+Replace the crowded yellow cut cards and many crossing assembly leaders with
+plain rows: pictured blank/dimensions, adjacent name/count/material/physical keys,
+and a quiet highlighted position view. Put full material specifications in a
+single opening legend and use nominal names such as 3/4 plywood, 1/4 plywood and
+4/4 hardwood on cut rows. Disambiguate different materials with the same nominal
+name. Remove repeated grain and generic machining-count notes from the main
+piece pages. Keep exact cut geometry, exceptional finished allowances, held
+status, every physical key and source-to-key attribution. Do not change material
+thickness calculations, nesting, CSV, native UI or the exact machining reference.
+Render and inspect base and upper examples and retain scope/quantity regressions.
+
+
+**Completion (2026-12-15):** Replaced tinted cards/crossing assembly leaders with
+plain pictured cut rows, adjacent count/name/material/key text and highlighted
+position thumbnails. Added a nominal material legend with actual thickness
+recorded once; duplicate nominal stock names stay distinct. Repeated grain and
+machining-count notes are gone from piece rows. Exact geometry, exceptional
+finished sizes, held status and shared physical labels remain intact. No native
+GUI or construction change. Rendered and inspected full base and upper examples;
+full verification passes (570 all-feature / 345 headless tests, lint, format,
+release build), plus 34 focused export/construction/purchasing tests after final
+pagination changes. Debug app rebuilt. Evidence: docs/VISUAL_BUILD_QA.md. No
+user-file edits, commit, push or release.
+
+---
+
+## TICKET-064: Merge matching cuts and dimension Shaker frames together
+
+**Status:** done
+**Created:** 2026-12-15
+
+Merge matching raw cuts in the workshop PDF, including top-front/back braces,
+without treating their different machining operations as interchangeable. Show
+compatible drawer/door rails and stiles as dimensioned frame assemblies on one
+row, with material/count/physical labels beside the drawing. Put extension/tick
+measurement lines next to the drawing instead of detached W/L text. Preserve
+exact cut lengths (including tenons), raw/finished distinctions, held status,
+source labels and machining reference. Keep the existing face-frame treatment.
+Do not change calculations, native GUI, CSV or cutting allocation. Inspect actual
+base/upper PDFs and test merging/quantity/machining and nonmatching frame fallbacks.
+
+
+**Completion (2026-12-15):** Equal raw cut blanks now merge despite different
+machining operations, retaining material, dimensions, grain/orientation, final
+sizes and readiness boundaries. Top front/back braces share a two-piece row.
+Matching drawer/door frames combine their rails and stiles into dimensioned
+assembly drawings with per-role counts/materials and all physical labels;
+identical fronts share a kit. Tick-ended dimensions replace detached W/L text.
+Rail cut lengths include tenons. Frames needing trimming/planing, mismatched
+counterparts or mixed allocation/readiness retain individual rows. Exact machining,
+source geometry, native GUI and CSV are unchanged.
+
+Rendered base/upper examples and inspected grouped braces, ordinary boards,
+short/tall frames and quantity labels. The two-base sample shrinks from 23 to 19
+main-guide pages; the upper remains 10. Worked brace/machining and 24 x 12 front
+regressions pass, including 21-inch rails with two 3/4-inch tenons and allowance,
+planing and held fallbacks. Full make verify: 572 all-feature / 347 headless tests,
+format, strict lint and release build pass; final focused 36 tests and rebuilt
+debug app also pass. Latest sample PDFs are byte-identical to inspected renders.
+Evidence: docs/VISUAL_BUILD_QA.md. No user files edited, commit, push or release.
+
+---
+
+## TICKET-065: Compact the workshop packet for a whole house
+
+**Status:** done
+**Created:** 2026-12-15
+
+Reduce whitespace and repeated information without shrinking readable type or
+losing source-piece labels, cut dimensions, materials, readiness and machining
+references. Flow a cabinet's subassemblies and combined frame drawings through
+shared pages; retain cabinet boundaries, locations and clear section labels.
+Group identical check messages and held-part reasons, keeping their affected
+cabinet/physical keys. Measure before/after main-guide page counts for the sample
+and an isolated House-Main copy. Inspect base, upper and representative house pages;
+verify complete labels/status/source immutability. Preserve all prior work and do
+not edit the user's project, commit, push or release.
+
+
+**Verification:** Main house guide reduced from 734 to 404 pages (97 cabinets);
+base sample 19 to 15, upper 10 to 8. All 2,971 physical keys retained, held appendix
+matches all 1,009 held keys, all exported CSVs unchanged and original file hash
+unchanged. Sample pages and 21 representative house pages visually inspected;
+all 404 pages pass automated text-bound/overlap checks. Full make verify passes:
+574 all-feature / 349 headless tests, format, strict lint and release build.
+Evidence and scope limits: docs/VISUAL_BUILD_QA.md. No user files changed, commit,
+push or release.
+
+---
+
+## TICKET-066: Implement the approved assembled workshop guide
+
+**Status:** done
+**Created:** 2026-12-15
+
+Apply the approved workshop-concept-v3 direction to actual exports, not only a
+handmade mockup. Use charcoal text, warm wood/sage drawings, assembled frame views
+with adjacent member cut dimensions, full meaningful piece labels, explicit brace
+placement and source-derived tenon side profiles. Keep matching cuts compact;
+retain all physical instances and exact allowances, machining and held statuses.
+Shopping adopts the app's grouped categories, illustrated material cues, prominent
+quantities/cost status and concise use notes. Put exhaustive cabinet/held/check
+listings behind the everyday build guide with an upfront unresolved-work summary.
+
+One shared AliasMap supplies meaningful deterministic labels across native Plans,
+CSV, cut maps, workshop/machining PDFs and paper labels. Native ids, saved history,
+construction recipes and source geometry remain unchanged. Drawer/door numbers
+identify their physical assembly; unknown/custom parts retain unique fallbacks.
+Document that existing printed labels need reconciliation at this format change.
+Architect consultation covers the cross-output alias contract before implementation.
+
+Verify alias uniqueness, scoped consistency, unchanged physical demand and source
+measurements, meaningful joint geometry from stored operations, unsupported-joint
+fallbacks and preservation of all held pieces. Render base, upper and real-house
+exports; check representative diagrams, all text bounds and quantities. Complete
+make verify and applicable native checks for changed displayed aliases. No user
+project edits, commit, push or release. The separate future wall-grid proposal is
+not part of this work.
+
+
+**Verification:** Production base/upper/house exports rendered and inspected;
+main guides 17/10/443 pages. All 2,971 house physical keys and 1,009 held keys
+preserved; 1,962 released paper labels appear exactly once. Source CSV values and
+original House-Main hash unchanged. All guide, paper-label and cut-map pages pass
+text bounds/overlap checks. Native Plans/Cut List checks pass at both sizes
+(64 actions, 44 captures). Full make verify passes: 575 all-feature / 350 headless
+tests, formatting, strict lint and release build. Detailed evidence and page-count
+tradeoff: docs/VISUAL_BUILD_QA.md. No user file edits, commit, push or release.
+
+---
+
+## TICKET-067: Wall elevation dividers in the workshop PDF
+
+**Status:** done
+**Created:** 2026-12-15
+
+Insert one elevation overview page immediately before each wall/island's first
+cabinet build page, including the first wall. Name the room and wall; show the
+actual cabinet arrangement, matching cabinet aliases and upcoming build labels.
+Include both island faces on one page. Use the existing calculated elevation scene
+and scoped project so selected exports retain their established scope and labels.
+Avoid dimension clutter and preserve appliances, openings and cabinet placement.
+Skip empty walls without cabinet build sheets. Keep the approved paper palette and
+readable labeling. Do not change geometry, cut quantities, shopping or saved files.
+Record future angled 3D cabinet views, potentially on these overview pages, in the
+project's future improvements list; 3D rendering is not part of this ticket.
+
+Verify multiple walls/rooms with repeated names, both island faces, scoped exports,
+ordering, exact identities and source immutability. Render representative real-house
+and sample overview pages; check text bounds/overlap. Run make verify. This isolated
+PDF presentation change reuses existing scene/scope contracts; no new domain model,
+schema or native UI change. No user project edits, commit, push or release.
+
+
+**Verification:** Added exactly 12 divider pages to the isolated 97-cabinet house
+export (443 → 455 pages). All previous page contents are identical apart from page
+numbers; all 18 CSVs and the original project hash are unchanged. Rendered and
+inspected all 12 house elevations plus base and scoped-upper samples; all 455
+house pages and both sample guides pass text-bound/overlap checks. Regression covers
+ordering, repeated wall/room names, empty walls, both island faces, cabinet scope
+and source immutability. Full make verify: 576 all-feature / 351 headless tests,
+formatting, strict lint and release build pass; final focused report tests and
+lint also pass. Future 3D views recorded as F-002 in docs/FUTURE_IMPROVEMENTS.md.
+Evidence: docs/VISUAL_BUILD_QA.md. No native UI changes, user file edits, commit,
+push or release.
+
+---
+
+## TICKET-068: DIY navigation, Plans and cutting cleanup
+
+**Status:** done
+**Created:** 2026-12-15
+
+Implement the walkthrough feedback as one coherent DIY simplification. Stable
+Project menu with a separate project title and a bounded recent-file list; recent
+opens use existing unsaved/recovery handling and update only on success. Store
+local history outside cabinet JSON. Consolidate project name, currency, display
+units, materials/hardware, construction and saw/stock controls under Project
+settings. Keep Room and named Wall/Island selectors; combine direct additions into
++ Wall with an Island dropdown. Remove scattered global settings from the wall row.
+
+Plans should use fixed assembled geometry with highlighted parts and adjacent full
+keys, no leader-line web or selection-dependent scaling. Preserve dimensions,
+inspection and actual machining details. Cut List should lead with compact ready
+batch sizes/counts, bounded pages, and one selected sheet/board layout at a time.
+Replace jargon with pieces, sheets and boards; show excluded quantities as an
+actionable review list. Cache derived display work by report identity and preserve
+scope/material selection behavior. Measure the real-house view and scroll cost.
+
+Remove generic workshop supplies from Shopping and the obscure advanced-purchasing
+entry; retain saved supply/order records and provide plain access to existing
+supply handling. Prices use the currency symbol where supported, with safe fallback
+for unknown codes. No calculation, source quantity, manufacturing or schema change.
+Architect consult covers cache boundaries, labels, history lifecycle and money
+formatting. Verify actual native workflows at 1000x700 and 1600x1000, meaningful
+behavioral regressions, full make verify, and source immutability. Preserve previous
+uncommitted work and original House-Main file. No commit, push or release requested.
+
+
+**Verification:** Full `make verify` passed: 581 all-feature and 353 headless
+tests, formatting, strict all-target Clippy and the optimized release build.
+Sixteen native walkthroughs at 1000×700 and 1600×1000 completed (258 input attempts,
+162 captures), covering settings, recent files, repeated catalog actions, rooms,
+save/recovery, Plans, Shopping and the 97-cabinet house. Cut List frame medians were
+1.8–4.6 ms across tested actions; its initial calculation was about 0.67 seconds.
+Verified supported currency symbols in exported packets. Original House-Main hash
+unchanged. Architecture consultation, cache/scope/identity tests, record-preservation
+checks, screenshots, measurement limits and commands are in
+`docs/DIY_SIMPLIFICATION_QA.md`. No commit, push or release publication.
+
+---
+
+## Architecture review — 2026-12-16
+
+Reviewed the current working tree, including the uncommitted work through
+TICKET-068, on top of `0c5f844`. The tickets below are new, unimplemented findings.
+Existing ticket status and implementation changes have been preserved. This is a
+review of the application, UI orchestration, persistence, preparation, reporting,
+cutting and test boundaries; it is not a claim that every feature is defect-free.
+
+**Keep these foundations:** `Session` owns accepted design edits; guarded previews
+reject stale changes; measurements use exact rational values; physical work facts
+survive design undo; report caches already include session identity and scope;
+the calculation/reporting core runs without the GUI. Follow ADRs 0001–0003.
+File size alone is not a reason to split a module or rewrite the application.
+
+**Fresh review evidence:** 49 tests passed across `architecture_operations`,
+`candidate_preparation`, `file_preservation`, `packet_contract`, `preview_contract`,
+`purchasing_scopes` and `workshop`. Separate small probes reproduced mixed-source
+export acceptance, partial output replacement on export failure, and a preparation
+assertion that accepts different raw projects. A debug-build full-house export of
+the existing 97-cabinet fixture took 5,477 ms. This is a single timing observation,
+not a release-build benchmark or a claim about every UI frame. Local evidence is
+under ignored `output/architecture-review-2026-12-16/`; each ticket includes a
+reproduction or verification recipe so it does not depend on those scratch files.
+No production code or original user project was changed during this review.
+
+**Implementation order:** TICKET-074 can first strengthen the preparation safety
+net. Prioritize TICKET-069 and TICKET-070 for output integrity, then TICKET-071 for
+responsiveness. TICKET-072, TICKET-073 and TICKET-075 are independently bounded.
+Coordinate ownership of export/application/UI files before parallel work. Consult
+the architect for the new shared report/job contracts as required by AGENTS.md.
+Do not expand these repairs into a new framework, product workflow or save schema.
+Each implementation must record checks actually run; the review's passing tests
+are not acceptance evidence for changes that have not been made yet.
+
+---
+
+## TICKET-069: Publish complete export packets without damaging an earlier export
+
+**Status:** done
+**Priority:** P1 — demonstrated output-integrity failure
+**Created:** 2026-12-16
+**Dependencies:** none; coordinate the export boundary with TICKET-070
+
+### Problem and evidence
+
+Export writes directly into the chosen destination, one file at a time. A late
+failure leaves new CSVs alongside an earlier PDF, making an apparently usable
+folder contain different revisions. `src/export.rs::write_csv` writes immediately;
+`export_with_context` starts replacing files before generating the main PDF near
+line 1133. `src/export/scoped.rs::contextualize` rewrites CSVs again after the base
+export. `retire_cut_sequence` also deletes a file before export has succeeded.
+
+Reproduced by exporting a small revision-7 project successfully, creating a
+directory named `workshop-revision-8.pdf` in the same output folder, changing the
+cabinet width and revision, then exporting again. The second export returns an
+I/O error, but an existing CSV has already changed and the old PDF remains.
+This concerns exported packets, not corruption of the saved cabinet JSON.
+
+### Required change and boundaries
+
+Separate rendering from publication. Generate the entire packet, including scoped
+CSV context, provenance and supplementary PDFs, in a task-owned staging directory.
+Only present the packet as complete after every required file succeeds. Prefer a
+complete, uniquely named snapshot directory published by a same-filesystem rename;
+if retaining in-place replacement, specify and test a rollback-safe replacement
+contract. A series of individual renames is not an atomic multi-file transaction.
+Record the selected contract and any CLI/output-path compatibility adjustment.
+
+All public export routes must use the publication boundary: full, scoped,
+allocation and CLI. Return actual final paths. Preserve the previous complete
+packet and unrelated user files on failure. Remove only task-owned temporary
+files; defer retired-output cleanup until success. Do not change quantities,
+geometry, labels, optimizer behavior or approved document styling.
+
+### Acceptance and tests
+
+- A deterministic late write/publication failure leaves every previously complete
+  packet byte-for-byte unchanged; it never advertises a partial packet as success.
+- Test both an empty destination and one containing an earlier export plus an
+  unrelated file. Cover failure during scoped post-processing as well as PDF
+  output. A test-only failing writer or publication seam is preferable to flaky
+  disk-full/permission assumptions; retain a real filesystem integration case.
+- A retry succeeds without duplicate or missing report files. Successful scoped
+  and allocation packets retain correct provenance, CSV quoting and returned paths.
+- Exercise interruption/cancellation at the publication boundary when TICKET-071
+  adds jobs. Document recovery of abandoned staging directories without deleting
+  user-owned content. Preserve native Windows/Linux path compatibility.
+- Run the export, purchasing-scope and packet tests, then required repository
+  checks. Render representative output if publication refactoring affects content.
+
+**Verification (2026-12-16):** Complete packets publish through one directory rename, with owned staging cleanup and final paths. Late PDF/CSV failures, real rename collision, panic cleanup and retry tests pass. Independent review found no blocker; full make verify passed (595 all-feature / 366 headless tests, format, strict lint, release build). All 22 real-house files remain byte-identical to baseline. TICKET-071 extends the same publication boundary with verified cancellation; the final combined checks also pass (613 all-feature / 368 headless tests).
+
+---
+
+## TICKET-070: Make a report's design, cuts and costs come from one owned snapshot
+
+**Status:** done
+**Priority:** P1 — demonstrated incoherent-input acceptance at a public boundary
+**Created:** 2026-12-16
+**Dependencies:** none; coordinate shared export changes with TICKET-069
+
+### Problem and evidence
+
+Public exporters accept `Project`, `Design`, `CutPlan` and `Estimate` separately.
+`src/export.rs::export_with_context` and `src/export/scoped.rs::validate` compare
+only project ID and revision on cuts/estimate. `model::Design` has no source
+binding. Those checks cannot establish that the supplied geometry belongs to
+that project or that costs and cuts were derived from that geometry.
+
+Reproduction: calculate cuts/costs for project A with a 30-inch base; clone A,
+retain its ID/revision, change the base to 36 inches, and calculate design B.
+`export_all(&a, &design_b, &cuts_a, &estimate_a, ...)` succeeds and emits 22 files.
+The normal GUI cache currently constructs these together; this finding does not
+claim that the GUI already mixes them. The public API permits the mistake, and
+background jobs or another consumer would make that contract more consequential.
+
+### Required change and boundaries
+
+Introduce an owned, immutable report source constructed from an accepted Session
+snapshot or the validated headless loading/calculation path. Construct derived
+design, scope, cut plan and estimate through that owner rather than accepting
+arbitrarily paired public values. Use private construction/read-only access or
+equally strong provenance checks. An ID/revision pair alone is insufficient.
+
+Keep lightweight design/build-guide data separate from the expensive lazy cutting
+and pricing bundle: opening Plans must not acquire a new optimizer dependency.
+Carry whole-project aliases, source identity, selected scope and purchase basis
+through this contract. Whole-project, independent scoped purchases and allocation
+of combined purchases must retain their existing distinct meanings.
+
+Migrate GUI and CLI callers. Make old raw-argument helpers private, replace their
+API, or give compatibility wrappers a real consistency guarantee; do not leave a
+public unchecked alternative. Internal presentation-only synthetic fixtures may
+use narrowly scoped test helpers. No serialized project fingerprints, schema
+migration, geometry changes or physical-ID regeneration are required.
+
+### Acceptance and tests
+
+- The mixed-width reproduction is impossible through the new safe API or rejected
+  explicitly before any destination writes. Cover same-ID/same-revision projects
+  with different materials as well as geometry, and a reopened replacement file.
+- Full and scoped reports derive exact parts, counts and costs from their captured
+  source. Aliases remain stable between whole-house and single-wall packets.
+- Scope and allocation tests retain shared-purchase accounting and held-part
+  semantics. Reuse the independent source-demand oracle in `tests/support`.
+- Guide preparation remains optimizer-free; repeated access reuses immutable
+  derived data. Test this through an observable calculation seam, not timing alone.
+- Run headless and GUI-feature contract tests plus required repository checks.
+  Record the resulting report-ownership API and its lifetime in developer docs.
+
+**Verification (2026-12-16):** Public export APIs now consume an immutable Session-owned ReportSource; scopes retain whole-source identity/aliases and shared lazy allocation calculations. Same-ID/revision geometry/material replacement, rescoping and source-demand checks pass. Full make verify and independent review pass; no saved schema or output-content change. See docs/REPORTS.md and docs/ARCHITECTURE_HARDENING_QA.md.
+
+---
+
+## TICKET-071: Keep report calculation and export off the interactive UI path
+
+**Status:** done
+**Priority:** P2 — demonstrated blocking work with a measured multi-second example
+**Created:** 2026-12-16
+**Dependencies:** TICKET-070 for captured inputs; TICKET-069 for safe publication
+
+### Problem and evidence
+
+`src/ui/shopping.rs::cached_reports` optimizes and estimates synchronously on a
+cache miss. `src/ui.rs::export` calls `export_current` on the UI thread after the
+folder picker closes. The standalone export path recalculates through
+`export_project_scope`, even if the displayed report was already warm. Cached
+scrolling is fast after TICKET-068, but these operations still stop input handling.
+
+A scoped full-project export of the existing 97-cabinet house fixture took
+5,477 ms using the current debug library. Reproduce with a copied project and
+temporary output directory; do not overwrite the user's house file. Measure
+release builds separately before setting performance expectations.
+
+### Required change and boundaries
+
+Add a bounded background calculation/export job service with a small explicit
+state model: pending, completed, failed and cancelled/discarded as applicable.
+Capture immutable inputs and scope from TICKET-070. Poll results from the GUI;
+workers must never mutate Session or UI state. A simple worker/channel is enough;
+an async runtime or general scheduling framework is not required.
+
+Show plain busy/error/completion feedback while normal navigation and repainting
+continue. Coalesce duplicate calculation requests and bound queued work. Define
+cancel behavior; cancelling must not publish an incomplete packet. Reuse valid
+derived results when exporting rather than recomputing identical work needlessly.
+
+Before installing a result, check job generation, session instance, source
+revision, scope and purchase basis. Opening another project, changing scope or
+editing the design must not install an obsolete result. A deliberately exported
+older snapshot can complete, but its message must identify the captured project
+and scope rather than the user's new selection. Preserve the separate fast Plans
+guide path and TICKET-068's bounded cutting views.
+
+### Acceptance and tests
+
+- With a controllably blocked worker, UI frames and unrelated interaction proceed;
+  only one equivalent job is scheduled. Test using barriers/fake work, not a
+  fragile CI millisecond threshold.
+- Cover same-ID/same-revision file replacement, rapid scope switching, an edit
+  during calculation, repeated Export, cancellation, worker failure and retry.
+  No stale result is adopted and no failed job leaves the screen permanently busy.
+- Repeat real-house Shopping, Cut List and export workflows at 1000×700 and
+  1600×1000. Record cold calculation, warm interaction and export timings separately
+  with build configuration. Confirm input remains responsive during actual work.
+- Preserve report bytes/semantics and output-integrity tests. Run required checks.
+
+**Verification (2026-12-16):** One bounded worker now owns captured calculation/export jobs, coalesces requests, retires obsolete results, preserves scope identity across Open/New, and handles failure/retry/cancellation without publishing partial packets. Busy and durable completion/error feedback remain visible across destinations. Deterministic lifecycle tests, both-size 97-cabinet native checks, and independent review pass. Final make verify passed: 613 all-feature / 368 headless tests, format, strict lint and Linux release build. See docs/ARCHITECTURE_HARDENING_QA.md for timings and evidence.
+
+---
+
+## TICKET-072: Separate button actions from user-visible status messages
+
+**Status:** done
+**Priority:** P2 — fragile orchestration contract confirmed in source
+**Created:** 2026-12-16
+**Dependencies:** none; coordinate edits to `ui.rs` with TICKET-071
+
+### Problem and evidence
+
+`DesignerApp.status: String` is both visible feedback and an implicit command
+queue. Producers in `ui/simple_design.rs`, `ui/project_setup.rs` and
+`ui/island_view.rs` assign strings such as `add-room-request`, `add-run-request`
+and `copy-island-back-request`. `ui.rs` consumes them around lines 1000–1029.
+Upper resizing/splitting and fitting use the same pattern elsewhere; elevation
+rendering hides any status ending in `-request`.
+
+An unrelated status assignment can overwrite a pending action. Correct behavior
+depends on render order, exact spelling and whichever room/wall is selected when
+the string is consumed. This is a maintenance risk demonstrated by the coupling,
+not a newly reproduced lost-click bug. Typed local actions already exist for
+replacement, multiple selection and catalog editing and provide useful precedent.
+
+### Required change and boundaries
+
+Replace existing status-as-command paths with typed UI actions carrying the
+stable target IDs and operation arguments needed at activation. Keep status text
+for feedback only. Dispatch through one small controller boundary at the correct
+point in the frame's draft/preview lifecycle; consume each action once.
+
+Route edits through existing Session preview/apply operations. Preserve the frame
+revision guards and physical-fact merging around the current `show` orchestration.
+Define stale/missing-target errors rather than applying to the new selection.
+Remove unused sentinel consumers and the `ends_with("-request")` display special
+case after all producers are migrated. Do not introduce an event bus, serialized
+command language, or a wholesale rewrite of every widget or editor.
+
+### Acceptance and tests
+
+- Repeatedly add rooms, walls and islands; copy an island row; resize/split uppers;
+  and open fitting controls through their actual UI action routes. A feedback
+  message between activation and dispatch cannot swallow an action.
+- A queued target that is deleted or replaced by another file produces a clear
+  harmless failure. Changed selection cannot redirect the queued operation.
+- Invalid-input dialogs, Cancel, undo/redo and recovery retain their existing
+  behavior. A failed action can be corrected and retried without stale commands.
+- Extend existing UI-operation tests rather than making a second domain test API.
+  Perform native repeat-use checks at both documented sizes and required checks.
+
+**Verification (2026-12-16):** All status-string commands are replaced by once-consumed typed actions carrying Session identity/revision and captured room/wall IDs. Feedback cannot swallow an action; stale or removed targets fail harmlessly and navigation follows the captured parent. Four focused action regressions, actual-input suites, and eight both-size native repeat-use runs (164 received clicks) pass, including upper resize/split, undo/redo, fitting and island copying. Independent review and final make verify pass.
+
+---
+
+## TICKET-073: Share one measurement-display policy for fabrication outputs
+
+**Status:** done
+**Priority:** P2 — demonstrated cross-output inconsistency
+**Created:** 2026-12-16
+**Dependencies:** none
+
+### Problem and evidence
+
+`src/ui/cutting_view.rs::measure` uses `DisplayUnits::format`, while build-guide
+drawings and PDF cutting output use
+`build_packet::format_cut_measurement` / `format_measurement`. The newer packet
+policy preserves familiar exact inch fractions and otherwise uses exact metric
+values where possible. Native Cut List instead displays rounded decimal inches
+for the same non-fractional value.
+
+Direct reproduction in inch mode: `Length::mm(533)` is `≈20.984 in` through the
+native cutting formatter and `533 mm` through the packet formatter; 13 mm becomes
+`≈0.512 in` versus `13 mm`. Storage is exact in both cases. The problem is two
+separate shop-facing policies, which make the same part look inconsistent and
+invite future precision drift, not an observed change to generated geometry.
+
+### Required change and boundaries
+
+Use a shared fabrication formatter with explicit context for ordinary cutting
+dimensions and manufacturer-critical metric machining. Extend/reuse the existing
+build-packet policy rather than creating a third formatter. Apply it to raw blank
+sizes, finished sizes, map labels and relevant machining labels across native
+Plans/Cut List and exported build/cut documents. Audit those call sites; design
+input controls and room-navigation dimensions need not use shop formatting.
+
+Respect the user's unit preference while preserving critical metric instructions
+and marking genuinely approximate representations. Keep exact rational source
+values and machine-readable exports unchanged. Common fractional-inch dimensions
+must stay readable. Do not merge native/PDF layout engines or change joint sizes,
+nominal material labels, optimizer settings or the approved visual design.
+
+### Acceptance and tests
+
+- Table-driven independently expected strings cover inch fractions (including
+  1/16 and 1/64), 533 mm, 13 mm, metric-critical operations and non-terminating
+  conversions in both display modes.
+- A representative calculated part has matching dimension semantics in native
+  cutting rows, native build diagrams, PDF cut diagrams and paper labels. Assert
+  shared text/measurement meaning rather than pixel-identical renderers.
+- Source dimensions, counts, physical identities and CSV rational values do not
+  change. Inspect rendered native/PDF examples for longer-label fit at both native
+  sizes; run relevant report/UI tests and required checks.
+
+**Verification (2026-12-16):** Native fabrication rows, maps, build diagrams, front/thickness details and machining labels share the exact shop formatter; critical hardware dimensions stay metric. Independent literal cases and a calculated case-side regression verify both display modes and dimensions beside the correct PDF physical alias. Native inch/mm walkthroughs and sampled rendered PDF pages pass. All 22 real-house output files remain byte-identical in debug and release builds. Independent review and final make verify pass; PDF exports retain their documented default inch-first policy.
+
+---
+
+## TICKET-074: Stop preparation assertions from repairing the values under test
+
+**Status:** done
+**Priority:** P2 — demonstrated false-positive regression assertion
+**Created:** 2026-12-16
+**Dependencies:** none; useful safety net before shared-boundary refactoring
+
+### Problem and evidence
+
+`tests/candidate_preparation.rs::assert_same_outputs` constructs two new Sessions
+before comparing the candidate projects and their outputs. `Session::new` performs
+normalization, including dependent bookcase sizing, so the assertion can repair a
+bad candidate before checking it. This undermines the intended test of the single
+preparation owner documented in ADR 0002. Some tests already assert raw equality;
+keep those, but they do not make the helper itself safe.
+
+Reproduced using the existing test fixture: clone its project, reduce the linked
+bookcase width by one inch, assert the two raw projects differ, then call the
+existing `assert_same_outputs`. It succeeds because Session construction repairs
+the changed width. This confirms a test weakness, not a demonstrated production
+preparation failure. The older `docs/TEST_ARCHITECTURE_REVIEW.md` also identified
+this concern; reconcile that historical item when this ticket is complete.
+
+### Required change and boundaries
+
+Assert directly on the raw `ChangePreview` project and design produced by the
+operation being tested. Compare calculation/cutting/estimate outputs from those
+same prepared objects without reopening, normalizing or regenerating away evidence
+of a preparation mistake. Keep fixture construction separate from assertions.
+
+Extend mixed dependent-geometry coverage with actual changes to a supporting base
+width, countertop thickness and ceiling/crown conditions, alongside ordinary
+built-in groups and linked uppers where applicable. Work out expected dimensions
+independently. Do not change production normalization merely to satisfy an
+assertion or introduce a parallel preparation implementation in tests.
+
+### Acceptance and tests
+
+- A deliberately different raw linked-bookcase width is detected by the revised
+  assertion before any normalizer can repair it.
+- Contextual commands and direct-draft edits produce equivalent raw accepted
+  candidates and designs; a second preparation is idempotent. Applying a genuine
+  no-op keeps revision and physical identities unchanged.
+- Locked/conflicting edits fail atomically. Cancel preserves the accepted project
+  and physical work facts; dependent reference cleanup remains verified.
+- Run candidate preparation, preview, architecture-operation and bookcase/built-in
+  tests, then required checks. Record the negative assertion probe as regression
+  evidence without leaving a deliberately failing test in the suite.
+
+**Verification (2026-12-16):** Raw candidate/design comparisons replace repairing Session reconstruction. Negative-width control, exact dependent dimensions, identities and idempotence are covered. Focused suites and full make verify pass; coordinator and independent review cleared the implementation.
+
+---
+
+## TICKET-075: Cover all explicit sink checks through their complete lifecycle
+
+**Status:** done
+**Priority:** P2 — untested manufacturing-readiness branches
+**Created:** 2026-12-16
+**Dependencies:** none
+
+### Problem and evidence
+
+`application/sink_verification.rs::SinkCheck` has Installation, Apron and Support
+branches. The GUI exposes all three in `ui/sink_installation.rs`.
+`tests/architecture_operations.rs` exercises an Installation request, stale
+Installation requests and a missing-sink Support request. It tests several
+invalidation rules by starting with already-verified fixture flags, but does not
+exercise successful Apron/Support requests or explicit verification withdrawal
+through the request API. Passing tests therefore do not cover the entire GUI-used
+approval route. This is a coverage finding, not proof of incorrect sink geometry.
+
+### Required change and boundaries
+
+Use the highest existing Session seam: `sink_check_request`,
+`preview_project_with_sink_checks`, validation and apply. Build valid fixtures with
+actual apron/support information; parameterize the three check types where it
+keeps expected behavior readable. Test explicit true and false requests, rather
+than directly mutating persisted approval flags to simulate an operation.
+
+Cover save/reopen and design-history behavior according to the current approval
+contract. Confirm selective invalidation: relevant physical/source changes revoke
+the applicable checks, while prices and illustrative faucet appearance do not.
+Preserve the requirement that these checks record a user's deliberate review;
+tests must not infer manufacturer approval merely from a geometrically valid box.
+Reconcile the corresponding historical test-review finding when complete.
+
+### Acceptance and tests
+
+- For Installation, Apron and Support, a current request applies to the finalized
+  candidate; accepting and explicitly withdrawing the check persists the expected
+  state and has the documented undo/redo behavior.
+- Cancelled, rejected and stale requests leave the accepted project unchanged.
+  Cover a different Session with matching project ID/revision, changed revision,
+  missing sink and removed apron/support configuration. Assert meaningful errors.
+- Save/reopen preserves valid accepted flags; later relevant edits invalidate the
+  correct flags and related readiness, without altering unrelated physical facts.
+- Keep a thin UI-route check that each checkbox dispatches the intended check and
+  value. Reuse existing test infrastructure; no new testing framework is needed.
+- Run architecture-operation, sink, persistence and preview tests plus required
+  repository checks. Fix production behavior only if a new regression demonstrates
+  a defect, and document that defect separately from this original coverage gap.
+
+**Verification (2026-12-16):** All three deliberate sink checks cover acceptance, withdrawal, history, persistence, selective invalidation, cancellation and stale/replaced targets. Actual checkbox tests cover both values after the review follow-up. Full make verify passes; the added UI withdrawal assertions also pass their focused rerun. Review acceptance gap resolved.

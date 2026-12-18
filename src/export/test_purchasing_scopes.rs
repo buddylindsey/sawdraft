@@ -1,5 +1,5 @@
 use sawdraft::{
-    application, cutting, defaults, estimate, export, measure::Length, model::*, purchasing,
+    application, cutting, defaults, estimate, measure::Length, purchasing,
 };
 fn fixture() -> (Project, Design) {
     let mut p = defaults::legacy_project();
@@ -153,12 +153,10 @@ fn standalone_export_preserves_source_parts_and_quotes_multiline_context() {
     assert_eq!(e.purchase_total_cents, Some(11200));
     let dir = std::env::temp_dir().join(format!("scope-plan-{}", uuid::Uuid::new_v4()));
     let name = "Cabinet, \"B\"\nwall";
-    let scope = export::ReportScope {
-        kind: "cabinet",
-        id: "b",
-        name,
-    };
-    let out = export::export_scoped_plan(&scoped, &sd, &cuts, &e, &scope, &dir, false).unwrap();
+    let out = export_synthetic_scope(
+        &p, &d, &scoped, &sd, &cuts, &e, "cabinet", "b", name, &dir, false,
+    )
+    .unwrap();
     for path in &out {
         if path.extension().is_some_and(|e| e == "csv") {
             let rows = records(&std::fs::read_to_string(path).unwrap());
@@ -193,12 +191,8 @@ fn allocation_export_has_cost_context_and_no_scoped_buy_counts_or_maps() {
     let mut e = estimate::estimate(&p, &d, &cuts);
     e.missing_prices.push("Unpriced option".into());
     let dir = std::env::temp_dir().join(format!("scope-allocation-{}", uuid::Uuid::new_v4()));
-    let scope = export::ReportScope {
-        kind: "cabinet",
-        id: "a",
-        name: "Cabinet A",
-    };
-    let out = export::export_allocation(&p, &d, &cuts, &e, &scope, &dir).unwrap();
+    let out = export_synthetic_allocation(&p, &d, &cuts, &e, "cabinet", "a", "Cabinet A", &dir)
+        .unwrap();
     assert_eq!(out.len(), 4);
     assert!(!dir.join("purchases.csv").exists());
     assert!(!dir.join("cut-layouts.csv").exists());
@@ -236,12 +230,8 @@ fn run_allocation_includes_unowned_run_component_provenance() {
         Some(10000)
     );
     let dir = std::env::temp_dir().join(format!("run-allocation-{}", uuid::Uuid::new_v4()));
-    let scope = export::ReportScope {
-        kind: "run",
-        id: "run",
-        name: "Kitchen",
-    };
-    let out = export::export_allocation(&p, &d, &cuts, &e, &scope, &dir).unwrap();
+    let out = export_synthetic_allocation(&p, &d, &cuts, &e, "run", "run", "Kitchen", &dir)
+        .unwrap();
     let csv = std::fs::read_to_string(dir.join("contributors.csv")).unwrap();
     assert!(csv.contains("run-panel"));
     assert!(csv.contains("Independent run component"));

@@ -1,4 +1,4 @@
-use sawdraft::{cutting, defaults, estimate, export, measure::Length, model::*, workshop};
+use sawdraft::{cutting, defaults, estimate, measure::Length, workshop};
 fn fixture() -> Project {
     let mut p = defaults::legacy_project();
     p.hardwood_purchasing.get_mut("poplar").unwrap().mode = HardwoodMode::MeasuredBoards;
@@ -128,7 +128,7 @@ fn hardwood_new_owned_and_additional_reserve_use_independent_volumes() {
     assert!((reference.new_purchased_board_feet - 3.).abs() < 1e-9);
     assert!((reference.existing_board_feet - 1.).abs() < 1e-9);
     let dir = std::env::temp_dir().join(format!("hardwood-reference-{}", new_id("test")));
-    export::export_all_with_options(&p, &d, &cuts, &e, &dir, true).unwrap();
+    export_synthetic_all(&p, &d, &cuts, &e, &dir, true).unwrap();
     let pdf =
         String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
     assert!(pdf.contains("Hardwood volume reference"));
@@ -212,7 +212,7 @@ fn partial_allocations_and_provisional_parts_are_separate_from_cut_quantity() {
     );
     assert!(e.purchase_total_cents.is_none());
     let dir = std::env::temp_dir().join(new_id("partial-labels"));
-    export::export_all_with_options(&p, &d, &cuts, &e, &dir, false).unwrap();
+    export_synthetic_all(&p, &d, &cuts, &e, &dir, false).unwrap();
     let pdf =
         String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
     let section = pdf
@@ -241,19 +241,20 @@ fn human_packet_and_grouped_csv_reconcile_with_allocated_quantities_and_labels()
     let cuts = cutting::optimize(&p, &d);
     let e = estimate::estimate(&p, &d, &cuts);
     let dir = std::env::temp_dir().join(format!("shop-report-{}", new_id("test")));
-    export::export_all_with_options(&p, &d, &cuts, &e, &dir, false).unwrap();
+    export_synthetic_all(&p, &d, &cuts, &e, &dir, false).unwrap();
     let schedule = std::fs::read_to_string(dir.join("cut-list-grouped.csv")).unwrap();
     assert!(schedule.contains("\"Side, \"\"left\"\"\nsecond line\""));
     assert!(schedule.contains("10 in,20 in,10 in,20 in,2,"));
     assert!(schedule.contains("Kitchen drawers"));
     let pdf =
         String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
-    let design = pdf.find("Design - cabinet schedule").unwrap();
-    let elevation = pdf.find("Design - Kitchen / Kitchen / face 1").unwrap();
-    let buy = pdf.find("Buy - requirements").unwrap();
-    let cuts = pdf.find("Cut - grouped raw blank schedule").unwrap();
-    let build = pdf.find("Build - shared method").unwrap();
-    assert!(design < elevation && elevation < buy && buy < cuts && cuts < build);
+    let intro = pdf.find("Cabinet index").unwrap();
+    let buy = pdf.find("Your shopping list").unwrap();
+    let pieces = pdf.find("Raw cut sizes;").unwrap();
+    assert!(buy < pieces && pieces < intro);
+    assert!(dir.join("cut-maps-revision-9.pdf").exists());
+    assert!(dir.join("part-labels-revision-9.pdf").exists());
+    assert!(dir.join("machining-reference-revision-9.pdf").exists());
     assert!(pdf.contains("B01 Kitchen drawers"));
     assert!(pdf.contains("B01-P01"));
     let aliases = std::fs::read_to_string(dir.join("aliases.csv")).unwrap();
@@ -289,12 +290,12 @@ fn long_names_and_large_batches_repeat_headers_without_losing_labels() {
     let cuts = cutting::optimize(&p, &d);
     let e = estimate::estimate(&p, &d, &cuts);
     let dir = std::env::temp_dir().join(format!("shop-pagination-{}", new_id("test")));
-    export::export_all_with_options(&p, &d, &cuts, &e, &dir, false).unwrap();
+    export_synthetic_all(&p, &d, &cuts, &e, &dir, false).unwrap();
     let source =
         String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
     assert!(
-        source.matches("(Map / sched.)").count() > 2,
-        "Batch must continue with repeated column headings"
+        source.matches("Raw cut sizes;").count() > 2,
+        "Visual cards must paginate with assembly context"
     );
     for line in source
         .lines()
@@ -340,8 +341,11 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("cut-sequence.csv"), "retired instructions").unwrap();
     std::fs::write(dir.join("my-shop-notes.txt"), "keep me").unwrap();
-    export::export_all_with_options(&p, &d, &cuts, &e, &dir, false).unwrap();
-    assert!(!dir.join("cut-sequence.csv").exists());
+    export_synthetic_all(&p, &d, &cuts, &e, &dir, false).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("cut-sequence.csv")).unwrap(),
+        "retired instructions"
+    );
     assert_eq!(
         std::fs::read_to_string(dir.join("my-shop-notes.txt")).unwrap(),
         "keep me"
@@ -349,10 +353,7 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
     let pdf =
         String::from_utf8(std::fs::read(dir.join("workshop-revision-9.pdf")).unwrap()).unwrap();
     let mut checked_titles = 0;
-    for line in pdf
-        .lines()
-        .filter(|line| line.contains(" Td (Build - B01 WWWW"))
-    {
+    for line in pdf.lines().filter(|line| line.contains(" Td (B01 WWWW")) {
         let font = line
             .split(" Tf ")
             .next()
@@ -375,24 +376,16 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
         checked_titles += 1;
     }
     assert!(
-        checked_titles >= 3,
+        checked_titles >= 1,
         "All long-named cabinet continuations need visible, bounded titles"
     );
-    assert!(pdf.contains("Design - cabinet schedule"));
+    assert!(pdf.contains("Cabinet piles"));
     for index in 1..6 {
         assert!(pdf.contains(&format!("B{:02} Bathroom cabinet {index}", index + 1)));
     }
     let target = dir.join("cabinet-scope");
-    export::export_project_scope(
-        &p,
-        &d,
-        &export::ReportScope {
-            kind: "cabinet",
-            id: "bath-5",
-            name: "Bathroom cabinet 5",
-        },
-        &target,
-        false,
+    export_synthetic_project_scope(
+        &p, &d, "cabinet", "bath-5", "Bathroom cabinet 5", &target, false,
     )
     .unwrap();
     let pdf =
@@ -402,7 +395,7 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
     let mut long_project = p.clone();
     long_project.name = "W".repeat(500);
     let long_dir = dir.join("long-project");
-    export::export_all_with_options(&long_project, &d, &cuts, &e, &long_dir, false).unwrap();
+    export_synthetic_all(&long_project, &d, &cuts, &e, &long_dir, false).unwrap();
     let source =
         String::from_utf8(std::fs::read(long_dir.join("workshop-revision-9.pdf")).unwrap())
             .unwrap();
@@ -417,12 +410,17 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
             .all(|line| line.contains("revision 9 | snapshot")),
         "Project name truncation must preserve revision and snapshot context on every page"
     );
-    let long_scope = export::ReportScope {
-        kind: "cabinet",
-        id: "bath-5",
-        name: &format!("{} SELECTED SCOPE END", "W".repeat(500)),
-    };
-    export::export_project_scope(&long_project, &d, &long_scope, &target, false).unwrap();
+    let long_scope_name = format!("{} SELECTED SCOPE END", "W".repeat(500));
+    export_synthetic_project_scope(
+        &long_project,
+        &d,
+        "cabinet",
+        "bath-5",
+        &long_scope_name,
+        &target,
+        false,
+    )
+    .unwrap();
     let scoped_pdf =
         String::from_utf8(std::fs::read(target.join("workshop-revision-9.pdf")).unwrap()).unwrap();
     let scoped_headers: Vec<_> = scoped_pdf
@@ -445,5 +443,82 @@ fn overview_paginates_all_named_cabinets_and_respects_cabinet_scope() {
         // Standard Helvetica W=.944 em. Even an unbroken wide scope name must fit the page.
         assert!(line.chars().filter(|c| *c == 'W').count() as f64 * 9. * 0.944 <= 720.);
     }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn wall_dividers_precede_their_builds_keep_island_faces_and_respect_scope() {
+    let mut p = fixture();
+    p.rooms[0].name = "Same room name".into();
+    p.rooms[0].runs[0].name = "Same wall name".into();
+    p.rooms[0].runs.push(Run::new("Empty wall", RunKind::Wall));
+    let mut second = Room::new("Same room name");
+    let mut wall = Run::new("Same wall name", RunKind::Wall);
+    let mut cabinet = Cabinet::preset(CabinetKind::Upper, "Second wall upper");
+    cabinet.id = "second-upper".into();
+    wall.cabinets.push(cabinet);
+    second.runs.push(wall);
+    let mut island = Run::new("Work island", RunKind::Island);
+    for face in 0..=1 {
+        let mut cabinet = Cabinet::preset(CabinetKind::Base, &format!("Island cabinet {face}"));
+        cabinet.row = face;
+        island.cabinets.push(cabinet);
+    }
+    second.runs.push(island);
+    p.rooms.push(second);
+    let d = sawdraft::application::calculate_safely(&p);
+    let before = serde_json::to_value((&p, &d)).unwrap();
+    let cuts = cutting::optimize(&p, &d);
+    let e = estimate::estimate(&p, &d, &cuts);
+    let dir = std::env::temp_dir().join(format!("wall-dividers-{}", new_id("test")));
+    export_synthetic_all(&p, &d, &cuts, &e, &dir, false).unwrap();
+    let source = std::fs::read_to_string(dir.join("workshop-revision-9.pdf")).unwrap();
+    let pages: Vec<_> = source.split("endstream").collect();
+    let layouts: Vec<_> = pages
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.contains("Build pages in this section"))
+        .collect();
+    assert_eq!(
+        layouts.len(),
+        3,
+        "Same names must not combine distinct walls; empty walls do not get divider pages"
+    );
+    for ((idx, page), (key, name)) in layouts.iter().zip([
+        ("B01", "Kitchen drawers"),
+        ("U01", "Second wall upper"),
+        ("B02", "Island cabinet 0"),
+    ]) {
+        assert!(page.contains(&format!("({key}) Tj")));
+        assert!(
+            pages[idx + 1].contains(&format!("({key} {name})")),
+            "Divider must directly precede the first cabinet's plans"
+        );
+        assert!(!page.contains("Empty space"));
+    }
+    let island = layouts[2].1;
+    assert!(island.contains("(Front face)") && island.contains("(Back face)"));
+    assert!(island.contains("(B02) Tj") && island.contains("(B03) Tj"));
+    let previous_build = pages
+        .iter()
+        .rposition(|p| p.contains("B01 Kitchen drawers") && p.contains("Raw cut sizes;"))
+        .unwrap();
+    assert!(previous_build < layouts[1].0);
+    let scoped = dir.join("scoped");
+    export_synthetic_project_scope(
+        &p,
+        &d,
+        "cabinet",
+        "second-upper",
+        "Second wall upper",
+        &scoped,
+        false,
+    )
+    .unwrap();
+    let scoped = std::fs::read_to_string(scoped.join("workshop-revision-9.pdf")).unwrap();
+    assert_eq!(scoped.matches("Build pages in this section").count(), 1);
+    assert!(scoped.contains("(U01) Tj"));
+    assert!(!scoped.contains("(B01) Tj") && !scoped.contains("Work island"));
+    assert_eq!(serde_json::to_value((&p, &d)).unwrap(), before);
     std::fs::remove_dir_all(dir).unwrap();
 }

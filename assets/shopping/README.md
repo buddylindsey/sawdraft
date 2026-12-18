@@ -12,3 +12,15 @@ Row 1, from left to right: (1) small tidy stack of three pale plywood sheets sho
 Row 2 left to right: (5) single dark bronze horizontal cabinet bar pull, two mounting posts, long and easy to recognize; (6) three simple silver wood screws together; (7) four small silver shelf-support pins together; (8) small square pale blue-gray translucent glass pane with dark thin edge and restrained reflected highlight.
 Row 3 left to right: four front-on rounded rectangular material swatches, each fills 75% width and 65% height of its own cell, comparable scale, no 3D boards: (9) rich medium-dark walnut with real brown wood grain; (10) pale creamy birch plywood with subtle grain; (11) pale slightly yellow-green poplar hardwood with quiet grain; (12) neutral warm tan MDF with fine uniform fiber texture, NO decorative wood grain.
 Assets are illustrative category/material cues, no logos or branding. Make the top eight icons individually distinct and avoid tiny fussy details. Keep exact cell order and spacing.
+
+
+## Headless PDF thumbnails
+
+`pdf-tiles.rgb` contains the same twelve atlas cells, in row-major order, each
+resized to 48 × 48 pixels and composited over white, RGB bytes without headers
+(12 × 48 × 48 × 3 = 82,944 bytes). `src/export/visual/shopping.rs` embeds these in
+PDF inline images, so headless exports need no GUI/image decoder dependency.
+They retain the atlas provenance and illustrative-only limitations above.
+To regenerate using Pillow: crop each cell at `width/4` × `height/3`, resize to
+48 × 48 with LANCZOS, alpha-composite over opaque white, convert to RGB, and
+concatenate each cell's `tobytes()` in row-major order.

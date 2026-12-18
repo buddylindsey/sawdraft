@@ -1,4 +1,6 @@
 //! Native desktop interface. Editable values always change the authoritative project.
+#[cfg(test)]
+mod action_tests;
 mod appearance;
 mod appliance_face;
 mod appliance_insert;
@@ -8,6 +10,7 @@ mod cabinet_settings;
 mod catalog;
 mod clearance_editor;
 mod crown_editor;
+mod cutting_data;
 mod cutting_maps;
 mod cutting_view;
 mod drawer_inspection;
@@ -25,6 +28,10 @@ mod navigation;
 mod planning_controls;
 mod progress_view;
 mod project_setup;
+mod recent_projects;
+#[cfg(test)]
+mod report_job_tests;
+mod report_jobs;
 mod shopping;
 mod shopping_art;
 mod shopping_bom;
@@ -88,6 +95,21 @@ enum ReplaceAction {
     Open(PathBuf),
     Quit,
 }
+#[derive(Clone, Debug)]
+pub(super) enum UiActionKind {
+    AddRoom,
+    AddRun { room_id: String, kind: RunKind },
+    CopyIslandBack { run_id: String },
+    ResizeUppers { run_id: String },
+    SplitUppers { run_id: String },
+    OpenFittingSettings { run_id: String },
+}
+#[derive(Clone, Debug)]
+struct UiAction {
+    session_id: uuid::Uuid,
+    revision: u64,
+    kind: UiActionKind,
+}
 /// Public selection and widget rectangles support accessibility and real-input workflow tests.
 pub struct DesignerApp {
     pub session: Session,
@@ -119,20 +141,33 @@ pub struct DesignerApp {
     output_target: String,
     purchase_basis: shopping::PurchaseBasis,
     advanced_shopping: bool,
+    supply_records_open: bool,
     shopping_bom_detail: Option<String>,
     shopping_focus_row: Option<String>,
     shopping_catalog_open: bool,
+    recents: recent_projects::RecentProjects,
     project_setup_open: bool,
     hardware_focus: Option<String>,
     catalog: catalog::CatalogUi,
-    project_info_open: bool,
     project_setup_tab: usize,
     shopping_review_open: bool,
     detailed_output: bool,
     cutting_tab: cutting_view::Tab,
     cutting_material: String,
+    cutting_data: Option<std::rc::Rc<cutting_data::CuttingData>>,
+    cutting_page: usize,
+    cutting_page_key: String,
+    cutting_map: String,
     scope_reports_cache: Option<std::rc::Rc<shopping::ReportCache>>,
     project_reports_cache: Option<std::rc::Rc<shopping::ReportCache>>,
+    report_jobs: report_jobs::ReportJobs,
+    report_source_cache: Option<crate::application::ReportSource>,
+    project_report_source_cache: Option<crate::application::ReportSource>,
+    report_requested: Option<(crate::application::ReportKey, u64)>,
+    project_report_requested: Option<(crate::application::ReportKey, u64)>,
+    report_failure: Option<(crate::application::ReportKey, String)>,
+    export_feedback: Option<shopping::ExportFeedback>,
+    report_generation: u64,
     snap_enabled: bool,
     layout_band_upper: bool,
     selected_gap: Option<crate::layout::Gap>,
@@ -157,6 +192,7 @@ pub struct DesignerApp {
     show_details: Option<bool>,
     pending: Option<ChangePreview>,
     sink_checks: Vec<crate::application::SinkCheckRequest>,
+    pending_actions: std::collections::VecDeque<UiAction>,
     insertion_cache: Option<insert::InsertionCache>,
     insertion_preparations: u64,
     save_requested: Option<bool>,
@@ -234,20 +270,33 @@ impl DesignerApp {
             output_target,
             purchase_basis: shopping::PurchaseBasis::Standalone,
             advanced_shopping: false,
+            supply_records_open: false,
             shopping_bom_detail: None,
             shopping_focus_row: None,
             shopping_catalog_open: false,
+            recents: recent_projects::RecentProjects::default(),
             project_setup_open: false,
             hardware_focus: None,
             catalog: catalog::CatalogUi::default(),
-            project_info_open: false,
             project_setup_tab: 0,
             shopping_review_open: false,
             detailed_output: false,
             cutting_tab: cutting_view::Tab::Blanks,
             cutting_material: String::new(),
+            cutting_data: None,
+            cutting_page: 0,
+            cutting_page_key: String::new(),
+            cutting_map: String::new(),
             scope_reports_cache: None,
             project_reports_cache: None,
+            report_jobs: report_jobs::ReportJobs::new(),
+            report_source_cache: None,
+            project_report_source_cache: None,
+            report_requested: None,
+            project_report_requested: None,
+            report_failure: None,
+            export_feedback: None,
+            report_generation: 0,
             snap_enabled: true,
             layout_band_upper: false,
             selected_gap: None,
@@ -272,6 +321,7 @@ impl DesignerApp {
             show_details: None,
             pending: None,
             sink_checks: vec![],
+            pending_actions: Default::default(),
             insertion_cache: None,
             insertion_preparations: 0,
             save_requested: None,
@@ -569,6 +619,10 @@ impl DesignerApp {
     }
     /// Render one egui frame. Tests call this through Context::run with real pointer/key events.
     pub fn show(&mut self, ctx: &egui::Context) {
+        self.poll_report_jobs();
+        if self.report_jobs.is_busy() {
+            ctx.request_repaint_after(Duration::from_millis(40));
+        }
         // Undoing room creation must not leave navigation/editor on a removed room.
         if !self.room_id.is_empty()
             && !self
@@ -648,7 +702,6 @@ impl DesignerApp {
             && self.recovery_problem.is_none()
             && !self.import_open
             && !self.advanced_open
-            && !self.project_info_open
             && !self.project_setup_open
             && !self.show_countertop_options
             && self.width_dialog.is_none()
@@ -743,10 +796,7 @@ impl DesignerApp {
                         self.project_setup_open = true;
                     }
                     if self.button(ui, "add_room", "+ Room") {
-                        let room = Room::new("New room");
-                        self.room_id = room.id.clone();
-                        self.selected = room.id.clone();
-                        draft.rooms.push(room);
+                        self.queue_ui_action(UiActionKind::AddRoom);
                     }
                     egui::ScrollArea::vertical()
                         .id_salt("tree_scroll")
@@ -828,10 +878,16 @@ impl DesignerApp {
                             ui.strong("Add to this room");
                             ui.horizontal(|ui| {
                                 if self.button(ui, "add_run", "+ Add wall") {
-                                    self.add_run(&mut draft, RunKind::Wall);
+                                    self.queue_ui_action(UiActionKind::AddRun {
+                                        room_id: self.room_id.clone(),
+                                        kind: RunKind::Wall,
+                                    });
                                 }
                                 if self.button(ui, "add_island", "+ Island") {
-                                    self.add_run(&mut draft, RunKind::Island);
+                                    self.queue_ui_action(UiActionKind::AddRun {
+                                        room_id: self.room_id.clone(),
+                                        kind: RunKind::Island,
+                                    });
                                 }
                             });
                             ui.separator();
@@ -956,6 +1012,48 @@ impl DesignerApp {
                 });
         }
         egui::CentralPanel::default().show(ctx, |ui| {
+            let visible_failure = self
+                .report_failure
+                .as_ref()
+                .filter(|(key, _)| {
+                    key.session_id == self.session.instance_id()
+                        && key.project_id == self.session.project().id
+                        && key.revision == self.session.project().revision
+                        && if key.purchase_basis == crate::application::PurchaseBasis::WholeProject
+                        {
+                            self.destination == Destination::Shopping
+                                && self.purchase_basis == shopping::PurchaseBasis::Allocation
+                        } else {
+                            key.scope_kind == self.scope_kind()
+                                && key.scope_id == self.output_target
+                        }
+                })
+                .cloned();
+            if let Some((key, message)) = visible_failure {
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(
+                        appearance::RED,
+                        format!(
+                            "Report calculation failed · revision {} · {} {}: {message}",
+                            key.revision, key.scope_kind, key.scope_id
+                        ),
+                    );
+                    if self.button(ui, "report.retry", "Retry report") {
+                        self.retry_report();
+                    }
+                });
+            }
+            self.export_feedback_banner(ui);
+            if self.report_jobs.export_busy() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        "Preparing a complete report packet from the captured project snapshot.",
+                    );
+                    if self.button(ui, "report.cancel_export", "Cancel export") {
+                        self.report_jobs.cancel_export();
+                    }
+                });
+            }
             if !editing_enabled {
                 ui.disable();
             }
@@ -986,45 +1084,14 @@ impl DesignerApp {
                 }
             }
         });
-        if self.status == "add-room-request" {
-            let room = Room::new("New room");
-            self.room_id = room.id.clone();
-            self.selected = room.id.clone();
-            self.cabinet_id = None;
-            self.run_id.clear();
-            draft.rooms.push(room);
-            self.show_details = Some(true);
-            self.status.clear();
-        } else if self.status == "add-run-request" || self.status == "add-island-request" {
-            let kind = if self.status == "add-island-request" {
-                RunKind::Island
-            } else {
-                RunKind::Wall
-            };
-            self.add_run(&mut draft, kind);
-            self.show_details = Some(true);
-            self.status.clear();
-        }
-        if self.status == "copy-island-back-request" {
-            match crate::layout::match_island_back(&draft, &self.run_id) {
-                Ok(next) => {
-                    draft = next;
-                    self.face = 1;
-                    self.select(self.run_id.clone());
-                    self.show_details = Some(false);
-                    self.status="Back cabinets now match the front's physical positions. Edit either side independently.".into();
-                }
-                Err(error) => self.status = error,
-            }
-        }
         self.cabinet_width_dialog(ctx, &mut draft);
         self.appliance_dialog(ctx, &mut draft);
         self.wall_opening_dialog(ctx, &mut draft);
         self.project_setup_dialog(ctx, &mut draft);
-        self.project_info_dialog(ctx, &mut draft);
         if !self.clean_elevation_preview() {
             self.countertop_dialog(ctx, &mut draft);
         }
+        self.dispatch_ui_actions(&mut draft);
         if source_revision != self.session.project().revision {
             draft.progress = self.session.project().progress.clone();
             draft.build_history = self.session.project().build_history.clone();
@@ -1080,19 +1147,140 @@ impl DesignerApp {
         }
     }
 
+    pub(super) fn queue_ui_action(&mut self, kind: UiActionKind) {
+        self.pending_actions.push_back(UiAction {
+            session_id: self.session.instance_id(),
+            revision: self.session.project().revision,
+            kind,
+        });
+    }
+
+    fn dispatch_ui_actions(&mut self, project: &mut Project) {
+        while let Some(action) = self.pending_actions.pop_front() {
+            if action.session_id != self.session.instance_id()
+                || action.revision != self.session.project().revision
+            {
+                self.status = "That action belonged to an earlier project view. Nothing was changed; repeat it on the current project.".into();
+                continue;
+            }
+            match action.kind {
+                UiActionKind::AddRoom => {
+                    let room = Room::new("New room");
+                    self.room_id = room.id.clone();
+                    self.selected = room.id.clone();
+                    self.cabinet_id = None;
+                    self.run_id.clear();
+                    project.rooms.push(room);
+                    self.show_details = Some(true);
+                    self.status = "Room added.".into();
+                }
+                UiActionKind::AddRun { room_id, kind } => {
+                    match self.add_run_to_room(project, &room_id, kind) {
+                        Ok(()) => {
+                            self.show_details = Some(true);
+                            self.status = format!("{} added.", navigation::area_kind(kind));
+                        }
+                        Err(error) => self.status = error,
+                    }
+                }
+                UiActionKind::CopyIslandBack { run_id } => {
+                    if crate::layout::run(project, &run_id)
+                        .is_none_or(|(_, run)| run.kind != RunKind::Island)
+                    {
+                        self.status =
+                            "The selected island is no longer available. Nothing was copied."
+                                .into();
+                        continue;
+                    }
+                    match crate::layout::match_island_back(project, &run_id) {
+                        Ok(next) => {
+                            *project = next;
+                            self.run_id = run_id.clone();
+                            self.face = 1;
+                            self.select(run_id);
+                            self.show_details = Some(false);
+                            self.status = "Back cabinets now match the front's physical positions. Edit either side independently.".into();
+                        }
+                        Err(error) => self.status = error,
+                    }
+                }
+                UiActionKind::ResizeUppers { run_id } => {
+                    if crate::layout::run(project, &run_id).is_none() {
+                        self.status =
+                            "The selected wall is no longer available. Nothing was changed.".into();
+                        continue;
+                    }
+                    self.status = match crate::upper_layout::resize_uppers(project, &run_id) {
+                        Ok(()) => "Upper columns follow the available envelope; stack height shares and local shelf positions are preserved.".into(),
+                        Err(error) => error,
+                    };
+                    self.buffers.clear();
+                }
+                UiActionKind::SplitUppers { run_id } => {
+                    if crate::layout::run(project, &run_id).is_none() {
+                        self.status =
+                            "The selected wall is no longer available. Nothing was changed.".into();
+                        continue;
+                    }
+                    self.status = match crate::upper_layout::split_uppers(project, &run_id) {
+                        Ok(()) => "Upper columns split. Shelves stay in their correct box; a shelf at the split becomes the new box boundary.".into(),
+                        Err(error) => error,
+                    };
+                    self.buffers.clear();
+                }
+                UiActionKind::OpenFittingSettings { run_id } => {
+                    let Some((room, _)) = crate::layout::run(project, &run_id) else {
+                        self.width_dialog = None;
+                        self.status =
+                            "The wall for fitting settings no longer exists. Nothing was changed."
+                                .into();
+                        continue;
+                    };
+                    self.width_dialog = None;
+                    self.room_id = room.id.clone();
+                    self.run_id = run_id.clone();
+                    self.selected = run_id;
+                    self.cabinet_id = None;
+                    self.selected_gap = None;
+                    self.show_details = Some(true);
+                    self.status =
+                        "Edit the right-end fitting allowance, then click the empty space to add."
+                            .into();
+                }
+            }
+        }
+    }
+
     fn add_run(&mut self, project: &mut Project, kind: RunKind) {
         if project.rooms.is_empty() {
             let room = Room::new("New room");
             self.room_id = room.id.clone();
             project.rooms.push(room);
         }
+        let room_id = project
+            .rooms
+            .iter()
+            .find(|r| r.id == self.room_id)
+            .map(|r| r.id.clone())
+            .unwrap_or_else(|| project.rooms[0].id.clone());
+        if let Err(error) = self.add_run_to_room(project, &room_id, kind) {
+            self.status = error;
+        }
+    }
+
+    fn add_run_to_room(
+        &mut self,
+        project: &mut Project,
+        room_id: &str,
+        kind: RunKind,
+    ) -> Result<(), String> {
         let idx = project
             .rooms
             .iter()
-            .position(|r| r.id == self.room_id)
-            .unwrap_or(0);
-        let room_id = project.rooms[idx].id.clone();
-        crate::layout::pin_unambiguous_site_records(project, &room_id);
+            .position(|r| r.id == room_id)
+            .ok_or_else(|| "That room no longer exists. Nothing was changed.".to_owned())?;
+        self.room_id = room_id.to_owned();
+        crate::layout::pin_unambiguous_site_records(project, room_id);
         let room = &mut project.rooms[idx];
         let mut number = 1;
         let name = loop {
@@ -1118,6 +1306,7 @@ impl DesignerApp {
         self.cabinet_id = None;
         room.runs.push(run);
         self.buffers.clear();
+        Ok(())
     }
     fn add_cabinet(
         &mut self,
@@ -1503,16 +1692,16 @@ impl DesignerApp {
             );
             self.remember("run.auto_upper_height", &automatic);
             if automatic.changed() && run.auto_upper_height {
-                self.status = "resize-uppers-request".into();
+                self.queue_ui_action(UiActionKind::ResizeUppers { run_id: run.id.clone() });
             }
             if self.button(ui, "run.upper_auto", "Fill upper height from ceiling") {
                 run.auto_upper_height = true;
-                self.status = "resize-uppers-request".into();
+                self.queue_ui_action(UiActionKind::ResizeUppers { run_id: run.id.clone() });
             }
             let sizing=ui.collapsing("Tall upper construction",|ui| {
                 ui.small("Split existing tall cases for construction. For square-door top cabinets, use Add cabinet → Uppers.");
             if self.button(ui, "run.upper_stack", "Split existing upper cases into boxes") {
-                self.status = "split-uppers-request".into();
+                self.queue_ui_action(UiActionKind::SplitUppers { run_id: run.id.clone() });
             }
             });
             self.remember("wall.upper_construction",&sizing.header_response);
@@ -1538,16 +1727,6 @@ impl DesignerApp {
             ui.small("The app uses countertop thickness only as an external height reference.");
             });
             self.remember("wall.bases", &bases.header_response);
-            if self.status == "resize-uppers-request" || self.status == "split-uppers-request" {
-                let splitting = self.status == "split-uppers-request";
-                let result = if splitting {
-                    crate::upper_layout::split_uppers(project, &self.run_id)
-                } else {
-                    crate::upper_layout::resize_uppers(project, &self.run_id)
-                };
-                self.status=match result{Ok(())=>if splitting{"Upper columns split. Shelves stay in their correct box; a shelf at the split becomes the new box boundary."}else{"Upper columns follow the available envelope; stack height shares and local shelf positions are preserved."}.into(),Err(e)=>e};
-                self.buffers.clear();
-            }
             if self.button(ui, "run.fit", "Preview cabinet fit") {
                 match fit_run(project, &self.run_id) {
                     Ok(p) => self.proposal(p, true),
@@ -1765,7 +1944,7 @@ impl DesignerApp {
                         if offer.mode==HardwoodMode::BulkBoardFeet {
                             let mut known=offer.price_per_board_foot_cents.is_some();
                             if ui.checkbox(&mut known,"Price per board foot known").changed(){offer.price_per_board_foot_cents=known.then_some(0);}
-                            if let Some(price)=&mut offer.price_per_board_foot_cents {ui.horizontal(|ui|{ui.label(format!("{} / board ft",project.currency));let mut amount=*price as f64/100.;if ui.add(egui::DragValue::new(&mut amount).speed(0.1).range(0.0..=10_000_000.0).fixed_decimals(2)).changed(){*price=(amount*100.).round() as i64;}});}
+                            if let Some(price)=&mut offer.price_per_board_foot_cents {ui.horizontal(|ui|{ui.label(format!("{} / board ft",crate::money::symbol(&project.currency)));let mut amount=*price as f64/100.;if ui.add(egui::DragValue::new(&mut amount).speed(0.1).range(0.0..=10_000_000.0).fixed_decimals(2)).changed(){*price=(amount*100.).round() as i64;}});}
                             ui.label("Supplier");ui.text_edit_singleline(&mut offer.supplier);ui.label("Price source / reference");ui.text_edit_singleline(&mut offer.source);
                             ui.small("Usable volume estimate. Minimum blank dimensions remain required; no exact board layout is implied.");
                         }
@@ -2064,17 +2243,39 @@ impl DesignerApp {
             .set_title("Choose a folder for the scoped PDF packet and CSV lists")
             .pick_folder()
         {
-            self.status = match self.export_current(&path) {
-                Ok(paths) => format!(
-                    "Exported {} files for {} · {} to {}.",
-                    paths.len(),
-                    self.scope_kind(),
-                    self.scope_name(),
-                    path.display()
+            self.status = match self.enqueue_export_current(&path) {
+                Ok((key, scope_name)) => format!(
+                    "Exporting captured project revision {} · {} {}. Navigation remains available while the packet is prepared.",
+                    key.revision, key.scope_kind, scope_name
                 ),
                 Err(error) => error,
             };
         }
+    }
+    /// Queue the same captured-snapshot export used by the native Shopping action.
+    pub fn request_export_to(
+        &mut self,
+        destination: &std::path::Path,
+    ) -> Result<(crate::application::ReportKey, String), String> {
+        self.enqueue_export_current(destination)
+    }
+    /// Test/audit observation for pending report or export work.
+    pub fn report_work_pending(&self) -> bool {
+        self.report_jobs.is_busy()
+    }
+    /// Test/audit observation of user-visible job feedback.
+    pub fn report_status(&self) -> &str {
+        &self.status
+    }
+    /// Delivered export feedback, retained across navigation until dismissed.
+    pub fn report_export_feedback(&self) -> Option<(&crate::application::ReportKey, &str, bool)> {
+        self.export_feedback.as_ref().map(|feedback| {
+            (
+                &feedback.key,
+                feedback.message.as_str(),
+                feedback.outcome == shopping::ExportOutcome::Completed,
+            )
+        })
     }
     fn dialogs(&mut self, ctx: &egui::Context) {
         if self.pending.is_some() {
@@ -2339,7 +2540,7 @@ fn price(
                 egui::DragValue::new(&mut dollars)
                     .speed(0.1)
                     .range(0.0..=1000000.)
-                    .prefix(format!("{currency} ")),
+                    .prefix(format!("{} ", crate::money::symbol(currency))),
             )
             .changed()
         {

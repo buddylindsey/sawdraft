@@ -1,20 +1,37 @@
 use super::*;
-use crate::{
-    cutting::{self, CutPlan},
-    estimate::{self, Estimate},
-};
+use crate::{cutting::CutPlan, estimate::Estimate};
 use std::rc::Rc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PurchaseBasis {
     Standalone,
     Allocation,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ExportOutcome {
+    Completed,
+    Failed,
+    Cancelled,
+}
+#[derive(Clone)]
+pub(super) struct ExportFeedback {
+    pub key: crate::application::ReportKey,
+    pub outcome: ExportOutcome,
+    pub message: String,
+}
 #[derive(Clone)]
 pub(super) struct ReportCache {
-    key: (uuid::Uuid, String, u64, String, String),
+    key: (
+        uuid::Uuid,
+        String,
+        u64,
+        String,
+        String,
+        crate::application::PurchaseBasis,
+    ),
     pub project: Project,
     pub design: Design,
     pub cuts: CutPlan,
+    pub cut_index: crate::build_packet::CutIndex,
     pub estimate: Estimate,
 }
 impl DesignerApp {
@@ -54,11 +71,17 @@ impl DesignerApp {
         .unwrap_or_else(|| "Target no longer exists — choose a target".into())
     }
     pub(super) fn cached_reports(&mut self, full: bool) -> Result<Rc<ReportCache>, String> {
+        self.poll_report_jobs();
         let scope = if full { "project" } else { self.scope_kind() };
         let id = if full {
             self.session.project().id.clone()
         } else {
             self.output_target.clone()
+        };
+        let purchase_basis = if full {
+            crate::application::PurchaseBasis::WholeProject
+        } else {
+            crate::application::PurchaseBasis::IndependentScope
         };
         let key = (
             self.session.instance_id(),
@@ -66,6 +89,7 @@ impl DesignerApp {
             self.session.project().revision,
             scope.into(),
             id.clone(),
+            purchase_basis,
         );
         let cache = if full {
             &self.project_reports_cache
@@ -75,27 +99,291 @@ impl DesignerApp {
         if let Some(cache) = cache.as_ref().filter(|c| c.key == key) {
             return Ok(cache.clone());
         }
-        let (project, design) = crate::application::scoped_export(
-            self.session.project(),
-            self.session.design(),
-            scope,
-            &id,
-        )?;
-        let cuts = cutting::optimize(&project, &design);
-        let estimate = estimate::estimate(&project, &design, &cuts);
-        let report = Rc::new(ReportCache {
-            key,
-            project,
-            design,
-            cuts,
-            estimate,
-        });
-        if full {
-            self.project_reports_cache = Some(report.clone());
+        let cached_source = if full {
+            &self.project_report_source_cache
         } else {
-            self.scope_reports_cache = Some(report.clone());
+            &self.report_source_cache
+        };
+        let source = if let Some(source) = cached_source.as_ref().filter(|s| {
+            s.key().session_id == key.0
+                && s.key().project_id == key.1
+                && s.key().revision == key.2
+                && s.key().scope_kind == key.3
+                && s.key().scope_id == key.4
+                && s.key().purchase_basis == key.5
+        }) {
+            source.clone()
+        } else {
+            let source = if full {
+                self.session.report_source()
+            } else {
+                self.session.report_source().with_scope(
+                    scope,
+                    &id,
+                    &self.scope_name(),
+                    purchase_basis,
+                )?
+            };
+            if full {
+                self.project_report_source_cache = Some(source.clone());
+            } else {
+                self.report_source_cache = Some(source.clone());
+            }
+            source
+        };
+        let report_key = source.key().clone();
+        if self
+            .report_failure
+            .as_ref()
+            .is_some_and(|(failed, _)| failed != &report_key)
+        {
+            self.report_failure = None;
         }
-        Ok(report)
+        if let Some((failed_key, message)) = &self.report_failure
+            && failed_key == &report_key
+        {
+            return Err(format!(
+                "Report calculation failed: {message} Select Retry report to try again."
+            ));
+        }
+        let requested = if full {
+            &self.project_report_requested
+        } else {
+            &self.report_requested
+        };
+        if requested
+            .as_ref()
+            .is_none_or(|(requested, _)| requested != &report_key)
+        {
+            self.report_generation = self.report_generation.wrapping_add(1);
+            let generation = self.report_generation;
+            let actual_generation =
+                self.report_jobs
+                    .submit_calculation(generation, report_key.clone(), source);
+            if full {
+                self.project_report_requested = Some((report_key, actual_generation));
+            } else {
+                self.report_requested = Some((report_key, actual_generation));
+            }
+        }
+        Err("Preparing this report in the background. You can keep navigating; this view will update when it is ready.".into())
+    }
+    pub(super) fn poll_report_jobs(&mut self) {
+        for result in self.report_jobs.take_results() {
+            match result {
+                super::report_jobs::ResultItem::Calculated {
+                    generation,
+                    key,
+                    source,
+                    result,
+                } => {
+                    let whole = key.scope_kind == "project"
+                        && key.purchase_basis == crate::application::PurchaseBasis::WholeProject;
+                    let current_scope = whole
+                        || (self.scope_kind() == key.scope_kind
+                            && self.output_target == key.scope_id);
+                    let requested = if whole {
+                        &self.project_report_requested
+                    } else {
+                        &self.report_requested
+                    };
+                    let current = requested
+                        .as_ref()
+                        .is_some_and(|(expected, g)| expected == &key && *g == generation)
+                        && key.session_id == self.session.instance_id()
+                        && key.project_id == self.session.project().id
+                        && key.revision == self.session.project().revision
+                        && current_scope;
+                    // A terminal result retires its request even when the user has
+                    // navigated away. Returning to that scope must be able to retry.
+                    let requested = if whole {
+                        &mut self.project_report_requested
+                    } else {
+                        &mut self.report_requested
+                    };
+                    if requested
+                        .as_ref()
+                        .is_some_and(|(k, g)| k == &key && *g == generation)
+                    {
+                        *requested = None;
+                    }
+                    if !current {
+                        continue;
+                    }
+                    match result {
+                        Ok(calculations) => {
+                            let (project, design) =
+                                (source.project().clone(), source.design().clone());
+                            let cuts = calculations.cuts.clone();
+                            let estimate = calculations.estimate.clone();
+                            let cache_key = (
+                                key.session_id,
+                                key.project_id,
+                                key.revision,
+                                key.scope_kind,
+                                key.scope_id,
+                                key.purchase_basis,
+                            );
+                            let report = Rc::new(ReportCache {
+                                key: cache_key,
+                                project,
+                                design,
+                                cut_index: crate::build_packet::CutIndex::new(&cuts),
+                                cuts,
+                                estimate,
+                            });
+                            if source.key().scope_kind == "project"
+                                && source.key().purchase_basis
+                                    == crate::application::PurchaseBasis::WholeProject
+                            {
+                                self.project_reports_cache = Some(report);
+                            } else {
+                                self.scope_reports_cache = Some(report);
+                            }
+                            self.report_failure = None;
+                        }
+                        Err(error) => self.report_failure = Some((key, error)),
+                    }
+                }
+                super::report_jobs::ResultItem::Exported {
+                    generation,
+                    key,
+                    scope_name,
+                    project_name,
+                    paths,
+                } => {
+                    let (outcome, message) = match paths {
+                        Ok(paths) => {
+                            let folder = paths
+                                .first()
+                                .and_then(|p| p.parent())
+                                .unwrap_or(std::path::Path::new("."));
+                            (
+                                ExportOutcome::Completed,
+                                format!(
+                                    "Export complete · {project_name} · revision {} · {} {} · {} files in {}.",
+                                    key.revision,
+                                    key.scope_kind,
+                                    scope_name,
+                                    paths.len(),
+                                    folder.display()
+                                ),
+                            )
+                        }
+                        Err(error) if error == "Export cancelled before publication." => (
+                            ExportOutcome::Cancelled,
+                            format!(
+                                "Export cancelled · {project_name} · captured project revision {} · {} {}. No packet was published.",
+                                key.revision, key.scope_kind, scope_name
+                            ),
+                        ),
+                        Err(error) => (
+                            ExportOutcome::Failed,
+                            format!(
+                                "Export failed · {project_name} · captured project revision {} · {} {}: {error}",
+                                key.revision, key.scope_kind, scope_name
+                            ),
+                        ),
+                    };
+                    self.status = message.clone();
+                    self.export_feedback = Some(ExportFeedback {
+                        key,
+                        outcome,
+                        message,
+                    });
+                    let _ = generation;
+                }
+                super::report_jobs::ResultItem::Discarded { generation, key } => {
+                    if self
+                        .report_requested
+                        .as_ref()
+                        .is_some_and(|(requested, g)| requested == &key && *g == generation)
+                    {
+                        self.report_requested = None;
+                    }
+                    if self
+                        .project_report_requested
+                        .as_ref()
+                        .is_some_and(|(requested, g)| requested == &key && *g == generation)
+                    {
+                        self.project_report_requested = None;
+                    }
+                }
+            }
+        }
+    }
+    pub(super) fn retry_report(&mut self) {
+        self.report_failure = None;
+        self.report_requested = None;
+        self.project_report_requested = None;
+        self.report_source_cache = None;
+        self.project_report_source_cache = None;
+        self.scope_reports_cache = None;
+        self.project_reports_cache = None;
+    }
+
+    pub(super) fn export_feedback_banner(&mut self, ui: &mut egui::Ui) {
+        let Some(feedback) = self.export_feedback.clone() else {
+            return;
+        };
+        egui::Frame::new()
+            .fill(appearance::ROW)
+            .inner_margin(10.)
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let color = match feedback.outcome {
+                        ExportOutcome::Completed => appearance::GREEN,
+                        ExportOutcome::Failed => appearance::RED,
+                        ExportOutcome::Cancelled => appearance::INK,
+                    };
+                    let response = ui.add(
+                        egui::Label::new(egui::RichText::new(&feedback.message).color(color))
+                            .wrap(),
+                    );
+                    self.remember("report.export_feedback", &response);
+                    if self.button(ui, "report.dismiss_export", "Dismiss") {
+                        self.export_feedback = None;
+                    }
+                });
+            });
+    }
+
+    pub(super) fn report_source_for_export(
+        &mut self,
+    ) -> Result<crate::application::ReportSource, String> {
+        let kind = self.scope_kind().to_owned();
+        let id = self.output_target.clone();
+        let name = self.scope_name();
+        let whole = if let Some(source) = self.project_report_source_cache.as_ref().filter(|s| {
+            s.key().session_id == self.session.instance_id()
+                && s.key().project_id == self.session.project().id
+                && s.key().revision == self.session.project().revision
+                && s.key().purchase_basis == crate::application::PurchaseBasis::WholeProject
+        }) {
+            source.clone()
+        } else {
+            let source = self.session.report_source();
+            self.project_report_source_cache = Some(source.clone());
+            source
+        };
+        let basis = if self.purchase_basis == PurchaseBasis::Allocation {
+            crate::application::PurchaseBasis::CombinedAllocation
+        } else {
+            crate::application::PurchaseBasis::IndependentScope
+        };
+        if basis == crate::application::PurchaseBasis::IndependentScope
+            && let Some(source) = self.report_source_cache.as_ref().filter(|s| {
+                s.key().session_id == self.session.instance_id()
+                    && s.key().project_id == self.session.project().id
+                    && s.key().revision == self.session.project().revision
+                    && s.key().scope_kind == kind
+                    && s.key().scope_id == id
+                    && s.key().purchase_basis == basis
+            })
+        {
+            return Ok(source.clone());
+        }
+        whole.with_scope(&kind, &id, &name, basis)
     }
     pub(super) fn shopping_purchases(&mut self, ui: &mut egui::Ui) {
         ui.heading(format!(
@@ -283,36 +571,20 @@ impl DesignerApp {
             ui.colored_label(Color32::from_rgb(172,94,19),format!("Incomplete estimate · {} missing prices · {provisional} provisional parts · {hardware} unresolved hardware assignments · {excluded} excluded parts. Review details before buying.",report.estimate.missing_prices.len()));
         }
     }
-    pub(super) fn export_current(
+    pub(super) fn enqueue_export_current(
         &mut self,
         dir: &std::path::Path,
-    ) -> Result<Vec<std::path::PathBuf>, String> {
-        let scope = self.scope_kind();
-        let id = self.output_target.clone();
-        let name = self.scope_name();
-        let context = crate::export::ReportScope {
-            kind: scope,
-            id: &id,
-            name: &name,
-        };
-        if self.purchase_basis == PurchaseBasis::Allocation {
-            let full = self.cached_reports(true)?;
-            crate::export::export_allocation(
-                &full.project,
-                &full.design,
-                &full.cuts,
-                &full.estimate,
-                &context,
-                dir,
-            )
-        } else {
-            crate::export::export_project_scope(
-                self.session.project(),
-                self.session.design(),
-                &context,
-                dir,
-                self.detailed_output,
-            )
-        }
+    ) -> Result<(crate::application::ReportKey, String), String> {
+        let source = self.report_source_for_export()?;
+        let key = source.key().clone();
+        let scope_name = source.scope().name.clone();
+        self.report_generation = self.report_generation.wrapping_add(1);
+        self.report_jobs.submit_export(
+            self.report_generation,
+            source,
+            dir.to_owned(),
+            self.detailed_output,
+        )?;
+        Ok((key, scope_name))
     }
 }

@@ -1,11 +1,8 @@
-//! Shop-readable cutting presentation over the existing scoped workshop summary.
-use super::appearance::{AMBER, AMBER_INK, BORDER, GREEN, ROW, SAGE};
+//! Bounded DIY cutting views over the unchanged optimizer and scoped demand.
+use super::appearance::{AMBER, AMBER_INK, BORDER, ROW, SAGE};
 use super::workshop_view::{card, heading};
 use super::*;
-use crate::build_packet::AliasMap;
-use crate::workshop::{BlankBatch, BlankGroup, WorkshopSummary};
 use std::collections::BTreeSet;
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tab {
     Blanks,
@@ -13,8 +10,13 @@ pub(super) enum Tab {
     Unreleased,
 }
 pub(super) fn measure(v: Length, units: crate::measure::DisplayUnits) -> String {
-    units.format(v)
+    crate::build_packet::format_fabrication_measurement(
+        v,
+        units,
+        crate::build_packet::MeasurementKind::Ordinary,
+    )
 }
+
 pub(super) fn map_name(cuts: &crate::cutting::CutPlan, id: &str) -> String {
     cuts.sheets
         .iter()
@@ -26,618 +28,350 @@ pub(super) fn map_name(cuts: &crate::cutting::CutPlan, id: &str) -> String {
                 .position(|s| s.id == id)
                 .map(|i| format!("Board {}", i + 1))
         })
-        .unwrap_or_else(|| "Stock layout".into())
+        .unwrap_or_else(|| "Cutting layout".into())
 }
+
 impl DesignerApp {
     pub(super) fn measure(&self, value: Length) -> String {
         measure(value, self.units)
     }
-
     pub(super) fn cutting(&mut self, ui: &mut egui::Ui) {
         if self.purchase_basis == shopping::PurchaseBasis::Allocation {
-            ui.label("Allocation review has no standalone cutting plan. Use the scope shopping plan to calculate cuts.");
-            if self.button(ui, "cutting.standalone", "Show standalone scope plan") {
+            ui.label("Choose a shopping plan to see its cutting list.");
+            if self.button(ui, "cutting.standalone", "Show cutting list") {
                 self.purchase_basis = shopping::PurchaseBasis::Standalone;
             }
             return;
         }
-        let report = match self.cached_reports(false) {
-            Ok(r) => r,
+        let data = match self.cached_cutting_data() {
+            Ok(d) => d,
             Err(e) => {
                 ui.label(e);
                 return;
             }
         };
-        let summary = crate::workshop::summarize(
-            &report.project,
-            &report.design,
-            &report.cuts,
-            &report.estimate,
-        );
-        let whole = match self.cached_reports(true) {
-            Ok(r) => r,
-            Err(e) => {
-                ui.label(e);
-                return;
-            }
-        };
-        let aliases = AliasMap::new(&whole.project, &whole.design);
-        // A linked map must remain visible even after a previous material filter.
-        if let Some(stock) = report
+        let report = &data.report;
+        let plans: Vec<_> = report
             .cuts
             .sheets
             .iter()
             .chain(&report.cuts.boards)
-            .find(|s| s.id == self.selected)
-            && !self.cutting_material.is_empty()
-            && self.cutting_material != stock.material_id
-        {
+            .collect();
+        if let Some(stock) = plans.iter().find(|s| s.id == self.selected) {
             self.cutting_material = stock.material_id.clone();
+            self.cutting_map = stock.id.clone();
+            self.selected.clear();
         }
-        if !self.cutting_material.is_empty()
-            && !summary
-                .blank_groups
-                .iter()
-                .any(|g| g.material.id == self.cutting_material)
-            && !summary
-                .stock_batches
-                .iter()
-                .any(|g| g.material.id == self.cutting_material)
-            && !summary
-                .uncut
-                .iter()
-                .any(|u| u.part.material_id == self.cutting_material)
+        let materials: BTreeSet<_> = data
+            .rows
+            .iter()
+            .map(|r| r.material.as_str())
+            .chain(
+                data.excluded
+                    .iter()
+                    .map(|u| report.design.parts[u.part].material_id.as_str()),
+            )
+            .chain(plans.iter().map(|p| p.material_id.as_str()))
+            .collect();
+        if !self.cutting_material.is_empty() && !materials.contains(self.cutting_material.as_str())
         {
             self.cutting_material.clear();
         }
         ui.add_space(8.);
         ui.horizontal_wrapped(|ui| {
             for (tab, label, key) in [
-                (Tab::Blanks, "Cut sizes", "cutting.tab.blanks"),
-                (Tab::Maps, "Sheet & board maps", "cutting.tab.maps"),
-                (Tab::Unreleased, "Missing parts", "cutting.tab.unreleased"),
+                (Tab::Blanks, "Batch cut list", "cutting.tab.blanks"),
+                (Tab::Maps, "Sheet layouts", "cutting.tab.maps"),
+                (Tab::Unreleased, "Needs attention", "cutting.tab.unreleased"),
             ] {
                 let r = ui.add(
-                    egui::Button::new(
-                        egui::RichText::new(label).font(appearance::bold(ui.ctx(), 15.)),
-                    )
-                    .fill(if self.cutting_tab == tab {
-                        SAGE
-                    } else {
-                        appearance::CONTROL
-                    })
-                    .min_size(Vec2::new(115., 34.)),
+                    egui::Button::new(label)
+                        .selected(self.cutting_tab == tab)
+                        .min_size(Vec2::new(120., 34.)),
                 );
                 self.remember(key, &r);
                 if r.clicked() {
                     self.cutting_tab = tab;
-                    if tab == Tab::Maps
-                        && let Some(stock) = summary
-                            .stock_batches
-                            .iter()
-                            .find(|g| {
-                                self.cutting_material.is_empty()
-                                    || g.material.id == self.cutting_material
-                            })
-                            .and_then(|g| g.plans.first())
-                    {
-                        self.selected = stock.id.clone();
-                    }
                 }
             }
-            ui.separator();
-            let selected = report
+            let name = report
                 .project
                 .material(&self.cutting_material)
                 .map_or("All materials", |m| m.name.as_str());
             let combo = egui::ComboBox::from_id_salt("cutting.material")
-                .width(235.)
-                .height(320.)
+                .width(230.)
                 .truncate()
-                .selected_text(selected)
+                .selected_text(name)
                 .show_ui(ui, |ui| {
-                    self.widget_rects
-                        .insert("cutting.material.viewport".into(), ui.clip_rect());
+                    self.widget_rects.insert(
+                        "cutting.material.viewport".into(),
+                        input_fields::scroll_viewport(ui),
+                    );
                     let r = ui.selectable_value(
                         &mut self.cutting_material,
                         String::new(),
                         "All materials",
                     );
                     self.remember("cutting.material.all", &r);
-                    for material in &report.project.materials {
-                        if summary
-                            .blank_groups
-                            .iter()
-                            .any(|g| g.material.id == material.id)
-                            || summary
-                                .stock_batches
-                                .iter()
-                                .any(|g| g.material.id == material.id)
-                            || summary
-                                .uncut
-                                .iter()
-                                .any(|u| u.part.material_id == material.id)
-                        {
+                    for m in &report.project.materials {
+                        if materials.contains(m.id.as_str()) {
                             let r = ui.selectable_value(
                                 &mut self.cutting_material,
-                                material.id.clone(),
-                                &material.name,
+                                m.id.clone(),
+                                &m.name,
                             );
-                            self.remember(format!("cutting.material.{}", material.id), &r);
+                            self.remember(format!("cutting.material.{}", m.id), &r);
                         }
                     }
                 });
             self.remember("cutting.material", &combo.response);
-            combo.response.on_hover_text(selected);
         });
-        if !self.cutting_material.is_empty() {
-            ui.small("Material filter applies to the list and maps · totals cover the full selected scope.");
+        let view_key = format!(
+            "{}:{}:{}:{}",
+            self.scope_kind(),
+            self.output_target,
+            self.cutting_tab as u8,
+            self.cutting_material
+        );
+        if self.cutting_page_key != view_key {
+            self.cutting_page = 0;
+            self.cutting_page_key = view_key;
         }
         ui.add_space(8.);
-        egui::ScrollArea::vertical().id_salt(("cutting",self.cutting_tab as u8,&self.cutting_material.clone())).show(ui,|ui|{
-            self.widget_rects.insert("cutting.viewport".into(),ui.clip_rect());
-        self.cut_summary(ui, &report, &summary);
-        ui.add_space(8.);
-        if summary.unallocated_blanks > 0 || !report.cuts.issues.is_empty() {
-            egui::Frame::new()
-                .fill(AMBER)
-                .corner_radius(7)
-                .inner_margin(10.)
-                .show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
-                    ui.horizontal_wrapped(|ui| {
-                        ui.colored_label(
-                            AMBER_INK,
-                            if summary.unallocated_blanks > 0 {
-                                format!(
-                                    "{} parts missing from the cut list · this cut list is incomplete",
-                                    summary.unallocated_blanks
-                                )
-                            } else {
-                                "Cutting checks need review before using these layouts".into()
-                            },
-                        );
-                        if self.button(ui, "cutting.review", "Review before cutting →") {
-                            self.cutting_tab = Tab::Unreleased;
-                            self.cutting_material.clear();
+        egui::Frame::new().fill(SAGE).corner_radius(8).inner_margin(12.).show(ui,|ui|{
+            ui.horizontal_wrapped(|ui|{
+                for (key,text) in [("mapped",format!("{} pieces on sheet / board layouts",data.mapped)),("bulk",format!("{} hardwood pieces to cut from your boards",data.bulk)),("stock",format!("{} sheets · {} boards",report.cuts.sheets.len(),report.cuts.boards.len()))] {let r=ui.strong(text);self.remember(format!("cutting.summary.{key}"),&r);ui.separator();}
+            });
+            ui.small("Totals cover the selected project, room or wall. Buying quantities are in Shopping.");
+        });
+        if data.held > 0 || !report.cuts.issues.is_empty() {
+            egui::Frame::new().fill(AMBER).inner_margin(8.).show(ui,|ui|{ui.horizontal_wrapped(|ui|{
+                ui.colored_label(AMBER_INK,format!("{} pieces aren't included yet. Review their settings before cutting.",data.held));
+                if self.button(ui,"cutting.review","Review →"){self.cutting_tab=Tab::Unreleased;self.cutting_material.clear();}
+            });});
+        }
+        match self.cutting_tab {
+            Tab::Blanks => {
+                let rows: Vec<_> = data
+                    .rows
+                    .iter()
+                    .filter(|r| {
+                        self.cutting_material.is_empty() || r.material == self.cutting_material
+                    })
+                    .collect();
+                ui.label("Cut matching sizes in batches. Open a row for cabinet labels, grain and finishing details.");
+                self.cutting_pager(ui, rows.len(), 10);
+                egui::ScrollArea::vertical().id_salt(("cutting.rows",self.cutting_page,&self.cutting_page_key)).show(ui,|ui|{
+                    self.widget_rects.insert("cutting.viewport".into(),input_fields::scroll_viewport(ui));
+                    if rows.is_empty(){ui.label("No ready pieces in this view. Check Needs attention if parts are missing.");}
+                    for (i,row) in rows.into_iter().enumerate().skip(self.cutting_page*10).take(10) {
+                        let material=report.project.material(&row.material).map_or("Unknown material",|m|m.name.as_str());
+                        let first=&report.design.parts[row.members[0].part];
+                        egui::Frame::new().fill(if i%2==0{ROW}else{appearance::PAPER}).stroke(Stroke::new(1.,BORDER)).inner_margin(10.).show(ui,|ui|{
+                            let names=row.members.iter().map(|m|report.design.parts[m.part].name.as_str()).collect::<BTreeSet<_>>().into_iter().take(3).collect::<Vec<_>>().join(" / ");
+                            ui.horizontal_wrapped(|ui| {heading(ui,&format!("{} pieces",row.quantity),19.);ui.strong(format!("{} × {}",self.measure(row.width),self.measure(row.length)));ui.label(format!("{} thick · {material}",self.measure(row.thickness)));});
+                            ui.label(names);
+                            let detail=egui::CollapsingHeader::new("Labels & cutting details").id_salt(("cutting.batch",&first.id)).show(ui,|ui|{
+                                ui.label(&row.grain);
+                                if [row.width,row.length,row.thickness]!=row.finished {ui.strong(format!("Finish to {} × {} × {}",self.measure(row.finished[0]),self.measure(row.finished[1]),self.measure(row.finished[2])));}
+                                for m in &row.members {
+                                    let part=&report.design.parts[m.part];
+                                    let r=ui.link(format!("{} × {} · {}",m.quantity,part.name,data.aliases.cabinet(&part.cabinet_id).unwrap_or("Shared")));self.remember(format!("blank.part.{}",part.id),&r);
+                                    if r.clicked(){self.open_detail(part.id.clone());}
+                                    ui.label(format!("Label pieces: {}",m.keys.join(", ")));
+                                    if !m.mapped_keys.is_empty(){let r=ui.small(format!("On layouts: {}",m.mapped_keys.join(", ")));self.remember(format!("blank.mapped_keys.{}",part.id),&r);}
+                                    ui.horizontal_wrapped(|ui|for id in &m.plans {let r=ui.link(map_name(&report.cuts,id));self.remember(format!("blank.map.{}.{}",part.id,id),&r);self.remember(format!("cutting.batch.map.{}.{}",part.id,id),&r);if r.clicked(){self.selected=id.clone();self.cutting_tab=Tab::Maps;}});
+                                    if m.plans.is_empty(){ui.small("Hardwood: choose boards wide and long enough for these pieces.");}
+                                }
+                            });
+                            for m in &row.members {self.remember(format!("blank.labels.{}",report.design.parts[m.part].id),&detail.header_response);}
+                        });ui.add_space(5.);
+                    }
+                });
+            }
+            Tab::Maps => {
+                let plans: Vec<_> = plans
+                    .into_iter()
+                    .filter(|p| {
+                        self.cutting_material.is_empty() || p.material_id == self.cutting_material
+                    })
+                    .collect();
+                if plans.is_empty() {
+                    ui.label("No sheet layouts in this view. Hardwood bought by board foot is listed in Batch cut list.");
+                    return;
+                }
+                let mut index = plans
+                    .iter()
+                    .position(|p| p.id == self.cutting_map)
+                    .unwrap_or(0);
+                ui.horizontal_wrapped(|ui| {
+                    let r = ui.add_enabled(index > 0, egui::Button::new("← Previous"));
+                    self.remember("cutting.map.previous", &r);
+                    if r.clicked() {
+                        index -= 1;
+                    }
+                    let combo = egui::ComboBox::from_id_salt("cutting.map.choose")
+                        .selected_text(format!(
+                            "{} · {} of {}",
+                            map_name(&report.cuts, &plans[index].id),
+                            index + 1,
+                            plans.len()
+                        ))
+                        .show_ui(ui, |ui| {
+                            for (i, p) in plans.iter().enumerate() {
+                                let r = ui.selectable_value(
+                                    &mut index,
+                                    i,
+                                    map_name(&report.cuts, &p.id),
+                                );
+                                self.remember(format!("cutting.map.choose.{}", p.id), &r);
+                            }
+                        });
+                    self.remember("cutting.map.choose", &combo.response);
+                    let r = ui.add_enabled(index + 1 < plans.len(), egui::Button::new("Next →"));
+                    self.remember("cutting.map.next", &r);
+                    if r.clicked() {
+                        index += 1;
+                    }
+                });
+                let stock = plans[index];
+                self.cutting_map = stock.id.clone();
+                egui::ScrollArea::vertical().id_salt(("cutting.one_map",&stock.id)).show(ui,|ui|{
+                    self.widget_rects.insert("cutting.viewport".into(),input_fields::scroll_viewport(ui));
+                    let r=ui.heading(format!("{} · {} pieces",map_name(&report.cuts,&stock.id),stock.placements.len()));self.remember(format!("cutting.map_header.{}",stock.id),&r);
+                    ui.label(format!("{} · {} × {} · {} thick",report.project.material(&stock.material_id).map_or("Unknown material",|m|m.name.as_str()),self.measure(stock.width),self.measure(stock.length),self.measure(stock.thickness)));
+                    ui.small("Each rectangle is one piece. Match its label to your cabinet plans. Follow the grain arrow.");
+                    let response=ui.scope(|ui|self.stock_map(ui,stock,report,&data.aliases)).response;self.remember(format!("cutting.map.{}",stock.id),&response);
+                });
+            }
+            Tab::Unreleased => {
+                let items: Vec<_> = data
+                    .excluded
+                    .iter()
+                    .filter(|r| {
+                        self.cutting_material.is_empty()
+                            || report.design.parts[r.part].material_id == self.cutting_material
+                    })
+                    .collect();
+                ui.label("These pieces are excluded from the cut totals. Their cabinet or stock settings need attention.");
+                self.cutting_pager(ui, items.len(), 8);
+                egui::ScrollArea::vertical()
+                    .id_salt(("cutting.review", self.cutting_page, &self.cutting_page_key))
+                    .show(ui, |ui| {
+                        self.widget_rects
+                            .insert("cutting.viewport".into(), input_fields::scroll_viewport(ui));
+                        if items.is_empty() {
+                            ui.label("No excluded pieces in this view.");
+                        }
+                        if !report.cuts.issues.is_empty() {
+                            ui.collapsing("Layout checks", |ui| {
+                                for issue in &report.cuts.issues {
+                                    ui.label(issue);
+                                }
+                            });
+                        }
+                        for item in items.into_iter().skip(self.cutting_page * 8).take(8) {
+                            let part = &report.design.parts[item.part];
+                            card(
+                                ui,
+                                &format!(
+                                    "{} · {} pieces",
+                                    data.aliases.cabinet(&part.cabinet_id).unwrap_or("Shared"),
+                                    item.quantity
+                                ),
+                                |ui| {
+                                    ui.strong(&part.name);
+                                    ui.label(&item.reason);
+                                    ui.horizontal_wrapped(|ui| {
+                                        if self.button(
+                                            ui,
+                                            &format!("cutting.excluded.{}", part.id),
+                                            "Inspect part",
+                                        ) {
+                                            self.open_detail(part.id.clone());
+                                        }
+                                        if self.button(
+                                            ui,
+                                            &format!("cutting.fix.{}", part.id),
+                                            if part.ready {
+                                                "Choose material / stock"
+                                            } else {
+                                                "Review cabinet"
+                                            },
+                                        ) {
+                                            if part.ready {
+                                                self.project_setup_open = true;
+                                                self.project_setup_tab = 3;
+                                                self.catalog.stock_offers = true;
+                                            } else {
+                                                self.open_detail(part.cabinet_id.clone());
+                                            }
+                                        }
+                                    });
+                                },
+                            );
+                            ui.add_space(8.);
                         }
                     });
-                });
-            ui.add_space(8.);
+            }
         }
-            match self.cutting_tab {
-                Tab::Blanks=>{
-                    heading(ui,"Cut sizes",22.);
-                    ui.small("Raw W × L below · ≈ marks display approximation. Inches use exact fractions when possible, otherwise 3 decimals; millimeters use 2 decimals. Calculations, input, saved data and exports retain exact values.");ui.add_space(10.);
-                    if !summary.blank_groups.iter().any(|g|self.cutting_material.is_empty()||g.material.id==self.cutting_material){ui.label("No parts to cut yet. Review missing parts for the affected construction or stock requirement.");}
-                    for group in &summary.blank_groups {
-                        if !self.cutting_material.is_empty()&&group.material.id!=self.cutting_material{continue;}
-                        self.cut_blank_group(ui,group,&report,&aliases);ui.add_space(14.);
-                    }
-                }
-                Tab::Maps=>{
-                    heading(ui,"Stock layouts by stock size",22.);
-                    ui.small("Each map is one physical sheet or measured board. Bulk hardwood has a size schedule, without invented board shapes.");ui.add_space(10.);
-                    if !summary.stock_batches.iter().any(|g|self.cutting_material.is_empty()||g.material.id==self.cutting_material){ui.label("No physical stock layouts. Ready bulk hardwood remains in Cut sizes; missing parts are in Missing parts.");}
-                    for batch in &summary.stock_batches {
-                        if !self.cutting_material.is_empty()&&batch.material.id!=self.cutting_material{continue;}
-                        self.cut_material_heading(ui,batch.material,batch.thickness,&format!("{} layouts · {} × {} stock",batch.plans.len(),self.measure(batch.width),self.measure(batch.length)));
-                        for stock in &batch.plans {
-                            let name=map_name(&report.cuts,&stock.id);
-                            let map=egui::Frame::new().fill(appearance::PAPER).stroke(Stroke::new(1.,BORDER)).corner_radius(8).inner_margin(12.).show(ui,|ui|{
-                                ui.set_min_width((ui.available_width()-4.).max(100.));
-                                let header=ui.horizontal_wrapped(|ui|{
-                                    let h=ui.label(egui::RichText::new(&name).font(appearance::bold(ui.ctx(),21.)));
-                                    self.remember(format!("cutting.map_header.{}",stock.id),&h);h.clone().on_hover_text(format!("Layout reference: {} · revision {}",stock.id,report.project.revision));
-                                    ui.label(format!("{} · {} blanks",if stock.existing{"Already owned"}else{"New-stock layout"},stock.placements.len()));h.rect
-                                }).inner;
-                                ui.small(format!("{} · {} thick · {} × {} stock",batch.material.name,self.measure(batch.thickness),self.measure(stock.width),self.measure(stock.length)));
-                                self.stock_map(ui,stock,&report,&aliases);header
-                            });
-                            self.remember(format!("cutting.map.{}",stock.id),&map.response);
-                            if self.selected==stock.id {
-                                ui.scroll_to_rect(map.response.rect,Some(egui::Align::TOP));
-                                let viewport=ui.clip_rect();
-                                let visible=if map.response.rect.height()<=viewport.height(){viewport.expand(1.).contains_rect(map.response.rect)}else{map.inner.min.y>=viewport.min.y-1.&&map.inner.min.y<=viewport.min.y+24.};
-                                if visible{self.selected.clear();}
-                            }
-                            ui.add_space(12.);
-                        }
-                    }
-                    ui.small("The optimizer compares feasible grain-aware layouts. A global optimum is not guaranteed. Maps are layouts, not an executable saw sequence.");
-                }
-                Tab::Unreleased=>{
-                    heading(ui,"Parts missing from the cut list",22.);
-                    ui.small("These quantities are excluded from the ready schedule. Resolve their construction, material or stock requirements before cutting.");ui.add_space(10.);
-                    if !summary.uncut.iter().any(|u|self.cutting_material.is_empty()||u.part.material_id==self.cutting_material){ui.label("No missing parts in this view. Ready bulk hardwood is listed in the size schedule; it has no invented board map.");}
-                    if !report.cuts.issues.is_empty(){card(ui,"Cutting checks",|ui|for issue in &report.cuts.issues{ui.colored_label(AMBER_INK,issue);});ui.add_space(12.);}
-                    for uncut in &summary.uncut {
-                        if !self.cutting_material.is_empty()&&uncut.part.material_id!=self.cutting_material{continue;}
-                        egui::Frame::new().fill(ROW).stroke(Stroke::new(1.,BORDER)).corner_radius(6).inner_margin(12.).show(ui,|ui|{
-                            ui.horizontal_wrapped(|ui|{
-                                heading(ui,&format!("{} × {}",uncut.quantity,uncut.part.name),18.);
-                                ui.label(format!("{} · {}",aliases.cabinet(&uncut.part.cabinet_id).unwrap_or("Wall / island"),crate::workshop::cabinet_name(&report.project,uncut.part)));
-                            });
-                            ui.colored_label(AMBER_INK,&uncut.reason);
-                            if self.button(ui,&format!("cutting.excluded.{}",uncut.part.id),"Inspect part →"){self.open_detail(uncut.part.id.clone());}
-                        });ui.add_space(8.);
-                    }
-                }
-            }
-        });
     }
-    fn cut_summary(
-        &mut self,
-        ui: &mut egui::Ui,
-        report: &shopping::ReportCache,
-        summary: &WorkshopSummary<'_>,
-    ) {
-        egui::Frame::new()
-            .fill(SAGE)
-            .corner_radius(8)
-            .inner_margin(12.)
-            .show(ui, |ui| {
-                let width = (ui.available_width() - 32.) / 3.;
-                ui.horizontal_top(|ui| {
-                    for (tile, value, caption, key) in [
-                        (
-                            0,
-                            summary.allocated_blanks.to_string(),
-                            "blanks on physical stock maps",
-                            "cutting.summary.mapped",
-                        ),
-                        (
-                            1,
-                            summary.schedule_only_blanks.to_string(),
-                            "hardwood blanks · size schedule only",
-                            "cutting.summary.bulk",
-                        ),
-                        (
-                            0,
-                            format!(
-                                "{} sheets · {} boards",
-                                report.cuts.sheets.len(),
-                                report.cuts.boards.len()
-                            ),
-                            "mapped stock · buying totals are in Shopping",
-                            "cutting.summary.stock",
-                        ),
-                    ] {
-                        ui.allocate_ui_with_layout(
-                            Vec2::new(width, if width < 350. { 58. } else { 76. }),
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| {
-                                self.shopping_art(ui, tile, Vec2::new(54., 54.), key);
-                                ui.vertical(|ui| {
-                                    ui.set_width((width - 64.).max(100.));
-                                    heading(ui, &value, if width < 350. { 23. } else { 28. });
-                                    ui.label(caption);
-                                });
-                            },
-                        );
-                    }
-                });
-            });
-    }
-    pub(super) fn cut_material_heading(
-        &mut self,
-        ui: &mut egui::Ui,
-        material: &Material,
-        thickness: Length,
-        caption: &str,
-    ) {
+    fn cutting_pager(&mut self, ui: &mut egui::Ui, count: usize, size: usize) {
+        let pages = count.div_ceil(size).max(1);
+        self.cutting_page = self.cutting_page.min(pages - 1);
         ui.horizontal(|ui| {
-            let tile = if material.kind == MaterialKind::Hardwood {
-                1
-            } else {
-                0
-            };
-            self.shopping_art(
-                ui,
-                tile,
-                Vec2::new(57., 48.),
-                &format!("cutting.art.{}", material.id),
-            );
-            ui.vertical(|ui| {
-                heading(
-                    ui,
-                    &format!("{} · {} thick", material.name, self.measure(thickness)),
-                    21.,
-                );
-                ui.small(caption);
-            });
-        });
-        ui.add_space(6.);
-    }
-    fn cut_blank_group(
-        &mut self,
-        ui: &mut egui::Ui,
-        group: &BlankGroup<'_>,
-        report: &shopping::ReportCache,
-        aliases: &AliasMap,
-    ) {
-        let quantity: u64 = group.batches.iter().map(|b| b.quantity).sum();
-        self.cut_material_heading(
-            ui,
-            group.material,
-            group.thickness,
-            &format!(
-                "{quantity} ready blanks · {} cut sizes",
-                group.batches.len()
-            ),
-        );
-        egui::Frame::new()
-            .fill(appearance::PAPER)
-            .stroke(Stroke::new(1., BORDER))
-            .corner_radius(8)
-            .inner_margin(10.)
-            .show(ui, |ui| {
-                let width = (ui.available_width() - 44.).max(400.);
-                let columns = [width * 0.07, width * 0.26, width * 0.42, width * 0.25];
-                let mut rip = None;
-                for (index, batch) in group.batches.iter().enumerate() {
-                    if rip != Some(batch.width) {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "Rip width {}",
-                                    self.measure(batch.width)
-                                ))
-                                .font(appearance::bold(ui.ctx(), 17.))
-                                .color(GREEN),
-                            );
-                            ui.small("W × L are raw cutting dimensions");
-                        });
-                        rip = Some(batch.width);
-                        ui.add_space(4.);
-                        egui::Frame::new()
-                            .fill(SAGE)
-                            .inner_margin(6.)
-                            .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    for (label, w) in [
-                                        "QTY",
-                                        "CUT SIZE · W × L",
-                                        "PART / CABINET",
-                                        "WHERE TO CUT",
-                                    ]
-                                    .into_iter()
-                                    .zip(columns)
-                                    {
-                                        ui.allocate_ui_with_layout(
-                                            Vec2::new(w, 18.),
-                                            egui::Layout::top_down(egui::Align::Min),
-                                            |ui| {
-                                                ui.set_width(w);
-                                                ui.strong(label);
-                                            },
-                                        );
-                                    }
-                                });
-                            });
-                    }
-                    egui::Frame::new()
-                        .fill(if index % 2 == 0 {
-                            ROW
-                        } else {
-                            appearance::PAPER
-                        })
-                        .inner_margin(6.)
-                        .show(ui, |ui| {
-                            ui.horizontal_top(|ui| {
-                                ui.allocate_ui_with_layout(
-                                    Vec2::new(columns[0], 0.),
-                                    egui::Layout::top_down(egui::Align::Min),
-                                    |ui| {
-                                        ui.set_width(columns[0]);
-                                        heading(ui, &batch.quantity.to_string(), 22.);
-                                    },
-                                );
-                                ui.allocate_ui_with_layout(
-                                    Vec2::new(columns[1], 0.),
-                                    egui::Layout::top_down(egui::Align::Min),
-                                    |ui| {
-                                        ui.set_width(columns[1]);
-                                        ui.label(
-                                            egui::RichText::new(format!(
-                                                "{} × {}",
-                                                self.measure(batch.width),
-                                                self.measure(batch.length)
-                                            ))
-                                            .font(appearance::bold(ui.ctx(), 17.)),
-                                        );
-                                        ui.small(crate::workshop::grain_label(
-                                            batch.grain,
-                                            batch.allow_rotation,
-                                        ));
-                                        if batch.finished_thickness != group.thickness {
-                                            ui.small(format!(
-                                                "Plane to {} finished thickness",
-                                                self.measure(batch.finished_thickness)
-                                            ));
-                                        }
-                                        if batch.width != batch.finished_width
-                                            || batch.length != batch.finished_length
-                                        {
-                                            ui.strong(format!(
-                                                "Finish to {} × {}",
-                                                self.measure(batch.finished_width),
-                                                self.measure(batch.finished_length)
-                                            ));
-                                        }
-                                    },
-                                );
-                                ui.allocate_ui_with_layout(
-                                    Vec2::new(columns[2], 0.),
-                                    egui::Layout::top_down(egui::Align::Min),
-                                    |ui| {
-                                        ui.set_width(columns[2]);
-                                        let first = &batch.members[0];
-                                        ui.strong(&first.part.name);
-                                        let cabinets: BTreeSet<_> = batch
-                                            .members
-                                            .iter()
-                                            .map(|m| {
-                                                format!(
-                                                    "{} · {}",
-                                                    aliases
-                                                        .cabinet(&m.part.cabinet_id)
-                                                        .unwrap_or("Wall / island"),
-                                                    crate::workshop::cabinet_name(
-                                                        &report.project,
-                                                        m.part
-                                                    )
-                                                )
-                                            })
-                                            .collect();
-                                        let cabinet_label = cabinets
-                                            .iter()
-                                            .take(2)
-                                            .cloned()
-                                            .collect::<Vec<_>>()
-                                            .join(" / ");
-                                        ui.label(format!(
-                                            "{cabinet_label}{}",
-                                            if cabinets.len() > 2 {
-                                                format!(" + {} more", cabinets.len() - 2)
-                                            } else {
-                                                String::new()
-                                            }
-                                        ));
-                                        if batch.members.len() > 1 {
-                                            ui.small(format!(
-                                                "{} matching part groups",
-                                                batch.members.len()
-                                            ));
-                                        }
-                                        let details = egui::CollapsingHeader::new("Parts & maps")
-                                            .id_salt(("cutting.batch", &first.part.id))
-                                            .show(ui, |ui| {
-                                                self.cut_members(ui, batch, report, aliases)
-                                            });
-
-                                        for m in &batch.members {
-                                            self.remember(
-                                                format!("blank.labels.{}", m.part.id),
-                                                &details.header_response,
-                                            );
-                                        }
-                                    },
-                                );
-                                ui.allocate_ui_with_layout(
-                                    Vec2::new(columns[3], 0.),
-                                    egui::Layout::top_down(egui::Align::Min),
-                                    |ui| {
-                                        ui.set_width(columns[3]);
-                                        let mapped: u32 = batch
-                                            .members
-                                            .iter()
-                                            .map(|m| m.allocated_quantity)
-                                            .sum();
-                                        let bulk: u32 = batch
-                                            .members
-                                            .iter()
-                                            .map(|m| m.schedule_only_quantity)
-                                            .sum();
-                                        if mapped > 0 {
-                                            ui.label(format!("{mapped} on maps"));
-                                        }
-                                        if bulk > 0 {
-                                            ui.label(format!("{bulk} from bulk hardwood"));
-                                            ui.small(
-                                                "Select boards wide/long enough for these blanks.",
-                                            );
-                                        }
-                                        let ids: BTreeSet<_> = batch
-                                            .members
-                                            .iter()
-                                            .flat_map(|m| &m.plan_ids)
-                                            .collect();
-                                        for id in ids.iter().take(2) {
-                                            let r = ui.link(map_name(&report.cuts, id));
-                                            self.remember(
-                                                format!(
-                                                    "cutting.batch.map.{}.{}",
-                                                    batch.members[0].part.id, id
-                                                ),
-                                                &r,
-                                            );
-                                            if r.clicked() {
-                                                self.selected = (*id).clone();
-                                                self.cutting_tab = Tab::Maps;
-                                            }
-                                        }
-                                        if ids.len() > 2 {
-                                            ui.small(format!(
-                                                "{} maps · expand Parts & maps",
-                                                ids.len()
-                                            ));
-                                        }
-                                    },
-                                );
-                            });
-                        });
-                    ui.add_space(4.);
-                }
-            });
-    }
-    fn cut_members(
-        &mut self,
-        ui: &mut egui::Ui,
-        batch: &BlankBatch<'_>,
-        report: &shopping::ReportCache,
-        aliases: &AliasMap,
-    ) {
-        for member in &batch.members {
-            let r = ui.link(format!("{} × {}", member.quantity, member.part.name));
-            self.remember(format!("blank.part.{}", member.part.id), &r);
+            let r = ui.add_enabled(self.cutting_page > 0, egui::Button::new("← Previous"));
+            self.remember("cutting.page.previous", &r);
             if r.clicked() {
-                self.open_detail(member.part.id.clone());
+                self.cutting_page -= 1;
             }
-            let placed: BTreeSet<_> = report
-                .cuts
-                .sheets
-                .iter()
-                .chain(&report.cuts.boards)
-                .flat_map(|s| &s.placements)
-                .filter(|p| p.part_id == member.part.id)
-                .map(|p| p.instance)
-                .collect();
-            let keys = placed
-                .iter()
-                .filter_map(|n| aliases.part(&member.part.id, *n))
-                .collect::<Vec<_>>()
-                .join(", ");
-            // A partially allocated group must not label excluded instances as ready.
-            if !keys.is_empty() {
-                let r = ui.small(format!("Mapped keys: {keys}"));
-                self.remember(format!("blank.mapped_keys.{}", member.part.id), &r);
-            }
-            if member.schedule_only_quantity > 0 {
-                let keys = (1..=member.part.quantity)
-                    .filter(|n| !placed.contains(n))
-                    .take(member.schedule_only_quantity as usize)
-                    .filter_map(|n| aliases.part(&member.part.id, n))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                ui.small(format!("Schedule-only keys: {keys}"));
-            }
-            ui.small(format!(
-                "{} mapped · {} schedule-only",
-                member.allocated_quantity, member.schedule_only_quantity
+            ui.label(format!(
+                "Page {} of {} · {} groups",
+                self.cutting_page + 1,
+                pages,
+                count
             ));
-            ui.horizontal_wrapped(|ui| {
-                for plan in &member.plan_ids {
-                    if self.button(
-                        ui,
-                        &format!("blank.map.{}.{}", member.part.id, plan),
-                        &format!("Open {} →", map_name(&report.cuts, plan)),
-                    ) {
-                        self.selected = plan.clone();
-                        self.cutting_tab = Tab::Maps;
-                    }
+            let r = ui.add_enabled(self.cutting_page + 1 < pages, egui::Button::new("Next →"));
+            self.remember("cutting.page.next", &r);
+            if r.clicked() {
+                self.cutting_page += 1;
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod measurement_tests {
+    use super::measure;
+    use crate::measure::{DisplayUnits, Length};
+
+    #[test]
+    fn cut_rows_use_exact_shared_values_in_both_display_modes() {
+        for units in [DisplayUnits::Inches, DisplayUnits::Millimeters] {
+            assert_eq!(
+                measure(Length::inch(1, 16), units),
+                match units {
+                    DisplayUnits::Inches => "1/16 in",
+                    DisplayUnits::Millimeters => "1.5875 mm",
                 }
-            });
+            );
+            assert_eq!(
+                measure(Length::inch(93, 4), units),
+                match units {
+                    DisplayUnits::Inches => "23 1/4 in",
+                    DisplayUnits::Millimeters => "590.55 mm",
+                }
+            );
+            assert_eq!(
+                measure(Length::inch(61, 2), units),
+                match units {
+                    DisplayUnits::Inches => "30 1/2 in",
+                    DisplayUnits::Millimeters => "774.7 mm",
+                }
+            );
+            assert_eq!(measure(Length::mm(533, 1), units), "533 mm");
+            assert_eq!(measure(Length::mm(13, 1), units), "13 mm");
+            assert_eq!(measure(Length::inch(1, 3), units), "~8.4667 mm");
         }
     }
 }

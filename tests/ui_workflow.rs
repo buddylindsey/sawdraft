@@ -395,6 +395,19 @@ fn isolated_app(project: sawdraft::model::Project) -> DesignerApp {
     app
 }
 fn frame(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) {
+    raw_frame(ctx, app, events);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while app.report_work_pending() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "workshop report did not settle"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        raw_frame(ctx, app, vec![]);
+    }
+    raw_frame(ctx, app, vec![]);
+}
+fn raw_frame(ctx: &egui::Context, app: &mut DesignerApp, events: Vec<Event>) {
     let _ = ctx.run(
         RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1650., 1100.))),
@@ -447,6 +460,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
     }
     if key == "units.selector" {
         click(ctx, app, "file.menu");
+        click(ctx, app, "settings.project");
         return;
     }
     if let Some(id) = key.strip_prefix("tree.") {
@@ -528,6 +542,7 @@ fn click(ctx: &egui::Context, app: &mut DesignerApp, key: &str) {
     if key == "project.materials" && !app.widget_rects.contains_key("setup.close") {
         click(ctx, app, "file.menu");
         click(ctx, app, "settings.project");
+        click(ctx, app, "setup.tab.0");
         return;
     }
     if key == "import" && !app.widget_rects.contains_key("import") {
@@ -1209,6 +1224,7 @@ fn readable_units_and_untouched_fields_do_not_change_the_exact_design() {
     assert!(!text.contains("303/508"));
     click(&ctx, &mut app, "units.selector");
     click(&ctx, &mut app, "units.Millimeters");
+    click(&ctx, &mut app, "setup.close");
     assert_eq!(before, *app.session.project());
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
     assert!(text.contains("mm"));
@@ -1389,6 +1405,7 @@ fn contextual_base_and_drawer_part_follow_selected_display_units() {
     let before = app.session.project().clone();
     click(&ctx, &mut app, "units.selector");
     click(&ctx, &mut app, "units.Millimeters");
+    click(&ctx, &mut app, "setup.close");
     click(&ctx, &mut app, "base.panel");
     let text = ux_text(&ctx, &mut app, Vec2::new(1650., 1100.), vec![]);
     assert!(text.contains("101.60 mm high"), "{text}");
