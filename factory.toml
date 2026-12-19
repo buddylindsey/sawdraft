@@ -47,6 +47,13 @@ max_revisions = 1
 check = ["make check-format"]
 # Re-proving fail-first builds the base commit; reuse the ticket's build cache.
 reproof_env = { CARGO_TARGET_DIR = "{worktree}/target" }
+# Intermittent failures. A test that failed earlier in a run and later passed is not
+# trusted: the runner re-runs it `rerun_count` times on the branch, and if it still
+# flickers, on the base commit too. Fails only on the branch -> the change caused it,
+# back to the implementer. Fails on base too -> stop and ask you to file it as a bug.
+# {name} is the test name as the gate output printed it.
+rerun = "cargo test --locked --all-features -- --exact {name}"
+rerun_count = 10
 
 # Agent profiles. Any CLI agent works if it can take a prompt and edit files.
 #   prompt = "arg"   -> prompt appended as the last argument
@@ -130,6 +137,13 @@ low = ["docs/**", "*.md"]
 [pr]
 mode = "auto"                # "auto": push and gh pr create when possible, else a local branch + PR.md
 remote = "origin"
+# GitHub CI is the last gate. After pushing, the runner waits for the PR's checks.
+# A CI failure sends the ticket back to the implementer on the same branch and PR,
+# with the CI log; after max_ci_rounds failures it stops and asks you.
+wait_for_ci = true
+ci_timeout_min = 60
+max_ci_rounds = 2
+revise_attempts = 2          # extra implementer attempts per CI failure
 
 [prompt]
 # Repo-specific instructions added to the implementer prompt.

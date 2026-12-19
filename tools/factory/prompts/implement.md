@@ -43,7 +43,8 @@ When finished, create the folder `{out_dir}` at the worktree root if needed and 
   "criteria": [
     {"criterion": "Acceptance criterion, in short", "proof": "test name, command or file:line that shows it", "met": true}
   ],
-  "notes": "Assumptions, ambiguities you resolved, anything the reviewer should look at. Empty if none."
+  "notes": "Assumptions, ambiguities you resolved, anything the reviewer should look at. Empty if none.",
+  "human_question": ""
 }
 ```
 
@@ -51,5 +52,9 @@ When finished, create the folder `{out_dir}` at the worktree root if needed and 
 - `done`: implemented and you believe every criterion is met.
 - `test_challenge`: a test or acceptance criterion appears wrong; explain why with evidence in `summary` and `notes`.
 - `blocked`: you cannot finish without a decision, access or a protected-path change; explain what is needed.
+
+For `test_challenge` or `blocked`, set `human_question` to one plain-language sentence stating the decision you need from the human, answerable without reading code (for example: "Should a second window be allowed to open a file the first window still has open?"). Leave it empty otherwise.
+
+If a test fails sometimes and passes other times, that is a bug to find, not noise: never rerun until green, and explain the cause in `notes`.
 
 List every acceptance criterion from the ticket in `criteria`, including any you could not meet (`"met": false`). Writing this file is required; the runner reads nothing else from you.

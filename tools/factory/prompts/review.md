@@ -18,7 +18,8 @@ Locked test files: {locked}
 
 - `{out_dir}/diff.patch`: the full change against base commit {base_sha}, tests and implementation together.
 - `{out_dir}/test_plan.json`: the test writer's approach and tests.
-- `{out_dir}/gates.md`: results of the checks the runner already ran. They passed.
+- `{out_dir}/gates.md`: results of the checks the runner already ran. They passed now; its **Earlier in this run** section lists anything that failed before passing.
+- `{out_dir}/delta.patch`, if present: this is a follow-up to an open PR (review feedback or a CI failure). Review the whole change, but focus on what the delta changed and whether it fixes the reason the PR was sent back.
 - Any repository file you need for context, starting with its agent instructions (AGENTS.md, CLAUDE.md or similar).
 
 {extra}
@@ -30,7 +31,8 @@ Locked test files: {locked}
 3. **Scope**: does it change only what the ticket asks? Flag unrelated edits.
 4. **Tests**: are the locked tests strong — do they assert the behavior the ticket asks for, with concrete values, so that a plausible wrong implementation would fail them? Does the implementation pass them honestly, rather than special-casing test inputs? Were any existing tests weakened, skipped or deleted? If the test writer used existing coverage instead, is that justification sound?
 5. **Correctness**: bugs, edge cases, error handling, data loss, broken contracts.
-6. **Architecture**: does it add a second way of doing something the code already does, or cross a boundary the repo's instructions define?
+6. **Run history**: any test in **Earlier in this run** that failed and later passed must have an explanation in the diff or the implementer's notes. A failure that went green with no explanation is an `important` finding: say which test and ask for the cause.
+7. **Architecture**: does it add a second way of doing something the code already does, or cross a boundary the repo's instructions define?
 
 ## Report
 

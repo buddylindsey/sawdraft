@@ -35,7 +35,36 @@ python3 tools/factory/factory.py run issue-2 --test-writer codex --implementer c
 python3 tools/factory/factory.py status                  # every run, its state and PR
 python3 tools/factory/factory.py minutes TICKET-076 12 --accepted   # your time on it
 python3 tools/factory/factory.py resume 3 --note "what you decided"  # continue a stopped run
+python3 tools/factory/factory.py revise 3 --note "what to change"     # send an open PR back to work
 ```
+
+### What it says on the issue
+
+Every comment is written for someone who hasn't read the code or the logs: what happened, what it needs from you (if anything), and the exact command to run next. Agent output and logs go in a collapsed **Full details** block; local file paths stay in `NEEDS_HUMAN.md`. You will see:
+
+- **The factory picked this up**: the three steps it is about to take.
+- **The factory stopped: ...**: a question in one sentence (agents write it as `human_question`, answerable without reading code), then `resume`/`revise` commands to choose from.
+- **Continuing after your decision** / **Back to work on the PR**: your note, quoted.
+- **CI failed on the PR, so it went back to work**: no action needed yet.
+- **PR ready (or updated) for your review**: verdict, risk, CI result, what it understood, and anything to look at.
+
+### Sending an open PR back (`revise`)
+
+Use `revise` when the PR exists but needs more: a review comment you agree with, or a CI failure the runner gave up on. It pulls anything pushed to the PR branch since (your or another agent's fixes, fast-forward only), gives the implementer your note and `--extra-attempts` (default 2), reruns the gates and review, adds a `Follow-up: ...` commit to the same PR and updates its description. The reviewer gets `delta.patch` (what changed since the last push) next to the full diff.
+
+### GitHub CI is a gate
+
+Local gates can pass while CI fails (timing, temp files, a slower machine). After pushing, the runner waits for the PR's checks (`[pr] wait_for_ci`). A failure goes back to the implementer with the failing tests and the CI log tail, on the same branch and PR, with `revise_attempts` more attempts. After `max_ci_rounds` failures it stops and asks you. The issue only moves to `factory-review` once CI is green.
+
+### Green after red is not green
+
+When a test fails during a run and passes later, the runner doesn't take the pass on trust. Before review, it re-runs that test (`[tests] rerun`, `rerun_count` times) on the branch:
+
+- **Always passes**: it was fixed. It still appears under "Earlier in this run" for the reviewer, who must find an explanation for it.
+- **Still flickers on the branch, never on base**: the change caused it. It goes back to the implementer as a bug to find, not to retry.
+- **Flickers on the base commit too**: it was already broken. The run stops and asks you to file it separately; after you `resume`, the PR lists it as a known exception.
+
+Tests failing in CI count as earlier failures too.
 
 ### When a run stops for you
 

@@ -43,13 +43,14 @@ Create `{out_dir}` at the worktree root if needed and write `{out_dir}/test_plan
       "expected_failure": "a short substring of the failure output that proves it failed for the right reason"
     }
   ],
-  "justification": ""
+  "justification": "",
+  "human_question": ""
 }
 ```
 
 `mode` is one of:
 - `failing_tests`: you wrote tests that fail now; list each one in `tests`.
 - `existing_coverage`: no new test is appropriate; change no files, leave `tests` empty and explain in `justification` which existing tests cover the change.
-- `blocked`: the ticket is too ambiguous or contradictory to test; explain in `justification` what decision is needed.
+- `blocked`: the ticket is too ambiguous or contradictory to test; explain in `justification` what decision is needed, and put that decision as one plain-language sentence in `human_question`, answerable without reading code.
 
 Keep each `cmd` focused so it runs quickly. Writing this file is required; the runner reads nothing else from you.
