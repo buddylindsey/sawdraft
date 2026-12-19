@@ -14,6 +14,7 @@ mod crown_editor;
 mod cutting_data;
 mod cutting_maps;
 mod cutting_view;
+mod desktop;
 mod drawer_inspection;
 mod elevation_view;
 mod files;
@@ -48,6 +49,7 @@ use crate::{
     measure::Length,
     model::*,
 };
+pub use desktop::DesktopApp;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use std::{
     collections::BTreeMap,

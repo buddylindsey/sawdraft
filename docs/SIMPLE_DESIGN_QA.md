@@ -1482,3 +1482,70 @@ verification run exposed an intermittent release failure after a concurrent fork
 the final owner now explicitly unlocks before close. The corrected headless
 regression suite passed ten consecutive parallel runs (120 tests total), followed
 by the passing full verification above. `git diff --check` also passed.
+
+## Issue #12: No-document welcome and Open (2026-12-19)
+
+Normal launch now presents SawDraft / Welcome and one green Open project action,
+using the shared native fonts, paper and green tokens. There is no accepted
+Session, editor toolbar, report worker or recovery discovery until an owned load
+succeeds. Explicit demo, snapshot and direct-file entry points retain their
+existing editor path. Editor replacement and close guards are unchanged.
+
+Inspected actual Linux eframe welcome, native Open chooser, cancellation feedback
+and the opened Kitchen editor at **1000×700** and **1600×1000**. Screenshots are
+in `.factory-out/native/{1000,1600}-{welcome,open,cancel,editor}.png`; the chooser
+is a separate GTK system window. Titles, instructions and the primary action
+are readable without overlap at both application sizes. The final walkthrough
+uses a private Xvfb display and DBus session, isolated app and chooser preferences,
+real XTest pointer/keyboard input and an isolated generated Kitchen demo file.
+Opening preserves its bytes. The script and log are
+`.factory-out/native_welcome.py` and `.factory-out/native/walkthrough.log`.
+The chooser's portal backend is forced onto the private X11 display rather than
+inheriting the desktop's Wayland display. Final captures use settled location
+input and confirmation and show the actual editor.
+
+Checks run: all five locked `welcome_open` acceptance tests passed, including
+independently specified Kitchen measurements, missing/syntax/schema errors,
+repeated cancellation/retry, idle filesystem isolation and independent-process
+ownership. Two additional `desktop_document_open` tests verify first-load failure
+releases its lock and first-document copy preserves the source and destination
+safeguards; both also pass without GUI features. On the final attempt,
+`cargo test --locked --all-features --no-fail-fast` passed, including all 28
+`ui_workflow` tests. The runner's earlier `ui_workflow` failure did not reproduce
+in either the focused or full-suite run; no existing assertions were changed.
+`cargo check --locked --no-default-features`, strict all-target/all-feature
+Clippy, formatting and diff whitespace checks passed. The full headless suite,
+release build, factory Python checks and independent review belong to the runner.
+
+
+### PR #20 CI follow-up: deterministic manual-save fixture (2026-12-19)
+
+GitHub's Verify run 50517237870 reproduced the earlier local failure in
+`accepted_save_does_not_capture_a_rejected_dimension`. A successful retry had
+not explained it. Reproduced the same missing-file assertion deterministically
+by advancing the autosave clock to one second and holding its writer with a
+channel. The old fixture assigned `session.path` directly after constructing a
+Session for a different destination. Autosave acquired the new destination's
+lock, then the manual Save reported that the file was already open; the test
+tried to read it before the worker published it.
+
+The fixture now binds its intended destination through `DesignerApp::new` and
+holds the injected autosave clock at zero because this test specifically checks
+the manual Save button. It retains the real pointer/edit flow and the original
+36-inch saved-width assertion. Added assertions verify that 80 inches is visibly
+rejected, the accepted width remains 36 inches, no file exists before clicking
+Save, the entire saved project matches accepted state, and the Session is clean
+after Save. The app is dropped before cleaning its isolated directory and lock
+sidecar. Autosave with rejected drafts remains covered by the existing controlled
+clock/worker test in `automatic_project_save_ui.rs`. Production code and the
+factory's locked `welcome_open.rs` acceptance tests are unchanged.
+
+Verification: the focused test passed; `ui_workflow` and
+`automatic_project_save_ui` passed together five consecutive times (31 tests per
+run). Full `make verify` passed: 675 reported all-feature passes, 415 reported
+headless passes, formatting, strict Clippy and the release build. Python packaging
+tests passed all four tests. Counts include subprocess-reported results. Evidence
+is in `.factory-out/pr20-save-regression/{reproduction,focused,stress,verify,python}.log`.
+This test-only correction changes no rendered UI; the original native welcome
+screenshots remain applicable. No GitHub CI result for the follow-up commit is
+claimed by these local results.

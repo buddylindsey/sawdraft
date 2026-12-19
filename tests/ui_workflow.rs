@@ -1376,19 +1376,38 @@ fn guided_appliance_controls_do_not_offer_duplicate_refrigerator_uppers() {
 #[test]
 fn accepted_save_does_not_capture_a_rejected_dimension() {
     let ctx = egui::Context::default();
-    let mut app = isolated_app(defaults::legacy_project());
+    let dir = std::env::temp_dir().join(format!("ux-save-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("kitchen.cabinet.json");
+    // Bind the destination through the GUI constructor so Session owns the same
+    // file it will save. Assigning session.path alone bypasses that ownership.
+    let mut app = DesignerApp::new(defaults::legacy_project(), Some(path.clone()));
+    // This exercises the manual Save button, not the periodic worker. A real
+    // clock made this race autosave on slower CI runners. Autosave with rejected
+    // drafts is covered separately in automatic_project_save_ui.rs.
+    app.set_autosave_clock(Box::new(|| std::time::Duration::ZERO));
     frame(&ctx, &mut app, vec![]);
     click(&ctx, &mut app, "add_run");
     edit(&ctx, &mut app, "run.length", "60");
     add_preset(&ctx, &mut app, "three");
     let id = app.cabinet_id.clone().unwrap();
-    let path = std::env::temp_dir().join(format!("ux-save-{}.json", uuid::Uuid::new_v4()));
-    app.session.path = Some(path.clone());
     edit(&ctx, &mut app, "cabinet.width", "80");
+    assert!(app.widget_rects.contains_key("error.cabinet.width"));
+    assert_eq!(
+        app.session.project().cabinet(&id).unwrap().2.width,
+        Length::whole(36)
+    );
+    assert!(
+        !path.exists(),
+        "Only the Save click should publish this file"
+    );
     click(&ctx, &mut app, "save");
     let saved = sawdraft::persistence::load_project(&path).unwrap();
     assert_eq!(saved.cabinet(&id).unwrap().2.width, Length::whole(36));
-    std::fs::remove_file(path).unwrap();
+    assert_eq!(&saved, app.session.project());
+    assert!(!app.session.dirty, "Manual Save must complete successfully");
+    drop(app);
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

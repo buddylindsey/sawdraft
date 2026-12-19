@@ -83,11 +83,13 @@ fn run() -> Result<(), String> {
     }
     let path = value("--project").map(PathBuf::from);
     let project = if let Some(path) = &path {
-        persistence::load_project(path)?
+        Some(persistence::load_project(path)?)
     } else if args.iter().any(|a| a == "--demo") {
-        defaults::demo_project()
+        Some(defaults::demo_project())
+    } else if args.iter().any(|a| a == "--snapshot") {
+        Some(defaults::empty_project())
     } else {
-        defaults::empty_project()
+        None
     };
     #[cfg(feature = "gui")]
     {
@@ -105,6 +107,9 @@ fn run() -> Result<(), String> {
             "SawDraft",
             options,
             Box::new(move |_cc| {
+                let Some(project) = project else {
+                    return Ok(Box::new(sawdraft::ui::DesktopApp::new()) as Box<dyn eframe::App>);
+                };
                 let mut app = DesignerApp::new(project, path);
                 if snapshot.is_none() {
                     app.enable_recent_projects(
