@@ -1482,3 +1482,37 @@ verification run exposed an intermittent release failure after a concurrent fork
 the final owner now explicitly unlocks before close. The corrected headless
 regression suite passed ten consecutive parallel runs (120 tests total), followed
 by the passing full verification above. `git diff --check` also passed.
+
+## Issue #12: No-document welcome and Open (2026-12-19)
+
+Normal launch now presents SawDraft / Welcome and one green Open project action,
+using the shared native fonts, paper and green tokens. There is no accepted
+Session, editor toolbar, report worker or recovery discovery until an owned load
+succeeds. Explicit demo, snapshot and direct-file entry points retain their
+existing editor path. Editor replacement and close guards are unchanged.
+
+Inspected actual Linux eframe welcome, native Open chooser, cancellation feedback
+and the opened Kitchen editor at **1000×700** and **1600×1000**. Screenshots are
+in `.factory-out/native/{1000,1600}-{welcome,open,cancel,editor}.png`; the chooser
+is a separate GTK system window. Titles, instructions and the primary action
+are readable without overlap at both application sizes. The final walkthrough
+uses a private Xvfb display and DBus session, isolated app and chooser preferences,
+real XTest pointer/keyboard input and an isolated generated Kitchen demo file.
+Opening preserves its bytes. The script and log are
+`.factory-out/native_welcome.py` and `.factory-out/native/walkthrough.log`.
+The chooser's portal backend is forced onto the private X11 display rather than
+inheriting the desktop's Wayland display. Final captures use settled location
+input and confirmation and show the actual editor.
+
+Checks run: all five locked `welcome_open` acceptance tests passed, including
+independently specified Kitchen measurements, missing/syntax/schema errors,
+repeated cancellation/retry, idle filesystem isolation and independent-process
+ownership. Two additional `desktop_document_open` tests verify first-load failure
+releases its lock and first-document copy preserves the source and destination
+safeguards; both also pass without GUI features. On the final attempt,
+`cargo test --locked --all-features --no-fail-fast` passed, including all 28
+`ui_workflow` tests. The runner's earlier `ui_workflow` failure did not reproduce
+in either the focused or full-suite run; no existing assertions were changed.
+`cargo check --locked --no-default-features`, strict all-target/all-feature
+Clippy, formatting and diff whitespace checks passed. The full headless suite,
+release build, factory Python checks and independent review belong to the runner.

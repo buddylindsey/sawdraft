@@ -524,6 +524,16 @@ impl Session {
 
     pub(crate) fn prepare_open(&self, path: &Path) -> Result<Self, String> {
         let ownership = self.acquire_ownership(path)?;
+        Self::load_owned(ownership)
+    }
+
+    /// Open a first document without constructing a placeholder session.
+    pub fn open_owned(path: &Path) -> Result<Self, String> {
+        let target = ownership::physical_target(path)?;
+        Self::load_owned(std::sync::Arc::new(ownership::Ownership::acquire(target)?))
+    }
+
+    fn load_owned(ownership: std::sync::Arc<ownership::Ownership>) -> Result<Self, String> {
         let project = persistence::load_project(&ownership.target)?;
         let mut next = Self::new(project);
         next.path = Some(ownership.target.clone());
@@ -571,6 +581,26 @@ impl Session {
     ) -> Result<Self, String> {
         let source = ownership::physical_target(source)?;
         let ownership = self.acquire_ownership(destination)?;
+        Self::copy_saved_snapshot(&source, ownership, overwrite)
+    }
+
+    /// Create an owned copy of saved bytes without an outgoing document.
+    pub fn open_copy_owned(
+        source: &Path,
+        destination: &Path,
+        overwrite: bool,
+    ) -> Result<Self, String> {
+        let source = ownership::physical_target(source)?;
+        let target = ownership::physical_target(destination)?;
+        let ownership = std::sync::Arc::new(ownership::Ownership::acquire(target)?);
+        Self::copy_saved_snapshot(&source, ownership, overwrite)
+    }
+
+    fn copy_saved_snapshot(
+        source: &Path,
+        ownership: std::sync::Arc<ownership::Ownership>,
+        overwrite: bool,
+    ) -> Result<Self, String> {
         if source == ownership.target {
             return Err("Choose a different file name for the separate copy.".into());
         }
@@ -580,7 +610,7 @@ impl Session {
                     .into(),
             );
         }
-        let project = persistence::load_project(&source)?;
+        let project = persistence::load_project(source)?;
         let mut next = Self::new(project);
         let _write = ownership.begin_write()?;
         persistence::save_project(&next.project, &ownership.target)?;

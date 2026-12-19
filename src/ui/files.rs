@@ -2,6 +2,12 @@
 use super::*;
 use std::path::Path;
 
+pub(super) fn open_project_dialog() -> rfd::FileDialog {
+    rfd::FileDialog::new()
+        .set_title("Open SawDraft project")
+        .add_filter("SawDraft project", &["json"])
+}
+
 fn project_filename(name: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -219,9 +225,7 @@ impl DesignerApp {
         dialog
     }
     pub(super) fn open_dialog(&self) -> rfd::FileDialog {
-        let mut dialog = rfd::FileDialog::new()
-            .set_title("Open SawDraft project")
-            .add_filter("SawDraft project", &["json"]);
+        let mut dialog = open_project_dialog();
         if let Some(path) = self.file_location()
             && let Some(parent) = path.parent()
         {
