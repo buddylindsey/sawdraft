@@ -160,6 +160,18 @@ impl DesignerApp {
     pub fn queue_open_project(&mut self, path: PathBuf) {
         self.requested_open = Some(path);
     }
+    /// The completed native Save As choice; None represents cancellation.
+    pub fn queue_save_as_choice(&mut self, choice: Option<PathBuf>) {
+        self.save_as_choice = Some(choice);
+    }
+    pub(super) fn complete_save_as_choice(&mut self, choice: Option<PathBuf>) -> bool {
+        let Some(path) = choice else {
+            self.status = "Save cancelled. Your design is still open.".into();
+            return false;
+        };
+        let result = self.session.save_as(&path);
+        self.report_save(result)
+    }
     pub(super) fn has_unsaved_changes(&self) -> bool {
         self.session.dirty || !self.dirty_fields.is_empty() || !self.field_errors.is_empty()
     }
@@ -224,18 +236,15 @@ impl DesignerApp {
             self.status = "Review or cancel the proposed change before saving.".into();
             return false;
         }
+        if as_new || self.session.path.is_none() {
+            let choice = self.save_dialog().save_file();
+            return self.complete_save_as_choice(choice);
+        }
+        let result = self.session.save();
+        self.report_save(result)
+    }
+    fn report_save(&mut self, result: Result<(), String>) -> bool {
         let unaccepted_text = !self.dirty_fields.is_empty() || !self.field_errors.is_empty();
-        let result = if as_new || self.session.path.is_none() {
-            match self.save_dialog().save_file() {
-                Some(path) => self.session.save_as(&path),
-                None => {
-                    self.status = "Save cancelled. Your design is still open.".into();
-                    return false;
-                }
-            }
-        } else {
-            self.session.save()
-        };
         match result {
             Ok(()) => {
                 let path = self.file_location().unwrap();
@@ -266,25 +275,36 @@ impl DesignerApp {
         }
     }
     pub(super) fn perform_replace(&mut self, action: ReplaceAction, discard: bool) {
-        // Load first: cancelled or failed Open must retain the outgoing checkpoint.
+        // Acquire and load before touching the outgoing document or checkpoint.
         let replacement = match &action {
-            ReplaceAction::Open(path) => match crate::persistence::load_project(path) {
-                Ok(project) => Some((project, Some(path.clone()), true)),
-                Err(e) => {
-                    self.status = e;
-                    return;
+            ReplaceAction::Open(path) => self.session.prepare_open(path).map(Some),
+            ReplaceAction::Copy(source, destination) => self
+                .session
+                .prepare_copy(source, destination, true)
+                .map(Some),
+            ReplaceAction::New => Ok(Some(Session::new(defaults::empty_project()))),
+            ReplaceAction::Quit => Ok(None),
+        };
+        let replacement = match replacement {
+            Ok(next) => next,
+            Err(error) => {
+                if error.contains("already open")
+                    && let ReplaceAction::Open(path) = &action
+                {
+                    self.ownership_conflict = Some((path.clone(), error.clone()));
                 }
-            },
-            ReplaceAction::New => Some((defaults::empty_project(), None, false)),
-            ReplaceAction::Quit => None,
+                self.status = error;
+                return;
+            }
         };
         let cleanup = if discard {
             self.session.discard_changes().err()
         } else {
             None
         };
-        if let Some((project, path, discover)) = replacement {
-            let mut next = Self::new_with_recovery(project, path, discover);
+        if let Some(session) = replacement {
+            let discover = matches!(action, ReplaceAction::Open(_));
+            let mut next = Self::from_session(session, discover, None);
             next.status = if matches!(action, ReplaceAction::New) {
                 "New project. Choose Save to name its file and folder.".into()
             } else {
@@ -299,6 +319,45 @@ impl DesignerApp {
             self.allow_close = true;
         }
     }
+    pub(super) fn ownership_dialog(&mut self, ctx: &egui::Context) {
+        let Some((source, error)) = self.ownership_conflict.clone() else {
+            return;
+        };
+        let mut cancel = false;
+        let mut copy = false;
+        let title = if error.contains("already open") {
+            "Project already open"
+        } else {
+            "Could not open project"
+        };
+        egui::Window::new(title)
+            .collapsible(false).resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .max_width((ctx.content_rect().width() - 48.).min(560.))
+            .show(ctx, |ui| {
+                ui.add(egui::Label::new(error).wrap());
+                ui.label("Open a separate copy of the last saved snapshot. Unsaved changes in the other window are not included.");
+                ui.horizontal(|ui| {
+                    copy = self.button(ui, "ownership.copy", "Open separate copy…");
+                    cancel = self.button(ui, "ownership.cancel", "Cancel");
+                });
+            });
+        if cancel {
+            self.ownership_conflict = None;
+        }
+        if copy {
+            let choice = self
+                .save_dialog()
+                .set_title("Save separate project copy")
+                .set_file_name("Project copy.cabinet.json")
+                .save_file();
+            if let Some(destination) = choice {
+                self.ownership_conflict = None;
+                self.request_replace(ReplaceAction::Copy(source, destination));
+            }
+        }
+    }
+
     pub(super) fn recovery_dialog(&mut self, ctx: &egui::Context) {
         if let Some(error) = self.recovery_problem.clone() {
             let mut dismiss = false;

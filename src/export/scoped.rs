@@ -25,30 +25,33 @@ fn validate(
 }
 /// Prefix records without splitting quoted multiline fields or escaped quotes.
 fn contextualize(path: &Path, scope: &ReportScope<'_>, basis: &str) -> Result<(), String> {
-    let data = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let context = [scope.kind, scope.id, scope.name, basis]
-        .into_iter()
-        .map(csv)
-        .collect::<Vec<_>>()
-        .join(",")
-        + ",";
-    let mut output = String::from("report_scope,report_scope_id,report_scope_name,purchase_basis,");
-    let mut quoted = false;
-    let mut chars = data.chars().peekable();
-    while let Some(ch) = chars.next() {
-        output.push(ch);
-        if ch == '"' {
-            if quoted && chars.peek() == Some(&'"') {
-                output.push(chars.next().expect("peeked quote"));
-            } else {
-                quoted = !quoted;
+    crate::persistence::with_output_destination(path, |path| {
+        let data = fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let context = [scope.kind, scope.id, scope.name, basis]
+            .into_iter()
+            .map(csv)
+            .collect::<Vec<_>>()
+            .join(",")
+            + ",";
+        let mut output =
+            String::from("report_scope,report_scope_id,report_scope_name,purchase_basis,");
+        let mut quoted = false;
+        let mut chars = data.chars().peekable();
+        while let Some(ch) = chars.next() {
+            output.push(ch);
+            if ch == '"' {
+                if quoted && chars.peek() == Some(&'"') {
+                    output.push(chars.next().expect("peeked quote"));
+                } else {
+                    quoted = !quoted;
+                }
+            }
+            if ch == '\n' && !quoted && chars.peek().is_some() {
+                output.push_str(&context);
             }
         }
-        if ch == '\n' && !quoted && chars.peek().is_some() {
-            output.push_str(&context);
-        }
-    }
-    fs::write(path, output).map_err(|e| e.to_string())
+        crate::persistence::atomic_write(path, output.as_bytes(), false)
+    })
 }
 fn relevant(
     p: &Project,
@@ -233,7 +236,7 @@ pub fn export_allocation(
         &mut pages,
     );
     let path = dir.join(format!("allocation-revision-{}.pdf", p.revision));
-    fs::write(&path, pdf(&pages)).map_err(|e| e.to_string())?;
+    crate::persistence::write_output(&path, &pdf(&pages)).map_err(|e| e.to_string())?;
     out.push(path);
     Ok(out)
 }

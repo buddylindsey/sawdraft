@@ -1466,6 +1466,8 @@ fn recovery_choice_explains_why_which_changes_and_each_choice_at_both_sizes() {
         let mut copy = saved.clone();
         copy.rooms[0].runs[0].length = l("108");
         sawdraft::persistence::save_recovery(&copy, &path).unwrap();
+        // Reopening for recovery follows closing the original editing window.
+        drop(original);
         let mut a = DesignerApp::new(saved.clone(), Some(path.clone()));
         let text = settle(&ctx, &mut a, size);
         assert!(text.contains("Why this appeared") && text.contains("30 seconds"));

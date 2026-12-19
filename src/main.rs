@@ -33,7 +33,8 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
     if let Some(path) = value("--generate-demo") {
-        persistence::save_project(&defaults::demo_project(), &PathBuf::from(path))?;
+        sawdraft::application::Session::new(defaults::demo_project())
+            .save_as(&PathBuf::from(path))?;
         println!(
             "Saved sample house: {path}. Dimensions and prices are examples; sink installation is provisional."
         );
@@ -74,9 +75,7 @@ fn run() -> Result<(), String> {
         let id = args.get(i + 2).ok_or("Provide cabinet id")?;
         let out = args.get(i + 3).ok_or("Provide output file")?;
         let p = persistence::load_project(&PathBuf::from(path))?;
-        let doc = persistence::cabinet_document(&p, id)?;
-        let data = serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?;
-        persistence::atomic_write(&PathBuf::from(out), &data, false)?;
+        persistence::export_cabinet(&p, id, &PathBuf::from(out))?;
         println!("Saved reusable cabinet: {out}");
         return Ok(());
     }
@@ -156,14 +155,20 @@ impl eframe::App for SnapshotApp {
         });
         if let Some(image) = capture {
             let bytes: Vec<u8> = image.pixels.iter().flat_map(|p| p.to_array()).collect();
-            match image::save_buffer(
-                &self.path,
-                &bytes,
-                image.size[0] as u32,
-                image.size[1] as u32,
-                image::ColorType::Rgba8,
-            ) {
-                Ok(_) => println!("Native GUI screenshot: {}", self.path.display()),
+            let result = (|| -> Result<(), String> {
+                let pixels =
+                    image::RgbaImage::from_raw(image.size[0] as u32, image.size[1] as u32, bytes)
+                        .ok_or("Invalid screenshot dimensions")?;
+                let mut encoded = std::io::Cursor::new(Vec::new());
+                let format =
+                    image::ImageFormat::from_path(&self.path).map_err(|e| e.to_string())?;
+                image::DynamicImage::ImageRgba8(pixels)
+                    .write_to(&mut encoded, format)
+                    .map_err(|e| e.to_string())?;
+                persistence::write_output(&self.path, encoded.get_ref())
+            })();
+            match result {
+                Ok(()) => println!("Native GUI screenshot: {}", self.path.display()),
                 Err(e) => eprintln!("Screenshot: {e}"),
             }
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
