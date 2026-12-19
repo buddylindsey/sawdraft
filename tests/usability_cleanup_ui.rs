@@ -3595,6 +3595,9 @@ fn dirty_open_can_cancel_and_retry_discard_without_losing_the_incoming_document(
     for size in [Vec2::new(1000., 700.), Vec2::new(1600., 1000.)] {
         let ctx = egui::Context::default();
         let mut a = app();
+        // This test needs unsaved edits throughout cancel/retry. Wall-clock
+        // autosave can otherwise save them and retire recovery on a slow runner.
+        a.set_autosave_clock(Box::new(|| std::time::Duration::ZERO));
         add_drawers(&ctx, &mut a, size);
         let dir =
             std::env::temp_dir().join(format!("sawdraft-open-dirty-{}", uuid::Uuid::new_v4()));
