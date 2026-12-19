@@ -8,6 +8,13 @@ preserves distinct previous-save backups instead of filling history with
 duplicates. Saving through a file link updates the target file and keeps the link;
 the current file location then identifies that physical file.
 
+You can run several SawDraft windows for different projects. Each file can be
+edited in only one window at a time. If it is already open, choose **Cancel** to
+keep your current project, or **Open separate copy…** and choose a different file
+name. The copy contains the last saved snapshot; unsaved changes in the other
+window are not included. Closing the owning project releases the file, including
+after an application crash.
+
 ## Design the space
 
 A **room** contains one or more **walls and islands**. For example, Kitchen can contain Sink wall, Range wall and Kitchen island; Library can contain three named walls. Choose **Room**, then the named **Wall** or **Island** beside it to change elevations. The room dropdown shows how many walls and islands belong to each room.

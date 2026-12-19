@@ -118,12 +118,16 @@ fn save_backup_recovery_preserve_last_deliberate_design() {
         persistence::load_project(&PathBuf::from(format!("{}.bak1", path.display()))).unwrap(),
         saved
     );
+    let expected_project = s.project().clone();
+    let expected_parts = s.design().parts.clone();
+    // A second editing Session must wait until the original owner closes.
+    drop(s);
     let mut reopened = Session::new(defaults::legacy_project());
     reopened.open(&path).unwrap();
-    assert_eq!(*reopened.project(), *s.project());
-    assert_eq!(reopened.design().parts, s.design().parts);
-    assert!(s.save_as(&dir.join("missing/failure.json")).is_err());
-    assert_eq!(persistence::load_project(&path).unwrap(), *s.project());
+    assert_eq!(*reopened.project(), expected_project);
+    assert_eq!(reopened.design().parts, expected_parts);
+    assert!(reopened.save_as(&dir.join("missing/failure.json")).is_err());
+    assert_eq!(persistence::load_project(&path).unwrap(), expected_project);
 }
 #[test]
 fn import_reusable_cabinet_reuses_identical_profiles_and_preserves_existing_rooms() {

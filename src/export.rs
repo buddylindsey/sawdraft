@@ -39,7 +39,8 @@ fn write_csv(
         data.push_str(&row(prefix(p, r)));
     }
     let path = dir.join(name);
-    fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
+    crate::persistence::write_output(&path, data.as_bytes())
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     out.push(path);
     Ok(())
 }
@@ -371,11 +372,11 @@ fn pdf(pages: &[String]) -> Vec<u8> {
 }
 fn retire_cut_sequence(dir: &Path) -> Result<(), String> {
     let path = dir.join("cut-sequence.csv");
-    match fs::remove_file(&path) {
+    crate::persistence::with_output_destination(&path, |_| match fs::remove_file(&path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(format!("Remove retired report {}: {error}", path.display())),
-    }
+    })
 }
 mod scoped;
 mod shop;
@@ -906,7 +907,8 @@ fn export_with_context(
         &mut out,
     )?;
     let purchase_path = dir.join("purchases.csv");
-    fs::copy(dir.join("procurement-summary.csv"), &purchase_path).map_err(|e| e.to_string())?;
+    let purchase_data = fs::read(dir.join("procurement-summary.csv")).map_err(|e| e.to_string())?;
+    crate::persistence::write_output(&purchase_path, &purchase_data)?;
     out.push(purchase_path);
     let mut pages = vec![];
     let mut intro=vec![format!("{} cabinets | source basis {} | revision {}",p.rooms.iter().flat_map(|r|&r.runs).map(|r|r.cabinets.len()).sum::<usize>(),current_basis,p.revision),"Design / Buy / Cut / Build. This packet is a design and status snapshot; exporting does not record an order, receipt, cut or assembly.".into()];
@@ -1109,7 +1111,8 @@ fn export_with_context(
         );
     }
     let path = dir.join(format!("workshop-revision-{}.pdf", p.revision));
-    fs::write(&path, pdf(&pages)).map_err(|e| format!("{}: {e}", path.display()))?;
+    crate::persistence::write_output(&path, &pdf(&pages))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     out.push(path);
     Ok(out)
 }

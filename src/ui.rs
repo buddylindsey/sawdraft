@@ -84,6 +84,7 @@ enum OutputScope {
     BuiltIn,
 }
 enum ReplaceAction {
+    Copy(PathBuf, PathBuf),
     New,
     Open(PathBuf),
     Quit,
@@ -161,6 +162,8 @@ pub struct DesignerApp {
     insertion_preparations: u64,
     save_requested: Option<bool>,
     requested_open: Option<PathBuf>,
+    save_as_choice: Option<Option<PathBuf>>,
+    ownership_conflict: Option<(PathBuf, String)>,
     replace: Option<ReplaceAction>,
     allow_close: bool,
     import_open: bool,
@@ -181,6 +184,23 @@ impl DesignerApp {
         Self::new_with_recovery(project, path, true)
     }
     fn new_with_recovery(project: Project, path: Option<PathBuf>, discover: bool) -> Self {
+        let mut session = Session::new(project);
+        let mut startup_conflict = None;
+        if let Some(path) = path
+            && let Err(error) = session.bind_startup_path(&path)
+        {
+            session = Session::new(defaults::empty_project());
+            startup_conflict = Some((path, error));
+        }
+        Self::from_session(session, discover, startup_conflict)
+    }
+
+    fn from_session(
+        mut session: Session,
+        discover: bool,
+        startup_conflict: Option<(PathBuf, String)>,
+    ) -> Self {
+        let project = session.project();
         let room_id = project
             .rooms
             .first()
@@ -195,8 +215,6 @@ impl DesignerApp {
         let input_revision = project.revision;
         let input_entity = room_id.clone();
         let output_target = project.id.clone();
-        let mut session = Session::new(project);
-        session.path = path.clone();
         let (recovery, recovery_problem) = if discover {
             match session.discover_recovery() {
                 Ok(p) => (p, None),
@@ -276,6 +294,8 @@ impl DesignerApp {
             insertion_preparations: 0,
             save_requested: None,
             requested_open: None,
+            save_as_choice: None,
+            ownership_conflict: startup_conflict,
             replace: None,
             allow_close: false,
             import_open: false,
@@ -292,6 +312,18 @@ impl DesignerApp {
             recovery_problem,
         }
     }
+    /// Complete the native reusable-cabinet destination choice using shared ownership.
+    pub fn export_cabinet(&mut self, id: &str, destination: &std::path::Path) {
+        self.status =
+            match crate::persistence::export_cabinet(self.session.project(), id, destination) {
+                Ok(()) => "Reusable cabinet exported.".into(),
+                Err(error) if error.contains("already open") => {
+                    "That file is already open in SawDraft. Export to a different file.".into()
+                }
+                Err(error) => error,
+            };
+    }
+
     /// Select a representative real object for native screenshot verification.
     pub fn set_view_for_capture(&mut self, name: &str) {
         let id = self
@@ -644,6 +676,7 @@ impl DesignerApp {
         ctx.request_repaint_after(Duration::from_secs(1));
         let editing_enabled = self.pending.is_none()
             && self.replace.is_none()
+            && self.ownership_conflict.is_none()
             && self.recovery.is_none()
             && self.recovery_problem.is_none()
             && !self.import_open
@@ -711,6 +744,9 @@ impl DesignerApp {
         self.toolbar(ctx, editing_enabled, &mut draft);
         if editing_enabled && let Some(path) = self.requested_open.take() {
             self.request_replace(ReplaceAction::Open(path));
+        }
+        if editing_enabled && let Some(choice) = self.save_as_choice.take() {
+            self.complete_save_as_choice(choice);
         }
         // Open/New can replace the Session inside the toolbar. Its outgoing
         // frame draft must never be applied to the newly opened document.
@@ -2174,7 +2210,7 @@ impl DesignerApp {
                 if let Some(id)=self.cabinet_id.clone()
                     && self.button(ui,"advanced.export_cabinet","Export selected reusable cabinet JSON")
                         && let Some(path)=rfd::FileDialog::new().set_file_name("Cabinet.cabinet.json").save_file(){
-                            self.status=match crate::persistence::cabinet_document(self.session.project(),&id).and_then(|d|serde_json::to_string_pretty(&d).map_err(|e|e.to_string())).and_then(|s|std::fs::write(path,s).map_err(|e|e.to_string())){Ok(())=>"Reusable cabinet exported.".into(),Err(e)=>e};
+                            self.export_cabinet(&id, &path);
                         }
             });
             self.advanced_open = open;
@@ -2223,6 +2259,7 @@ impl DesignerApp {
                 self.perform_replace(action, discard);
             }
         }
+        self.ownership_dialog(ctx);
         self.recovery_dialog(ctx);
     }
 }
