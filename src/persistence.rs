@@ -983,6 +983,7 @@ pub fn remove_recovery(path: &Path, expected: &Project) -> Result<(), String> {
     {
         return Ok(());
     }
+    let _ownership = auxiliary_ownership(&recovery)?;
     let actual = load_project(&recovery)?;
     if actual != *expected {
         return Err(format!(
@@ -993,12 +994,74 @@ pub fn remove_recovery(path: &Path, expected: &Project) -> Result<(), String> {
     fs::remove_file(&recovery).map_err(|e| format!("Remove recovery {}: {e}", recovery.display()))
 }
 pub fn save_recovery(project: &Project, path: &Path) -> Result<PathBuf, String> {
+    save_recovery_checked(project, path, |_| Ok(()))
+}
+/// Hold ownership across both the observed-checkpoint check and replacement.
+pub(crate) fn save_recovery_checked(
+    project: &Project,
+    path: &Path,
+    check: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<PathBuf, String> {
     let recovery = recovery_path(path);
+    let ownership = auxiliary_ownership(&recovery)?;
+    check(&ownership.target)?;
     let data = serde_json::to_vec_pretty(project).map_err(|e| e.to_string())?;
-    atomic_write(&recovery, &data, false)?;
+    atomic_write(&ownership.target, &data, false)?;
     Ok(recovery)
 }
+// Auxiliary project files can also be opened as documents. Use exactly the
+// document lock namespace and physical-path resolution before mutating them.
+fn auxiliary_ownership(path: &Path) -> Result<crate::application::ownership::Ownership, String> {
+    use crate::application::ownership::{Ownership, physical_target};
+    Ownership::acquire(physical_target(path)?)
+}
+/// Publish an independent output without borrowing an editable Session's ownership.
+/// Even the calling window's own project is an unavailable output destination.
+pub fn write_output(path: &Path, data: &[u8]) -> Result<(), String> {
+    with_output_destination(path, |target| atomic_write(target, data, false))
+}
+
+/// Hold temporary physical ownership throughout a read/modify/write or removal.
+pub(crate) fn with_output_destination<T>(
+    path: &Path,
+    operation: impl FnOnce(&Path) -> Result<T, String>,
+) -> Result<T, String> {
+    let ownership = auxiliary_ownership(path)?;
+    operation(&ownership.target)
+}
+
+/// Shared GUI/CLI reusable-cabinet export operation.
+pub fn export_cabinet(project: &Project, id: &str, destination: &Path) -> Result<(), String> {
+    let document = cabinet_document(project, id)?;
+    let data = serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?;
+    write_output(destination, &data)
+}
+
+/// Ownership sidecars must keep their inode for the lifetime of every owner/waiter.
+/// Reserve the suffix even when a caller bypasses the document lifecycle (exports,
+/// recovery, or direct persistence users).
+pub(crate) fn check_document_destination(path: &Path) -> Result<(), String> {
+    let name = path.file_name().unwrap_or_default().as_encoded_bytes();
+    #[cfg(windows)]
+    let name = {
+        let end = name
+            .iter()
+            .rposition(|b| !matches!(b, b'.' | b' '))
+            .map_or(0, |i| i + 1);
+        &name[..end]
+    };
+    const SUFFIX: &[u8] = b".sawdraft-lock";
+    if name.len() >= SUFFIX.len() && name[name.len() - SUFFIX.len()..].eq_ignore_ascii_case(SUFFIX)
+    {
+        return Err(format!(
+            "Choose another project file name: {} is reserved for SawDraft file protection.",
+            path.display()
+        ));
+    }
+    Ok(())
+}
 pub fn atomic_write(path: &Path, data: &[u8], backup: bool) -> Result<(), String> {
+    check_document_destination(path)?;
     // Loading follows file links; saving must update that same physical document,
     // rather than replacing the link and leaving its target with older content.
     let resolved = if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -1010,6 +1073,7 @@ pub fn atomic_write(path: &Path, data: &[u8], backup: bool) -> Result<(), String
         None
     };
     let path = resolved.as_deref().unwrap_or(path);
+    check_document_destination(path)?;
     // Repeated Save/auto-save must not evict distinct history with identical copies.
     if fs::read(path).is_ok_and(|old| old == data) {
         return Ok(());
@@ -1035,16 +1099,20 @@ pub fn atomic_write(path: &Path, data: &[u8], backup: bool) -> Result<(), String
             .and_then(|_| file.sync_all())
             .map_err(|e| format!("Write save: {e}"))?;
         if backup && path.is_file() {
+            // Acquire the entire rotation before changing any slot, including
+            // absent destinations and physical targets of supported file links.
+            let backups = (1..=5)
+                .map(|i| auxiliary_ownership(&PathBuf::from(format!("{}.bak{i}", path.display()))))
+                .collect::<Result<Vec<_>, _>>()?;
             // Backups are copies: a failed backup/rename leaves the deliberate save intact.
             for i in (1..5).rev() {
-                let older = PathBuf::from(format!("{}.bak{}", path.display(), i));
-                let newer = PathBuf::from(format!("{}.bak{}", path.display(), i + 1));
+                let older = &backups[i - 1].target;
+                let newer = &backups[i].target;
                 if older.exists() {
-                    fs::copy(&older, &newer).map_err(|e| format!("Backup: {e}"))?;
+                    fs::copy(older, newer).map_err(|e| format!("Backup: {e}"))?;
                 }
             }
-            fs::copy(path, format!("{}.bak1", path.display()))
-                .map_err(|e| format!("Backup: {e}"))?;
+            fs::copy(path, &backups[0].target).map_err(|e| format!("Backup: {e}"))?;
         }
         fs::rename(&temp, path).map_err(|e| format!("Replace save: {e}"))?;
         if let Ok(dir) = fs::File::open(parent) {

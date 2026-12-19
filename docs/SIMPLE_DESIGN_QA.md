@@ -1323,3 +1323,162 @@ See [DIY simplification QA](DIY_SIMPLIFICATION_QA.md) for TICKET-068's project/r
 navigation, shared settings, assembled previews, bounded cutting views and shopping
 cleanup. Sixteen native walkthroughs at both window sizes passed; the report includes
 97-cabinet house timings, preserved-file evidence and the final automated checks.
+
+## Exclusive project ownership (issue #2, 2026-12-18)
+
+Session operations now own native file locks; Open, startup, Save As and separate
+copies use that boundary. The conflict dialog explains the last saved snapshot
+and offers Cancel or a separate copy. All 14 locked acceptance tests, both startup
+tests, project workflow/file-preservation tests and all 120 usability UI tests
+passed on Linux. Equivalent legacy recovery setups close the original owner
+before reopening and retain their behavioral assertions.
+
+Native audit launch attempts at 1600×1000 and 1000×700 under Xvfb both failed
+before rendering with `XNotSupported(XOpenDisplayFailed)`; no native screenshots
+or visual approval are claimed. Windows native locking was not exercised.
+Independent review belongs to the factory runner. Filesystem/platform limits and
+the retained stable sidecar requirement are documented in CONTRIBUTING.md.
+
+
+### Review corrections and completed native audit (2026-12-18)
+
+Reserved ownership-sidecar destinations are rejected before acquiring ownership
+or performing shared atomic writes, including file-link aliases. CLI demo creation
+now uses Session. The four new `project_file_regressions` tests prove that refused
+sidecar replacement preserves both existing owners and original bytes, another
+process still cannot write, and CLI demo generation rejects an owned destination
+but creates/replaces an unlocked file and releases its ownership normally.
+
+The earlier display failures above are superseded by an actual Linux native
+walkthrough at **1000×700** and **1600×1000**. Sandbox display connections failed;
+reviewed execution outside the sandbox could reach X11. A private Xvfb display
+with `-noreset` and an isolated DBus session using the installed GTK portal let the
+real eframe/Glow application and native destination/overwrite dialogs render.
+The default GNOME portal in the isolated session did not show a chooser; the audit
+selected GTK in its private portal configuration without changing user settings.
+
+At each app size, inspected eight screenshots in ignored
+`output/ui/project-ownership/{1000,1600}/`:
+
+1. `01-conflict.png`: already-open explanation, long wrapped physical path,
+   last-saved-snapshot limitation, and readable Copy/Cancel controls.
+2. `02-conflict-cancelled.png`: Cancel returns to the independent current project.
+3. `03-copy-destination.png`: the real GTK destination chooser, default separate
+   filename, destination directory, and Save/Cancel controls.
+4. `04-picker-cancelled.png`: chooser Cancel leaves the current project and
+   conflict explanation available.
+5. `05-overwrite-confirmation.png`: an existing destination requires explicit
+   replacement, with the filename and Cancel/Replace visible.
+6. `06-overwrite-cancelled.png`: cancelling replacement returns to the chooser;
+   independently checked that the destination still contained the demo fixture.
+7. `07-separate-copy.png`: a new separately named copy opens successfully.
+8. `08-overwrite-copy.png`: explicitly approved replacement opens successfully.
+
+The app captures have exactly the requested dimensions; chooser captures include
+the private 1800×1200 desktop because native dialogs size independently of the app.
+No dialog labels or action buttons overlapped or clipped. The audit checked original
+bytes and rejection of a second owner on every rendered app frame. Both successful
+copies were byte-identical to the original saved snapshot, while the owning Session
+held deliberately different unsaved edits. Assertions also checked the active
+copy name/path and preservation of the cancelled overwrite destination.
+
+Reproduce with `cargo build --locked --all-features --example
+project_ownership_visual_audit`, create a fresh output folder, then run the example
+with `<output-folder> 1000 700` or `<output-folder> 1600 1000` on a working native
+display/desktop portal. The example documents `command.json` actions and emits
+`state.json` with widget rectangles. Use Open/Copy and the actual file chooser;
+its fixture filenames are Original, Current, Existing and a chosen Separate copy.
+The example retains the original owner and tests saved-byte/ownership invariants
+throughout. Evidence manifest and logs are retained alongside the screenshots.
+
+Checks actually run for these corrections: focused seven integration suites
+(45 passed; 3 subprocess helpers ignored as authored),
+`cargo test --locked --all-features --no-fail-fast` (580 passed; 5 ignored),
+`cargo test --locked --no-default-features` (350 passed; 3 ignored),
+`cargo clippy --locked --all-targets --all-features -- -D warnings`,
+`cargo build --locked --release`, formatting and diff checks. All passed.
+Locked acceptance files and approved legacy lifecycle corrections were retained.
+Windows native behavior remains unexercised; these Linux results do not establish
+Windows locking/replacement behavior. A fresh independent review remains the
+factory runner's next gate; no independent approval is claimed by the implementer.
+
+### Auxiliary project-file ownership correction (2026-12-18)
+
+Backup rotation and recovery replacement/removal now acquire the same native
+physical-file ownership used by editable Sessions. All five backup slots are
+acquired before any rotation; checkpoint validation occurs inside recovery
+ownership. Contention preserves the deliberate file and backup history. A saved
+project remains usable when recovery cleanup is blocked, with the existing
+cleanup warning and checkpoint retained for later retry.
+
+Added four application-seam regressions in `project_file_regressions`: every
+backup slot is independently opened and blocks rotation; observed recovery cannot
+be replaced or discarded while open; identical destination recovery survives
+save cleanup while open; and backup/recovery symlink targets respect ownership.
+The tests check exact saved bytes, active ownership using a real CLI process,
+and successful history/checkpoint operations after the independent owner closes.
+The eight regression tests and the focused locked ownership/copy/choices,
+workflow and file-preservation suites passed. No locked tests were edited.
+
+No UI controls/layout changed in this correction. The native audit evidence above
+was retained; selected existing conflict, overwrite-confirmation and completed-copy
+screens at both sizes were inspected again. No new native walkthrough or Windows
+execution is claimed. Fresh independent review is the factory runner's next gate.
+
+Final verification for this correction: `make verify` passed, including formatting,
+strict all-target/all-feature Clippy, 584 all-feature tests (5 existing ignored),
+354 headless tests (3 existing ignored), and the optimized release build.
+`git diff --check` also passed. The verification log is
+`/tmp/issue-2-final-verify.log`; these checks were run after the auxiliary fix.
+
+### Export ownership and write-path audit correction (2026-12-18)
+
+Both cabinet export routes now use `persistence::export_cabinet`, with temporary
+physical destination ownership through atomic publication. The GUI's completed
+destination handler is `DesignerApp::export_cabinet`; even its own active project
+is refused. The write-path inventory in CONTRIBUTING.md also covers report
+CSV/PDF outputs, purchases copying, scoped CSV read/modify/write, retired-report
+removal and native PNG output. These routes now protect owned project and
+reserved-sidecar destinations, including supported symlinks.
+
+Five additional regressions in `project_file_regressions` exercise real CLI
+exports, the shared GUI operation and completed GUI handler, exact document output,
+own/other active files, supported file links, reserved names, failure/success lock
+release and report overwrite/removal protection. Protected bytes and rejection of
+another editor are checked after refused exports. Existing locked tests and the
+approved legacy lifecycle adjustments are unchanged.
+
+New actual native captures were rendered and inspected at **1000×700** and
+**1600×1000** under a private Linux Xvfb display outside the sandbox:
+`output/ui/project-ownership/export/{1000,1600}/01-locked-export.png`,
+`02-own-project-export.png`, and `03-export-success.png`. The first two show a
+fully readable refusal and instruction to choose another file; the third shows
+successful reusable-cabinet export. The elevation and existing controls remain
+visible without overlap. The owning Session and original bytes are checked on
+each rendered frame; the script also checks the exporting project's saved bytes.
+The manifest is `output/ui/project-ownership/export/evidence.json`.
+
+This audit exercises completed destinations through the handler the GUI actually
+calls, not a new native chooser walkthrough. The native destination chooser and
+its cancellation/overwrite handling are unchanged; the earlier native Open/copy
+chooser evidence above remains applicable. Initial sandbox display access failed;
+an intermediate rerun detected stale fixture readiness and was discarded. The
+final run waits for command acknowledgments before each screenshot.
+
+Reproduce with `cargo build --locked --all-features --example
+project_ownership_visual_audit`, then run the example with a fresh output directory,
+`1000 700 export` or `1600 1000 export` on a working display. Send `export` commands
+with `name` equal to `Original.cabinet.json`, `Current.cabinet.json`, and a new
+`Reusable.cabinet.json`; then capture each result. `state.json` reports the last
+acknowledged command. No Windows native execution or independent approval is
+claimed; fresh independent review is the factory runner's next gate.
+
+Final checks for the export correction: `make verify` passed (589 all-feature
+ tests, 5 existing ignored; 358 headless tests, 3 existing ignored; strict Clippy,
+formatting and optimized release build). Log: `/tmp/issue-2-export-verified.log`.
+The seven focused ownership/copy/choices/startup/workflow/preservation/regression
+suites passed 54 tests with 3 authored subprocess helpers ignored. A headless
+verification run exposed an intermittent release failure after a concurrent fork;
+the final owner now explicitly unlocks before close. The corrected headless
+regression suite passed ten consecutive parallel runs (120 tests total), followed
+by the passing full verification above. `git diff --check` also passed.

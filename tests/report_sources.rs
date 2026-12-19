@@ -115,6 +115,7 @@ fn reopened_same_id_and_revision_gets_a_distinct_report_owner() {
     let path = std::env::temp_dir().join(format!("report-reopen-{}.json", uuid::Uuid::new_v4()));
     let mut replacement_session = Session::new(replacement);
     replacement_session.save_as(&path).unwrap();
+    drop(replacement_session); // Reopening follows closing the original owner.
     let mut reopened = Session::new(original.project().clone());
     reopened.open(&path).unwrap();
     assert_eq!(original.project().id, reopened.project().id);

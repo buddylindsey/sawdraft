@@ -15,7 +15,8 @@ Usage (from the repo root):
   python3 tools/factory/factory.py next                 # oldest ready ticket
   python3 tools/factory/factory.py status               # every run so far
   python3 tools/factory/factory.py minutes TICKET-076 12 --accepted
-  ... run TICKET-076 --test-writer claude --implementer codex --reviewer claude
+  python3 tools/factory/factory.py resume 3 --note "approved: fixture must select the cabinet"
+  ... run issue-2 --test-writer codex --implementer codex --reviewer codex-review
 
 Flow: test writer (approach + failing tests, proven to fail, then locked) ->
 implementer (makes them pass, cannot edit them) -> gates -> reviewer -> CI check -> PR.
@@ -99,9 +100,9 @@ DEFAULTS = {
     "run": {"max_attempts": 3, "base": "", "worktree_root": "../{repo}-factory",
             "branch": "factory/{id}", "agent_timeout_min": 60, "gate_timeout_min": 40,
             "setup": ""},
-    "roles": {"test_writer": "claude", "implementer": "claude", "reviewer": "claude"},
+    "roles": {"test_writer": "codex", "implementer": "codex", "reviewer": "codex-review"},
     "tests": {"paths": ["tests/**", "test/**", "test_*", "*/test_*", "*_test.*", "*.test.*", "*.spec.*"],
-              "max_attempts": 2},
+              "max_attempts": 2, "max_revisions": 1, "check": [], "reproof_env": {}},
     "protect": {"paths": ["factory.toml", "tools/factory/**", ".github/**"]},
     "risk": {"high": [], "low": ["docs/**", "*.md"]},
     "prompt": {"extra": ""},
@@ -192,8 +193,10 @@ def gh_json(args: list[str], repo: Path):
 
 
 def issue_deps(body: str) -> tuple[str, ...]:
-    """'Depends on #12, #15' (or Dependencies:/Blocked by:) lines become dependencies."""
-    return tuple(f"issue-{n}" for line in DEP_LINE.findall(body or "") for n in re.findall(r"#(\d+)", line))
+    """'Depends on #12, #15' (or Dependencies:/Blocked by:) lines become dependencies.
+    Full issue URLs (https://github.com/o/r/issues/12) count too."""
+    nums = [n for line in DEP_LINE.findall(body or "") for n in re.findall(r"(?:#|/issues/)(\d+)", line)]
+    return tuple(dict.fromkeys(f"issue-{n}" for n in nums))
 
 
 def issue_number(ticket_id: str) -> str:
@@ -481,6 +484,51 @@ def restore_locked(wt: Path, run_dir: Path, locked: dict) -> None:
             shutil.copy2(run_dir / "locked" / f, target)
 
 
+def budget(cfg: dict, log: SessionLog, phase: str) -> int:
+    """Attempts allowed for a phase: the config value plus extras granted by `resume`."""
+    base = int(cfg["tests"]["max_attempts"] if phase == "tests" else cfg["run"]["max_attempts"])
+    return base + sum(int(e.get("extra", 0)) for e in log.events()
+                      if e["event"] == "budget" and e.get("phase") == phase)
+
+
+def run_state(log: SessionLog) -> str | None:
+    """'pr' or 'needs_human' if the run ended; 'human_resume' or None if it may continue."""
+    for e in reversed(log.events()):
+        if e["event"] in ("pr", "needs_human", "human_resume"):
+            return e["event"]
+    return None
+
+
+def prove_fail_first(plan: dict, where: Path, cfg: dict, env: dict, run_dir: Path,
+                     label: str) -> tuple[list[str], list[dict]]:
+    """Run each planned test in `where`; each must fail, with the expected text if given."""
+    problems, evidence = [], []
+    for i, t in enumerate(plan.get("tests", []), 1):
+        code, out, secs = run_cmd(t.get("cmd", "false"), where, env=env,
+                                  timeout=int(cfg["run"]["gate_timeout_min"]) * 60)
+        (run_dir / f"{label}-{i}.log").write_text(out)
+        expected = (t.get("expected_failure") or "").strip()
+        if code == 0:
+            problems.append(f"`{t.get('name')}` PASSED without the implementation, so it does not "
+                            "test the new behavior. Make it assert what the ticket asks for.")
+        elif expected and expected.lower() not in out.lower():
+            problems.append(f"`{t.get('name')}` failed, but not with the expected failure "
+                            f"`{expected}`. Output:\n{tail(out, 30)}")
+        evidence.append({"name": t.get("name"), "exit": code, "secs": round(secs)})
+    return problems, evidence
+
+
+def lock_time_checks(cfg: dict, wt: Path, env: dict, run_dir: Path, label: str) -> str:
+    """[tests] check: commands the new tests must pass before they are locked (e.g. a
+    format check), so the implementer never inherits a locked file it cannot fix."""
+    for i, cmd in enumerate(cfg["tests"].get("check", []), 1):
+        code, out, _ = run_cmd(cmd, wt, env=env, timeout=int(cfg["run"]["gate_timeout_min"]) * 60)
+        (run_dir / f"{label}-check-{i}.log").write_text(out)
+        if code:
+            return f"Your test files fail the repository check `{cmd}` (exit {code}). Fix them:\n{tail(out, 30)}"
+    return ""
+
+
 def write_tests(repo: Path, cfg: dict, ticket: Ticket, roles: dict, wt: Path, base_sha: str,
                 run_dir: Path, log: SessionLog, env: dict) -> tuple[dict, dict]:
     """Test-writer phase: decide the approach and write tests that fail for the right reason.
@@ -490,8 +538,9 @@ def write_tests(repo: Path, cfg: dict, ticket: Ticket, roles: dict, wt: Path, ba
         return done["plan"], done["locked"]
     out_dir = wt / OUT
     allowed = cfg["tests"]["paths"]
-    tries = int(cfg["tests"]["max_attempts"])
-    feedback = ""
+    tries = budget(cfg, log, "tests")
+    feedback = next((e["text"] for e in reversed(log.events())
+                     if e["event"] == "feedback" and e.get("phase") == "tests"), "")
     for attempt in range(log.count("test_attempt") + 1, tries + 1):
         log.add("test_attempt", n=attempt)
         shutil.rmtree(out_dir, ignore_errors=True)
@@ -532,20 +581,10 @@ def write_tests(repo: Path, cfg: dict, ticket: Ticket, roles: dict, wt: Path, ba
         elif not plan.get("tests") or not files:
             feedback = "mode failing_tests needs at least one test listed in tests[] and written to disk."
         else:
-            problems, evidence = [], []
-            for i, t in enumerate(plan["tests"], 1):
-                code, out, secs = run_cmd(t.get("cmd", "false"), wt, env=env,
-                                          timeout=int(cfg["run"]["gate_timeout_min"]) * 60)
-                (run_dir / f"failfirst-{attempt}-{i}.log").write_text(out)
-                expected = (t.get("expected_failure") or "").strip()
-                if code == 0:
-                    problems.append(f"`{t.get('name')}` PASSED before any implementation, so it does not "
-                                    "test the new behavior. Make it assert what the ticket asks for.")
-                elif expected and expected.lower() not in out.lower():
-                    problems.append(f"`{t.get('name')}` failed, but not with the expected failure "
-                                    f"`{expected}`. Output:\n{tail(out, 30)}")
-                evidence.append({"name": t.get("name"), "exit": code, "secs": round(secs)})
+            problems, evidence = prove_fail_first(plan, wt, cfg, env, run_dir, f"failfirst-{attempt}")
             log.add("fail_first", ok=not problems, tests=evidence)
+            if not problems:
+                problems = [p for p in [lock_time_checks(cfg, wt, env, run_dir, f"tests-{attempt}")] if p]
             if not problems:
                 locked = lock_files(wt, run_dir, files)
                 plan["fail_first"] = evidence
@@ -558,14 +597,137 @@ def write_tests(repo: Path, cfg: dict, ticket: Ticket, roles: dict, wt: Path, ba
                            f"Last feedback:\n\n{feedback}"))
 
 
+def tree_changes(wt: Path, before: str, after: str) -> list[str]:
+    return [f for f in git(["diff", "--name-only", before, after], wt).splitlines() if f]
+
+
+def revise_tests(repo: Path, cfg: dict, ticket: Ticket, roles: dict, wt: Path, base_sha: str,
+                 run_dir: Path, log: SessionLog, env: dict, plan: dict, locked: dict,
+                 result: dict) -> tuple[dict, dict, str]:
+    """The implementer challenged a locked test. The test writer either revises its tests
+    (re-proven to fail against the base commit, then re-locked) or keeps them and explains
+    why. Returns (plan, locked, feedback for the implementer)."""
+    n = log.count("auto_test_revision") + 1
+    challenge = f"{result.get('summary', '')}\n\n{result.get('notes', '')}".strip()
+    log.add("auto_test_revision", n=n, challenge=challenge[:500])
+    out_dir = wt / OUT
+    shutil.rmtree(out_dir, ignore_errors=True)
+    out_dir.mkdir()
+    allowed = cfg["tests"]["paths"]
+    before = snapshot_tree(wt)
+    git(["reset", "-q"], wt)
+    prompt = render(load_prompt(repo, cfg, "tests_revise"), ticket_id=ticket.id, ticket_title=ticket.title,
+                    ticket_body=ticket.body, out_dir=OUT, test_paths=", ".join(allowed),
+                    protected=protected_text(cfg), test_plan=plan_md(plan),
+                    locked=", ".join(locked), challenge=challenge,
+                    extra=cfg["prompt"].get("tests_extra", "").strip())
+    call_agent(cfg, roles["test_writer"], prompt, wt, run_dir, f"tests-revise-{n}", log)
+    new_plan = read_json(out_dir / "test_plan.json") or {}
+    (run_dir / f"test_plan-revise-{n}.json").write_text(json.dumps(new_plan, indent=2))
+    after = snapshot_tree(wt)
+    git(["reset", "-q"], wt)
+    changed = tree_changes(wt, before, after)
+    bad = [f for f in changed if not matches(f, allowed) or matches(f, cfg["protect"]["paths"])]
+    if bad:
+        restore_tree(wt, before)
+        raise Stop(needs_human(repo, cfg, ticket, log, run_dir,
+                               "The test writer's revision changed files outside the test paths, so it was "
+                               f"discarded: {', '.join(bad)}.\n\nImplementer's challenge:\n\n{challenge}"))
+
+    if new_plan.get("decision") == "kept":
+        if changed:
+            restore_tree(wt, before)
+        note = new_plan.get("revision_note", "")
+        log.add("test_revision_declined", note=note[:500])
+        return plan, locked, ("The test writer reviewed your test_challenge and kept the locked tests: "
+                              f"{note}\nMake them pass. If you still believe a test is wrong, report "
+                              "test_challenge again with new evidence; it will go to the human.")
+
+    if new_plan.get("mode") != "failing_tests" or not new_plan.get("tests") or not changed:
+        restore_tree(wt, before)
+        raise Stop(needs_human(repo, cfg, ticket, log, run_dir,
+                               "The test writer could not produce a valid revision for the implementer's "
+                               f"challenge.\n\nChallenge:\n\n{challenge}"))
+
+    # Re-prove fail-first against the base commit: the revised tests, without the implementation.
+    probe = run_dir / f"reproof-{n}"
+    shutil.rmtree(probe, ignore_errors=True)
+    git(["worktree", "add", "--detach", str(probe), base_sha], repo)
+    try:
+        test_files = [f for f in worktree_diff(wt, base_sha, "--name-only").splitlines()
+                      if f and matches(f, allowed)]
+        for f in test_files:
+            (probe / f).parent.mkdir(parents=True, exist_ok=True)
+            if (wt / f).is_file():
+                shutil.copy2(wt / f, probe / f)
+        probe_env = {**env, **{k: str(v).replace("{worktree}", str(wt)).replace("{repo}", str(repo))
+                               for k, v in cfg["tests"].get("reproof_env", {}).items()}}
+        problems, evidence = prove_fail_first(new_plan, probe, cfg, probe_env, run_dir, f"refailfirst-{n}")
+    finally:
+        run_cmd(["git", "worktree", "remove", "--force", str(probe)], repo)
+    problems = problems or [p for p in [lock_time_checks(cfg, wt, env, run_dir, f"revise-{n}")] if p]
+    log.add("fail_first", ok=not problems, tests=evidence, revision=n)
+    if problems:
+        restore_tree(wt, before)
+        raise Stop(needs_human(repo, cfg, ticket, log, run_dir,
+                               "The revised tests were discarded: they no longer prove the change.\n\n"
+                               + "\n\n".join(problems) + f"\n\nImplementer's challenge:\n\n{challenge}"))
+    new_locked = lock_files(wt, run_dir, sorted(set(locked) | set(changed)))
+    new_plan["fail_first"] = evidence
+    new_plan.setdefault("approach", plan.get("approach", ""))
+    log.add("test_revision", files=changed, by="test_writer", note=new_plan.get("revision_note", "")[:500])
+    log.add("tests_written", plan=new_plan, locked=new_locked)
+    return new_plan, new_locked, ("The locked tests were revised after your test_challenge: "
+                                  f"{new_plan.get('revision_note', '')}\nThey are locked again. Continue "
+                                  "from your existing implementation; do not start over.")
+
+
+def resume_ticket(repo: Path, cfg: dict, ticket: Ticket, roles: dict, note: str, extra: int,
+                  accept_test_revision: bool) -> int:
+    """Continue a run that stopped for you, after you decided what to do."""
+    run_dir = repo / ".factory" / "runs" / ticket.id
+    log = SessionLog(run_dir)
+    if run_state(log) != "needs_human":
+        raise SystemExit(f"{ticket.id} is not waiting on you (state: {run_state(log) or 'not started'}).")
+    stamp = dt.datetime.now().strftime("%Y%m%dT%H%M%S")
+    stop = run_dir / "NEEDS_HUMAN.md"
+    if stop.exists():
+        stop.rename(run_dir / f"RESOLVED_NEEDS_HUMAN-{stamp}.md")
+    phase = "implement" if log.last("tests_written") else "tests"
+    if accept_test_revision:
+        written = log.last("tests_written")
+        if not written:
+            raise SystemExit("There are no locked tests yet; nothing to accept.")
+        wt = Path(log.last("worktree")["path"])
+        changed = locked_violations(wt, written["locked"])
+        if not changed:
+            print("[factory] warning: --accept-test-revision, but no locked file differs from its lock.")
+        new_locked = lock_files(wt, run_dir, list(written["locked"]))
+        log.add("test_revision", files=changed, by="human", note=note[:500])
+        log.add("tests_written", plan=written["plan"], locked=new_locked)
+    log.add("budget", phase=phase, extra=extra)
+    log.add("human_resume", note=note, phase=phase)
+    log.add("feedback", phase="tests" if phase == "tests" else "implement",
+            text=f"The run stopped and the human decided: {note}\nContinue from the existing work; "
+                 "do not start over.")
+    q = cfg["queue"]
+    github_label(repo, cfg, ticket, q["running_label"], q["needs_human_label"])
+    return run_ticket(repo, cfg, ticket, roles)
+
+
 # ----------------------------------------------------------------------- run
 
 def run_ticket(repo: Path, cfg: dict, ticket: Ticket, roles: dict) -> int:
     run_dir = repo / ".factory" / "runs" / ticket.id
     log = SessionLog(run_dir)
-    if log.last("pr") or log.last("needs_human"):
-        print(f"[factory] {ticket.id} already finished ({run_dir}). Delete that folder to rerun.")
+    state = run_state(log)
+    if state == "pr":
+        print(f"[factory] {ticket.id} already opened its PR ({run_dir}). Delete that folder to rerun.")
         return 0
+    if state == "needs_human":
+        print(f"[factory] {ticket.id} is waiting on you: {run_dir / 'NEEDS_HUMAN.md'}\n"
+              f"  When decided: factory.py resume {ticket.id} --note \"what you decided\"")
+        return 2
     ensure_exclude(repo)
     if not log.last("start"):
         log.add("start", ticket=ticket.id, title=ticket.title, **roles)
@@ -586,7 +748,7 @@ def run_ticket(repo: Path, cfg: dict, ticket: Ticket, roles: dict) -> int:
                   for t in plan.get("tests", []) if t.get("cmd")]
     gates = acceptance + cfg.get("gate", [])
     final = [cfg["final"]] if cfg.get("final") else []
-    max_attempts = int(cfg["run"]["max_attempts"])
+    max_attempts = budget(cfg, log, "implement")
     feedback = next((e["text"] for e in reversed(log.events())
                      if e["event"] == "feedback" and e.get("phase") != "tests"), "")
     result, review, gate_results = None, None, []
@@ -609,6 +771,18 @@ def run_ticket(repo: Path, cfg: dict, ticket: Ticket, roles: dict) -> int:
         if result:
             (run_dir / f"result-{attempt}.json").write_text(json.dumps(result, indent=2))
         status = (result or {}).get("status")
+        if (status == "test_challenge" and plan.get("mode") == "failing_tests"
+                and log.count("auto_test_revision") < int(cfg["tests"].get("max_revisions", 1))):
+            try:
+                plan, locked, feedback = revise_tests(repo, cfg, ticket, roles, wt, base_sha, run_dir,
+                                                      log, env, plan, locked, result)
+            except Stop as stop:
+                return stop.code
+            acceptance = [{"name": f"locked test: {t.get('name')}", "cmd": t["cmd"]}
+                          for t in plan.get("tests", []) if t.get("cmd")]
+            gates = acceptance + cfg.get("gate", [])
+            log.add("feedback", text=feedback)
+            continue
         if status in ("test_challenge", "blocked"):
             return needs_human(repo, cfg, ticket, log, run_dir,
                                f"Implementer reported **{status}**: {result.get('summary', '')}\n\n"
@@ -799,7 +973,8 @@ def open_pr(repo: Path, cfg: dict, ticket: Ticket, log: SessionLog, run_dir: Pat
                                     "--title", ticket.title if ticket.id.startswith("issue-")
                                     else f"{ticket.id}: {ticket.title}",
                                     "--body-file", str(run_dir / "PR.md")], wt)
-            url = out.strip().splitlines()[-1] if code == 0 and out.strip() else ""
+            found = re.search(r"https://\S+/pull/\d+", out) if code == 0 else None
+            url = found.group(0) if found else ""
         if not url:
             log.add("pr_push_failed", output=tail(out, 20))
     log.add("pr", branch=branch, sha=sha, risk=risk, url=url or "local", files=len(files))
@@ -850,7 +1025,13 @@ def main() -> int:
     r = sub.add_parser("run")
     r.add_argument("ticket")
     n = sub.add_parser("next")
-    for p in (r, n):
+    rs = sub.add_parser("resume", help="continue a run that stopped for you")
+    rs.add_argument("ticket")
+    rs.add_argument("--note", required=True, help="what you decided; passed to the agents")
+    rs.add_argument("--extra-attempts", type=int, default=1)
+    rs.add_argument("--accept-test-revision", action="store_true",
+                    help="you edited locked tests in the worktree; lock your versions")
+    for p in (r, n, rs):
         p.add_argument("--test-writer")
         p.add_argument("--implementer")
         p.add_argument("--reviewer")
@@ -890,6 +1071,8 @@ def main() -> int:
             raise SystemExit(f"{a.ticket} not found in the queue source.")
     if cfg["queue"]["type"] == "github":
         ticket = github_ticket(repo, ticket.id if ticket else a.ticket)
+    if a.cmd == "resume":
+        return resume_ticket(repo, cfg, ticket, roles, a.note, a.extra_attempts, a.accept_test_revision)
     return run_ticket(repo, cfg, ticket, roles)
 
 

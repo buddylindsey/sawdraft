@@ -15,6 +15,10 @@ A ticket goes in; a reviewed branch or PR with evidence comes out. You write tic
 
 Three agent roles: **test writer** (strong model), **implementer** (cheaper model is fine), **reviewer** (strong; ideally a different provider). For changes that cannot be expressed as a failing test (pure refactors, docs), the test writer reports `existing_coverage` with a justification instead; the PR flags it.
 
+SawDraft defaults to **Codex for all three roles**, with a separate reviewer invocation.
+The profiles use the model configured in your Codex CLI. Claude profiles are optional
+alternatives and are used only when explicitly selected.
+
 - **Project-agnostic.** The runner knows nothing about the language. The repo's `factory.toml` names its gates, protected paths, risk rules and ticket source.
 - **Agent-agnostic.** Agents are profiles in `factory.toml` (Claude Code, Codex, or anything with a non-interactive mode). Each role picks one, and you can override per run, e.g. Codex implements and Claude reviews.
 - **Code owns the arrows.** Agents only act inside a step and report by writing JSON. Retries, gates, protected paths, commits, the `Assisted-by:` trailers, risk tier and PR body are all deterministic.
@@ -27,10 +31,27 @@ From the repo root:
 python3 tools/factory/factory.py list                    # tickets marked ready whose dependencies are done
 python3 tools/factory/factory.py run TICKET-076          # run one ticket
 python3 tools/factory/factory.py next                    # run the oldest ready ticket
-python3 tools/factory/factory.py run TICKET-076 --implementer codex --reviewer claude-review
+python3 tools/factory/factory.py run issue-2 --test-writer codex --implementer codex --reviewer codex-review
 python3 tools/factory/factory.py status                  # every run, its state and PR
 python3 tools/factory/factory.py minutes TICKET-076 12 --accepted   # your time on it
+python3 tools/factory/factory.py resume 3 --note "what you decided"  # continue a stopped run
 ```
+
+### When a run stops for you
+
+A stop writes `NEEDS_HUMAN.md` and (for issues) comments and labels `needs-human`. Decide, then:
+
+```sh
+python3 tools/factory/factory.py resume 3 --note "Fixture bug confirmed; use the selected cabinet."
+python3 tools/factory/factory.py resume 3 --note "..." --extra-attempts 2
+python3 tools/factory/factory.py resume 3 --note "I fixed the fixture" --accept-test-revision
+```
+
+`resume` archives the stop as `RESOLVED_NEEDS_HUMAN-<time>.md`, records your note in the log, passes it to the agents, grants extra attempts (default 1) and continues from the existing work. `--accept-test-revision` locks your edits to locked test files in the worktree. Never edit `log.jsonl` by hand.
+
+### When the implementer challenges a locked test
+
+Before it reaches you, the test writer gets one chance (`[tests] max_revisions`) to answer the challenge: either it **keeps** the test and explains why (the implementer gets that explanation), or it **revises** the test files only. A revision is re-proven to fail against the base commit in a temporary worktree, checked with `[tests] check`, and re-locked; a revision that touches non-test files or no longer fails is discarded and the run stops for you.
 
 To hand a ticket to the factory, set its `**Status:**` to `ready`. One ticket at a time; run `next` in a loop or from cron when you trust it.
 
@@ -46,6 +67,8 @@ Everything lands in `.factory/runs/<ticket>/` (git-excluded through `.git/info/e
 | `*.prompt.md`, `*.agent.log` | Exactly what each agent was told and said. |
 | `test_plan-N.json`, `failfirst-N-*.log` | The test writer's plan and proof its tests failed first. |
 | `locked/` | Copies of the locked test files; used to restore them if the implementer edits them. |
+| `test_plan-revise-N.json`, `refailfirst-N-*.log` | A test revision after a challenge and its proof against the base commit. |
+| `RESOLVED_NEEDS_HUMAN-*.md` | Earlier stops you resumed. |
 | `gates-N-*.log`, `result-N.json`, `review-N.json` | Raw evidence per attempt. |
 
 The work itself is on branch `factory/<ticket>` in a worktree under `../<repo>-factory/<ticket>`. With a remote and an authenticated `gh`, the runner pushes and opens the PR; otherwise the branch stays local with `PR.md` beside it.
@@ -55,9 +78,9 @@ A run that was interrupted resumes from its log: rerun the same command. A finis
 ## Agent profiles
 
 ```toml
-[agents.claude]
-name = "Claude Code"            # used in Assisted-by trailers
-cmd = "claude -p ..."           # the non-interactive command
+[agents.codex]
+name = "Codex"                  # used in Assisted-by trailers
+cmd = "codex exec --sandbox workspace-write" # the non-interactive command
 prompt = "stdin"                # "arg" | "stdin" | "file" (put {prompt_file} in cmd)
 ```
 

@@ -1,5 +1,7 @@
 mod appliances;
+pub mod autosave;
 mod catalog;
+pub(crate) mod ownership;
 mod selection;
 pub(crate) use selection::renew_cabinet;
 mod preparation;
@@ -63,6 +65,9 @@ struct RecoveryCheckpoint {
 }
 pub struct Session {
     identity: uuid::Uuid,
+    accepted_state: uuid::Uuid,
+    save_binding: uuid::Uuid,
+    ownership: Option<std::sync::Arc<ownership::Ownership>>,
     project: Project,
     design: Design,
     pub dirty: bool,
@@ -70,6 +75,7 @@ pub struct Session {
     undo: Vec<Project>,
     redo: Vec<Project>,
     checkpoint: Option<RecoveryCheckpoint>,
+    recovery_write: std::sync::Mutex<Option<std::sync::Arc<autosave::RecoveryWrite>>>,
     save_warning: Option<String>,
 }
 impl Session {
@@ -80,6 +86,11 @@ impl Session {
     /// Capture accepted inputs for read-only report work. Optimization and pricing are lazy.
     pub fn report_source(&self) -> ReportSource {
         ReportSource::whole(self.identity, self.project.clone(), self.design.clone())
+    }
+
+    fn mark_changed(&mut self) {
+        self.accepted_state = uuid::Uuid::new_v4();
+        self.dirty = true;
     }
 
     pub fn project(&self) -> &Project {
@@ -110,6 +121,9 @@ impl Session {
         let design = calculate_safely(&project);
         Self {
             identity: uuid::Uuid::new_v4(),
+            accepted_state: uuid::Uuid::new_v4(),
+            save_binding: uuid::Uuid::new_v4(),
+            ownership: None,
             project,
             design,
             dirty: false,
@@ -117,6 +131,7 @@ impl Session {
             undo: vec![],
             redo: vec![],
             checkpoint: None,
+            recovery_write: Default::default(),
             save_warning: None,
         }
     }
@@ -359,7 +374,7 @@ impl Session {
         self.redo.clear();
         self.project = preview.project;
         self.design = calculate_safely(&self.project);
-        self.dirty = true;
+        self.mark_changed();
         Ok(())
     }
     pub fn can_undo(&self) -> bool {
@@ -378,7 +393,7 @@ impl Session {
             self.redo.push(self.project.clone());
             self.project = previous;
             self.design = calculate_safely(&self.project);
-            self.dirty = true;
+            self.mark_changed();
             true
         } else {
             false
@@ -394,7 +409,7 @@ impl Session {
             self.undo.push(self.project.clone());
             self.project = next;
             self.design = calculate_safely(&self.project);
-            self.dirty = true;
+            self.mark_changed();
             true
         } else {
             false
@@ -422,7 +437,7 @@ impl Session {
         self.identity = uuid::Uuid::new_v4();
         self.undo.clear();
         self.redo.clear();
-        self.dirty = true;
+        self.mark_changed();
         Ok(())
     }
     pub fn discard_recovery(&mut self) -> Result<(), String> {
@@ -436,6 +451,10 @@ impl Session {
         self.checkpoint = None;
     }
     pub fn discard_changes(&mut self) -> Result<(), String> {
+        // A first recovery snapshot may still be in flight and not yet observed.
+        // Retire it as well as the checkpoint already known to this Session.
+        let pending = self.recovery_write.lock().unwrap().take();
+        let retirement = pending.map_or(Ok(()), |write| write.retire());
         if self
             .checkpoint
             .as_ref()
@@ -443,7 +462,7 @@ impl Session {
         {
             self.discard_recovery()?;
         }
-        Ok(())
+        retirement
     }
     pub fn save_warning(&self) -> Option<&str> {
         self.save_warning.as_deref()
@@ -456,8 +475,12 @@ impl Session {
         self.save_as(&path)
     }
     pub fn save_as(&mut self, path: &Path) -> Result<(), String> {
-        persistence::save_project(&self.project, path)?;
-        self.path = Some(path.canonicalize().unwrap_or_else(|_| path.to_owned()));
+        let ownership = self.acquire_ownership(path)?;
+        let _write = ownership.begin_write()?;
+        persistence::save_project(&self.project, &ownership.target)?;
+        self.save_binding = uuid::Uuid::new_v4();
+        self.path = Some(ownership.target.clone());
+        self.ownership = Some(ownership);
         self.dirty = false;
         self.save_warning = self.discard_changes().err();
         // An identical destination checkpoint is redundant; different data is preserved.
@@ -486,34 +509,108 @@ impl Session {
         }
         Ok(())
     }
-    pub fn open(&mut self, path: &Path) -> Result<(), String> {
-        let p = persistence::load_project(path)?;
-        *self = Self::new(p);
-        self.path = Some(path.to_owned());
+    fn acquire_ownership(
+        &self,
+        path: &Path,
+    ) -> Result<std::sync::Arc<ownership::Ownership>, String> {
+        let target = ownership::physical_target(path)?;
+        if let Some(owned) = &self.ownership
+            && owned.target == target
+        {
+            return Ok(owned.clone());
+        }
+        ownership::Ownership::acquire(target).map(std::sync::Arc::new)
+    }
+
+    pub(crate) fn prepare_open(&self, path: &Path) -> Result<Self, String> {
+        let ownership = self.acquire_ownership(path)?;
+        let project = persistence::load_project(&ownership.target)?;
+        let mut next = Self::new(project);
+        next.path = Some(ownership.target.clone());
+        next.ownership = Some(ownership);
+        Ok(next)
+    }
+
+    /// Startup can supply a new named project before its first save. Existing
+    /// documents must be read after acquiring ownership to avoid a stale snapshot.
+    #[cfg(feature = "gui")]
+    pub(crate) fn bind_startup_path(&mut self, path: &Path) -> Result<(), String> {
+        let ownership = self.acquire_ownership(path)?;
+        if ownership.target.try_exists().map_err(|e| e.to_string())? {
+            let project = persistence::load_project(&ownership.target)?;
+            *self = Self::new(project);
+        }
+        self.path = Some(ownership.target.clone());
+        self.ownership = Some(ownership);
         Ok(())
+    }
+
+    pub fn open(&mut self, path: &Path) -> Result<(), String> {
+        let next = self.prepare_open(path)?;
+        *self = next;
+        Ok(())
+    }
+
+    /// Copy only the completely saved on-disk snapshot, never another window's edits.
+    pub fn open_copy(
+        &mut self,
+        source: &Path,
+        destination: &Path,
+        overwrite: bool,
+    ) -> Result<(), String> {
+        let next = self.prepare_copy(source, destination, overwrite)?;
+        *self = next;
+        Ok(())
+    }
+
+    pub(crate) fn prepare_copy(
+        &self,
+        source: &Path,
+        destination: &Path,
+        overwrite: bool,
+    ) -> Result<Self, String> {
+        let source = ownership::physical_target(source)?;
+        let ownership = self.acquire_ownership(destination)?;
+        if source == ownership.target {
+            return Err("Choose a different file name for the separate copy.".into());
+        }
+        if !overwrite && ownership.target.try_exists().map_err(|e| e.to_string())? {
+            return Err(
+                "The copy destination already exists. Choose another name or approve replacing it."
+                    .into(),
+            );
+        }
+        let project = persistence::load_project(&source)?;
+        let mut next = Self::new(project);
+        let _write = ownership.begin_write()?;
+        persistence::save_project(&next.project, &ownership.target)?;
+        next.path = Some(ownership.target.clone());
+        next.ownership = Some(ownership);
+        Ok(next)
     }
     pub fn save_recovery(&mut self) -> Result<Option<PathBuf>, String> {
         if !self.dirty {
             return Ok(None);
         }
         let base = self.recovery_base();
-        let file = persistence::recovery_path(&base);
-        if file.exists() {
-            let actual = persistence::load_project(&file)?;
-            let observed = self
-                .checkpoint
-                .as_ref()
-                .is_some_and(|c| c.base == base && c.project == actual);
-            if actual.id != self.project.id || (!observed && actual != self.project) {
-                return Err("An existing recovery copy was kept. Use Save As to save your current project to a chosen file.".into());
-            }
-        }
         if self.path.is_none()
             && let Some(parent) = base.parent()
         {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        let file = persistence::save_recovery(&self.project, &base)?;
+        let file = persistence::save_recovery_checked(&self.project, &base, |file| {
+            if file.exists() {
+                let actual = persistence::load_project(file)?;
+                let observed = self
+                    .checkpoint
+                    .as_ref()
+                    .is_some_and(|c| c.base == base && c.project == actual);
+                if actual.id != self.project.id || (!observed && actual != self.project) {
+                    return Err("An existing recovery copy was kept. Use Save As to save your current project to a chosen file.".into());
+                }
+            }
+            Ok(())
+        })?;
         self.checkpoint = Some(RecoveryCheckpoint {
             base,
             project: self.project.clone(),
@@ -612,7 +709,7 @@ impl Session {
             },
         );
         self.project.revision = self.project.revision.saturating_add(1);
-        self.dirty = true;
+        self.mark_changed();
         Ok(())
     }
     /// Archive the prior physical basis before starting a replacement part design.
@@ -666,7 +763,7 @@ impl Session {
                 original: Some(current),
             },
         );
-        self.dirty = true;
+        self.mark_changed();
         Ok(())
     }
     pub fn mark_progress(&mut self, entity_id: &str, state: BuildState) -> Result<(), String> {
@@ -735,7 +832,7 @@ impl Session {
             );
         }
         self.project.revision = self.project.revision.saturating_add(1);
-        self.dirty = true;
+        self.mark_changed();
         Ok(())
     }
     /// Replace one authoritative supply snapshot. `available` is previously checked
@@ -792,7 +889,7 @@ impl Session {
         candidate.material_records.push(record);
         persistence::validate_references(&candidate)?;
         self.project = candidate;
-        self.dirty = true;
+        self.mark_changed();
         Ok(())
     }
     pub fn record_handoff(&mut self) -> Result<(), String> {
@@ -839,7 +936,7 @@ impl Session {
             unresolved_checks: unresolved,
         });
         self.project.revision = self.project.revision.saturating_add(1);
-        self.dirty = true;
+        self.mark_changed();
         Ok(())
     }
     pub fn preview_import(

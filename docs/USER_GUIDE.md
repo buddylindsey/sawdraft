@@ -10,6 +10,13 @@ the current file location then identifies that physical file.
 
 **Project** contains New, Open, Save As, Project settings and a recent-project list. Recent projects show the saved project name and filename; hover for the full path. Clicking one follows the same unsaved-work and recovery checks as Open. The list remembers up to 12 files locally, outside your cabinet JSON.
 
+You can run several SawDraft windows for different projects. Each file can be
+edited in only one window at a time. If it is already open, choose **Cancel** to
+keep your current project, or **Open separate copy…** and choose a different file
+name. The copy contains the last saved snapshot; unsaved changes in the other
+window are not included. Closing the owning project releases the file, including
+after an application crash.
+
 ## Design the space
 
 A **room** contains one or more **walls and islands**. For example, Kitchen can contain Sink wall, Range wall and Kitchen island; Library can contain three named walls. Choose **Room**, then the named **Wall** or **Island** beside it to change elevations. The room dropdown shows how many walls and islands belong to each room.
@@ -195,13 +202,13 @@ Saved checked supply and pending orders continue to affect remaining purchases c
 
 Enter lengths such as `30`, `34 1/2 in`, `533 mm` or `8 ft`. Edit a field and press Enter or leave it to apply. Rejected input keeps accepted geometry intact and explains the problem beside the field. Merely opening or focusing a rounded display never changes the stored exact dimension. Display units are under **Project → Project settings → General**, alongside the project name and currency.
 
-**Save / Ctrl+S** writes the current project file. The first save asks for a name and folder, using your project name as the suggestion. Later saves update that same file. **Save As**, under **… beside Save** or the **Project** menu, creates another file and makes it current; the original stays where it was. The chooser starts in the current file's folder with its filename. Ctrl+Shift+S also opens Save As.
+Accepted changes to a named project save automatically on a one-second check. The project title shows Saving…, Saved, or Couldn't save. Failed saves retain your work; use Try again or Save a copy… to choose another destination. **Save / Ctrl+S** also writes the current project file. The first save asks for a name and folder, using your project name as the suggestion. Later saves update that same file. **Save As**, under **… beside Save** or the **Project** menu, creates another file and makes it current; the original stays where it was. The chooser starts in the current file's folder with its filename. Ctrl+Shift+S also opens Save As.
 
 Open **… beside Save** to see the actual **File** and **Folder**, or choose **Copy file location**. The project title can differ from the filename. **Open project** starts in the current file's folder. Keep the editable project file as well as exported plans and shopping packets.
 
 Valid measurements still being typed are submitted before Ctrl+S. Rejected or unapplied text is never written as design data: ordinary Save saves the accepted design and states that those inputs were not included. **Save & continue** requires you to correct or confirm marked inputs first; **Keep editing** returns to them.
 
-Recovery copies are written periodically while there are unsaved changes. They protect work but do not replace choosing a project file with Save. **Open automatic copy** opens that version directly as unsaved work. The prompt identifies both versions and lists change highlights; it appears when opening a project whose automatic copy contains different design or recorded-work information. A revision-number-only difference does not trigger it. Your saved file is unchanged until Save; use Save As to keep both alternatives. **Use saved file** discards that checkpoint so it will not keep prompting. **Decide later** preserves it for later; use Save As to protect new work while the retained copy stays untouched. New starts a fresh project. Saving or explicitly discarding changes retires an observed checkpoint only after the file operation succeeds. Changed, unrelated or unreadable recovery data is kept with an explanation.
+Untitled projects retain a temporary automatic copy about every 30 seconds while accepted changes are unsaved. Choose Save As to give the project a primary file. **Open automatic copy** opens the recovered version; for a named project, it then automatically updates the primary file on the next save check. The prompt identifies both versions and lists change highlights; it appears when opening a project whose automatic copy contains different design or recorded-work information. A revision-number-only difference does not trigger it. To retain the saved version as well, use your file manager to copy the saved file to another location **before opening the automatic copy**. Expand File locations in the prompt to locate it. Decide later leaves time to make that copy; opening recovery starts automatic saving, so choosing Save As afterward is not a way to protect the original. **Use saved file** discards that checkpoint so it will not keep prompting. **Decide later** preserves it for later; use Save As to protect new work while the retained copy stays untouched. New starts a fresh project. Saving or explicitly discarding changes retires an observed checkpoint only after the file operation succeeds. Changed, unrelated or unreadable recovery data is kept with an explanation.
 
 Atomic replacement and previous-save backups remain in place. Older supported files migrate in memory; opening does not rewrite them. AI cabinet imports and source JSON remain under Advanced tools.
 

@@ -95,6 +95,86 @@ Read [ADR 0001](docs/adr/0001-project-work-facts.md) before changing physical wo
 
 ## 🧪 Choose a meaningful test
 
+### Project file ownership
+
+`Session` owns the editable document and its OS lock. Open prepares an owned,
+validated replacement before switching; Save As holds both source and destination
+ownership through the synchronous save. Failed operations retain the current
+Session, dirty state and recovery checkpoint. Closing/dropping the Session releases
+ownership after its outstanding synchronous operation finishes. GUI commands and
+direct-file startup use this boundary. Primary editable documents must use Session
+operations. Independent outputs use `persistence::write_output`, which acquires a
+fresh physical destination lock even if the calling Session owns that file;
+`persistence::export_cabinet` is the shared GUI/CLI cabinet export operation.
+Low-level `save_project`/`atomic_write` require the caller to hold destination
+ownership (or to be creating isolated test fixtures); they do not reacquire a
+Session's existing lock. Persistence acquires the same physical-file locks
+for all five backup slots before rotating any history, and for recovery writes
+and removal. Recovery ownership covers the observed-checkpoint check as well as
+replacement. An independently opened backup blocks the save without changing
+history or the deliberate file. An independently opened checkpoint blocks further
+checkpoint writes/removal; a successful deliberate save keeps that checkpoint and
+reports the cleanup failure as a warning. Auxiliary locks last through their
+operation, leaving those files independently editable between operations.
+
+`src/application/ownership.rs` resolves existing paths with `canonicalize`, including
+file and parent-directory symlinks. New files use a canonical parent and filename.
+It locks a sibling `<physical filename>.sawdraft-lock` with Rust's native
+`File::try_lock` (flock on Linux; LockFileEx on Windows). The open handle, rather
+than marker contents, owns the lock; the OS releases it after process termination.
+The final owner explicitly unlocks before closing, so a concurrent Unix child
+between fork and exec cannot briefly extend ownership after the Session closes.
+The empty sidecar deliberately stays on disk. Never remove or replace a sidecar
+while applications can own or acquire it: a second sidecar inode would permit a
+second writer. Atomic replacement of the project leaves the sidecar lock intact.
+The destination directory must permit creating/opening this sidecar.
+Names ending in `.sawdraft-lock` (case-insensitive) are reserved: ownership
+acquisition and shared atomic writes reject them, including symlinks resolving to
+such files. Windows also trims its ordinary trailing dots/spaces for this check.
+This prevents a document save from replacing a live sidecar inode. CLI
+`--generate-demo` creates its project through Session and cannot overwrite an
+owned destination. Regression coverage is in `tests/project_file_regressions.rs`.
+
+#### Application write-path inventory (issue #2 export correction)
+
+| Application route | Ownership before modifying the destination |
+| --- | --- |
+| New first save, ordinary Save, Save As, direct launch | Session lifecycle acquires/retains ownership; atomic replacement uses the owned physical target. |
+| Separate copy | Session prepares an independently owned destination, checks source identity and overwrite approval, then publishes the saved snapshot before switching. |
+| CLI `--generate-demo` | Session Save As. |
+| GUI reusable-cabinet export and CLI `--export-cabinet` | Shared `export_cabinet` → `write_output`; fresh temporary ownership rejects another window's and the exporting window's active project. |
+| GUI Plans/Shopping packets, allocations, CLI `--export` | CSV/PDF writers and purchases CSV publication use `write_output`. Fixed report names are also user-accessible project destinations; supported file links can point to projects or sidecars. |
+| Scoped CSV contextualization | `with_output_destination` holds ownership across read, transformation and atomic publication. |
+| Retired cut-sequence CSV cleanup | `with_output_destination` protects the physical destination before removal (an existing link itself is removed, preserving prior cleanup behavior). |
+| CLI native `--snapshot` | Encode PNG in memory, then `write_output`; image-library file creation cannot truncate a protected destination. |
+| Backup rotation / recovery replacement and removal | All backup slots are owned before rotation; recovery ownership encloses validation and replacement/removal. |
+| Atomic-save temporary files | Unique sibling UUID name, create-new, sync, rename; failed-save cleanup removes only that operation's temporary file. |
+| Ownership sidecars | Reserved suffix rejected before destination ownership/publication, including supported aliases; sidecars are opened without truncation and never removed. |
+
+The audit searched all production `src/` filesystem writers, copies, renames,
+deletions and image writers. Output locks last through each publication, including
+failure cleanup, and are released afterward. Report packets remain a sequence of
+individually protected outputs, not a new all-or-nothing directory transaction.
+Destination chooser cancellation/overwrite confirmation remains the existing native
+UI safeguard. The shared output helper does not grant permission to overwrite an
+owned file even when its bytes would match. No portable schema or lock state changed.
+
+This protects cooperating SawDraft instances on local filesystems with working
+native locks and atomic rename. Linux is exercised by the real-process tests;
+Windows native lock and replacement behavior still requires Windows execution,
+and compilation alone does not establish support. Arbitrary network/cloud mounts,
+hard-link aliases, external renaming/retargeting of an active document, and editors
+that ignore SawDraft locks are outside this guarantee. Supported symlink saves
+write the physical target while retaining the link. Lock/process state never
+enters portable JSON; copied documents may share the same project ID.
+
+`Session::open_copy` reads the last complete saved snapshot and independently
+owns the destination before writing. It rejects the source itself and requires
+explicit overwrite approval for existing files. The GUI supplies that approval
+through the native save chooser. No copy claims to contain another window's
+unsaved edits. Process ownership, alias/atomic-save, delayed-write and transactional
+copy tests live in `tests/project_file_{ownership,copy,choices}.rs`.
+
 - Test accepted edits through the same Session operations used by the GUI. Keep accepted project/design read-only; prepare an editable clone and preview/apply it.
 - Check measurements and quantities against independently worked examples or applicable manufacturer evidence. Use exact values rather than a rounded drawing as the oracle.
 - Use pure calculation tests for arithmetic, persistence tests for public formats and focused actual-input tests for UI wiring.

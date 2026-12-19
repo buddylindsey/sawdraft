@@ -343,6 +343,7 @@ fn all_sink_checks_accept_withdraw_undo_redo_and_survive_save_reopen() {
         assert!(!verified(sink(session.project()), check));
     }
     session.save_as(&path).unwrap();
+    drop(session); // Close the owner before reopening the same project file.
     let mut reopened = Session::new(fixture());
     reopened.open(&path).unwrap();
     for check in checks {

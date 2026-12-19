@@ -2,8 +2,6 @@
 use super::*;
 use std::path::Path;
 
-pub(super) const RECOVERY_INTERVAL_SECS: u64 = 30;
-
 fn project_filename(name: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -160,6 +158,18 @@ impl DesignerApp {
     pub fn queue_open_project(&mut self, path: PathBuf) {
         self.requested_open = Some(path);
     }
+    /// The completed native Save As choice; None represents cancellation.
+    pub fn queue_save_as_choice(&mut self, choice: Option<PathBuf>) {
+        self.save_as_choice = Some(choice);
+    }
+    pub(super) fn complete_save_as_choice(&mut self, choice: Option<PathBuf>) -> bool {
+        let Some(path) = choice else {
+            self.status = "Save cancelled. Your design is still open.".into();
+            return false;
+        };
+        let result = self.session.save_as(&path);
+        self.report_save(result)
+    }
     pub(super) fn has_unsaved_changes(&self) -> bool {
         self.session.dirty || !self.dirty_fields.is_empty() || !self.field_errors.is_empty()
     }
@@ -224,18 +234,15 @@ impl DesignerApp {
             self.status = "Review or cancel the proposed change before saving.".into();
             return false;
         }
+        if as_new || self.session.path.is_none() {
+            let choice = self.save_dialog().save_file();
+            return self.complete_save_as_choice(choice);
+        }
+        let result = self.session.save();
+        self.report_save(result)
+    }
+    fn report_save(&mut self, result: Result<(), String>) -> bool {
         let unaccepted_text = !self.dirty_fields.is_empty() || !self.field_errors.is_empty();
-        let result = if as_new || self.session.path.is_none() {
-            match self.save_dialog().save_file() {
-                Some(path) => self.session.save_as(&path),
-                None => {
-                    self.status = "Save cancelled. Your design is still open.".into();
-                    return false;
-                }
-            }
-        } else {
-            self.session.save()
-        };
         match result {
             Ok(()) => {
                 let path = self.file_location().unwrap();
@@ -267,30 +274,40 @@ impl DesignerApp {
         }
     }
     pub(super) fn perform_replace(&mut self, action: ReplaceAction, discard: bool) {
-        // Load first: cancelled or failed Open must retain the outgoing checkpoint.
+        // Acquire and load before touching the outgoing document or checkpoint.
         let replacement = match &action {
-            ReplaceAction::Open(path) => match crate::persistence::load_project(path) {
-                Ok(project) => Some((project, Some(path.clone()), true)),
-                Err(e) => {
-                    self.status = e;
-                    return;
+            ReplaceAction::Open(path) => self.session.prepare_open(path).map(Some),
+            ReplaceAction::Copy(source, destination) => self
+                .session
+                .prepare_copy(source, destination, true)
+                .map(Some),
+            ReplaceAction::New => Ok(Some(Session::new(defaults::empty_project()))),
+            ReplaceAction::Quit => Ok(None),
+        };
+        let replacement = match replacement {
+            Ok(next) => next,
+            Err(error) => {
+                if error.contains("already open")
+                    && let ReplaceAction::Open(path) = &action
+                {
+                    self.ownership_conflict = Some((path.clone(), error.clone()));
                 }
-            },
-            ReplaceAction::New => Some((defaults::empty_project(), None, false)),
-            ReplaceAction::Quit => None,
+                self.status = error;
+                return;
+            }
         };
         let cleanup = if discard {
             self.session.discard_changes().err()
         } else {
             None
         };
-        if let Some((project, path, discover)) = replacement {
+        if let Some(session) = replacement {
             let outgoing_session = self.session.instance_id();
             self.report_jobs.cancel_session(outgoing_session);
             let jobs = std::mem::replace(&mut self.report_jobs, report_jobs::ReportJobs::new());
-            let mut next = Self::new_with_recovery(project, path, discover);
-            // Transfer the sole bounded worker so repeated Open/New cannot leave
-            // abandoned, non-preemptible optimizers running in parallel.
+            let discover = matches!(action, ReplaceAction::Open(_));
+            let mut next = Self::from_session(session, discover, None);
+            // Keep the window's single bounded report worker across document changes.
             next.report_jobs = jobs;
             next.status = if matches!(action, ReplaceAction::New) {
                 "New project. Choose Save to name its file and folder.".into()
@@ -303,11 +320,57 @@ impl DesignerApp {
             }
             next.recents = self.recents.clone();
             next.remember_project_file();
+            // The save driver and worker mailbox belong to the window, not the
+            // document. Consume old completions without losing reservations.
+            std::mem::swap(&mut next.autosave, &mut self.autosave);
+            std::mem::swap(&mut next.autosave_clock, &mut self.autosave_clock);
+            std::mem::swap(&mut next.autosave_writer, &mut self.autosave_writer);
+            std::mem::swap(&mut next.autosave_completed, &mut self.autosave_completed);
+            std::mem::swap(&mut next.autosave_sender, &mut self.autosave_sender);
             *self = next;
         } else {
             self.allow_close = true;
         }
     }
+    pub(super) fn ownership_dialog(&mut self, ctx: &egui::Context) {
+        let Some((source, error)) = self.ownership_conflict.clone() else {
+            return;
+        };
+        let mut cancel = false;
+        let mut copy = false;
+        let title = if error.contains("already open") {
+            "Project already open"
+        } else {
+            "Could not open project"
+        };
+        egui::Window::new(title)
+            .collapsible(false).resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .max_width((ctx.content_rect().width() - 48.).min(560.))
+            .show(ctx, |ui| {
+                ui.add(egui::Label::new(error).wrap());
+                ui.label("Open a separate copy of the last saved snapshot. Unsaved changes in the other window are not included.");
+                ui.horizontal(|ui| {
+                    copy = self.button(ui, "ownership.copy", "Open separate copy…");
+                    cancel = self.button(ui, "ownership.cancel", "Cancel");
+                });
+            });
+        if cancel {
+            self.ownership_conflict = None;
+        }
+        if copy {
+            let choice = self
+                .save_dialog()
+                .set_title("Save separate project copy")
+                .set_file_name("Project copy.cabinet.json")
+                .save_file();
+            if let Some(destination) = choice {
+                self.ownership_conflict = None;
+                self.request_replace(ReplaceAction::Copy(source, destination));
+            }
+        }
+    }
+
     pub(super) fn recovery_dialog(&mut self, ctx: &egui::Context) {
         if let Some(error) = self.recovery_problem.clone() {
             let mut dismiss = false;
@@ -355,7 +418,7 @@ impl DesignerApp {
                 egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-220.).max(180.)).show(ui, |ui| {
                     if let Some(path) = &saved_path {
                         ui.label("Why this appeared: when you opened this project, SawDraft found an automatic copy that differs from the saved file.");
-                        ui.small(format!("The automatic copy is updated about every {RECOVERY_INTERVAL_SECS} seconds while changes are unsaved."));
+                        ui.small("Named projects save automatically about every second; untitled work gets an automatic copy about every 30 seconds.");
                         ui.separator();
                         ui.strong(format!("Saved file: {}", path.file_name().unwrap_or_default().to_string_lossy()));
                         ui.small(&saved_summary);
@@ -379,8 +442,8 @@ impl DesignerApp {
                     ui.separator();
                 });
                 ui.separator();
-                ui.small(if saved_path.is_some() { "Open automatic copy keeps your saved file unchanged until you Save." } else { "Open automatic copy opens the recovered project. Save will ask for a file name and folder." });
-                ui.small(if saved_path.is_some() { "Use saved file deletes the automatic copy. Decide later keeps it; use Save As to protect new work." } else { "Discard removes this automatic copy. Decide later keeps it while you start a new project." });
+                ui.small(if saved_path.is_some() { "Open automatic copy automatically updates your saved file." } else { "Open automatic copy opens the recovered project. Save will ask for a file name and folder." });
+                ui.small(if saved_path.is_some() { "To keep the saved version too, copy the saved file elsewhere before opening the automatic copy. Use saved file deletes the automatic copy; Decide later keeps it." } else { "Discard removes this automatic copy. Decide later keeps it while you start a new project." });
                 ui.horizontal_wrapped(|ui| {
                     restore = self.button(ui, "recovery.restore", "Open automatic copy");
                     discard = self.button(ui, "recovery.ignore", if saved_path.is_some() { "Use saved file" } else { "Discard automatic copy" });
@@ -411,7 +474,12 @@ impl DesignerApp {
                     self.destination = Destination::Design;
                     self.workspace = Workspace::Elevation;
                     self.clear_input_drafts();
-                    self.status = "Recovered changes opened. Choose Save to update your project file, or Save As for a separate file.".into();
+                    self.status = if self.session.path.is_some() {
+                        "Recovered changes opened; saving automatically to your project file."
+                    } else {
+                        "Recovered changes opened. Choose Save As for a file name and folder."
+                    }
+                    .into();
                 }
                 Err(e) => self.status = e,
             }

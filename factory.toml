@@ -25,12 +25,12 @@ gate_timeout_min = 40
 setup = ""                   # e.g. "npm ci"; cargo fetches on first build
 
 # Which agent profile plays each role. Override per run:
-#   python3 tools/factory/factory.py run TICKET-076 --test-writer claude --implementer codex --reviewer claude-review
+#   python3 tools/factory/factory.py run issue-2 --test-writer codex --implementer codex --reviewer codex-review
 # Flow: test writer -> implementer -> gates -> reviewer -> CI check -> PR.
 [roles]
-test_writer = "claude"       # decides the approach, writes failing tests (use a strong model)
-implementer = "claude"       # makes the locked tests pass (a cheaper model is fine)
-reviewer = "claude-review"   # validates everything (strong; ideally a different provider)
+test_writer = "codex"        # decides the approach and writes failing tests
+implementer = "codex"        # makes the locked tests pass
+reviewer = "codex-review"    # independent review invocation
 
 # Tests the test writer may create. They must fail before implementation
 # (the runner checks), then they are locked: the implementer cannot change them.
@@ -38,6 +38,15 @@ reviewer = "claude-review"   # validates everything (strong; ideally a different
 [tests]
 paths = ["tests/**"]
 max_attempts = 2
+# When the implementer challenges a locked test, the test writer gets one chance to
+# revise it (re-proven to fail against the base commit, then re-locked) or to keep it
+# and explain why. A second challenge goes to you.
+max_revisions = 1
+# Checks new test files must pass before they are locked. Lint can't run until the
+# implementation compiles; a lint failure in a locked test comes back as a challenge.
+check = ["make check-format"]
+# Re-proving fail-first builds the base commit; reuse the ticket's build cache.
+reproof_env = { CARGO_TARGET_DIR = "{worktree}/target" }
 
 # Agent profiles. Any CLI agent works if it can take a prompt and edit files.
 #   prompt = "arg"   -> prompt appended as the last argument
@@ -48,6 +57,7 @@ max_attempts = 2
 # (claude --help, codex exec --help); CLIs change.
 
 [agents.claude]
+# Optional alternative; never selected by the default roles.
 name = "Claude Code"
 cmd = '''claude -p --permission-mode acceptEdits --allowedTools "Read,Edit,Write,Glob,Grep,Bash(cargo:*),Bash(make:*),Bash(git status:*),Bash(git diff:*),Bash(rg:*)"'''
 prompt = "stdin"
@@ -59,7 +69,7 @@ prompt = "stdin"
 
 [agents.codex]
 name = "Codex"
-cmd = "codex exec --full-auto"
+cmd = "codex exec --sandbox workspace-write"
 prompt = "arg"
 
 [agents.codex-review]
@@ -110,7 +120,11 @@ frozen = ["schema/*-v*.schema.json"]   # published schema versions; a migration 
 
 [risk]
 # Sets the PR's risk tier. Any high match -> high; every file low -> low; else medium.
-high = ["schema/**", "src/persistence.rs", "src/model.rs", "Cargo.toml", "Cargo.lock", "packaging/**"]
+high = [
+  "schema/**", "src/persistence.rs", "src/model.rs", "Cargo.toml", "Cargo.lock", "packaging/**",
+  # Code that can lose or overwrite a user's project file:
+  "src/application/autosave.rs", "src/application/ownership.rs", "src/ui/files.rs",
+]
 low = ["docs/**", "*.md"]
 
 [pr]

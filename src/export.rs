@@ -1120,7 +1120,8 @@ fn export_with_context(
         &mut out,
     )?;
     let purchase_path = dir.join("purchases.csv");
-    fs::copy(dir.join("procurement-summary.csv"), &purchase_path).map_err(|e| e.to_string())?;
+    let purchase_data = fs::read(dir.join("procurement-summary.csv")).map_err(|e| e.to_string())?;
+    write_file(&purchase_path, purchase_data)?;
     out.push(purchase_path);
     let pages = if detailed_parts {
         let mut pages = vec![];

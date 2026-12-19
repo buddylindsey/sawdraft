@@ -262,6 +262,7 @@ impl DesignerApp {
                     if ctx.content_rect().width()>=1200. {
                         ui.add_sized([190.,24.],egui::Label::new(&project.name).truncate().sense(Sense::hover())).on_hover_text(&project.name);
                     }
+                    self.autosave_status(ui);
                     let tabs_width = if ctx.content_rect().width() < 1200. {
                         300.
                     } else {
@@ -368,17 +369,12 @@ impl DesignerApp {
                             self.clear_input_drafts();
                             *project = self.session.project().clone();
                         }
-                        ui.small(if !self.dirty_fields.is_empty() || !self.field_errors.is_empty() {
-                            "Check input"
-                        } else if self.session.dirty {
-                            "Unsaved"
-                        } else if self.session.path.is_none() {
-                            "Not saved"
-                        } else {
-                            "Saved"
-                        });
+                        if !self.dirty_fields.is_empty() || !self.field_errors.is_empty() {
+                            ui.small("Check input");
+                        }
                     });
                 });
+                self.autosave_failure_actions(ui);
                 if self.destination == Destination::Design {
                     ui.add_space(12.);
                     self.simple_run_toolbar(ui, project);
