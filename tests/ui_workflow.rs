@@ -1265,8 +1265,9 @@ fn minimum_window_keeps_canvas_and_essential_controls_reachable() {
             canvas.width() >= 450. && canvas.height() >= 180.,
             "size {size:?} canvas {canvas:?}"
         );
+        assert!(!app.widget_rects.contains_key("save"));
+        assert!(!app.widget_rects.contains_key("save.menu"));
         for key in [
-            "save",
             "design.add",
             "destination.Design",
             "destination.Plans",
@@ -1382,7 +1383,7 @@ fn accepted_save_does_not_capture_a_rejected_dimension() {
     // Bind the destination through the GUI constructor so Session owns the same
     // file it will save. Assigning session.path alone bypasses that ownership.
     let mut app = DesignerApp::new(defaults::legacy_project(), Some(path.clone()));
-    // This exercises the manual Save button, not the periodic worker. A real
+    // This exercises keyboard Save, not the periodic worker. A real
     // clock made this race autosave on slower CI runners. Autosave with rejected
     // drafts is covered separately in automatic_project_save_ui.rs.
     app.set_autosave_clock(Box::new(|| std::time::Duration::ZERO));
@@ -1399,9 +1400,19 @@ fn accepted_save_does_not_capture_a_rejected_dimension() {
     );
     assert!(
         !path.exists(),
-        "Only the Save click should publish this file"
+        "Only the Save shortcut should publish this file"
     );
-    click(&ctx, &mut app, "save");
+    frame(
+        &ctx,
+        &mut app,
+        vec![Event::Key {
+            key: Key::S,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        }],
+    );
     let saved = sawdraft::persistence::load_project(&path).unwrap();
     assert_eq!(saved.cabinet(&id).unwrap().2.width, Length::whole(36));
     assert_eq!(&saved, app.session.project());

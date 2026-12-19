@@ -1417,7 +1417,7 @@ fn long_area_names_keep_room_navigation_and_creation_actions_on_one_row() {
 }
 
 #[test]
-fn save_menu_shows_current_file_folder_and_save_as_without_changing_the_design() {
+fn project_menu_shows_current_file_folder_and_save_as_without_changing_the_design() {
     for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
         let ctx = egui::Context::default();
         let mut a = app();
@@ -1428,7 +1428,7 @@ fn save_menu_shows_current_file_folder_and_save_as_without_changing_the_design()
         a.session.save_as(&path).unwrap();
         let before = a.session.project().clone();
         settle(&ctx, &mut a, size);
-        click(&ctx, &mut a, size, "save.menu");
+        click(&ctx, &mut a, size, "file.menu");
         let text = settle(&ctx, &mut a, size);
         assert!(text.contains(path.file_name().unwrap().to_str().unwrap()));
         assert!(
@@ -1437,7 +1437,7 @@ fn save_menu_shows_current_file_folder_and_save_as_without_changing_the_design()
                 && text.contains("Copy file location")
         );
         assert_eq!(a.session.project(), &before);
-        assert!(a.widget_rects["save.menu"].right() <= size.x);
+        assert!(a.widget_rects["file.menu"].right() <= size.x);
         std::fs::remove_file(path).unwrap();
     }
 }
@@ -3568,7 +3568,18 @@ fn opening_distinct_snapshots_with_equal_identity_and_revision_keeps_the_incomin
             assert_eq!(*a.session.project(), incoming);
             assert!(!a.session.dirty);
             assert!(!a.widget_rects.contains_key("preview.cancel"));
-            click(&ctx, &mut a, size, "save");
+            frame(
+                &ctx,
+                &mut a,
+                size,
+                vec![Event::Key {
+                    key: Key::S,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::COMMAND,
+                }],
+            );
             assert_eq!(
                 sawdraft::persistence::load_project(&second).unwrap(),
                 incoming

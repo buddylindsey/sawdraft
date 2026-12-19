@@ -159,6 +159,21 @@ fn recovery_highlights(saved: &Project, copy: &Project) -> Vec<String> {
 }
 
 impl DesignerApp {
+    /// Replace the native Open chooser while retaining guarded file dispatch.
+    pub fn set_open_picker(&mut self, picker: Box<dyn FnMut() -> Option<PathBuf>>) {
+        self.open_picker = Some(picker);
+    }
+    /// Replace the native Save chooser while retaining document save operations.
+    pub fn set_save_picker(&mut self, picker: Box<dyn FnMut() -> Option<PathBuf>>) {
+        self.save_picker = Some(picker);
+    }
+    pub(super) fn pick_open_project(&mut self) -> Option<PathBuf> {
+        match self.open_picker.as_mut() {
+            Some(picker) => picker(),
+            None => self.open_dialog().pick_file(),
+        }
+    }
+
     /// Complete a native file choice in the UI update, with the same unsaved-work
     /// prompt and document replacement boundary as the Open menu.
     pub fn queue_open_project(&mut self, path: PathBuf) {
@@ -203,7 +218,7 @@ impl DesignerApp {
             }
         } else {
             ui.label("This project has no saved file yet.");
-            ui.small("Save will ask you for a file name and folder.");
+            ui.small("Save As will ask you for a file name and folder.");
         }
     }
     fn save_dialog(&self) -> rfd::FileDialog {
@@ -239,7 +254,10 @@ impl DesignerApp {
             return false;
         }
         if as_new || self.session.path.is_none() {
-            let choice = self.save_dialog().save_file();
+            let choice = match self.save_picker.as_mut() {
+                Some(picker) => picker(),
+                None => self.save_dialog().save_file(),
+            };
             return self.complete_save_as_choice(choice);
         }
         let result = self.session.save();
@@ -314,7 +332,7 @@ impl DesignerApp {
             // Keep the window's single bounded report worker across document changes.
             next.report_jobs = jobs;
             next.status = if matches!(action, ReplaceAction::New) {
-                "New project. Choose Save to name its file and folder.".into()
+                "New project. Choose Project → Save As to name its file and folder.".into()
             } else {
                 "Opened saved project.".into()
             };
@@ -322,6 +340,8 @@ impl DesignerApp {
                 next.status
                     .push_str(&format!(" Recovery copy kept: {error}"));
             }
+            std::mem::swap(&mut next.open_picker, &mut self.open_picker);
+            std::mem::swap(&mut next.save_picker, &mut self.save_picker);
             next.recents = self.recents.clone();
             next.remember_project_file();
             // The save driver and worker mailbox belong to the window, not the

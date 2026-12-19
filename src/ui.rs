@@ -201,6 +201,8 @@ pub struct DesignerApp {
     insertion_preparations: u64,
     save_requested: Option<bool>,
     requested_open: Option<PathBuf>,
+    open_picker: Option<Box<dyn FnMut() -> Option<PathBuf>>>,
+    save_picker: Option<Box<dyn FnMut() -> Option<PathBuf>>>,
     save_as_choice: Option<Option<PathBuf>>,
     ownership_conflict: Option<(PathBuf, String)>,
     replace: Option<ReplaceAction>,
@@ -353,6 +355,8 @@ impl DesignerApp {
             insertion_preparations: 0,
             save_requested: None,
             requested_open: None,
+            open_picker: None,
+            save_picker: None,
             save_as_choice: None,
             ownership_conflict: startup_conflict,
             replace: None,
@@ -773,13 +777,33 @@ impl DesignerApp {
                 && !self.advanced_open
                 && self.pending.is_none(),
         );
-        if editing_enabled && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S)) {
+        // Match the key event's modifiers, and consume it before focused fields.
+        let save_shortcut = editing_enabled
+            .then(|| {
+                ctx.input_mut(|i| {
+                    if i.consume_shortcut(&egui::KeyboardShortcut::new(
+                        egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                        egui::Key::S,
+                    )) {
+                        Some(true)
+                    } else if i.consume_shortcut(&egui::KeyboardShortcut::new(
+                        egui::Modifiers::COMMAND,
+                        egui::Key::S,
+                    )) {
+                        Some(false)
+                    } else {
+                        None
+                    }
+                })
+            })
+            .flatten();
+        if let Some(as_new) = save_shortcut {
             ctx.memory_mut(|m| {
                 if let Some(id) = m.focused() {
                     m.surrender_focus(id);
                 }
             });
-            self.save_requested = Some(ctx.input(|i| i.modifiers.shift));
+            self.save_requested = Some(as_new);
         }
         if editing_enabled
             && !ctx.wants_keyboard_input()

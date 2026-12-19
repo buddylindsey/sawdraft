@@ -1549,3 +1549,74 @@ is in `.factory-out/pr20-save-regression/{reproduction,focused,stress,verify,pyt
 This test-only correction changes no rendered UI; the original native welcome
 screenshots remain applicable. No GitHub CI result for the follow-up commit is
 claimed by these local results.
+
+## Issue #16 — single Project menu (2026-12-19)
+
+Removed the routine toolbar Save button and adjacent save-options menu; retained
+Project → New project / Open / Save As / Project settings / Recent projects.
+Existing document operations, unsaved-work prompts and autosave rescue remain.
+The native menu, settings and failure controls retain the shared paper/green
+appearance and fit at 1000×700 and 1600×1000. Compared the rendered controls with
+the Design baseline and walnut Shaker reference; this ticket explicitly supersedes
+the reference's standalone Save action.
+
+Actual Linux eframe screenshots were captured under isolated Xvfb displays and
+visually inspected at both sizes:
+
+- `.factory-out/native/{1000,1600}/project-menu.png`
+- `.factory-out/native/{1000,1600}/settings.png`
+- `.factory-out/native/{1000,1600}/autosave-final/retry-failure.png`
+
+Menu/settings captures use the existing `project_ownership_visual_audit` example,
+with a demo editor and isolated files. Failure captures use the existing
+`automatic_save_audit`; its log confirms `ACTIVATED autosave.retry`. The failure
+audit was stopped after the retry screenshot, before completing its native copy
+chooser. Copy cancellation/success, repeated Open/Save As and keyboard input were
+verified through the locked actual-input tests with injected chooser dependencies,
+not through a new native chooser walkthrough. Scripts are saved in
+`.factory-out/native_menu.py` and `.factory-out/native_failure.py`.
+On resumption, both audit examples were rebuilt and the screenshots were captured
+again and visually inspected. The sandboxed Xvfb launch could not access the
+display; native runs succeeded with approved execution outside the sandbox.
+The failure script waits for PNG writing to finish before stopping the audit.
+The existing file-details Folder caption is widely spaced; the menu actions and
+settings/failure controls are readable and fit at both sizes.
+
+Passed on resumption:
+
+- `cargo test --locked --all-features --test project_menu_ui --test project_menu_choices -- --nocapture`: all three acceptance tests passed; the subprocess ownership worker is intentionally ignored by the harness.
+- `cargo test --locked --all-features --test automatic_project_save_ui --test ui_workflow --test usability_cleanup_ui`: all 152 tests passed, including rejected-save, minimum-window, file-location, equal-identity-open and focused-measurement-save preservation checks.
+- `cargo fmt --all -- --check`, `git diff --check` and `cargo clippy --locked --all-targets --all-features -- -D warnings` passed.
+- `cargo build --locked --example project_ownership_visual_audit --example automatic_save_audit` and both native scripts passed.
+
+The coordinator corrected duplicate harness imports before this resumed attempt.
+The implementer preserved all locked files and assertions. The full repository
+suite, headless suite, release build and independent review remain the runner's
+subsequent gates; no results for those gates are claimed here.
+
+### Final factory retry
+
+Reproduced the runner's library failure: the minimum-window assertion in
+`three_tabs_are_pure_and_the_primary_screen_has_no_management_setup` still
+indexed the deliberately removed `save` control. Updated that assertion to check
+the Project menu fits and both removed controls are absent. The tab purity,
+project preservation, canvas size and other original assertions remain intact.
+This was a deterministic stale control lookup, not an intermittent failure.
+All 149 library tests and the three locked acceptance tests now pass together.
+Formatting, diff whitespace and strict all-target/all-feature Clippy pass.
+
+Fresh native screenshots were captured and inspected at both sizes using
+`.factory-out/native_check.py` with an isolated Xvfb display after the sandboxed
+display launch failed. Current captures are
+`.factory-out/native/{1000,1600}/{project-menu,settings}.png` and
+`.factory-out/native/{1000,1600}/failure/retry-failure.png`. The single Project
+menu, settings dialog and both rescue controls fit and remain readable. The
+pre-existing Folder caption spacing remains visible. Native failure logs confirm
+pointer activation of Try again; the audit ends after that screenshot. Native
+chooser completion is not claimed; the locked actual-input chooser tests cover
+cancellation, repeated invocation, successful Open/Save As/copy, ownership and
+draft preservation at both sizes.
+The final regression command
+`cargo test --locked --all-features --test automatic_project_save_ui --test ui_workflow --test usability_cleanup_ui`
+also passed all 152 tests. Current logs are in
+`.factory-out/{focused,regression,clippy,native-build}.log`.

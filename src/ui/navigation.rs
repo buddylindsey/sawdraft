@@ -174,79 +174,97 @@ impl DesignerApp {
                 }
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        ui.set_width(if ctx.content_rect().width()<1200. {100.} else {125.});
-                        ui.label(egui::RichText::new("SawDraft").font(appearance::bold(ui.ctx(), if ctx.content_rect().width()<1200. {22.}else{28.})));
-                        if ctx.content_rect().width()<1200. {ui.add(egui::Label::new(egui::RichText::new(&project.name).size(11.)).truncate()).on_hover_text(&project.name);}
+                        ui.set_width(if ctx.content_rect().width() < 1200. {
+                            100.
+                        } else {
+                            125.
+                        });
+                        ui.label(egui::RichText::new("SawDraft").font(appearance::bold(
+                            ui.ctx(),
+                            if ctx.content_rect().width() < 1200. {
+                                22.
+                            } else {
+                                28.
+                            },
+                        )));
+                        if ctx.content_rect().width() < 1200. {
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(&project.name).size(11.))
+                                    .truncate(),
+                            )
+                            .on_hover_text(&project.name);
+                        }
                     });
                     ui.separator();
-                    let (menu, _) =
-                        egui::containers::menu::MenuButton::new("Project   ")
-                            .config(
-                                egui::containers::menu::MenuConfig::new()
-                                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
-                            )
-                            .ui(ui, |ui| {
-                                self.file_details(ui);
-                                ui.separator();
-                                if self.button(ui, "new", "New project") {
-                                    self.request_replace(ReplaceAction::New);
-                                    ui.close();
+                    let (menu, _) = egui::containers::menu::MenuButton::new("Project   ")
+                        .config(
+                            egui::containers::menu::MenuConfig::new()
+                                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+                        )
+                        .ui(ui, |ui| {
+                            self.file_details(ui);
+                            ui.separator();
+                            if self.button(ui, "new", "New project") {
+                                self.request_replace(ReplaceAction::New);
+                                ui.close();
+                            }
+                            if self.button(ui, "open", "Open project…") {
+                                if let Some(path) = self.pick_open_project() {
+                                    self.queue_open_project(path);
                                 }
-                                if self.button(ui, "open", "Open project…") {
-                                    if let Some(path) = self.open_dialog().pick_file()
-                                    {
-                                        self.queue_open_project(path);
-                                    }
-                                    ui.close();
+                                ui.close();
+                            }
+                            if self.button(ui, "save_as", "Save As…") {
+                                self.save_requested = Some(true);
+                                ui.close();
+                            }
+                            ui.separator();
+                            if self.button(ui, "settings.project", "Project settings…") {
+                                self.project_setup_tab = 4;
+                                self.project_setup_open = true;
+                                ui.close();
+                            }
+                            ui.separator();
+                            self.recent_project_list(ui);
+                            ui.separator();
+                            let tools = ui.collapsing("Advanced tools", |ui| {
+                                if self.button(ui, "import", "Import JSON…") {
+                                    self.json_error = None;
+                                    self.import_open = true;
+                                    ui.close_kind(egui::UiKind::Menu);
                                 }
-                                if self.button(ui, "save_as", "Save as…") {
-                                    self.save_requested = Some(true);
-                                    ui.close();
+                                if self.button(ui, "source", "Source JSON…") {
+                                    self.advanced_text =
+                                        serde_json::to_string_pretty(project).unwrap_or_default();
+                                    self.json_error = None;
+                                    self.advanced_open = true;
+                                    ui.close_kind(egui::UiKind::Menu);
                                 }
-                                ui.separator();
-                                if self.button(ui, "settings.project", "Project settings…") {
-                                    self.project_setup_tab = 4;
-                                    self.project_setup_open = true;
-                                    ui.close();
+                                if self.button(
+                                    ui,
+                                    "shopping.records",
+                                    "Order records & cost allocation",
+                                ) {
+                                    self.destination = Destination::Shopping;
+                                    self.advanced_shopping = true;
+                                    self.supply_records_open = true;
+                                    self.show_details = Some(false);
+                                    ui.close_kind(egui::UiKind::Menu);
                                 }
-                                ui.separator();
-                                self.recent_project_list(ui);
-                                ui.separator();
-                                let tools = ui.collapsing("Advanced tools", |ui| {
-                                    if self.button(ui, "import", "Import JSON…") {
-                                        self.json_error = None;
-                                        self.import_open = true;
-                                        ui.close_kind(egui::UiKind::Menu);
-                                    }
-                                    if self.button(ui, "source", "Source JSON…") {
-                                        self.advanced_text = serde_json::to_string_pretty(project)
-                                            .unwrap_or_default();
-                                        self.json_error = None;
-                                        self.advanced_open = true;
-                                        ui.close_kind(egui::UiKind::Menu);
-                                    }
-                                    if self.button(ui, "shopping.records", "Order records & cost allocation") {
-                                        self.destination = Destination::Shopping;
-                                        self.advanced_shopping = true;
-                                        self.supply_records_open = true;
-                                        self.show_details = Some(false);
-                                        ui.close_kind(egui::UiKind::Menu);
-                                    }
-                                    if self.button(ui, "management.open", "Recorded supply & work")
-                                    {
-                                        self.destination = Destination::Progress;
-                                        self.show_details = Some(false);
-                                        ui.close_kind(egui::UiKind::Menu);
-                                    }
-                                    let mut house = self.show_house.unwrap_or(false);
-                                    let r = ui.checkbox(&mut house, "Project navigator");
-                                    self.remember("panels.house", &r);
-                                    if r.changed() {
-                                        self.show_house = Some(house);
-                                    }
-                                });
-                                self.remember("tools.advanced", &tools.header_response);
+                                if self.button(ui, "management.open", "Recorded supply & work") {
+                                    self.destination = Destination::Progress;
+                                    self.show_details = Some(false);
+                                    ui.close_kind(egui::UiKind::Menu);
+                                }
+                                let mut house = self.show_house.unwrap_or(false);
+                                let r = ui.checkbox(&mut house, "Project navigator");
+                                self.remember("panels.house", &r);
+                                if r.changed() {
+                                    self.show_house = Some(house);
+                                }
                             });
+                            self.remember("tools.advanced", &tools.header_response);
+                        });
                     let center = menu.rect.right_center() - Vec2::new(10., 0.);
                     ui.painter().add(egui::Shape::convex_polygon(
                         vec![
@@ -258,9 +276,15 @@ impl DesignerApp {
                         Stroke::NONE,
                     ));
                     self.remember("file.menu", &menu);
-                    menu.on_hover_text("New, open, recent projects and settings");
-                    if ctx.content_rect().width()>=1200. {
-                        ui.add_sized([190.,24.],egui::Label::new(&project.name).truncate().sense(Sense::hover())).on_hover_text(&project.name);
+                    menu.on_hover_text("New, open, recent projects, Save As and settings");
+                    if ctx.content_rect().width() >= 1200. {
+                        ui.add_sized(
+                            [190., 24.],
+                            egui::Label::new(&project.name)
+                                .truncate()
+                                .sense(Sense::hover()),
+                        )
+                        .on_hover_text(&project.name);
                     }
                     self.autosave_status(ui);
                     let tabs_width = if ctx.content_rect().width() < 1200. {
@@ -329,41 +353,21 @@ impl DesignerApp {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let menu = ui.menu_button("…", |ui| {
-                            self.file_details(ui);
-                            ui.separator();
-                            ui.small("Save As creates another file and makes it the current project file.");
-                            if self.button(ui, "save_as", "Save As…") {
-                                self.save_requested = Some(true);
-                                ui.close();
-                            }
-                        });
-                        self.remember("save.menu", &menu.response);
-                        menu.response.on_hover_text("Save options and file location");
-                        let r = ui.add(
-                            egui::Button::new(
-                                egui::RichText::new("Save")
-                                    .font(appearance::bold(ui.ctx(), 17.))
-                                    .color(Color32::WHITE),
-                            )
-                            .fill(appearance::GREEN)
-                            .min_size(Vec2::new(90., 42.)),
-                        );
-                        self.remember("save", &r);
-                        if r.clicked() {
-                            self.save_requested = Some(false);
-                        }
-                        let redo = ui.add_enabled(self.session.can_redo(), egui::Button::new("Redo"));
+                        let redo =
+                            ui.add_enabled(self.session.can_redo(), egui::Button::new("Redo"));
                         self.remember("redo", &redo);
-                        redo.clone().on_disabled_hover_text("No later design change to restore.");
+                        redo.clone()
+                            .on_disabled_hover_text("No later design change to restore.");
                         if redo.clicked() {
                             self.session.redo();
                             self.clear_input_drafts();
                             *project = self.session.project().clone();
                         }
-                        let undo = ui.add_enabled(self.session.can_undo(), egui::Button::new("Undo"));
+                        let undo =
+                            ui.add_enabled(self.session.can_undo(), egui::Button::new("Undo"));
                         self.remember("undo", &undo);
-                        undo.clone().on_disabled_hover_text("No earlier design change to restore.");
+                        undo.clone()
+                            .on_disabled_hover_text("No earlier design change to restore.");
                         if undo.clicked() {
                             self.session.undo();
                             self.clear_input_drafts();
