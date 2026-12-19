@@ -2,6 +2,7 @@
 mod appearance;
 mod appliance_face;
 mod appliance_insert;
+mod autosave;
 mod base_editor;
 mod bookcase_editor;
 mod cabinet_settings;
@@ -175,7 +176,11 @@ pub struct DesignerApp {
     zoom: f32,
     pan: Vec2,
     drag_start: Option<(String, Length, Pos2)>,
-    last_recovery: Instant,
+    autosave: crate::application::autosave::Autosave,
+    autosave_clock: Box<dyn Fn() -> Duration + Send + Sync>,
+    autosave_writer: std::sync::Arc<autosave::Writer>,
+    autosave_completed: std::sync::mpsc::Receiver<autosave::Completion>,
+    autosave_sender: std::sync::mpsc::Sender<autosave::Completion>,
     recovery: Option<Project>,
     recovery_problem: Option<String>,
 }
@@ -200,6 +205,8 @@ impl DesignerApp {
         discover: bool,
         startup_conflict: Option<(PathBuf, String)>,
     ) -> Self {
+        let epoch = Instant::now();
+        let (autosave_sender, autosave_completed) = std::sync::mpsc::channel();
         let project = session.project();
         let room_id = project
             .rooms
@@ -307,7 +314,11 @@ impl DesignerApp {
             zoom: 1.,
             pan: Vec2::ZERO,
             drag_start: None,
-            last_recovery: Instant::now(),
+            autosave: crate::application::autosave::Autosave::new(),
+            autosave_clock: Box::new(move || epoch.elapsed()),
+            autosave_writer: std::sync::Arc::new(crate::persistence::save_project),
+            autosave_completed,
+            autosave_sender,
             recovery,
             recovery_problem,
         }
@@ -673,6 +684,7 @@ impl DesignerApp {
             self.dirty_fields.clear();
         }
         self.input_revision = self.session.project().revision;
+        self.poll_autosave(ctx);
         ctx.request_repaint_after(Duration::from_secs(1));
         let editing_enabled = self.pending.is_none()
             && self.replace.is_none()
@@ -1084,14 +1096,6 @@ impl DesignerApp {
             } else {
                 self.status = "Review or cancel the proposed change before saving.".into();
             }
-        }
-        if self.last_recovery.elapsed() > Duration::from_secs(files::RECOVERY_INTERVAL_SECS)
-            && self.session.dirty
-        {
-            if let Err(e) = self.session.save_recovery() {
-                self.status = format!("Recovery write failed: {e}");
-            }
-            self.last_recovery = Instant::now();
         }
         if self.allow_close {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

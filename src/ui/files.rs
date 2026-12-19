@@ -2,8 +2,6 @@
 use super::*;
 use std::path::Path;
 
-pub(super) const RECOVERY_INTERVAL_SECS: u64 = 30;
-
 fn project_filename(name: &str) -> String {
     let cleaned: String = name
         .chars()
@@ -314,6 +312,13 @@ impl DesignerApp {
                 next.status
                     .push_str(&format!(" Recovery copy kept: {error}"));
             }
+            // The save driver and worker mailbox belong to the window, not the
+            // document. Consume old completions without losing reservations.
+            std::mem::swap(&mut next.autosave, &mut self.autosave);
+            std::mem::swap(&mut next.autosave_clock, &mut self.autosave_clock);
+            std::mem::swap(&mut next.autosave_writer, &mut self.autosave_writer);
+            std::mem::swap(&mut next.autosave_completed, &mut self.autosave_completed);
+            std::mem::swap(&mut next.autosave_sender, &mut self.autosave_sender);
             *self = next;
         } else {
             self.allow_close = true;
@@ -405,7 +410,7 @@ impl DesignerApp {
                 egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-220.).max(180.)).show(ui, |ui| {
                     if let Some(path) = &saved_path {
                         ui.label("Why this appeared: when you opened this project, SawDraft found an automatic copy that differs from the saved file.");
-                        ui.small(format!("The automatic copy is updated about every {RECOVERY_INTERVAL_SECS} seconds while changes are unsaved."));
+                        ui.small("Named projects save automatically about every second; untitled work gets an automatic copy about every 30 seconds.");
                         ui.separator();
                         ui.strong(format!("Saved file: {}", path.file_name().unwrap_or_default().to_string_lossy()));
                         ui.small(&saved_summary);
@@ -429,8 +434,8 @@ impl DesignerApp {
                     ui.separator();
                 });
                 ui.separator();
-                ui.small(if saved_path.is_some() { "Open automatic copy keeps your saved file unchanged until you Save." } else { "Open automatic copy opens the recovered project. Save will ask for a file name and folder." });
-                ui.small(if saved_path.is_some() { "Use saved file deletes the automatic copy. Decide later keeps it; use Save As to protect new work." } else { "Discard removes this automatic copy. Decide later keeps it while you start a new project." });
+                ui.small(if saved_path.is_some() { "Open automatic copy automatically updates your saved file." } else { "Open automatic copy opens the recovered project. Save will ask for a file name and folder." });
+                ui.small(if saved_path.is_some() { "To keep the saved version too, copy the saved file elsewhere before opening the automatic copy. Use saved file deletes the automatic copy; Decide later keeps it." } else { "Discard removes this automatic copy. Decide later keeps it while you start a new project." });
                 ui.horizontal_wrapped(|ui| {
                     restore = self.button(ui, "recovery.restore", "Open automatic copy");
                     discard = self.button(ui, "recovery.ignore", if saved_path.is_some() { "Use saved file" } else { "Discard automatic copy" });
@@ -461,7 +466,12 @@ impl DesignerApp {
                     self.destination = Destination::Design;
                     self.workspace = Workspace::Elevation;
                     self.clear_input_drafts();
-                    self.status = "Recovered changes opened. Choose Save to update your project file, or Save As for a separate file.".into();
+                    self.status = if self.session.path.is_some() {
+                        "Recovered changes opened; saving automatically to your project file."
+                    } else {
+                        "Recovered changes opened. Choose Save As for a file name and folder."
+                    }
+                    .into();
                 }
                 Err(e) => self.status = e,
             }
