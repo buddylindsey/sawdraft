@@ -8,6 +8,7 @@ pub(crate) struct Ownership {
     pub target: PathBuf,
     // Closing the handle releases the OS lock, including on abnormal process exit.
     _lock: File,
+    writing: std::sync::atomic::AtomicBool,
 }
 
 impl Drop for Ownership {
@@ -47,7 +48,31 @@ pub(crate) fn physical_target(path: &Path) -> Result<PathBuf, String> {
     Ok(target)
 }
 
+/// A reservation spans capture through completion, including delayed workers.
+pub(super) struct WriteReservation(std::sync::Arc<Ownership>);
+impl Drop for WriteReservation {
+    fn drop(&mut self) {
+        self.0
+            .writing
+            .store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
 impl Ownership {
+    pub(super) fn begin_write(self: &std::sync::Arc<Self>) -> Result<WriteReservation, String> {
+        self.writing
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::Acquire,
+                std::sync::atomic::Ordering::Relaxed,
+            )
+            .map_err(|_| {
+                "This project file is still saving. Try again when saving finishes.".to_owned()
+            })?;
+        Ok(WriteReservation(self.clone()))
+    }
+
     pub fn acquire(target: PathBuf) -> Result<Self, String> {
         let mut name = target.as_os_str().to_owned();
         name.push(".sawdraft-lock");
@@ -66,6 +91,7 @@ impl Ownership {
         Ok(Self {
             target,
             _lock: lock,
+            writing: std::sync::atomic::AtomicBool::new(false),
         })
     }
 }
