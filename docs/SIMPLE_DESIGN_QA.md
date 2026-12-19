@@ -1516,3 +1516,36 @@ in either the focused or full-suite run; no existing assertions were changed.
 `cargo check --locked --no-default-features`, strict all-target/all-feature
 Clippy, formatting and diff whitespace checks passed. The full headless suite,
 release build, factory Python checks and independent review belong to the runner.
+
+
+### PR #20 CI follow-up: deterministic manual-save fixture (2026-12-19)
+
+GitHub's Verify run 50517237870 reproduced the earlier local failure in
+`accepted_save_does_not_capture_a_rejected_dimension`. A successful retry had
+not explained it. Reproduced the same missing-file assertion deterministically
+by advancing the autosave clock to one second and holding its writer with a
+channel. The old fixture assigned `session.path` directly after constructing a
+Session for a different destination. Autosave acquired the new destination's
+lock, then the manual Save reported that the file was already open; the test
+tried to read it before the worker published it.
+
+The fixture now binds its intended destination through `DesignerApp::new` and
+holds the injected autosave clock at zero because this test specifically checks
+the manual Save button. It retains the real pointer/edit flow and the original
+36-inch saved-width assertion. Added assertions verify that 80 inches is visibly
+rejected, the accepted width remains 36 inches, no file exists before clicking
+Save, the entire saved project matches accepted state, and the Session is clean
+after Save. The app is dropped before cleaning its isolated directory and lock
+sidecar. Autosave with rejected drafts remains covered by the existing controlled
+clock/worker test in `automatic_project_save_ui.rs`. Production code and the
+factory's locked `welcome_open.rs` acceptance tests are unchanged.
+
+Verification: the focused test passed; `ui_workflow` and
+`automatic_project_save_ui` passed together five consecutive times (31 tests per
+run). Full `make verify` passed: 675 reported all-feature passes, 415 reported
+headless passes, formatting, strict Clippy and the release build. Python packaging
+tests passed all four tests. Counts include subprocess-reported results. Evidence
+is in `.factory-out/pr20-save-regression/{reproduction,focused,stress,verify,python}.log`.
+This test-only correction changes no rendered UI; the original native welcome
+screenshots remain applicable. No GitHub CI result for the follow-up commit is
+claimed by these local results.
