@@ -533,6 +533,38 @@ impl Session {
         Self::load_owned(std::sync::Arc::new(ownership::Ownership::acquire(target)?))
     }
 
+    /// Publish a new named project and retain its ownership, without an outgoing editor.
+    /// Existing destinations are rejected; creation never implies overwrite consent.
+    pub fn create_owned(name: &str, destination: &Path) -> Result<Self, String> {
+        Self::create_owned_with_publisher(name, destination, persistence::save_project)
+    }
+
+    /// Per-call storage dependency for creation. The publisher must atomically publish
+    /// the supplied project, preserving the destination on failure. It runs only after
+    /// validation and collision checks, with ownership held throughout publication.
+    pub fn create_owned_with_publisher(
+        name: &str,
+        destination: &Path,
+        publisher: impl FnOnce(&Project, &Path) -> Result<(), String>,
+    ) -> Result<Self, String> {
+        let target = ownership::physical_target(destination)?;
+        let ownership = std::sync::Arc::new(ownership::Ownership::acquire(target)?);
+        let _write = ownership.begin_write()?;
+        if ownership.target.try_exists().map_err(|e| e.to_string())? {
+            return Err("The project destination already exists. Choose another file name.".into());
+        }
+        let mut project = crate::defaults::empty_project();
+        project.name = name.to_owned();
+        let mut next = Self::new(project);
+        persistence::validate_references(&next.project)?;
+        let data = serde_json::to_string(&next.project).map_err(|e| e.to_string())?;
+        persistence::parse_project(&data)?;
+        publisher(&next.project, &ownership.target)?;
+        next.path = Some(ownership.target.clone());
+        next.ownership = Some(ownership);
+        Ok(next)
+    }
+
     fn load_owned(ownership: std::sync::Arc<ownership::Ownership>) -> Result<Self, String> {
         let project = persistence::load_project(&ownership.target)?;
         let mut next = Self::new(project);
