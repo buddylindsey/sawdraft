@@ -1,61 +1,185 @@
 //! Local file navigation preferences, separate from cabinet documents and recovery.
 use super::*;
 use serde::{Deserialize, Serialize};
+use std::{
+    fs::{File, OpenOptions},
+    path::Path,
+};
+
+/// Local navigation preferences. Every mutation starts from disk, never the cache.
 #[derive(Clone, Default)]
-pub(super) struct RecentProjects {
+pub struct RecentProjects {
     path: Option<PathBuf>,
-    entries: Vec<Entry>,
+    entries: Vec<RecentProject>,
 }
+
 #[derive(Clone, Serialize, Deserialize)]
-struct Entry {
-    path: PathBuf,
-    name: String,
-    opened: u64,
+pub struct RecentProject {
+    pub path: PathBuf,
+    pub name: String,
+    pub opened: u64,
 }
+
+// Lock a stable sidecar, not the history inode replaced by atomic publication.
+// Keep the sidecar permanently so concurrent waiters always lock the same file.
+struct HistoryLock(File);
+impl Drop for HistoryLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+impl RecentProjects {
+    /// Read compatible history without recording an activation or rewriting it.
+    pub fn load(path: PathBuf) -> Result<Self, String> {
+        let path = std::path::absolute(path).map_err(|e| e.to_string())?;
+        let entries = Self::read(&path)?;
+        Ok(Self {
+            path: Some(path),
+            entries,
+        })
+    }
+
+    pub fn entries(&self) -> &[RecentProject] {
+        &self.entries
+    }
+
+    fn read(path: &Path) -> Result<Vec<RecentProject>, String> {
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(format!("Read recent-project list: {e}")),
+        };
+        let entries: Vec<RecentProject> =
+            serde_json::from_slice(&bytes).map_err(|e| format!("Read recent-project list: {e}"))?;
+        let mut unique: Vec<RecentProject> = Vec::new();
+        for mut entry in entries {
+            entry.path = history_identity(&entry.path);
+            if !unique.iter().any(|e| e.path == entry.path) {
+                unique.push(entry);
+            }
+        }
+        unique.truncate(12);
+        Ok(unique)
+    }
+
+    /// Refresh only the cached view; this cannot restore removed entries.
+    pub fn refresh(&mut self) -> Result<(), String> {
+        if let Some(path) = &self.path {
+            let entries = Self::read(path)?;
+            self.entries = entries;
+        }
+        Ok(())
+    }
+
+    /// An explicit open/creation/Save As may restore a previously removed entry.
+    pub fn record_activation(&mut self, path: &Path, name: &str) -> Result<(), String> {
+        let path = history_identity(path);
+        self.update(|entries| {
+            entries.retain(|e| e.path != path);
+            entries.insert(
+                0,
+                RecentProject {
+                    path,
+                    name: name.to_owned(),
+                    opened: std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_secs(),
+                },
+            );
+            entries.truncate(12);
+        })
+    }
+
+    /// Remove navigation metadata only, leaving the project file untouched.
+    pub fn remove(&mut self, path: &Path) -> Result<(), String> {
+        let path = history_identity(path);
+        self.update(|entries| entries.retain(|e| e.path != path))
+    }
+
+    fn update(&mut self, change: impl FnOnce(&mut Vec<RecentProject>)) -> Result<(), String> {
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
+        crate::persistence::check_document_destination(path)?;
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Create recent-project folder: {e}"))?;
+        // Resolve file and folder aliases before selecting the transaction lock.
+        let target = match path.canonicalize() {
+            Ok(target) => target,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // Do not replace a dangling preference link with an empty list.
+                if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+                    return Err(format!("Resolve recent-project list: {e}"));
+                }
+                parent.canonicalize().map_err(|e| e.to_string())?.join(
+                    path.file_name()
+                        .ok_or("Choose a recent-project file name")?,
+                )
+            }
+            Err(e) => return Err(format!("Resolve recent-project list: {e}")),
+        };
+        crate::persistence::check_document_destination(&target)?;
+        let mut lock_path = target.as_os_str().to_owned();
+        lock_path.push(".sawdraft-lock");
+        let lock = HistoryLock(
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(PathBuf::from(lock_path))
+                .map_err(|e| format!("Protect recent-project list: {e}"))?,
+        );
+        lock.0
+            .lock()
+            .map_err(|e| format!("Lock recent-project list: {e}"))?;
+        let mut entries = Self::read(&target)?;
+        change(&mut entries);
+        let data = serde_json::to_vec_pretty(&entries).map_err(|e| e.to_string())?;
+        crate::persistence::atomic_write(&target, &data, false)?;
+        // Both the published history and cached snapshot advance only on success.
+        self.entries = entries;
+        Ok(())
+    }
+}
+
+fn history_identity(path: &Path) -> PathBuf {
+    // Existing paths support dot segments and platform file/folder links. Keep
+    // missing shortcuts available for the later missing-file removal workflow.
+    path.canonicalize()
+        .unwrap_or_else(|_| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()))
+}
+
 impl DesignerApp {
     /// Opt in at the desktop boundary; tests/captures do not touch user history.
     pub fn enable_recent_projects(&mut self, path: PathBuf) {
-        let entries = std::fs::read(&path)
-            .ok()
-            .and_then(|v| serde_json::from_slice::<Vec<Entry>>(&v).ok())
-            .unwrap_or_default();
-        self.recents = RecentProjects {
-            path: Some(path),
-            entries: entries.into_iter().take(12).collect(),
-        };
+        match RecentProjects::load(path.clone()) {
+            Ok(store) => self.recents = store,
+            Err(error) => {
+                // Keep the last valid view and allow a later activation to retry.
+                self.recents.path = Some(path);
+                self.status.push_str(&format!(
+                    " Recent-project list could not be loaded: {error}"
+                ));
+                return;
+            }
+        }
         self.remember_project_file();
     }
     pub(super) fn remember_project_file(&mut self) {
-        let Some(store) = self.recents.path.clone() else {
-            return;
-        };
         let Some(path) = self.session.path.as_ref().filter(|p| p.is_file()) else {
             return;
         };
-        let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
-        self.recents.entries.retain(|e| e.path != path);
-        self.recents.entries.insert(
-            0,
-            Entry {
-                path,
-                name: self.session.project().name.clone(),
-                opened: std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs(),
-            },
-        );
-        self.recents.entries.truncate(12);
-        let result = serde_json::to_vec_pretty(&self.recents.entries)
-            .map_err(|e| e.to_string())
-            .and_then(|data| {
-                if let Some(parent) = store.parent().filter(|p| !p.as_os_str().is_empty()) {
-                    std::fs::create_dir_all(parent)
-                        .map_err(|e| format!("Create recent-project folder: {e}"))?;
-                }
-                crate::persistence::atomic_write(&store, &data, false)
-            });
-        if let Err(error) = result {
+        if let Err(error) = self
+            .recents
+            .record_activation(path, &self.session.project().name)
+        {
             self.status
                 .push_str(&format!(" Recent-project list could not be saved: {error}"));
         }
@@ -92,6 +216,31 @@ impl DesignerApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ordinary_save_does_not_restore_removed_history_but_reopen_does() {
+        let dir = std::env::temp_dir().join(format!("recent-save-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let history = dir.join("history.json");
+        let project = dir.join("Kitchen.json");
+        let mut app = DesignerApp::new(crate::defaults::empty_project(), None);
+        app.enable_recent_projects(history.clone());
+        assert!(app.complete_save_as_choice(Some(project.clone())));
+        let mut other = RecentProjects::load(history.clone()).unwrap();
+        other.remove(&project).unwrap();
+        let removed = std::fs::read(&history).unwrap();
+        let bytes = std::fs::read(&project).unwrap();
+        assert!(app.save(false));
+        assert_eq!(std::fs::read(&history).unwrap(), removed);
+        assert_eq!(std::fs::read(&project).unwrap(), bytes);
+        app.perform_replace(ReplaceAction::Open(project.clone()), false);
+        let restored = RecentProjects::load(history).unwrap();
+        assert_eq!(restored.entries().len(), 1);
+        assert_eq!(restored.entries()[0].path, project);
+        assert_eq!(std::fs::read(&project).unwrap(), bytes);
+        drop(app);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn recent_history_is_local_bounded_and_survives_open_failures_and_replacements() {
         let dir = std::env::temp_dir().join(format!("recent-{}", uuid::Uuid::new_v4()));

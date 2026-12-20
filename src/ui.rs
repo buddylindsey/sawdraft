@@ -51,6 +51,7 @@ use crate::{
 };
 pub use desktop::DesktopApp;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+pub use recent_projects::{RecentProject, RecentProjects};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
