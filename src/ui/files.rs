@@ -174,7 +174,11 @@ impl DesignerApp {
             return false;
         };
         let result = self.session.save_as(&path);
-        self.report_save(result)
+        let saved = self.report_save(result);
+        if saved {
+            self.remember_project_file();
+        }
+        saved
     }
     pub(super) fn has_unsaved_changes(&self) -> bool {
         self.session.dirty || !self.dirty_fields.is_empty() || !self.field_errors.is_empty()
@@ -261,7 +265,6 @@ impl DesignerApp {
                 if unaccepted_text {
                     self.status.push_str(". Unapplied or rejected field text is not included; review the marked inputs.");
                 }
-                self.remember_project_file();
                 true
             }
             Err(e) => {
