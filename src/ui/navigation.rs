@@ -369,11 +369,11 @@ impl DesignerApp {
                             self.clear_input_drafts();
                             *project = self.session.project().clone();
                         }
-                        if !self.dirty_fields.is_empty() || !self.field_errors.is_empty() {
-                            ui.small("Check input");
-                        }
                     });
                 });
+                if !self.dirty_fields.is_empty() || !self.field_errors.is_empty() {
+                    ui.colored_label(appearance::AMBER_INK, "Unapplied input is not included in the saved project.");
+                }
                 self.autosave_failure_actions(ui);
                 if self.destination == Destination::Design {
                     ui.add_space(12.);

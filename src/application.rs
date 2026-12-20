@@ -581,6 +581,10 @@ impl Session {
         if ownership.target.try_exists().map_err(|e| e.to_string())? {
             let project = persistence::load_project(&ownership.target)?;
             *self = Self::new(project);
+        } else {
+            // A filename alone does not acknowledge a primary save. Let the
+            // existing autosave driver publish this accepted initial state.
+            self.mark_changed();
         }
         self.path = Some(ownership.target.clone());
         self.ownership = Some(ownership);

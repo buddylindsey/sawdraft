@@ -1549,3 +1549,41 @@ is in `.factory-out/pr20-save-regression/{reproduction,focused,stress,verify,pyt
 This test-only correction changes no rendered UI; the original native welcome
 screenshots remain applicable. No GitHub CI result for the follow-up commit is
 claimed by these local results.
+
+
+### Issue #15: active project save state (2026-12-19)
+
+The toolbar now states that unapplied input is excluded from the saved project,
+using the shared amber text token on its own row. A startup filename that has
+never been written enters the existing pending autosave flow; it no longer
+starts with a successful-save acknowledgement. Untitled projects retain their
+Not saved label. No save-state machine, persistence format or draft acceptance
+rules were added.
+
+Native eframe/Glow windows were captured on an isolated Xvfb display at exactly
+1000×700 and 1600×1000. Inspected Oak and West wing kitchen and laundry cabinets
+for the whole family home with pending, in-flight, failed and successful saves.
+The status is fully readable, titles use the existing ellipsis/full-hover
+behavior, and neither overlaps Project, destinations, Undo/Redo or Save. Failure
+retains visible Try again and Save a copy actions. Native pointer input activated
+Try again and the resulting primary JSON was independently reopened and compared
+with accepted state. Native pointer/keyboard input also rejected ceiling text
+1/0 after saving: the exclusion notice is readable at both sizes and the accepted
+108-inch ceiling remains unchanged. Captures wait for resized toolbar layout to
+settle.
+
+Evidence: `.factory-out/native-save-state/{1000,1600}-{short,long}/` contains
+`pending.png`, `in-flight.png`, `failed.png` and `saved.png`;
+`{1000,1600}-draft-settled/excluded.png` records the notice and rejected field.
+The evidence-only harness is retained as
+`.factory-out/native-save-state/audit.rs` (temporarily built as the
+`active_save_state_audit` Cargo example, then removed from examples).
+
+Checks passed: `cargo test --locked --all-features --test active_project_save_state`
+(all four locked cases); `cargo test --locked --all-features --test
+ automatic_project_save_ui --test automatic_save_preservation --test
+ automatic_project_save --test ui_workflow` (48 top-level passes, two subprocess
+protocol helpers ignored by the parent as intended); `cargo fmt -- --check`;
+`git diff --check`; `cargo check --locked --no-default-features`; and
+`cargo clippy --locked --all-features --lib -- -D warnings`.
+The full factory checks and independent review remain the runner's responsibility.
