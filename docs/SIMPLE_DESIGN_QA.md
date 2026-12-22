@@ -1550,6 +1550,46 @@ This test-only correction changes no rendered UI; the original native welcome
 screenshots remain applicable. No GitHub CI result for the follow-up commit is
 claimed by these local results.
 
+### Issue #17: named creation from welcome (2026-12-19)
+
+Welcome now offers green New project and secondary Open project actions. The
+centered New project form uses the shared compact appearance, labeled name and
+editable folder fields, Browse, a wrapped filename preview, Create project and
+Cancel. Creation calls `Session::create_owned`; the editor activates only after
+publication and retains ownership. Editing a failed form clears its old feedback.
+App-local settings remember only the last successful folder and preserve other
+JSON settings; project JSON and recent-history storage stay separate.
+
+Inspected actual Linux eframe forms and GTK folder choosers on private Xvfb
+1600×1000 and 1000×700 displays, with isolated home/config/state directories and
+DBus sessions. Used native XTest pointer and keyboard input. Form controls,
+blank-name feedback and the wrapped long-name filename preview remain readable;
+long paths and names scroll within their editable fields. Inspected chooser
+cancellation retaining the form and form cancellation returning to welcome.
+Created Kitchen natively at 1600×1000 and a long-named Bath project at
+1000×700; inspected both empty designers and their Saved state. Screenshots are `.factory-out/native/{1600,1000}-{form,invalid,chooser,chooser-cancel}.png`,
+plus `{1600,1000}-editor.png`, `1000-cancel.png`, `1000-long-name.png` and
+`1000-chooser-fitted.png`. The private display has no window manager: GTK initially
+requested 1096×822 even on the 1000×700 display (`1000-chooser.png`). Resized that
+OS window to 1000×700 for inspection; Cancel and Select then fit and work. This
+is recorded as an environment limitation, not a claim about managed desktop
+window placement. Setup/input scripts are `.factory-out/start-native.sh` and
+`.factory-out/native_input.py`.
+
+Verification run: all five focused creation acceptance tests and all five
+welcome/Open acceptance tests passed via
+`cargo test --locked --all-features --test welcome_creation --test welcome_creation_chooser --test welcome_creation_preferences --test welcome_open`.
+Their helper worker tests are intentionally ignored in the parent harness and
+invoked by their acceptance tests in isolated subprocesses. Tests cover both
+window sizes, configured Linux Documents discovery, independent reload after
+ownership release, restart history, unrelated preferences and recent metadata,
+blank names, filename sanitization, collisions/live owners, deterministic write
+failure, cancellation and correction/retry. Evidence: `.factory-out/focused-tests.log`.
+Also passed `cargo test --locked --all-features --test desktop_document_open --test project_file_creation`
+(two first-open and four creation tests), `cargo check --locked --no-default-features`,
+strict all-target/all-feature Clippy, formatting and diff whitespace checks.
+The runner owns full-suite checks and independent review. Locked tests were
+preserved; active-editor New/guarded transitions were not changed.
 
 ### Issue #15: active project save state (2026-12-19)
 

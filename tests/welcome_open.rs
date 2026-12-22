@@ -193,8 +193,7 @@ fn welcome(app: &DesktopApp) {
             "editor action on welcome: {key}"
         );
         assert!(
-            !matches!(key.as_str(), "save" | "file.new" | "welcome.new")
-                && !key.starts_with("file.recent."),
+            !matches!(key.as_str(), "save" | "file.new") && !key.starts_with("file.recent."),
             "deferred or document-only control on welcome: {key}"
         );
     }

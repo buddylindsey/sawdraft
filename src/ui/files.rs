@@ -8,7 +8,7 @@ pub(super) fn open_project_dialog() -> rfd::FileDialog {
         .add_filter("SawDraft project", &["json"])
 }
 
-fn project_filename(name: &str) -> String {
+pub(super) fn project_filename(name: &str) -> String {
     let cleaned: String = name
         .chars()
         .take(120)
