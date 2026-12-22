@@ -1698,3 +1698,44 @@ protocol helpers ignored by the parent as intended); `cargo fmt -- --check`;
 `git diff --check`; `cargo check --locked --no-default-features`; and
 `cargo clippy --locked --all-features --lib -- -D warnings`.
 The full factory checks and independent review remain the runner's responsibility.
+
+## Issue #18 — readable recent-project picker
+
+Continued the factory's partial implementation and preserved its accepted shared
+clock-helper correction and locked picker assertions. Welcome and Project menu
+now share visible name, wrapped folder/filename and elapsed last-opened text.
+The welcome picker uses the existing owned Open operation; the menu retains its
+replacement guard. Failed opens retain history and show left-aligned feedback.
+Keyboard focus goes to rows rather than the scroll background; newly focused rows
+are revealed immediately without animating the selection away from its label.
+
+Actually run: `cargo test --locked --all-features --test recent_project_picker`
+(4 passed, each at 1000×700 and 1600×1000). The 29 tests across
+`recent_history_gui`, `recent_history_store`, `welcome_open`, `welcome_creation`,
+`welcome_creation_chooser`, `welcome_creation_preferences`,
+`project_file_creation`, and `project_file_ownership` passed; their seven process
+protocol helpers retain their existing ignored markers. These tests cover actual
+pointer/keyboard activation, ownership, original-byte preservation, failed and
+cancelled operations, deduplication, creation/Save As, and real autosave ticks
+leaving persisted history unchanged. Formatting, diff checks and strict
+all-target/all-feature Clippy passed. The full suite is left to the factory runner.
+
+Native eframe/Xvfb software-rendered screenshots were inspected at both required
+sizes using `examples/recent_project_picker_audit.rs`: empty welcome and menu,
+plus twelve long-name/path entries at the top and bottom of each list. Evidence
+is in ignored `output/ui/recent-picker/{1000,1600}/{empty,menu-empty,welcome,menu}`.
+Names/folders/times wrap inside the rows; Project-11 is readable at the bottom;
+New/Open remain outside the scrolling list and accessible. Partial boundary rows
+are clipped by the list viewport as expected. Colors and controls retain the
+shared native appearance. These are native screenshots, not headless paint
+assertions. Input/activation assertions are supplied by the locked GUI tests.
+
+Reproduction: build with `cargo build --locked --all-features --example
+recent_project_picker_audit`, then run the binary under `xvfb-run -a -s '-screen
+0 1000x700x24'` (or 1600x1000), unset `WAYLAND_DISPLAY`, set
+`LIBGL_ALWAYS_SOFTWARE=1`, and isolate `XDG_STATE_HOME` and `XDG_CONFIG_HOME`.
+Pass output-directory, width, height and mode (`empty`, `menu-empty`, `welcome`,
+`menu`). The initial sandboxed display launch could not connect to Xvfb; approved
+execution outside that sandbox supplied the native captures. The audit's first
+menu wheel coordinate was above the list; it was corrected to the list viewport
+and both menu bottom captures were repeated and inspected.

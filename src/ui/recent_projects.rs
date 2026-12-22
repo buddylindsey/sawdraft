@@ -156,6 +156,37 @@ fn history_identity(path: &Path) -> PathBuf {
         .unwrap_or_else(|_| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()))
 }
 
+/// One visible, keyboard-selectable presentation for both navigation surfaces.
+pub(super) fn recent_project_row(ui: &mut egui::Ui, entry: &RecentProject) -> egui::Response {
+    let elapsed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        .saturating_sub(entry.opened);
+    let when = match elapsed {
+        0..60 => "just now".to_owned(),
+        60..3600 => format!("{} min ago", elapsed / 60),
+        3600..86400 => format!("{} hr ago", elapsed / 3600),
+        _ => format!("{} days ago", elapsed / 86400),
+    };
+    let folder = entry.path.parent().unwrap_or(Path::new("."));
+    let filename = entry.path.file_name().unwrap_or_default().to_string_lossy();
+    let response = ui.add_sized(
+        [ui.available_width(), 0.],
+        egui::Button::new(format!(
+            "{}\n{}\n{filename} · Last opened {when}",
+            entry.name,
+            folder.display(),
+        ))
+        .wrap(),
+    );
+    // Reveal keyboard selection immediately, without moving already-visible rows.
+    if response.gained_focus() {
+        response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+    }
+    response.on_hover_text(entry.path.display().to_string())
+}
+
 impl DesignerApp {
     /// Opt in at the desktop boundary; tests/captures do not touch user history.
     pub fn enable_recent_projects(&mut self, path: PathBuf) {
@@ -190,20 +221,20 @@ impl DesignerApp {
             ui.small("Projects you open or save will appear here.");
             return;
         }
+        ui.set_width(440_f32.min(ui.ctx().content_rect().width() - 64.));
         egui::ScrollArea::vertical()
             .id_salt("recent_projects")
+            .scroll_source(egui::scroll_area::ScrollSource {
+                // Tab should select rows, not the background drag surface.
+                drag: false,
+                ..Default::default()
+            })
             .max_height(230.)
             .show(ui, |ui| {
                 for (i, entry) in self.recents.entries.clone().iter().enumerate() {
-                    let filename = entry.path.file_name().unwrap_or_default().to_string_lossy();
-                    let r = ui.add(
-                        egui::Button::new(format!("{}\n{filename}", entry.name))
-                            .wrap()
-                            .min_size(Vec2::new(280., 40.)),
-                    );
+                    let r = recent_project_row(ui, entry);
                     self.remember(format!("file.recent.{i}"), &r);
                     let clicked = r.clicked();
-                    r.on_hover_text(entry.path.display().to_string());
                     if clicked {
                         self.queue_open_project(entry.path.clone());
                         ui.close_kind(egui::UiKind::Menu);
