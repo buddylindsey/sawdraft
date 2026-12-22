@@ -61,6 +61,15 @@ struct Audit {
 fn click(key: &str) -> Step {
     Step::Click(key.into())
 }
+fn save_shortcut() -> Step {
+    Step::RawInput(vec![Event::Key {
+        key: Key::S,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::COMMAND,
+    }])
+}
 fn shot(key: &str) -> Step {
     Step::Shot(key.into())
 }
@@ -2803,12 +2812,12 @@ fn main() -> eframe::Result {
         steps = vec![
             Step::Load("files-saved"),
             shot("files-opened"),
-            click("save.menu"),
-            shot("files-save-menu"),
+            click("file.menu"),
+            shot("files-project-menu"),
             click("file.copy_path"),
             Step::Edit("design.run_length".into(), "108".into()),
             shot("files-edited"),
-            click("save"),
+            save_shortcut(),
             shot("files-saved"),
             click("destination.Plans"),
             shot("files-plans"),
@@ -2842,7 +2851,7 @@ fn main() -> eframe::Result {
             shot("files-recovery-choice"),
             click("recovery.restore"),
             shot("files-restored"),
-            click("save"),
+            save_shortcut(),
             shot("files-recovery-saved"),
             Step::Load("files-corrupt"),
             shot("files-recovery-error"),
@@ -3507,7 +3516,7 @@ fn main() -> eframe::Result {
             steps.extend([
                 Step::OpenSibling("Second.cabinet.json"),
                 shot(&format!("open-incoming-{index}")),
-                click("save"),
+                save_shortcut(),
                 shot(&format!("open-saved-{index}")),
                 Step::OpenSibling("First.cabinet.json"),
                 shot(&format!("open-original-{index}")),

@@ -262,7 +262,9 @@ fn three_tabs_are_pure_and_the_primary_screen_has_no_management_setup() {
     assert!(!text.contains("First use of widget ID"));
     assert!(app.widget_rects["drawing.canvas"].height() > 350.);
     assert!(app.widget_rects["destination.Shopping"].right() <= 1000.);
-    assert!(app.widget_rects["save"].right() <= 1000.);
+    assert!(app.widget_rects["file.menu"].right() <= 1000.);
+    assert!(!app.widget_rects.contains_key("save"));
+    assert!(!app.widget_rects.contains_key("save.menu"));
 }
 #[test]
 fn repeated_front_click_keeps_whole_cabinet_then_deletion_and_refill_use_the_actual_gap() {
