@@ -930,6 +930,55 @@ pub fn unsaved_project_path() -> PathBuf {
         .unwrap_or_else(std::env::temp_dir)
         .join("cabinet-designer/unsaved.cabinet.json")
 }
+/// App-local settings stay separate from projects, recoveries and recent history.
+pub fn app_preferences_path() -> PathBuf {
+    dirs::config_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("sawdraft/preferences.json")
+}
+
+/// Only successful creation updates this suggestion; merely browsing never does.
+pub fn new_project_folder() -> PathBuf {
+    fs::read(app_preferences_path())
+        .ok()
+        .and_then(|data| serde_json::from_slice::<serde_json::Value>(&data).ok())
+        .and_then(|settings| settings.get("last_project_folder").cloned())
+        .and_then(|folder| serde_json::from_value::<PathBuf>(folder).ok())
+        .filter(|folder| !folder.as_os_str().is_empty())
+        .unwrap_or_else(|| {
+            dirs::document_dir()
+                .or_else(dirs::home_dir)
+                .unwrap_or_else(std::env::temp_dir)
+                .join("SawDraft Projects")
+        })
+}
+
+/// Read current settings at the point of update, preserving every unrelated key.
+/// Invalid existing settings are left intact rather than silently replaced.
+pub fn remember_project_folder(folder: &Path) -> Result<(), String> {
+    let path = app_preferences_path();
+    let mut settings = match fs::read(&path) {
+        Ok(data) => serde_json::from_slice::<serde_json::Value>(&data)
+            .map_err(|e| format!("Read preferences: {e}"))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
+        Err(error) => return Err(format!("Read preferences: {error}")),
+    };
+    let object = settings
+        .as_object_mut()
+        .ok_or("Preferences must be a JSON object")?;
+    object.insert(
+        "last_project_folder".into(),
+        serde_json::to_value(folder).map_err(|e| e.to_string())?,
+    );
+    fs::create_dir_all(path.parent().unwrap())
+        .map_err(|e| format!("Create preferences folder: {e}"))?;
+    atomic_write(
+        &path,
+        &serde_json::to_vec_pretty(&settings).map_err(|e| e.to_string())?,
+        false,
+    )
+}
+
 pub fn recovery_path(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(".recovery.json");
