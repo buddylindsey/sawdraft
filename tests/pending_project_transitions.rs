@@ -460,7 +460,7 @@ fn edited_untitled_leave_requires_naming_cancellation_is_fresh_and_navigation_st
         );
         assert_eq!(persistence::load_project(&destination).unwrap(), accepted);
         assert_owned(&destination);
-        // Open now consumes the gate, while New retains its legacy guard.
+        // Open and New both consume the common save/input gate.
         persistence::save_project(&accepted, &incoming_path).unwrap();
         set_width(&mut app, 44);
         let outgoing = app.session.project().clone();
@@ -479,9 +479,14 @@ fn edited_untitled_leave_requires_naming_cancellation_is_fresh_and_navigation_st
         ui.click(&mut app, "new");
         assert_eq!(app.session.project(), &dirty);
         assert_eq!(app.session.instance_id(), identity);
-        assert!(app.widget_rects.contains_key("unsaved.cancel"));
-        ui.click(&mut app, "unsaved.cancel");
+        until(&ui, &mut app, "New saves before its naming form", |a, _| {
+            a.widget_rects.contains_key("new.cancel")
+        });
+        assert!(!app.widget_rects.contains_key("unsaved.cancel"));
+        ui.click(&mut app, "new.cancel");
+        assert!(app.pending_transition().is_none());
+        assert!(app.session.can_undo());
         assert_owned(&incoming_path);
-        assert_eq!(persistence::load_project(&incoming_path).unwrap(), accepted);
+        assert_eq!(persistence::load_project(&incoming_path).unwrap(), dirty);
     }
 }

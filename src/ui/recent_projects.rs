@@ -414,7 +414,12 @@ mod tests {
         assert_eq!(*app.session.project(), original);
         app.perform_replace(ReplaceAction::New, false);
         assert_eq!(app.recents.entries.len(), 12);
-        assert!(app.session.path.is_none());
+        render(&mut app);
+        assert!(app.creation.is_open());
+        assert_eq!(app.session.path.as_ref(), Some(&dir.join("0.cabinet.json")));
+        assert_eq!(*app.session.project(), original);
+        app.cancel_transition();
+        assert!(!app.creation.is_open());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

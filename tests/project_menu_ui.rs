@@ -49,39 +49,39 @@ fn single_project_menu_retains_settings_new_recent_and_draft_guards() {
         for action in ["new", "file.recent.0", "new", "file.recent.0"] {
             click(&ctx, &mut app, size, "file.menu");
             click(&ctx, &mut app, size, action);
-            if action == "new" {
-                assert!(app.widget_rects.contains_key("unsaved.cancel"));
-                click(&ctx, &mut app, size, "unsaved.save");
-                assert_eq!(app.session.project(), &original, "invalid draft blocks New");
-                assert!(app.widget_rects.contains_key("unsaved.cancel"));
-                click(&ctx, &mut app, size, "unsaved.cancel");
-            } else {
-                assert!(app.widget_rects.contains_key("transition.fix_input"));
-                assert!(!app.widget_rects.contains_key("unsaved.cancel"));
-                assert_eq!(
-                    app.session.project(),
-                    &original,
-                    "invalid draft blocks Open"
-                );
-                click(&ctx, &mut app, size, "transition.cancel");
-            }
+            assert!(app.widget_rects.contains_key("transition.fix_input"));
+            assert!(!app.widget_rects.contains_key("unsaved.cancel"));
+            assert_eq!(
+                app.session.project(),
+                &original,
+                "invalid draft blocks leaving"
+            );
+            click(&ctx, &mut app, size, "transition.cancel");
             assert_eq!(app.session.path.as_ref(), Some(&path));
             assert_eq!(std::fs::read(&path).unwrap(), original_bytes);
             assert_eq!(std::fs::read(&other).unwrap(), recent_bytes);
         }
         edit(&ctx, &mut app, size, "design.run_length", "180");
-        // Dirty accepted work uses the same guard; discard then performs real New.
-        rename(&mut app.session, "Discard only by explicit choice");
+        // New saves accepted work before showing the cancellable naming form.
+        rename(&mut app.session, "Saved before creating another project");
+        let outgoing = app.session.project().clone();
         click(&ctx, &mut app, size, "file.menu");
         click(&ctx, &mut app, size, "new");
-        click(&ctx, &mut app, size, "unsaved.discard");
-        assert!(app.session.path.is_none());
-        assert!(app.session.project().rooms[0].runs.is_empty());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !app.widget_rects.contains_key("new.cancel") {
+            settle(&ctx, &mut app, size);
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        click(&ctx, &mut app, size, "new.cancel");
+        assert_eq!(app.session.project(), &outgoing);
+        assert!(app.session.can_undo());
+        assert_eq!(app.session.path.as_ref(), Some(&path));
         click(&ctx, &mut app, size, "file.menu");
         click(&ctx, &mut app, size, "file.recent.0");
         assert_eq!(app.session.project(), &recent);
         assert_eq!(app.session.path.as_ref(), Some(&other));
-        assert_eq!(std::fs::read(&path).unwrap(), original_bytes);
+        assert_eq!(persistence::load_project(&path).unwrap(), outgoing);
         single_menu(&ctx, &mut app, size);
     }
 }

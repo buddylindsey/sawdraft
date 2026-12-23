@@ -29,6 +29,7 @@ mod multi_selection;
 mod navigation;
 mod planning_controls;
 mod progress_view;
+mod project_creation;
 mod project_setup;
 mod recent_projects;
 #[cfg(test)]
@@ -209,6 +210,8 @@ pub struct DesignerApp {
     save_requested: Option<bool>,
     requested_open: Option<PathBuf>,
     welcome_host: bool,
+    creation: project_creation::ProjectCreation,
+    pending_new: Option<crate::application::transitions::TransitionIntent>,
     pending_close: Option<crate::application::transitions::TransitionIntent>,
     pending_quit: Option<crate::application::transitions::TransitionIntent>,
     pending_open: Option<(crate::application::transitions::TransitionIntent, PathBuf)>,
@@ -355,6 +358,8 @@ impl DesignerApp {
             save_requested: None,
             requested_open: None,
             welcome_host: false,
+            creation: Default::default(),
+            pending_new: None,
             pending_close: None,
             pending_quit: None,
             pending_open: None,
@@ -822,7 +827,8 @@ impl DesignerApp {
         self.transition.synchronize(&self.session);
         self.poll_autosave(ctx);
         ctx.request_repaint_after(Duration::from_secs(1));
-        let editing_enabled = self.pending.is_none()
+        let editing_enabled = !(self.creation.is_open() && self.new_project_ready())
+            && self.pending.is_none()
             && self.replace.is_none()
             && self.ownership_conflict.is_none()
             && !self.import_open
@@ -1289,6 +1295,7 @@ impl DesignerApp {
             &mut self.widget_rects,
         );
         self.transition_controls(ctx);
+        self.new_project_dialog(ctx);
     }
     fn inspector_contents(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         self.widget_rects
