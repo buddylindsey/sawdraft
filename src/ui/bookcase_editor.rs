@@ -346,7 +346,8 @@ impl DesignerApp {
             if response.changed() {
                 self.dirty_fields.insert("bookcase.source".into());
             }
-            let source_commit = response.lost_focus()
+            let source_commit = self.submit_active_inputs
+                || response.lost_focus()
                 || response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let source_text = self
                 .buffers
@@ -366,9 +367,21 @@ impl DesignerApp {
                     Ok(next) => {
                         *project = next;
                         self.dirty_fields.remove("bookcase.source");
+                        self.field_errors.remove("bookcase.source");
                     }
-                    Err(error) => self.status = error,
+                    Err(error) => {
+                        self.field_errors
+                            .insert("bookcase.source".into(), error.clone());
+                        self.status = error;
+                    }
                 }
+            } else if source_commit {
+                self.dirty_fields.remove("bookcase.source");
+                self.field_errors.remove("bookcase.source");
+            }
+            if let Some(error) = self.field_errors.get("bookcase.source").cloned() {
+                let response = ui.colored_label(appearance::RED, error);
+                self.remember("error.bookcase.source", &response);
             }
             if !verified {
                 ui.colored_label(

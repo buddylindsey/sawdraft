@@ -1,4 +1,4 @@
-//! Periodic persistence of accepted Session state. No calculation or history mutation.
+//! Periodic and immediate persistence of accepted Session state. No history mutation.
 use super::{Session, ownership::WriteReservation};
 use crate::{model::Project, persistence};
 use std::{path::PathBuf, time::Duration};
@@ -62,7 +62,7 @@ impl SaveJob {
 #[derive(Default)]
 pub struct Autosave {
     last_tick: Duration,
-    in_flight: Option<(Uuid, Binding)>,
+    in_flight: Option<(Uuid, Binding, PathBuf)>,
     failure: Option<(Binding, String)>,
 }
 impl Autosave {
@@ -72,8 +72,10 @@ impl Autosave {
 
     pub fn status(&self, session: &Session) -> SaveStatus {
         let binding = Binding::of(session);
-        if let Some((_, active)) = self.in_flight
-            && active == binding
+        // A reopened Session can be clean while an older snapshot still has
+        // permission to overwrite its primary. Wait for completion to reconcile it.
+        if let Some((_, active, path)) = &self.in_flight
+            && (*active == binding || session.path.as_ref() == Some(path))
         {
             return SaveStatus::Saving;
         }
@@ -103,6 +105,21 @@ impl Autosave {
     }
 
     pub fn retry(&mut self, session: &Session) -> Option<SaveJob> {
+        self.capture(session)
+    }
+
+    /// Request/pump immediate persistence without waiting for a periodic tick.
+    /// Dispatch the returned job on the worker and deliver it through `complete`,
+    /// then pump again to capture any newer accepted state. `None` is not proof
+    /// of settlement: use `status`, and explicitly `retry` an actionable failure.
+    /// Jobs retain their destination reservation until completion; this method
+    /// neither waits for storage nor starts a second in-flight write.
+    /// Untitled edits need an explicit destination; no recovery file is written
+    /// and their pending accepted state is never acknowledged as saved.
+    pub fn flush(&mut self, session: &Session) -> Option<SaveJob> {
+        if matches!(self.status(session), SaveStatus::Failed(_)) {
+            return None;
+        }
         self.capture(session)
     }
 
@@ -137,12 +154,16 @@ impl Autosave {
             _reservation: reservation,
         };
         self.failure = None;
-        self.in_flight = Some((job.id, binding));
+        self.in_flight = Some((job.id, binding, job.path.clone()));
         Some(job)
     }
 
     pub fn complete(&mut self, session: &mut Session, job: SaveJob, result: Result<(), String>) {
-        if self.in_flight != Some((job.id, job.binding)) {
+        if !self
+            .in_flight
+            .as_ref()
+            .is_some_and(|(id, binding, _)| *id == job.id && *binding == job.binding)
+        {
             return;
         }
         self.in_flight = None;

@@ -185,6 +185,9 @@ impl DesignerApp {
         self.save_as_choice = Some(choice);
     }
     pub(super) fn complete_save_as_choice(&mut self, choice: Option<PathBuf>) -> bool {
+        if !self.inputs_ready_to_save() {
+            return false;
+        }
         let Some(path) = choice else {
             self.status = "Save cancelled. Your design is still open.".into();
             return false;
@@ -259,6 +262,9 @@ impl DesignerApp {
             return false;
         }
         if as_new || self.session.path.is_none() {
+            if !self.inputs_ready_to_save() {
+                return false;
+            }
             let choice = match self.save_picker.as_mut() {
                 Some(picker) => picker(),
                 None => self.save_dialog().save_file(),
