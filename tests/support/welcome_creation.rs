@@ -73,7 +73,6 @@ pub fn frame(ctx: &egui::Context, app: &mut DesktopApp, events: Vec<Event>) -> S
         RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size())),
             events,
-            time: Some(0.),
             ..Default::default()
         },
         |ctx| app.show(ctx),

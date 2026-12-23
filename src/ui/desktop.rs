@@ -12,6 +12,7 @@ struct NewProject {
 
 pub struct DesktopApp {
     editor: Option<DesignerApp>,
+    recents: RecentProjects,
     open_picker: Box<dyn FnMut() -> Option<PathBuf>>,
     new_folder_picker: FolderPicker,
     new_project: Option<NewProject>,
@@ -30,8 +31,15 @@ impl Default for DesktopApp {
 
 impl DesktopApp {
     pub fn new() -> Self {
+        let (recents, status) = match RecentProjects::load(
+            crate::persistence::unsaved_project_path().with_file_name("recent-projects.json"),
+        ) {
+            Ok(store) => (store, String::new()),
+            Err(error) => (RecentProjects::default(), error),
+        };
         Self {
             editor: None,
+            recents,
             open_picker: Box::new(|| files::open_project_dialog().pick_file()),
             new_folder_picker: Box::new(|folder| {
                 rfd::FileDialog::new()
@@ -41,7 +49,7 @@ impl DesktopApp {
             }),
             new_project: None,
             appearance_initialized: false,
-            status: String::new(),
+            status,
             ownership_conflict: None,
             widget_rects: BTreeMap::new(),
             activated_controls: Default::default(),
@@ -120,9 +128,11 @@ impl DesktopApp {
         }
         appearance::apply(ctx, true);
         let mut open = false;
+        let mut recent_path = None;
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.add_space((ui.available_height() * 0.28).max(32.));
+            ui.add_space(32.);
             ui.vertical_centered(|ui| {
+                ui.set_max_width(720.);
                 ui.label(egui::RichText::new("SawDraft").font(appearance::bold(ctx, 36.)));
                 ui.add_space(12.);
                 ui.heading("Welcome");
@@ -146,12 +156,47 @@ impl DesktopApp {
                 );
                 if !self.status.is_empty() {
                     ui.add_space(16.);
-                    ui.add(egui::Label::new(&self.status).wrap());
+                    ui.add(
+                        egui::Label::new(&self.status)
+                            .wrap()
+                            .halign(egui::Align::LEFT),
+                    );
+                }
+                ui.add_space(20.);
+                ui.strong("Recent projects");
+                if self.recents.entries().is_empty() {
+                    ui.label("Projects you open or create will appear here.");
+                } else {
+                    ui.add_enabled_ui(
+                        self.ownership_conflict.is_none() && self.new_project.is_none(),
+                        |ui| {
+                            egui::ScrollArea::vertical()
+                                .id_salt("welcome_recents")
+                                .scroll_source(egui::scroll_area::ScrollSource {
+                                    // Keep keyboard focus on the selectable rows.
+                                    drag: false,
+                                    ..Default::default()
+                                })
+                                .max_height((ui.available_height() - 16.).max(100.))
+                                .show(ui, |ui| {
+                                    for (i, entry) in self.recents.entries().iter().enumerate() {
+                                        let response =
+                                            recent_projects::recent_project_row(ui, entry);
+                                        let key = format!("welcome.recent.{i}");
+                                        self.widget_rects.insert(key.clone(), response.rect);
+                                        if response.clicked() {
+                                            self.activated_controls.insert(key);
+                                            recent_path = Some(entry.path.clone());
+                                        }
+                                    }
+                                });
+                        },
+                    );
                 }
             });
         });
-        if open {
-            if let Some(path) = (self.open_picker)() {
+        if open || recent_path.is_some() {
+            if let Some(path) = recent_path.or_else(|| (self.open_picker)()) {
                 let result = Session::open_owned(&path);
                 if let Err(error) = &result
                     && error.contains("already open")
