@@ -210,6 +210,7 @@ pub struct DesignerApp {
     requested_open: Option<PathBuf>,
     welcome_host: bool,
     pending_close: Option<crate::application::transitions::TransitionIntent>,
+    pending_quit: Option<crate::application::transitions::TransitionIntent>,
     pending_open: Option<(crate::application::transitions::TransitionIntent, PathBuf)>,
     open_picker: Option<Box<dyn FnMut() -> Option<PathBuf>>>,
     save_picker: Option<Box<dyn FnMut() -> Option<PathBuf>>>,
@@ -355,6 +356,7 @@ impl DesignerApp {
             requested_open: None,
             welcome_host: false,
             pending_close: None,
+            pending_quit: None,
             pending_open: None,
             open_picker: None,
             save_picker: None,
@@ -1287,9 +1289,6 @@ impl DesignerApp {
             &mut self.widget_rects,
         );
         self.transition_controls(ctx);
-        if self.allow_close {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
     }
     fn inspector_contents(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         self.widget_rects
@@ -2607,12 +2606,9 @@ impl DesignerApp {
 }
 impl eframe::App for DesignerApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if ctx.input(|i| i.viewport().close_requested())
-            && self.has_unsaved_changes()
-            && !self.allow_close
-        {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.replace = Some(ReplaceAction::Quit);
+            self.request_replace(ReplaceAction::Quit);
         }
         self.show(ctx);
     }

@@ -173,6 +173,10 @@ impl DesignerApp {
         }
     }
     pub(super) fn request_replace(&mut self, action: ReplaceAction) {
+        if matches!(action, ReplaceAction::Quit) {
+            self.begin_quit_transition();
+            return;
+        }
         if self.has_unsaved_changes() {
             self.replace = Some(action);
         } else {
@@ -180,6 +184,10 @@ impl DesignerApp {
         }
     }
     pub(super) fn perform_replace(&mut self, action: ReplaceAction, discard: bool) {
+        if matches!(action, ReplaceAction::Quit) {
+            self.begin_quit_transition();
+            return;
+        }
         // Acquire and load before touching the outgoing document or checkpoint.
         let replacement = match &action {
             ReplaceAction::Open(path) => self.session.prepare_open(path).map(Some),
@@ -246,8 +254,6 @@ impl DesignerApp {
             std::mem::swap(&mut next.autosave_completed, &mut self.autosave_completed);
             std::mem::swap(&mut next.autosave_sender, &mut self.autosave_sender);
             *self = next;
-        } else {
-            self.allow_close = true;
         }
     }
     pub(super) fn ownership_dialog(&mut self, ctx: &egui::Context) {
@@ -328,6 +334,27 @@ mod tests {
         assert!(!recovery_path.exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
+    #[test]
+    fn typed_quit_uses_gate_even_through_perform_replace() {
+        use super::{DesignerApp, ReplaceAction};
+        use crate::application::transitions::TransitionCommand;
+        for perform in [false, true] {
+            let mut app = DesignerApp::new(crate::defaults::empty_project(), None);
+            if perform {
+                app.perform_replace(ReplaceAction::Quit, true);
+            } else {
+                app.request_replace(ReplaceAction::Quit);
+            }
+            let intent = app.pending_transition().unwrap();
+            assert_eq!(intent.command, TransitionCommand::Leave);
+            assert_eq!(app.pending_quit.as_ref(), Some(&intent));
+            assert!(!app.allow_close);
+            assert!(app.replace.is_none());
+            app.request_replace(ReplaceAction::Quit);
+            assert_eq!(app.pending_transition(), Some(intent));
+        }
+    }
+
     #[test]
     fn suggestions_are_portable_file_names() {
         assert_eq!(

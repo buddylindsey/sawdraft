@@ -2411,3 +2411,83 @@ and `python3 -m unittest discover -s tools/tests` passed. The retained native
 menu, Welcome and reopened captures were inspected at both sizes; the native
 walkthrough was not rerun for this manifest-only correction. Full all-feature
 tests and the release build remain with the runner.
+
+## Issue #35 — Quit settlement (2026-12-23)
+
+Implemented native-window and typed Quit adapters through the existing transition
+coordinator. Quit waits for the latest accepted state and for any older worker
+job, including an original-file write retained after Save As switches binding.
+The editor, completion mailbox and ownership remain alive; exit is emitted once.
+Existing repair, review, retry and copy-rescue behavior is reused. Naming an edited
+untitled document resumes Quit; cancelling or successful failure rescue clears it.
+
+All four locked `quit_safe_saving` tests passed, exercising both hosts at both
+sizes with actual pointer/keyboard/root-viewport input and controlled writes.
+The additional `quit_after_save_as_waits_for_original_binding_worker` test passed,
+as did the private typed-Quit adapter unit test. Focused regression targets passed:
+`automatic_open_transitions`, `close_project_edges`, `close_project_gate`,
+`close_project_welcome`, `pending_project_transitions`, `pending_transition_save_as`.
+`cargo check --locked --no-default-features --all-targets` passed. The attempted
+headless `project_file_startup` target ran zero tests (GUI-gated), so it is not
+headless behavioral evidence. No headless implementation was changed.
+
+Native evidence: built `cargo build --locked --example quit_audit`, then ran
+`env -u WAYLAND_DISPLAY DISPLAY=:1 python3 tools/run_quit_audit.py` with approved
+display access. All 24 runs passed: 1000×700 / 1600×1000, DesktopApp / direct editor,
+and normal / held write / invalid input / retry / copy rescue / untitled naming.
+The runner delivers real X11 WM_DELETE_WINDOW messages to the native window;
+it does not insert egui Close input. While a worker was held, repaint/screenshot
+processing and another native close proceeded before release. Persisted widths
+were exactly 42 (or the deliberately retained 36 for invalid input). Rescue and
+naming cancellation stayed open before a fresh close. Final ownership was released.
+Forty-eight native PNGs and per-run logs are under
+`output/quit-audit/{1000,1600}/{desktop,direct}/{mode}/` (ignored artifacts).
+PNG headers confirm exact requested dimensions. Inspected invalid-input and save
+failure screenshots at both sizes: repair controls, retry and copy actions fit,
+and field feedback stays readable. No new styling was introduced.
+
+Platform limits: Linux X11 via DISPLAY=:1 only; this tests the native close event
+path, not a human titlebar click, compositor-specific decoration, macOS menu Quit,
+Windows shutdown, or native file-chooser focus/layout. Chooser cancellation and
+success used injected choices. Proposal apply/reject and Fix it focus/correction
+were exercised by locked actual-input tests, not this native walkthrough. Final
+audit-source lint fixes only boxed host variants and adjusted branch syntax; the
+example was rebuilt, but the 24-run walkthrough was not repeated for those changes.
+
+Factory follow-up: the test author boxed the locked helper's host variants.
+Strict `cargo clippy --locked --all-targets --all-features -- -D warnings` now
+passes, as do formatting and `git diff --check`. The initial test invocation
+reused stale package artifacts and reported the removed routine save prompt;
+after `cargo clean -p sawdraft` forced compilation of the current source, all four
+locked cases and the original-binding-worker regression passed. This was a
+build-cache discrepancy, not an intermittently passing behavior test. No locked
+files or production behavior were changed in this follow-up. Retained native
+evidence was checked again: 24 passing logs and 48 correctly sized screenshots;
+the 1000×700 invalid-input and 1600×1000 failure screenshots were re-inspected.
+The native walkthrough was not rerun. Full-suite and release checks remain with
+the factory runner.
+
+Issue #35 final review follow-up: `take_closed_project` now checks the worker
+before consuming readiness, retaining the editor/mailbox when Save As has made
+the current binding clean but an original-file publication remains outstanding.
+The new `close_project_after_save_as_retains_worker_until_welcome_can_quit`
+regression reproduced the premature editor drop before the fix. It now passes
+at both sizes through production `App::update`, real Project menu Save As/Close,
+repeated native-close input, held storage, exact original/copy snapshots, ownership
+checks, and the eventual Welcome handoff and normal native exit permission.
+
+Reran all four locked Quit tests, both `quit_after_save_as` cases, the six focused
+transition targets listed above, and the typed-Quit unit test; all passed.
+Strict all-target/all-feature Clippy, headless all-target compilation, formatting,
+and diff whitespace checks passed. Locked test files were left unchanged.
+
+Rebuilt `quit_audit` and reran all 24 native cases with
+`env -u WAYLAND_DISPLAY DISPLAY=:1 python3 tools/run_quit_audit.py --output output/quit-audit-followup`.
+The first sandboxed launch could not connect to X11 (`XOpenDisplayFailed`);
+the approved display-access run passed every case. New screenshots and logs are
+under `output/quit-audit-followup/`. Inspected invalid-input and failure screenshots
+at both sizes; repair/retry/copy controls and feedback remain visible. The same
+Linux X11, injected-chooser, and platform limits described above apply. The new
+Save As → menu Close → Welcome case is actual-input integration evidence, not an
+additional native walkthrough scenario. Full-suite/release checks remain with
+the runner.

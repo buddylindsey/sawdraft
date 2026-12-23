@@ -17,6 +17,8 @@ the current file location then identifies that physical file.
 
 When launched from Welcome, **Project → Close project** submits valid active input and waits for saving before returning to Welcome in the same window. Incomplete input and proposed changes must be resolved first; save failure keeps the editor open. An edited unnamed project asks for a filename, and cancelling keeps it open. A successful Save a copy rescue keeps you editing the new copy; choose Close project again when ready. Reopening a closed project starts a fresh Undo/Redo history. Direct-file and demo launches keep their standalone editor and do not offer Close project.
 
+Closing the application window submits active input and waits for all outstanding saves before exiting, including in direct-file and demo launches. Normal success needs no save confirmation. Invalid input or a proposed change must be resolved first; a failed save keeps the window open for retry or saving a copy. Edited unnamed/demo work requires a filename, and cancelling keeps it open. Successful copy rescue clears the Quit request and leaves you editing the new copy; close again when ready.
+
 You can run several SawDraft windows for different projects. Each file can be
 edited in only one window at a time. If it is already open, choose **Cancel** to
 keep your current project, or **Open separate copy…** and choose a different file
