@@ -1,4 +1,4 @@
-//! File choices and recovery decisions; Session owns document/checkpoint operations.
+//! File choices; Session owns document operations and legacy checkpoint helpers.
 use super::*;
 use std::path::Path;
 
@@ -34,130 +34,6 @@ pub(super) fn project_filename(name: &str) -> String {
         stem
     )
 }
-fn recovery_summary(project: &Project) -> String {
-    let rooms = project.rooms.len();
-    let cabinets: usize = project
-        .rooms
-        .iter()
-        .flat_map(|r| &r.runs)
-        .map(|r| r.cabinets.len())
-        .sum();
-    format!(
-        "{} · {rooms} room{} · {cabinets} cabinet{}",
-        project.name,
-        if rooms == 1 { "" } else { "s" },
-        if cabinets == 1 { "" } else { "s" }
-    )
-}
-
-/// Presentation only: never prepare or modify either recovery candidate.
-fn recovery_highlights(saved: &Project, copy: &Project) -> Vec<String> {
-    let mut rows = vec![];
-    if saved.name != copy.name {
-        rows.push(format!("Project name: {} → {}", saved.name, copy.name));
-    }
-    for room in &copy.rooms {
-        let previous = saved.rooms.iter().find(|r| r.id == room.id);
-        if previous.is_none() {
-            rows.push(format!("Added room: {}", room.name));
-        } else if previous.is_some_and(|r| {
-            r.width != room.width || r.depth != room.depth || r.ceiling != room.ceiling
-        }) {
-            rows.push(format!("Room size or ceiling changed: {}", room.name));
-        }
-        for area in &room.runs {
-            let previous = previous.and_then(|r| r.runs.iter().find(|a| a.id == area.id));
-            if let Some(old) = previous {
-                if old.length != area.length {
-                    rows.push(format!(
-                        "{} length: {} → {}",
-                        area.name, old.length, area.length
-                    ));
-                } else if old != area && old.cabinets == area.cabinets {
-                    rows.push(format!("Layout or settings changed: {}", area.name));
-                }
-            } else {
-                rows.push(format!(
-                    "Added {}: {}",
-                    navigation::area_kind(area.kind).to_lowercase(),
-                    area.name
-                ));
-            }
-            for cabinet in &area.cabinets {
-                match saved.cabinet(&cabinet.id) {
-                    None => rows.push(format!("Added cabinet: {}", cabinet.name)),
-                    Some((_, old_area, old)) => {
-                        if old_area.id != area.id {
-                            rows.push(format!("Moved {} to {}", cabinet.name, area.name));
-                        }
-                        if (old.width, old.height, old.depth)
-                            != (cabinet.width, cabinet.height, cabinet.depth)
-                        {
-                            rows.push(format!(
-                                "{} (width × height × depth): {} × {} × {} → {} × {} × {}",
-                                cabinet.name,
-                                old.width,
-                                old.height,
-                                old.depth,
-                                cabinet.width,
-                                cabinet.height,
-                                cabinet.depth
-                            ));
-                        } else if old != cabinet {
-                            rows.push(format!(
-                                "Cabinet layout or settings changed: {}",
-                                cabinet.name
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-    }
-    for room in &saved.rooms {
-        if !copy.rooms.iter().any(|r| r.id == room.id) {
-            rows.push(format!("Removed room: {}", room.name));
-        }
-        for area in &room.runs {
-            if !copy
-                .rooms
-                .iter()
-                .flat_map(|r| &r.runs)
-                .any(|r| r.id == area.id)
-            {
-                rows.push(format!(
-                    "Removed {}: {}",
-                    navigation::area_kind(area.kind).to_lowercase(),
-                    area.name
-                ));
-            }
-            for cabinet in &area.cabinets {
-                if copy.cabinet(&cabinet.id).is_none() {
-                    rows.push(format!("Removed cabinet: {}", cabinet.name));
-                }
-            }
-        }
-    }
-    if saved.progress != copy.progress
-        || saved.build_history != copy.build_history
-        || saved.material_records != copy.material_records
-        || saved.workshop_handoff != copy.workshop_handoff
-    {
-        rows.push("Recorded cutting, assembly or purchasing work changed.".into());
-    }
-    if saved.materials != copy.materials
-        || saved.stocks != copy.stocks
-        || saved.profiles != copy.profiles
-        || saved.hardware != copy.hardware
-    {
-        rows.push("Materials, hardware, prices or construction settings changed.".into());
-    }
-    if rows.is_empty() {
-        rows.push("Other project settings or layout details differ.".into());
-    }
-    rows
-}
-
 impl DesignerApp {
     /// Replace the native Open chooser while retaining guarded file dispatch.
     pub fn set_open_picker(&mut self, picker: Box<dyn FnMut() -> Option<PathBuf>>) {
@@ -345,8 +221,7 @@ impl DesignerApp {
             let outgoing_session = self.session.instance_id();
             self.report_jobs.cancel_session(outgoing_session);
             let jobs = std::mem::replace(&mut self.report_jobs, report_jobs::ReportJobs::new());
-            let discover = matches!(action, ReplaceAction::Open(_));
-            let mut next = Self::from_session(session, discover, None);
+            let mut next = Self::from_session(session, None);
             // Keep the window's single bounded report worker across document changes.
             next.report_jobs = jobs;
             next.status = if matches!(action, ReplaceAction::New) {
@@ -412,134 +287,6 @@ impl DesignerApp {
             }
         }
     }
-
-    pub(super) fn recovery_dialog(&mut self, ctx: &egui::Context) {
-        if let Some(error) = self.recovery_problem.clone() {
-            let mut dismiss = false;
-            egui::Window::new("Recovery could not be opened")
-                .collapsible(false)
-                .max_width((ctx.content_rect().width() - 48.).min(580.))
-                .show(ctx, |ui| {
-                    egui::ScrollArea::vertical()
-                        .max_height((ctx.content_rect().height() - 260.).max(120.))
-                        .show(ui, |ui| {
-                            ui.add(egui::Label::new(error).wrap());
-                        });
-                    ui.label(
-                        "The recovery file was kept. Your saved project has not been changed.",
-                    );
-                    dismiss = self.button(
-                        ui,
-                        "recovery.error_dismiss",
-                        "Continue with current project",
-                    );
-                });
-            if dismiss {
-                self.recovery_problem = None;
-            }
-        }
-        let Some(snapshot) = self.recovery.as_ref() else {
-            return;
-        };
-        let saved_path = self.file_location();
-        let saved = self.session.project();
-        let saved_summary = recovery_summary(saved);
-        let automatic_summary = recovery_summary(snapshot);
-        let highlights = if saved_path.is_some() {
-            recovery_highlights(saved, snapshot)
-        } else {
-            vec![]
-        };
-        let mut restore = false;
-        let mut discard = false;
-        let mut later = false;
-        egui::Window::new("Automatic copy found").collapsible(false).resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .default_width(560.).max_width((ctx.content_rect().width()-48.).min(560.))
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-220.).max(180.)).show(ui, |ui| {
-                    if let Some(path) = &saved_path {
-                        ui.label("Why this appeared: when you opened this project, SawDraft found an automatic copy that differs from the saved file.");
-                        ui.small("Named projects save automatically about every second; untitled work gets an automatic copy about every 30 seconds.");
-                        ui.separator();
-                        ui.strong(format!("Saved file: {}", path.file_name().unwrap_or_default().to_string_lossy()));
-                        ui.small(&saved_summary);
-                    } else {
-                        ui.strong("Why this appeared");
-                        ui.label("On starting SawDraft, an automatic copy was found from a project with no chosen saved file.");
-                        ui.small("SawDraft kept it while changes were unsaved. It may be work from a previous session.");
-                    }
-                    ui.separator();
-                    ui.strong("Automatic copy");
-                    ui.small(&automatic_summary);
-                    if saved_path.is_some() {
-                        ui.strong("Changes in the automatic copy");
-                        for row in highlights.iter().take(3) { ui.label(format!("• {row}")); }
-                        if highlights.len() > 3 { ui.collapsing(format!("{} more differences", highlights.len()-3), |ui| { for row in highlights.iter().skip(3) { ui.label(format!("• {row}")); } }); }
-                    }
-                    ui.collapsing("File locations", |ui| {
-                        if let Some(path) = &saved_path { ui.add(egui::Label::new(format!("Saved: {}", path.display())).wrap()); }
-                        ui.add(egui::Label::new(format!("Automatic copy: {}", crate::persistence::recovery_path(&self.session.recovery_base()).display())).wrap());
-                    });
-                    ui.separator();
-                });
-                ui.separator();
-                ui.small(if saved_path.is_some() { "Open automatic copy automatically updates your saved file." } else { "Open automatic copy opens the recovered project. Save will ask for a file name and folder." });
-                ui.small(if saved_path.is_some() { "To keep the saved version too, copy the saved file elsewhere before opening the automatic copy. Use saved file deletes the automatic copy; Decide later keeps it." } else { "Discard removes this automatic copy. Decide later keeps it while you start a new project." });
-                ui.horizontal_wrapped(|ui| {
-                    restore = self.button(ui, "recovery.restore", "Open automatic copy");
-                    discard = self.button(ui, "recovery.ignore", if saved_path.is_some() { "Use saved file" } else { "Discard automatic copy" });
-                    later = self.button(ui, "recovery.later", "Decide later");
-                });
-            });
-        if restore {
-            match self.session.restore_recovery() {
-                Ok(()) => {
-                    self.recovery = None;
-                    self.room_id = self
-                        .session
-                        .project()
-                        .rooms
-                        .first()
-                        .map(|r| r.id.clone())
-                        .unwrap_or_default();
-                    self.run_id = self
-                        .session
-                        .project()
-                        .rooms
-                        .first()
-                        .and_then(|r| r.runs.first())
-                        .map(|r| r.id.clone())
-                        .unwrap_or_default();
-                    self.selected = self.room_id.clone();
-                    self.cabinet_id = None;
-                    self.destination = Destination::Design;
-                    self.workspace = Workspace::Elevation;
-                    self.clear_input_drafts();
-                    self.status = if self.session.path.is_some() {
-                        "Recovered changes opened; saving automatically to your project file."
-                    } else {
-                        "Recovered changes opened. Choose Save As for a file name and folder."
-                    }
-                    .into();
-                }
-                Err(e) => self.status = e,
-            }
-        } else if discard {
-            match self.session.discard_recovery() {
-                Ok(()) => {
-                    self.recovery = None;
-                    self.status = "Recovery discarded. Current project kept.".into();
-                }
-                Err(e) => self.status = e,
-            }
-        } else if later {
-            self.recovery = None;
-            self.session.defer_recovery();
-            self.status =
-                "Recovery kept for later. Save As can keep your current design separately.".into();
-        }
-    }
 }
 #[cfg(test)]
 mod tests {
@@ -570,9 +317,9 @@ mod tests {
         app.perform_replace(ReplaceAction::Open(path.clone()), true);
         assert_eq!(app.session.project(), &saved);
         assert!(!app.session.dirty);
-        // Issue #30 supersedes automatic deletion on discard: reopening still
-        // discovers the retained legacy copy without promoting it to primary.
-        assert_eq!(app.recovery.as_ref(), Some(&before));
+        // Normal reopening preserves the legacy copy without discovering it.
+        // Explicit helpers still inspect and discard it for compatibility.
+        assert_eq!(app.session.discover_recovery().unwrap(), Some(before));
         assert_eq!(std::fs::read(&recovery_path).unwrap(), recovery_bytes);
         assert_eq!(persistence::load_project(&path).unwrap(), saved);
         // Deliberate legacy-helper deletion remains available.

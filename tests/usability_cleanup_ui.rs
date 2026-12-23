@@ -1492,7 +1492,7 @@ fn keyboard_save_submits_the_current_measurement_before_writing_the_file() {
     std::fs::remove_file(path).unwrap();
 }
 #[test]
-fn keeping_saved_project_retires_recovery_and_does_not_prompt_again() {
+fn explicit_legacy_discard_retires_recovery_and_normal_open_does_not_prompt() {
     let size = Vec2::new(1000., 700.);
     let ctx = egui::Context::default();
     let p = defaults::empty_project();
@@ -1503,9 +1503,12 @@ fn keeping_saved_project_retires_recovery_and_does_not_prompt_again() {
     sawdraft::persistence::save_recovery(&recovered, &path).unwrap();
     let mut a = DesignerApp::new(p.clone(), Some(path.clone()));
     settle(&ctx, &mut a, size);
-    click(&ctx, &mut a, size, "recovery.ignore");
+    assert!(!a.widget_rects.contains_key("recovery.ignore"));
+    assert_eq!(a.session.discover_recovery().unwrap(), Some(recovered));
+    a.session.discard_recovery().unwrap();
     assert!(!sawdraft::persistence::recovery_path(&path).exists());
     assert_eq!(a.session.project(), &p);
+    drop(a);
     let mut reopened = DesignerApp::new(p.clone(), Some(path.clone()));
     settle(&ctx, &mut reopened, size);
     assert!(!reopened.widget_rects.contains_key("recovery.restore"));
@@ -1558,7 +1561,7 @@ fn rejected_input_cannot_silently_pass_save_and_continue() {
 }
 
 #[test]
-fn recovery_choice_explains_why_which_changes_and_each_choice_at_both_sizes() {
+fn normal_open_preserves_primary_and_legacy_copy_without_choices_at_both_sizes() {
     for size in [Vec2::new(1600., 1000.), Vec2::new(1000., 700.)] {
         let ctx = egui::Context::default();
         let mut original = app();
@@ -1571,19 +1574,22 @@ fn recovery_choice_explains_why_which_changes_and_each_choice_at_both_sizes() {
         let mut copy = saved.clone();
         copy.rooms[0].runs[0].length = l("108");
         sawdraft::persistence::save_recovery(&copy, &path).unwrap();
-        // Reopening for recovery follows closing the original editing window.
+        let checkpoint = sawdraft::persistence::recovery_path(&path);
+        let checkpoint_bytes = std::fs::read(&checkpoint).unwrap();
+        let primary_bytes = std::fs::read(&path).unwrap();
+        // Reopening follows closing the original editing window.
         drop(original);
         let mut a = DesignerApp::new(saved.clone(), Some(path.clone()));
         let text = settle(&ctx, &mut a, size);
-        assert!(text.contains("Why this appeared") && text.contains("30 seconds"));
-        assert!(text.contains("Kitchen wall length: 120 in → 108 in"));
+        assert!(!text.contains("Why this appeared") && !text.contains("30 seconds"));
+        assert!(!text.contains("Automatic copy found"));
         for key in ["recovery.restore", "recovery.ignore", "recovery.later"] {
-            assert!(Rect::from_min_size(Pos2::ZERO, size).contains_rect(a.widget_rects[key]));
+            assert!(!a.widget_rects.contains_key(key));
         }
         assert_eq!(a.session.project(), &saved);
         assert_eq!(sawdraft::persistence::load_project(&path).unwrap(), saved);
-        click(&ctx, &mut a, size, "recovery.later");
-        assert!(sawdraft::persistence::recovery_path(&path).exists());
+        assert_eq!(std::fs::read(&checkpoint).unwrap(), checkpoint_bytes);
+        assert_eq!(std::fs::read(&path).unwrap(), primary_bytes);
         assert_eq!(a.session.project(), &saved);
         std::fs::remove_file(sawdraft::persistence::recovery_path(&path)).unwrap();
         std::fs::remove_file(path).unwrap();

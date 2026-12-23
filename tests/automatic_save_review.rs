@@ -174,8 +174,8 @@ fn isolated_recovery_lifecycle() {
 
 #[test]
 #[cfg(feature = "gui")]
-fn restored_recovery_autosaves_on_idle_and_explains_safe_alternative() {
-    use eframe::egui::{self, Event, Modifiers, PointerButton};
+fn explicit_legacy_restore_autosaves_on_idle_while_normal_open_ignores_it() {
+    use eframe::egui;
     use std::sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -228,30 +228,20 @@ fn restored_recovery_autosaves_on_idle_and_explains_safe_alternative() {
         for shape in output.shapes {
             text(&shape.shape, &mut visible);
         }
-        assert!(visible.contains("automatically updates"), "{visible}");
-        assert!(visible.contains("before opening"), "{visible}");
-        let pos = app.widget_rects["recovery.restore"].center();
-        for pressed in [true, false] {
-            let _ = frame(
-                &mut app,
-                vec![
-                    Event::PointerMoved(pos),
-                    Event::PointerButton {
-                        pos,
-                        button: PointerButton::Primary,
-                        pressed,
-                        modifiers: Modifiers::NONE,
-                    },
-                ],
-            );
-        }
+        assert!(!visible.contains("Automatic copy found"), "{visible}");
+        assert!(
+            !app.widget_rects
+                .keys()
+                .any(|key| key.starts_with("recovery."))
+        );
+        assert_eq!(*app.session.project(), saved);
+        // Retain legacy restoration/autosave coverage through its explicit helper.
+        assert_eq!(
+            app.session.discover_recovery().unwrap(),
+            Some(recovered.clone())
+        );
+        app.session.restore_recovery().unwrap();
         assert_eq!(*app.session.project(), recovered);
-        let output = frame(&mut app, vec![]);
-        let mut status = String::new();
-        for shape in output.shapes {
-            text(&shape.shape, &mut status);
-        }
-        assert!(status.contains("automatically"), "{status}");
         assert_eq!(persistence::load_project(&path).unwrap(), saved);
         clock.store(1, Ordering::SeqCst);
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -267,6 +257,7 @@ fn restored_recovery_autosaves_on_idle_and_explains_safe_alternative() {
         );
     }
     let guide = include_str!("../docs/USER_GUIDE.md");
-    assert!(guide.contains("before opening the automatic copy"));
+    assert!(guide.contains("Existing recovery files and backups are retained"));
+    assert!(guide.contains("use Save As first"));
     assert!(!guide.contains("Your saved file is unchanged until Save"));
 }

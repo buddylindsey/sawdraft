@@ -86,7 +86,7 @@ impl DesktopApp {
     }
 
     fn accept_session(&mut self, session: Session, message: &str) {
-        let mut editor = DesignerApp::from_session(session, true, None);
+        let mut editor = DesignerApp::from_session(session, None);
         editor.status = message.into();
         editor.enable_recent_projects(
             crate::persistence::unsaved_project_path().with_file_name("recent-projects.json"),
