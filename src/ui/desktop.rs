@@ -407,7 +407,7 @@ impl eframe::App for DesktopApp {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         if let Some(editor) = &mut self.editor {
             editor.welcome_host = true;
-            // Preserve the editor's unsaved-work close guard.
+            // The editor owns native Quit input submission and save settlement.
             editor.update(ctx, frame);
             self.widget_rects.clone_from(&editor.widget_rects);
             self.activated_controls

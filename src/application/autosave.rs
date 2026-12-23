@@ -70,6 +70,12 @@ impl Autosave {
         Self::default()
     }
 
+    /// Window exit must also wait for jobs captured before a binding switch.
+    #[cfg(feature = "gui")]
+    pub(crate) fn has_in_flight_write(&self) -> bool {
+        self.in_flight.is_some()
+    }
+
     pub fn status(&self, session: &Session) -> SaveStatus {
         let binding = Binding::of(session);
         // A reopened Session can be clean while an older snapshot still has

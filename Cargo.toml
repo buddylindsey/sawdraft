@@ -42,3 +42,7 @@ required-features = ["gui"]
 [[example]]
 name = "close_project_audit"
 required-features = ["gui"]
+
+[[example]]
+name = "quit_audit"
+required-features = ["gui"]
