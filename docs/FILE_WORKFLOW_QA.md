@@ -95,3 +95,49 @@ Open reversion and are not claimed fixed:
 
 Linux native tests do not imply Windows/macOS or every filesystem failure was
 tested. The underlying readable house file does not require a fabricated repair.
+
+## Current behavior · issue #32 (23 December 2026)
+
+The investigation and verification above are historical evidence. Issues #30 and
+#32 supersede their routine checkpoint discovery, restore prompts and automatic
+cleanup expectations. Normal welcome/editor Open and recent Open load only the
+selected primary through the existing owned Session operations. No sidecar or
+unsaved slot is discovered or offered. Existing recovery files and backups stay
+intact. Missing, corrupt and unreadable primaries leave Welcome or the current
+project, Undo and ownership intact. Legacy unsaved-work guards remain for commands
+not yet migrated; this slice does not claim automatic transitions throughout.
+
+Validation run for this slice:
+
+- `routine_recovery_open`: all three
+  parameterized actual-input cases passed, including both sizes, 36-inch primary
+  versus 42-inch recovery, repeated opens, matching/corrupt/unrelated sidecars,
+  unsaved slots, passive backups, failed-open retries and ownership conflicts.
+- Combined command: `cargo test --locked --all-features --test routine_recovery_open --test automatic_save_review --test ui_workflow --test usability_cleanup_ui --test recent_project_removal --test recovery_retirement --test project_workflow --test file_preservation --lib`
+  passed (340 tests; three existing subprocess helper entry points are ignored
+  by the harness and invoked by their parent tests). Obsolete recovery UI assertions now exercise explicit legacy helpers or
+  assert primary-only opening; exact restoration and preservation coverage remains.
+- The native `routine_recovery_audit` example captured Welcome and the editor after
+  pointer-driven Open at 1000×700 and 1600×1000, with a differing sidecar present.
+  All four screenshots were inspected: actions and labels fit, the editor displays
+  36 inches and Saved, and no recovery dialog obscures either screen. Primary and
+  sidecar bytes are asserted unchanged. Evidence: `.factory-out/native-1000/` and
+  `.factory-out/native-1600/`. The injected picker replaces only the OS chooser;
+  this does not claim a fresh native file-picker interaction test.
+
+The resumed implementation run rebuilt the native example and captured these four
+images again because the interrupted-run archive was not present in this worktree.
+The initial sandboxed launch could not connect to X; the authorized launch with
+display access passed. This was an environment access failure, not a test retry.
+
+Repeat native inspection with isolated preferences and an X display:
+
+```sh
+cargo build --locked --all-features --example routine_recovery_audit
+env -u WAYLAND_DISPLAY ACCESSKIT_UNIX_BACKEND=disabled NO_AT_BRIDGE=1 WINIT_UNIX_BACKEND=x11 XDG_SESSION_TYPE=x11 XDG_STATE_HOME="$PWD/.factory-out/native-1000/state" XDG_CONFIG_HOME="$PWD/.factory-out/native-1000/config" xvfb-run -a -s '-screen 0 1280x900x24' target/debug/examples/routine_recovery_audit 1000 700 .factory-out/native-1000
+env -u WAYLAND_DISPLAY ACCESSKIT_UNIX_BACKEND=disabled NO_AT_BRIDGE=1 WINIT_UNIX_BACKEND=x11 XDG_SESSION_TYPE=x11 XDG_STATE_HOME="$PWD/.factory-out/native-1600/state" XDG_CONFIG_HOME="$PWD/.factory-out/native-1600/config" xvfb-run -a -s '-screen 0 1920x1200x24' target/debug/examples/routine_recovery_audit 1600 1000 .factory-out/native-1600
+```
+
+The older `layout_visual_audit` files mode now expects a primary editor with
+retained differing/corrupt sidecars, rather than retired recovery buttons. That
+full historical mode was not rerun for this slice. No backup browser was added.

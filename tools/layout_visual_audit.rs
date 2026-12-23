@@ -918,27 +918,18 @@ impl Audit {
                     );
                     assert!(!self.app.session.dirty);
                 }
-                "files-restored" | "files-recovery-saved" => {
-                    assert_eq!(p.name, "Recovered workshop cabinets");
-                    assert_eq!(p.cabinet("file-base").unwrap().2.width, Length::whole(30));
-                    assert_eq!(self.app.session.dirty, label == "files-restored");
-                    let path = self.app.session.path.as_ref().unwrap();
-                    if label == "files-restored" {
-                        assert_eq!(
-                            persistence::load_project(path).unwrap().name,
-                            "Workshop cabinets"
-                        );
-                    } else {
-                        assert_eq!(*p, persistence::load_project(path).unwrap());
-                        assert!(!persistence::recovery_path(path).exists());
-                    }
-                }
-                "files-recovery-error-dismissed" => {
+                "files-primary-with-recovery" | "files-primary-with-corrupt-sidecar" => {
                     assert_eq!(p.name, "Workshop cabinets");
                     assert!(!self.app.session.dirty);
+                    let path = self.app.session.path.as_ref().unwrap();
+                    assert_eq!(*p, persistence::load_project(path).unwrap());
+                    assert!(persistence::recovery_path(path).exists());
                     assert!(
-                        persistence::recovery_path(self.app.session.path.as_ref().unwrap())
-                            .exists()
+                        !self
+                            .app
+                            .widget_rects
+                            .keys()
+                            .any(|key| key.starts_with("recovery."))
                     );
                 }
                 _ => {}
@@ -2848,15 +2839,9 @@ fn main() -> eframe::Result {
             Step::ReopenScratch,
             shot("files-first-project-reopened"),
             Step::Load("files-recovery"),
-            shot("files-recovery-choice"),
-            click("recovery.restore"),
-            shot("files-restored"),
-            save_shortcut(),
-            shot("files-recovery-saved"),
+            shot("files-primary-with-recovery"),
             Step::Load("files-corrupt"),
-            shot("files-recovery-error"),
-            click("recovery.error_dismiss"),
-            shot("files-recovery-error-dismissed"),
+            shot("files-primary-with-corrupt-sidecar"),
         ]
         .into();
     }

@@ -2282,3 +2282,20 @@ tests; `cargo test --locked --all-features --no-fail-fast` passed 750 tests with
 `git diff --check` passed. Logs use `.factory-out/attempt12-*.log`. The native
 example was built with `cargo build --locked --all-features --example
 pending_transition_audit`. Release building is left to the runner.
+
+## Routine recovery prompt retirement · issue #32 (2026-12-23)
+
+Inspected actual native Welcome and primary editor screenshots at 1000×700 and
+1600×1000 using `examples/routine_recovery_audit.rs`. Open uses a 36-inch primary
+with a differing 42-inch sidecar; the editor shows 36 inches and Saved without a
+recovery modal. Welcome New/Open actions, editor navigation, wall controls and
+status fit at both sizes with no observed clipping or overlapping labels. The
+native audit asserts unchanged primary/sidecar bytes and uses the production
+DesktopApp Open button with an injected file choice.
+
+Captures: `.factory-out/native-1000/{welcome,editor}.png` and
+`.factory-out/native-1600/{welcome,editor}.png`. See [file workflow QA](FILE_WORKFLOW_QA.md)
+for repeat commands and automated input coverage, including active-editor opens
+and errors. Historical recovery-dialog captures remain evidence of earlier
+behavior; they are not current UX requirements. The Session legacy helpers retain
+compatibility coverage, while normal desktop recovery choices have been removed.

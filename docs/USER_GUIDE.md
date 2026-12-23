@@ -8,7 +8,7 @@ preserves distinct previous-save backups instead of filling history with
 duplicates. Saving through a file link updates the target file and keeps the link;
 the current file location then identifies that physical file.
 
-**Project** contains New, Open, Save As, Project settings and a recent-project list. Recent projects show the saved project name and filename; hover for the full path. Clicking one follows the same unsaved-work and recovery checks as Open. The list remembers up to 12 files locally, outside your cabinet JSON.
+**Project** contains New, Open, Save As, Project settings and a recent-project list. Recent projects show the saved project name and filename; hover for the full path. Clicking one follows the same unsaved-work and ownership checks as Open. The list remembers up to 12 files locally, outside your cabinet JSON.
 
 You can run several SawDraft windows for different projects. Each file can be
 edited in only one window at a time. If it is already open, choose **Cancel** to
@@ -208,7 +208,9 @@ Open **… beside Save** to see the actual **File** and **Folder**, or choose **
 
 Valid measurements still being typed are submitted before Ctrl+S. Rejected or unapplied text is never written as design data: ordinary Save saves the accepted design and states that those inputs were not included. **Save & continue** requires you to correct or confirm marked inputs first; **Keep editing** returns to them.
 
-Untitled projects retain a temporary automatic copy about every 30 seconds while accepted changes are unsaved. Choose Save As to give the project a primary file. **Open automatic copy** opens the recovered version; for a named project, it then automatically updates the primary file on the next save check. The prompt identifies both versions and lists change highlights; it appears when opening a project whose automatic copy contains different design or recorded-work information. A revision-number-only difference does not trigger it. To retain the saved version as well, use your file manager to copy the saved file to another location **before opening the automatic copy**. Expand File locations in the prompt to locate it. Decide later leaves time to make that copy; opening recovery starts automatic saving, so choosing Save As afterward is not a way to protect the original. **Use saved file** discards that checkpoint so it will not keep prompting. **Decide later** preserves it for later; use Save As to protect new work while the retained copy stays untouched. New starts a fresh project. Saving or explicitly discarding changes retires an observed checkpoint only after the file operation succeeds. Changed, unrelated or unreadable recovery data is kept with an explanation.
+Open and recent-project choices use the selected saved project file. Existing recovery copies are not discovered, offered or substituted automatically. A missing, corrupt or unreadable file shows an error and leaves your current design (or Welcome) intact. Commands that still show **Save & continue / Discard / Keep editing** retain that protection for unsaved work.
+
+Untitled/demo work has no automatic recovery copy; use Save As to choose its primary file. Named projects save accepted changes to that primary file automatically. Existing recovery files and backups are retained; ordinary opening does not restore, overwrite or delete them. To preserve a separate design before experimenting, use Save As first.
 
 Atomic replacement and previous-save backups remain in place. Older supported files migrate in memory; opening does not rewrite them. AI cabinet imports and source JSON remain under Advanced tools.
 

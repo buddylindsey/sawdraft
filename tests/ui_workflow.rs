@@ -172,7 +172,7 @@ fn persisted_hardware_defaults_update_inherited_cabinets_and_keep_overrides() {
 }
 
 #[test]
-fn restoring_recovery_preserves_exact_physical_progress_and_the_deliberate_save() {
+fn explicit_legacy_restore_preserves_exact_physical_progress_and_the_deliberate_save() {
     use sawdraft::{
         application::part_fingerprint,
         model::{BuildState, Cabinet, ProgressRecord, Run, RunKind},
@@ -209,8 +209,13 @@ fn restoring_recovery_preserves_exact_physical_progress_and_the_deliberate_save(
     let ctx = egui::Context::default();
     let mut app = DesignerApp::new(saved.clone(), Some(path.clone()));
     frame(&ctx, &mut app, vec![]);
-    assert!(app.widget_rects.contains_key("recovery.restore"));
-    click(&ctx, &mut app, "recovery.restore");
+    assert!(!app.widget_rects.contains_key("recovery.restore"));
+    assert_eq!(app.session.project(), &saved);
+    assert_eq!(
+        app.session.discover_recovery().unwrap(),
+        Some(recovered.clone())
+    );
+    app.session.restore_recovery().unwrap();
     assert_eq!(
         app.session.project(),
         &recovered,

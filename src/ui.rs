@@ -228,14 +228,9 @@ pub struct DesignerApp {
     autosave_writer: std::sync::Arc<autosave::Writer>,
     autosave_completed: std::sync::mpsc::Receiver<autosave::Completion>,
     autosave_sender: std::sync::mpsc::Sender<autosave::Completion>,
-    recovery: Option<Project>,
-    recovery_problem: Option<String>,
 }
 impl DesignerApp {
     pub fn new(project: Project, path: Option<PathBuf>) -> Self {
-        Self::new_with_recovery(project, path, true)
-    }
-    fn new_with_recovery(project: Project, path: Option<PathBuf>, discover: bool) -> Self {
         let mut session = Session::new(project);
         let mut startup_conflict = None;
         if let Some(path) = path
@@ -244,14 +239,10 @@ impl DesignerApp {
             session = Session::new(defaults::empty_project());
             startup_conflict = Some((path, error));
         }
-        Self::from_session(session, discover, startup_conflict)
+        Self::from_session(session, startup_conflict)
     }
 
-    fn from_session(
-        mut session: Session,
-        discover: bool,
-        startup_conflict: Option<(PathBuf, String)>,
-    ) -> Self {
+    fn from_session(session: Session, startup_conflict: Option<(PathBuf, String)>) -> Self {
         let epoch = Instant::now();
         let (autosave_sender, autosave_completed) = std::sync::mpsc::channel();
         let project = session.project();
@@ -269,14 +260,6 @@ impl DesignerApp {
         let input_revision = project.revision;
         let input_entity = room_id.clone();
         let output_target = project.id.clone();
-        let (recovery, recovery_problem) = if discover {
-            match session.discover_recovery() {
-                Ok(p) => (p, None),
-                Err(e) => (None, Some(e)),
-            }
-        } else {
-            (None, None)
-        };
         Self {
             session,
             selected: room_id.clone(),
@@ -387,8 +370,6 @@ impl DesignerApp {
             autosave_writer: std::sync::Arc::new(crate::persistence::save_project),
             autosave_completed,
             autosave_sender,
-            recovery,
-            recovery_problem,
         }
     }
     /// Complete the native reusable-cabinet destination choice using shared ownership.
@@ -836,8 +817,6 @@ impl DesignerApp {
         let editing_enabled = self.pending.is_none()
             && self.replace.is_none()
             && self.ownership_conflict.is_none()
-            && self.recovery.is_none()
-            && self.recovery_problem.is_none()
             && !self.import_open
             && !self.advanced_open
             && !self.project_setup_open
@@ -2617,7 +2596,6 @@ impl DesignerApp {
             }
         }
         self.ownership_dialog(ctx);
-        self.recovery_dialog(ctx);
     }
 }
 impl eframe::App for DesignerApp {
