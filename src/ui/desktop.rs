@@ -13,6 +13,7 @@ struct NewProject {
 pub struct DesktopApp {
     editor: Option<DesignerApp>,
     recents: RecentProjects,
+    missing_recent: Option<PathBuf>,
     open_picker: Box<dyn FnMut() -> Option<PathBuf>>,
     new_folder_picker: FolderPicker,
     new_project: Option<NewProject>,
@@ -40,6 +41,7 @@ impl DesktopApp {
         Self {
             editor: None,
             recents,
+            missing_recent: None,
             open_picker: Box::new(|| files::open_project_dialog().pick_file()),
             new_folder_picker: Box::new(|folder| {
                 rfd::FileDialog::new()
@@ -129,6 +131,7 @@ impl DesktopApp {
         appearance::apply(ctx, true);
         let mut open = false;
         let mut recent_path = None;
+        let mut remove_path = None;
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.add_space(32.);
             ui.vertical_centered(|ui| {
@@ -180,8 +183,15 @@ impl DesktopApp {
                                 .max_height((ui.available_height() - 16.).max(100.))
                                 .show(ui, |ui| {
                                     for (i, entry) in self.recents.entries().iter().enumerate() {
-                                        let response =
-                                            recent_projects::recent_project_row(ui, entry);
+                                        let (response, remove) =
+                                            recent_projects::removable_row(ui, entry);
+                                        self.widget_rects.insert(
+                                            format!("welcome.recent.remove.{i}"),
+                                            remove.rect,
+                                        );
+                                        if remove.clicked() {
+                                            remove_path = Some(entry.path.clone());
+                                        }
                                         let key = format!("welcome.recent.{i}");
                                         self.widget_rects.insert(key.clone(), response.rect);
                                         if response.clicked() {
@@ -195,13 +205,21 @@ impl DesktopApp {
                 }
             });
         });
+        if let Some(path) = remove_path {
+            recent_projects::remove_recent(&mut self.recents, &path, &mut self.status);
+        }
         if open || recent_path.is_some() {
+            self.missing_recent = None;
+            let from_recent = recent_path.is_some();
             if let Some(path) = recent_path.or_else(|| (self.open_picker)()) {
                 let result = Session::open_owned(&path);
                 if let Err(error) = &result
                     && error.contains("already open")
                 {
-                    self.ownership_conflict = Some((path, error.clone()));
+                    self.ownership_conflict = Some((path.clone(), error.clone()));
+                }
+                if from_recent && result.is_err() && recent_projects::is_missing(&path) {
+                    self.missing_recent = Some(path.clone());
                 }
                 self.accept_open(result);
             } else {
@@ -211,6 +229,13 @@ impl DesktopApp {
         }
         self.ownership_dialog(ctx);
         self.new_project_dialog(ctx);
+        recent_projects::missing_dialog(
+            ctx,
+            &mut self.missing_recent,
+            &mut self.recents,
+            &mut self.status,
+            &mut self.widget_rects,
+        );
     }
 
     fn new_project_dialog(&mut self, ctx: &egui::Context) {

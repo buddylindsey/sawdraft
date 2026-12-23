@@ -151,6 +151,7 @@ pub struct DesignerApp {
     shopping_focus_row: Option<String>,
     shopping_catalog_open: bool,
     recents: recent_projects::RecentProjects,
+    missing_recent: Option<PathBuf>,
     project_setup_open: bool,
     hardware_focus: Option<String>,
     catalog: catalog::CatalogUi,
@@ -305,6 +306,7 @@ impl DesignerApp {
             shopping_focus_row: None,
             shopping_catalog_open: false,
             recents: recent_projects::RecentProjects::default(),
+            missing_recent: None,
             project_setup_open: false,
             hardware_focus: None,
             catalog: catalog::CatalogUi::default(),
@@ -1184,6 +1186,13 @@ impl DesignerApp {
         self.finish_catalog_removal(catalog_draft);
         self.finish_selection_action(selection_draft);
         self.dialogs(ctx);
+        recent_projects::missing_dialog(
+            ctx,
+            &mut self.missing_recent,
+            &mut self.recents,
+            &mut self.status,
+            &mut self.widget_rects,
+        );
         if let Some(as_new) = self.save_requested.take() {
             if self.pending.is_none() {
                 self.save(as_new);

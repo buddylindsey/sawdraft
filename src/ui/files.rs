@@ -177,6 +177,7 @@ impl DesignerApp {
     /// Complete a native file choice in the UI update, with the same unsaved-work
     /// prompt and document replacement boundary as the Open menu.
     pub fn queue_open_project(&mut self, path: PathBuf) {
+        self.missing_recent = None;
         self.requested_open = Some(path);
     }
     /// The completed native Save As choice; None represents cancellation.
@@ -317,7 +318,17 @@ impl DesignerApp {
                 {
                     self.ownership_conflict = Some((path.clone(), error.clone()));
                 }
-                self.status = error;
+                if let ReplaceAction::Open(path) = &action
+                    && self
+                        .recents
+                        .entries()
+                        .iter()
+                        .any(|entry| entry.path == *path)
+                    && recent_projects::is_missing(path)
+                {
+                    self.missing_recent = Some(path.clone());
+                }
+                self.status = format!("Could not open project: {error}");
                 return;
             }
         };
