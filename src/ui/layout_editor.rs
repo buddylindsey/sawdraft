@@ -41,26 +41,27 @@ impl DesignerApp {
                         "Reserved width",
                         &mut item.width,
                     );
-                    ui.collapsing("Height and depth", |ui| {
-                        self.length(
-                            ui,
-                            "layout.opening.height",
-                            "Reserved height",
-                            &mut item.height,
-                        );
-                        self.length(
-                            ui,
-                            "layout.opening.depth",
-                            "Reserved depth",
-                            &mut item.depth,
-                        );
-                        self.length(
-                            ui,
-                            "layout.opening.mount",
-                            "Bottom height",
-                            &mut item.mount_height,
-                        );
-                    });
+                    self.editor_disclosure(ui, "Height and depth", "Height and depth", false)
+                        .show(ui, |ui| {
+                            self.length(
+                                ui,
+                                "layout.opening.height",
+                                "Reserved height",
+                                &mut item.height,
+                            );
+                            self.length(
+                                ui,
+                                "layout.opening.depth",
+                                "Reserved depth",
+                                &mut item.depth,
+                            );
+                            self.length(
+                                ui,
+                                "layout.opening.mount",
+                                "Bottom height",
+                                &mut item.mount_height,
+                            );
+                        });
                     remove = self.button(ui, "layout.opening.delete", "Remove reservation");
                 }
                 if remove {
@@ -373,46 +374,49 @@ impl DesignerApp {
         if targets.is_empty() {
             return;
         }
-        let align = ui.collapsing("Align edges", |ui| {
-            let chooser = egui::ComboBox::from_id_salt("layout.alignment.target")
-                .width((ui.available_width() - 8.).max(100.))
-                .truncate()
-                .selected_text(
-                    targets
-                        .iter()
-                        .find(|(id, _)| id == &self.alignment_target)
-                        .map(|(_, name)| name.as_str())
-                        .unwrap_or("Choose cabinet or appliance"),
-                )
-                .show_ui(ui, |ui| {
-                    for (id, name) in &targets {
-                        let r = ui.selectable_value(&mut self.alignment_target, id.clone(), name);
-                        self.remember(format!("layout.alignment.target.{id}"), &r);
+        let align = self
+            .editor_disclosure(ui, "Align edges", "Align edges", false)
+            .show(ui, |ui| {
+                let chooser = egui::ComboBox::from_id_salt("layout.alignment.target")
+                    .width((ui.available_width() - 8.).max(100.))
+                    .truncate()
+                    .selected_text(
+                        targets
+                            .iter()
+                            .find(|(id, _)| id == &self.alignment_target)
+                            .map(|(_, name)| name.as_str())
+                            .unwrap_or("Choose cabinet or appliance"),
+                    )
+                    .show_ui(ui, |ui| {
+                        for (id, name) in &targets {
+                            let r =
+                                ui.selectable_value(&mut self.alignment_target, id.clone(), name);
+                            self.remember(format!("layout.alignment.target.{id}"), &r);
+                        }
+                    });
+                self.remember("layout.alignment.target", &chooser.response);
+                let target_selected = targets.iter().any(|(id, _)| id == &self.alignment_target);
+                for (align, label) in [
+                    (Alignment::Left, "Align left"),
+                    (Alignment::Center, "Align center"),
+                    (Alignment::Right, "Align right"),
+                ] {
+                    let r = ui.add_enabled(target_selected, egui::Button::new(label));
+                    self.remember(format!("layout.align.{align:?}"), &r);
+                    if r.clicked() {
+                        match crate::layout::align_cabinet(
+                            project,
+                            &cabinet_id,
+                            &self.alignment_target,
+                            align,
+                        ) {
+                            Ok(p) => self.proposal(p, true),
+                            Err(e) => self.status = e,
+                        }
                     }
-                });
-            self.remember("layout.alignment.target", &chooser.response);
-            let target_selected = targets.iter().any(|(id, _)| id == &self.alignment_target);
-            for (align, label) in [
-                (Alignment::Left, "Align left"),
-                (Alignment::Center, "Align center"),
-                (Alignment::Right, "Align right"),
-            ] {
-                let r = ui.add_enabled(target_selected, egui::Button::new(label));
-                self.remember(format!("layout.align.{align:?}"), &r);
-                if r.clicked() {
-                    match crate::layout::align_cabinet(
-                        project,
-                        &cabinet_id,
-                        &self.alignment_target,
-                        align,
-                    ) {
-                        Ok(p) => self.proposal(p, true),
-                        Err(e) => self.status = e,
-                    }
+                    r.on_disabled_hover_text("Choose a cabinet or appliance to align with first.");
                 }
-                r.on_disabled_hover_text("Choose a cabinet or appliance to align with first.");
-            }
-        });
+            });
         self.remember_disclosure("cabinet.alignment", &align);
     }
 

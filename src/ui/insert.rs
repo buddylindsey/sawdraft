@@ -367,7 +367,7 @@ impl DesignerApp {
                         && run.fitting_allowance > Length::ZERO {
                         ui.small(format!("Right-end fitting allowance: {} (already excluded from available width).", self.dimension(run.fitting_allowance)));
                     }
-                    let fitting = ui.collapsing("Fitting details", |ui| self.insertion_target(ui, project, &draft.target));
+                    let fitting = self.editor_disclosure(ui, "Fitting details", "Fitting details", false).show(ui, |ui| self.insertion_target(ui, project, &draft.target));
                     self.remember("insert.fitting", &fitting.header_response);
                     let gaps = crate::layout::gaps(
                         project,

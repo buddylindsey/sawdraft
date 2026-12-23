@@ -26,7 +26,7 @@ impl DesignerApp {
         }
     }
 
-    fn start_autosave(&self, ctx: &egui::Context, job: SaveJob) {
+    pub(super) fn start_autosave(&self, ctx: &egui::Context, job: SaveJob) {
         let writer = self.autosave_writer.clone();
         let completed = self.autosave_sender.clone();
         let ctx = ctx.clone();

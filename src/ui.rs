@@ -40,6 +40,7 @@ mod shopping_bom;
 mod shopping_view;
 mod simple_design;
 mod sink_installation;
+mod transitions;
 mod upper_settings;
 mod workshop_view;
 use crate::{
@@ -193,6 +194,9 @@ pub struct DesignerApp {
     dirty_fields: std::collections::BTreeSet<String>,
     field_attempts: BTreeMap<String, (String, String)>,
     submit_active_inputs: bool,
+    transition: crate::application::transitions::TransitionCoordinator,
+    field_ids: std::collections::BTreeMap<String, egui::Id>,
+    field_disclosures: BTreeMap<(String, String), Vec<egui::Id>>,
     input_entity: String,
     input_revision: u64,
     show_house: Option<bool>,
@@ -349,6 +353,9 @@ impl DesignerApp {
             dirty_fields: std::collections::BTreeSet::new(),
             field_attempts: BTreeMap::new(),
             submit_active_inputs: false,
+            transition: Default::default(),
+            field_ids: Default::default(),
+            field_disclosures: Default::default(),
             input_entity,
             input_revision,
             show_house: None,
@@ -456,8 +463,60 @@ impl DesignerApp {
         if response.clicked() {
             self.activated_controls.insert(key.clone());
         }
+        let ancestors = response.ctx.data(|data| {
+            data.get_temp::<Vec<egui::Id>>(editor_disclosure_stack())
+                .unwrap_or_default()
+        });
+        self.field_disclosures
+            .insert((self.input_entity.clone(), key.clone()), ancestors);
+        self.field_ids.insert(key.clone(), response.id);
         self.widget_rects.insert(key, response.rect);
     }
+    /// Aggregate validation belongs to an editable field, including every
+    /// disclosure needed to reveal that field before requesting focus.
+    fn alias_input_field(&mut self, alias: String, field: &str) {
+        if let Some(id) = self.field_ids.get(field) {
+            self.field_ids.insert(alias.clone(), *id);
+        }
+        if let Some(ancestors) = self
+            .field_disclosures
+            .get(&(self.input_entity.clone(), field.to_owned()))
+            .cloned()
+        {
+            self.field_disclosures
+                .insert((self.input_entity.clone(), alias), ancestors);
+        }
+    }
+    /// Reopen only the ancestors of rejected inputs, then protect disclosure
+    /// visibility without disabling the body containing the repair fields.
+    fn editor_disclosure(
+        &self,
+        ui: &egui::Ui,
+        label: impl Into<egui::WidgetText>,
+        salt: impl std::hash::Hash,
+        default_open: bool,
+    ) -> EditorDisclosure {
+        // egui 0.33 shows the header inside a stable vertical child scope.
+        let id = ui
+            .make_persistent_id(egui::Id::new("child"))
+            .with(egui::Id::new(&salt));
+        let open = self.transition_input_pending().then(|| {
+            self.transition.unresolved_inputs.iter().any(|key| {
+                self.field_disclosures
+                    .get(key)
+                    .is_some_and(|ancestors| ancestors.contains(&id))
+            }) || egui::collapsing_header::CollapsingState::load(ui.ctx(), id)
+                .map_or(default_open, |state| state.is_open())
+        });
+        EditorDisclosure {
+            id,
+            header: egui::CollapsingHeader::new(label)
+                .id_salt(salt)
+                .default_open(default_open)
+                .open(open),
+        }
+    }
+
     /// Reveal a newly opened inspector section in its owning scroll area.
     fn remember_disclosure<R>(
         &mut self,
@@ -523,11 +582,25 @@ impl DesignerApp {
         ) {
             button = button.min_size(Vec2::new(112., 40.));
         }
-        let response = ui.add(button);
+        // Keep navigation/structural handlers blocked, but allow the affected
+        // quantity editor to validate its correction through its ordinary handler.
+        let repairs_quantity = key.starts_with("workshop.progress.")
+            && key
+                .strip_suffix(".record")
+                .or_else(|| key.strip_suffix(".correct"))
+                .is_some_and(|prefix| self.field_errors.contains_key(&format!("{prefix}.status")));
+        let enabled = !self.transition_input_pending()
+            || repairs_quantity
+            || key.starts_with("transition.")
+            || matches!(key, "save_as" | "preview.apply" | "preview.cancel");
+        let response = ui.add_enabled(enabled, button);
         self.remember(key, &response);
         response.clicked()
     }
     fn select(&mut self, id: String) {
+        if self.transition_input_pending() {
+            return;
+        }
         let id = crate::full_height::group(self.session.project(), &id)
             .filter(|(_, _, g, _)| g.id == id)
             .map(|(_, _, _, root)| root.id.clone())
@@ -658,8 +731,12 @@ impl DesignerApp {
             .preview_project_with_sink_checks(project, &checks);
         if always || !preview.impacts().is_empty() {
             self.pending = Some(preview);
-            self.buffers.clear();
-            self.dirty_fields.clear();
+            if self.transition_input_pending() {
+                self.clear_resolved_input_drafts();
+            } else {
+                self.buffers.clear();
+                self.dirty_fields.clear();
+            }
         } else {
             match self.session.apply(preview) {
                 Ok(()) => {
@@ -745,10 +822,15 @@ impl DesignerApp {
             self.clear_input_drafts();
             self.input_entity = self.selected.clone();
         } else if self.input_revision != self.session.project().revision {
-            self.buffers.clear();
-            self.dirty_fields.clear();
+            if self.transition_input_pending() {
+                self.clear_resolved_input_drafts();
+            } else {
+                self.buffers.clear();
+                self.dirty_fields.clear();
+            }
         }
         self.input_revision = self.session.project().revision;
+        self.transition.synchronize(&self.session);
         self.poll_autosave(ctx);
         ctx.request_repaint_after(Duration::from_secs(1));
         let editing_enabled = self.pending.is_none()
@@ -763,7 +845,8 @@ impl DesignerApp {
             && self.width_dialog.is_none()
             && self.wall_dialog.is_none()
             && self.appliance_dialog.is_none();
-        let keyboard_remove = editing_enabled
+        let keyboard_remove = !self.transition_input_pending()
+            && editing_enabled
             && self.destination == Destination::Design
             && !self.clean_elevation_preview()
             && !ctx.wants_keyboard_input()
@@ -813,6 +896,7 @@ impl DesignerApp {
             self.save_requested = Some(as_new);
         }
         if editing_enabled
+            && !self.transition_input_pending()
             && !ctx.wants_keyboard_input()
             && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z))
         {
@@ -820,6 +904,7 @@ impl DesignerApp {
             self.clear_input_drafts();
         }
         if editing_enabled
+            && !self.transition_input_pending()
             && !ctx.wants_keyboard_input()
             && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Y))
         {
@@ -840,8 +925,11 @@ impl DesignerApp {
             }
         }
         // Submit through the rendered editors before validating the frame candidate.
-        self.submit_active_inputs =
-            editing_enabled && (self.save_requested == Some(true) || self.save_as_choice.is_some());
+        self.submit_active_inputs = editing_enabled
+            && (self.transition.submit
+                || self.save_requested == Some(true)
+                || self.save_as_choice.is_some());
+        self.transition.submit = false;
         self.toolbar(ctx, editing_enabled, &mut draft);
         if editing_enabled && let Some(path) = self.requested_open.take() {
             self.request_replace(ReplaceAction::Open(path));
@@ -857,7 +945,7 @@ impl DesignerApp {
             && (self.destination != Destination::Design || self.show_checks)
             && !self.clean_elevation_preview()
         {
-            self.issues_panel(ctx, editing_enabled);
+            self.issues_panel(ctx, editing_enabled && !self.transition_input_pending());
         }
         let compact = ctx.content_rect().width() < 1200.;
         let house_visible = self.show_house.unwrap_or(false) && !self.clean_elevation_preview();
@@ -868,7 +956,7 @@ impl DesignerApp {
                 .default_width(195.)
                 .width_range(185.0..=370.0)
                 .show(ctx, |ui| {
-                    if !editing_enabled {
+                    if !editing_enabled || self.transition_input_pending() {
                         ui.disable();
                     }
                     ui.heading("Rooms & runs");
@@ -1135,7 +1223,9 @@ impl DesignerApp {
                     }
                 });
             }
-            if !editing_enabled {
+            if !editing_enabled
+                || (self.destination == Destination::Design && self.transition_input_pending())
+            {
                 ui.disable();
             }
             if self.destination != Destination::Design
@@ -1198,16 +1288,18 @@ impl DesignerApp {
             &mut self.status,
             &mut self.widget_rects,
         );
-        if editing_enabled && let Some(choice) = self.save_as_choice.take() {
+        if let Some(choice) = self.save_as_choice.take() {
             self.complete_save_as_choice(choice);
         }
         if let Some(as_new) = self.save_requested.take() {
-            if self.pending.is_none() {
+            if as_new || self.pending.is_none() {
                 self.save(as_new);
             } else {
                 self.status = "Review or cancel the proposed change before saving.".into();
             }
         }
+        self.advance_transition(ctx);
+        self.transition_controls(ctx);
         if self.allow_close {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -1232,6 +1324,9 @@ impl DesignerApp {
     }
 
     pub(super) fn queue_ui_action(&mut self, kind: UiActionKind) {
+        if self.transition_input_pending() {
+            return;
+        }
         self.pending_actions.push_back(UiAction {
             session_id: self.session.instance_id(),
             revision: self.session.project().revision,
@@ -1241,6 +1336,10 @@ impl DesignerApp {
 
     fn dispatch_ui_actions(&mut self, project: &mut Project) {
         while let Some(action) = self.pending_actions.pop_front() {
+            // Recheck at dispatch: an action may have been queued before preflight.
+            if self.transition_input_pending() {
+                continue;
+            }
             if action.session_id != self.session.instance_id()
                 || action.revision != self.session.project().revision
             {
@@ -1654,7 +1753,13 @@ impl DesignerApp {
             }
             let mut remove = None;
             for (i, o) in room.obstacles.iter_mut().enumerate() {
-                ui.collapsing(format!("{} · {:?}", o.name, o.kind), |ui| {
+                self.editor_disclosure(
+                    ui,
+                    format!("{} · {:?}", o.name, o.kind),
+                    format!("{} · {:?}", o.name, o.kind),
+                    false,
+                )
+                .show(ui, |ui| {
                     ui.text_edit_singleline(&mut o.name);
                     for (label, v) in [
                         ("X", &mut o.x),
@@ -1727,7 +1832,7 @@ impl DesignerApp {
                     "Starting sizes from Room settings. Each wall stays independently editable.",
                 );
             }
-            let fitting=egui::CollapsingHeader::new("Width & fitting space").default_open(true).show(ui,|ui| {
+            let fitting=self.editor_disclosure(ui, "Width & fitting space", "Width & fitting space", true).show(ui,|ui| {
             self.length(ui, "run.filler_left", "Left filler", &mut run.filler_left);
             self.length(
                 ui,
@@ -1748,7 +1853,7 @@ impl DesignerApp {
             }
             });
             self.remember("wall.fitting", &fitting.header_response);
-            let heights=ui.collapsing("Counter & upper heights",|ui| {
+            let heights=self.editor_disclosure(ui, "Counter & upper heights", "Counter & upper heights", false).show(ui,|ui| {
             self.length(
                 ui,
                 "run.counter",
@@ -1782,7 +1887,7 @@ impl DesignerApp {
                 run.auto_upper_height = true;
                 self.queue_ui_action(UiActionKind::ResizeUppers { run_id: run.id.clone() });
             }
-            let sizing=ui.collapsing("Tall upper construction",|ui| {
+            let sizing=self.editor_disclosure(ui, "Tall upper construction", "Tall upper construction", false).show(ui,|ui| {
                 ui.small("Split existing tall cases for construction. For square-door top cabinets, use Add cabinet → Uppers.");
             if self.button(ui, "run.upper_stack", "Split existing upper cases into boxes") {
                 self.queue_ui_action(UiActionKind::SplitUppers { run_id: run.id.clone() });
@@ -1792,7 +1897,7 @@ impl DesignerApp {
             ui.small("Automatic sizing treats a stacked column as one envelope. Individual uppers can keep a manual height while the other uppers continue to follow the ceiling.");
             });
             self.remember("wall.heights", &heights.header_response);
-            let bases=ui.collapsing("Default kick plates",|ui| {
+            let bases=self.editor_disclosure(ui, "Default kick plates", "Default kick plates", false).show(ui,|ui| {
             ui.checkbox(&mut run.platform.enabled, "Use independent kick plates by default");
             ui.small("New cabinets and bases using wall defaults follow these sizes. Customized kick plates keep their own settings.");
             self.length(
@@ -2410,10 +2515,13 @@ impl DesignerApp {
                     }
                     Err(e) => e,
                 };
-                self.clear_input_drafts();
+                self.clear_resolved_input_drafts();
                 self.normalize_selection();
             }
             if cancel {
+                if self.transition.intent.is_some() {
+                    self.cancel_transition();
+                }
                 self.multi.after_review = None;
                 self.pending = None;
                 self.clear_input_drafts();
@@ -2688,5 +2796,39 @@ fn surface_name(surface: Surface) -> &'static str {
         Surface::FinishedCarcass => "Finish cabinet side",
         Surface::PlainPanel => "Plain cover panel",
         Surface::DecorativePanel => "Decorative cover panel",
+    }
+}
+
+// Track actual nesting while rendering, including headers without widget receipts.
+// The scoped stack lives only for the synchronous body call; field ancestry is
+// retained by DesignerApp even when a section is subsequently collapsed.
+fn editor_disclosure_stack() -> egui::Id {
+    egui::Id::new("sawdraft.editor_disclosure_stack")
+}
+struct EditorDisclosure {
+    id: egui::Id,
+    header: egui::CollapsingHeader,
+}
+impl EditorDisclosure {
+    fn show<R>(
+        self,
+        ui: &mut egui::Ui,
+        body: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> egui::CollapsingResponse<R> {
+        self.header.show(ui, |ui| {
+            let previous = ui.ctx().data_mut(|data| {
+                let previous = data
+                    .get_temp::<Vec<egui::Id>>(editor_disclosure_stack())
+                    .unwrap_or_default();
+                let mut ancestors = previous.clone();
+                ancestors.push(self.id);
+                data.insert_temp(editor_disclosure_stack(), ancestors);
+                previous
+            });
+            let result = body(ui);
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(editor_disclosure_stack(), previous));
+            result
+        })
     }
 }

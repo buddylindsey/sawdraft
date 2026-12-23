@@ -103,7 +103,7 @@ impl DesignerApp {
                 (true, "On base", "base"),
             ] {
                 let response = ui.add_enabled(
-                    !value || !bases.is_empty(),
+                    !self.transition_input_pending() && (!value || !bases.is_empty()),
                     egui::Button::selectable(on_base == value, label),
                 );
                 if response.clicked() {
@@ -134,6 +134,9 @@ impl DesignerApp {
                 let response = egui::ComboBox::from_id_salt("bookcase.base")
                     .selected_text(label)
                     .show_ui(ui, |ui| {
+                        if self.transition_input_pending() {
+                            ui.disable();
+                        }
                         for base in &bases {
                             let response = ui.selectable_label(
                                 picked == base.id,
@@ -171,11 +174,13 @@ impl DesignerApp {
         });
         ui.separator();
         ui.heading("Height");
-        ui.horizontal_wrapped(|ui| {
-            let r = ui.selectable_value(&mut auto_height, true, "Fill to ceiling");
-            self.remember("bookcase.height.fill", &r);
-            let r = ui.selectable_value(&mut auto_height, false, "Set height");
-            self.remember("bookcase.height.custom", &r);
+        ui.add_enabled_ui(!self.transition_input_pending(), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let r = ui.selectable_value(&mut auto_height, true, "Fill to ceiling");
+                self.remember("bookcase.height.fill", &r);
+                let r = ui.selectable_value(&mut auto_height, false, "Set height");
+                self.remember("bookcase.height.custom", &r);
+            });
         });
         if auto_height {
             ui.strong(format!("{} high", self.dimension(height)));
@@ -204,7 +209,7 @@ impl DesignerApp {
 
         let mut match_base_width = match_width;
         let response = ui.add_enabled(
-            base_id.is_some(),
+            base_id.is_some() && !self.transition_input_pending(),
             egui::Checkbox::new(&mut match_base_width, "Match base width"),
         );
         self.remember("bookcase.match_base_width", &response);
@@ -241,7 +246,8 @@ impl DesignerApp {
         let mut count = shelf_list.len();
         ui.horizontal_wrapped(|ui| {
             ui.label("Shelf count");
-            let response = ui.add(
+            let response = ui.add_enabled(
+                !self.transition_input_pending(),
                 egui::DragValue::new(&mut count)
                     .range(0..=64)
                     .speed(1)
@@ -285,9 +291,13 @@ impl DesignerApp {
         let selected_shelf = shelf_list
             .iter()
             .any(|(shelf_id, _, _)| shelf_id == &self.selected);
-        let details = egui::CollapsingHeader::new("Adjust shelf heights")
-            .id_salt("bookcase.shelf_details")
-            .default_open(selected_shelf)
+        let details = self
+            .editor_disclosure(
+                ui,
+                "Adjust shelf heights",
+                "bookcase.shelf_details",
+                selected_shelf,
+            )
             .show(ui, |ui| {
                 for (index, (shelf_id, mut elevation, kind)) in
                     shelf_list.iter().cloned().enumerate()
@@ -327,69 +337,76 @@ impl DesignerApp {
             });
         self.remember_disclosure("bookcase.shelf_details", &details);
 
-        let disclosure = ui.collapsing("Source & construction checks", |ui| {
-            ui.label(if source.trim().is_empty() {
-                "No source recorded."
-            } else {
-                &source
-            });
-            let source_buffer = self
-                .buffers
-                .entry("bookcase.source".into())
-                .or_insert_with(|| source.clone());
-            let response = ui.add(
-                egui::TextEdit::singleline(source_buffer)
-                    .hint_text("Source / verification notes")
-                    .desired_width(ui.available_width()),
-            );
-            self.remember("bookcase.source", &response);
-            if response.changed() {
-                self.dirty_fields.insert("bookcase.source".into());
-            }
-            let source_commit = self.submit_active_inputs
-                || response.lost_focus()
-                || response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let source_text = self
-                .buffers
-                .get("bookcase.source")
-                .cloned()
-                .unwrap_or_default();
-            let mut construction_verified = verified;
-            let response = ui.checkbox(&mut construction_verified, "Construction verified");
-            self.remember("bookcase.construction_verified", &response);
-            if source_commit && source_text != source || response.changed() {
-                match crate::bookcase::set_verification(
-                    project,
-                    &id,
-                    source_text,
-                    construction_verified,
-                ) {
-                    Ok(next) => {
-                        *project = next;
-                        self.dirty_fields.remove("bookcase.source");
-                        self.field_errors.remove("bookcase.source");
-                    }
-                    Err(error) => {
-                        self.field_errors
-                            .insert("bookcase.source".into(), error.clone());
-                        self.status = error;
-                    }
-                }
-            } else if source_commit {
-                self.dirty_fields.remove("bookcase.source");
-                self.field_errors.remove("bookcase.source");
-            }
-            if let Some(error) = self.field_errors.get("bookcase.source").cloned() {
-                let response = ui.colored_label(appearance::RED, error);
-                self.remember("error.bookcase.source", &response);
-            }
-            if !verified {
-                ui.colored_label(
-                    appearance::AMBER_INK,
-                    "Unverified construction remains a project check.",
+        let disclosure = self
+            .editor_disclosure(
+                ui,
+                "Source & construction checks",
+                "Source & construction checks",
+                false,
+            )
+            .show(ui, |ui| {
+                ui.label(if source.trim().is_empty() {
+                    "No source recorded."
+                } else {
+                    &source
+                });
+                let source_buffer = self
+                    .buffers
+                    .entry("bookcase.source".into())
+                    .or_insert_with(|| source.clone());
+                let response = ui.add(
+                    egui::TextEdit::singleline(source_buffer)
+                        .hint_text("Source / verification notes")
+                        .desired_width(ui.available_width()),
                 );
-            }
-        });
+                self.remember("bookcase.source", &response);
+                if response.changed() {
+                    self.dirty_fields.insert("bookcase.source".into());
+                }
+                let source_commit = self.submit_active_inputs
+                    || response.lost_focus()
+                    || response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let source_text = self
+                    .buffers
+                    .get("bookcase.source")
+                    .cloned()
+                    .unwrap_or_default();
+                let mut construction_verified = verified;
+                let response = ui.checkbox(&mut construction_verified, "Construction verified");
+                self.remember("bookcase.construction_verified", &response);
+                if source_commit && source_text != source || response.changed() {
+                    match crate::bookcase::set_verification(
+                        project,
+                        &id,
+                        source_text,
+                        construction_verified,
+                    ) {
+                        Ok(next) => {
+                            *project = next;
+                            self.dirty_fields.remove("bookcase.source");
+                            self.resolve_input_error("bookcase.source");
+                        }
+                        Err(error) => {
+                            self.field_errors
+                                .insert("bookcase.source".into(), error.clone());
+                            self.status = error;
+                        }
+                    }
+                } else if source_commit {
+                    self.dirty_fields.remove("bookcase.source");
+                    self.resolve_input_error("bookcase.source");
+                }
+                if let Some(error) = self.field_errors.get("bookcase.source").cloned() {
+                    let response = ui.colored_label(appearance::RED, error);
+                    self.remember("error.bookcase.source", &response);
+                }
+                if !verified {
+                    ui.colored_label(
+                        appearance::AMBER_INK,
+                        "Unverified construction remains a project check.",
+                    );
+                }
+            });
         self.remember_disclosure("bookcase.verification", &disclosure);
 
         ui.small(format!("{} case modules", module_ids.len()));

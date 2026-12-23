@@ -303,7 +303,7 @@ impl DesignerApp {
             });
             self.remember_disclosure("room.site_records", &records);
         }
-        let defaults = ui.collapsing("Small top cabinet defaults", |ui| {
+        let defaults = self.editor_disclosure(ui, "Small top cabinet defaults", "Small top cabinet defaults", false).show(ui, |ui| {
             self.optional_length(ui, "upper.room_default", "Room box height (blank = project)", &mut room.top_box_height);
             self.optional_length(ui, "upper.project_default", "Project box height (blank = square doors)", &mut project.top_box_height);
             ui.small("Existing cabinets without their own height and new small top cabinets use these settings. Their lower boxes fill the remaining space.");

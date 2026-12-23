@@ -41,14 +41,14 @@ impl DesignerApp {
         let count = c.sinks.len();
         for (i, sink) in c.sinks.iter_mut().enumerate() {
             let key = format!("{prefix}.{i}");
-            let header = egui::CollapsingHeader::new(format!(
-                "Sink {} · center {}",
-                i + 1,
-                self.dimension(sink.center_x)
-            ))
-            .id_salt((&sink.id, prefix))
-            .default_open(count == 1)
-            .show(ui, |ui| self.sink_controls(ui, sink, &key));
+            let header = self
+                .editor_disclosure(
+                    ui,
+                    format!("Sink {} · center {}", i + 1, self.dimension(sink.center_x)),
+                    (&sink.id, prefix),
+                    count == 1,
+                )
+                .show(ui, |ui| self.sink_controls(ui, sink, &key));
             self.remember(format!("{key}.details"), &header.header_response);
             if self.button(
                 ui,
@@ -66,18 +66,20 @@ impl DesignerApp {
 
     pub(super) fn sink_controls(&mut self, ui: &mut egui::Ui, sink: &mut Sink, prefix: &str) {
         let before = sink.clone();
-        ui.horizontal_wrapped(|ui| {
-            for (shape, label, key) in [
-                (
-                    SinkShape::Rectangular,
-                    "Rectangular / square",
-                    "rectangular",
-                ),
-                (SinkShape::Round, "Round", "round"),
-            ] {
-                let r = ui.selectable_value(&mut sink.shape, shape, label);
-                self.remember(format!("{prefix}.shape.{key}"), &r);
-            }
+        ui.add_enabled_ui(!self.transition_input_pending(), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (shape, label, key) in [
+                    (
+                        SinkShape::Rectangular,
+                        "Rectangular / square",
+                        "rectangular",
+                    ),
+                    (SinkShape::Round, "Round", "round"),
+                ] {
+                    let r = ui.selectable_value(&mut sink.shape, shape, label);
+                    self.remember(format!("{prefix}.shape.{key}"), &r);
+                }
+            });
         });
         if sink.shape != before.shape {
             sink.bowl_width = None;
@@ -169,38 +171,40 @@ impl DesignerApp {
             painter.circle_filled(Pos2::new(x, outline.top() - 5.), 2.5, appearance::INK);
         }
         ui.small("Top view · faucet symbols are illustrative.");
-        let details = ui.collapsing("Placement & sizing", |ui| {
-            self.length(
-                ui,
-                &format!("{prefix}.center_x"),
-                "Center from cabinet left",
-                &mut sink.center_x,
-            );
-            self.length(
-                ui,
-                &format!("{prefix}.center_y"),
-                "Center from rear",
-                &mut sink.center_y,
-            );
-            self.optional_length(
-                ui,
-                &format!("{prefix}.minimum"),
-                "Minimum cabinet width",
-                &mut sink.minimum_cabinet,
-            );
-            self.optional_length(
-                ui,
-                &format!("{prefix}.bowl_width"),
-                "Bowl width",
-                &mut sink.bowl_width,
-            );
-            self.optional_length(
-                ui,
-                &format!("{prefix}.bowl_depth"),
-                "Bowl front to back",
-                &mut sink.bowl_front_back,
-            );
-        });
+        let details = self
+            .editor_disclosure(ui, "Placement & sizing", "Placement & sizing", false)
+            .show(ui, |ui| {
+                self.length(
+                    ui,
+                    &format!("{prefix}.center_x"),
+                    "Center from cabinet left",
+                    &mut sink.center_x,
+                );
+                self.length(
+                    ui,
+                    &format!("{prefix}.center_y"),
+                    "Center from rear",
+                    &mut sink.center_y,
+                );
+                self.optional_length(
+                    ui,
+                    &format!("{prefix}.minimum"),
+                    "Minimum cabinet width",
+                    &mut sink.minimum_cabinet,
+                );
+                self.optional_length(
+                    ui,
+                    &format!("{prefix}.bowl_width"),
+                    "Bowl width",
+                    &mut sink.bowl_width,
+                );
+                self.optional_length(
+                    ui,
+                    &format!("{prefix}.bowl_depth"),
+                    "Bowl front to back",
+                    &mut sink.bowl_front_back,
+                );
+            });
         self.remember(format!("{prefix}.placement"), &details.header_response);
     }
     pub(super) fn countertop_dialog(&mut self, ctx: &egui::Context, project: &mut Project) {

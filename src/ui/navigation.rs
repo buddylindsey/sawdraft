@@ -24,6 +24,9 @@ impl DesignerApp {
                 .truncate()
                 .width(260.)
                 .show_ui(ui, |ui| {
+                    if self.transition_input_pending() {
+                        ui.disable();
+                    }
                     let id = project.id.clone();
                     let response = ui.selectable_value(
                         &mut selected,
@@ -99,6 +102,9 @@ impl DesignerApp {
     }
 
     pub(super) fn open_detail(&mut self, id: String) {
+        if self.transition_input_pending() {
+            return;
+        }
         if self.detail_return.is_none() {
             self.detail_return = Some(DetailReturn {
                 destination: self.destination,
@@ -134,6 +140,9 @@ impl DesignerApp {
     }
 
     pub(super) fn close_detail(&mut self) {
+        if self.transition_input_pending() {
+            return;
+        }
         if let Some(origin) = self.detail_return.take() {
             self.destination = origin.destination;
             self.workspace = origin.workspace;
@@ -330,7 +339,7 @@ impl DesignerApp {
                             button = button.fill(appearance::GREEN);
                         }
 
-                        let r = ui.add(button);
+                        let r = ui.add_enabled(!self.transition_input_pending(), button);
                         self.remember(format!("destination.{destination:?}"), &r);
                         if r.clicked() && !active {
                             if self.detail_return.is_some() {
@@ -354,8 +363,10 @@ impl DesignerApp {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let redo =
-                            ui.add_enabled(self.session.can_redo(), egui::Button::new("Redo"));
+                        let redo = ui.add_enabled(
+                            !self.transition_input_pending() && self.session.can_redo(),
+                            egui::Button::new("Redo"),
+                        );
                         self.remember("redo", &redo);
                         redo.clone()
                             .on_disabled_hover_text("No later design change to restore.");
@@ -364,8 +375,10 @@ impl DesignerApp {
                             self.clear_input_drafts();
                             *project = self.session.project().clone();
                         }
-                        let undo =
-                            ui.add_enabled(self.session.can_undo(), egui::Button::new("Undo"));
+                        let undo = ui.add_enabled(
+                            !self.transition_input_pending() && self.session.can_undo(),
+                            egui::Button::new("Undo"),
+                        );
                         self.remember("undo", &undo);
                         undo.clone()
                             .on_disabled_hover_text("No earlier design change to restore.");
@@ -546,6 +559,9 @@ impl DesignerApp {
         "Project settings".into()
     }
     pub(super) fn open_issue_target(&mut self, id: &str) {
+        if self.transition_input_pending() {
+            return;
+        }
         self.show_details = Some(true);
         if self.session.design().parts.iter().any(|p| p.id == id) {
             self.open_detail(id.to_owned());

@@ -19,28 +19,39 @@ impl DesignerApp {
         }
     }
 
-    pub(super) fn inputs_ready_to_save(&mut self) -> bool {
-        match self.input_submission_outcome() {
-            InputSubmission::Ready => true,
-            InputSubmission::Invalid => {
-                self.status = "Correct or confirm the marked inputs before saving.".into();
-                false
-            }
-            InputSubmission::ReviewRequired => {
-                self.status = "Review or cancel the proposed change before saving.".into();
-                false
-            }
-        }
+    /// Only successful validation (or an explicit Keep previous) resolves an input
+    /// obligation; generic editor cleanup must not release a pending command.
+    pub(super) fn resolve_input_error(&mut self, key: &str) {
+        self.transition
+            .unresolved_inputs
+            .remove(&(self.input_entity.clone(), key.into()));
+        self.field_errors.remove(key);
     }
 
     pub(super) fn dimension(&self, value: Length) -> String {
         self.units.format(value)
     }
     pub(super) fn clear_input_drafts(&mut self) {
+        self.field_disclosures.clear();
         self.buffers.clear();
         self.dirty_fields.clear();
         self.field_attempts.clear();
         self.field_errors.clear();
+    }
+    /// A reviewed repair may coexist with other rejected fields. Refresh the
+    /// accepted values without losing those fields' drafts or validation evidence.
+    pub(super) fn clear_resolved_input_drafts(&mut self) {
+        if !self.transition_input_pending() {
+            self.clear_input_drafts();
+            return;
+        }
+        let unresolved = &self.transition.unresolved_inputs;
+        let entity = &self.input_entity;
+        let keep = |key: &String| unresolved.contains(&(entity.clone(), key.clone()));
+        self.buffers.retain(|key, _| keep(key));
+        self.dirty_fields.retain(keep);
+        self.field_attempts.retain(|key, _| keep(key));
+        self.field_errors.retain(|key, _| keep(key));
     }
     pub(super) fn reject_edit(&mut self, error: &str) {
         self.status = format!("Edit rejected — accepted design unchanged. {error}");
@@ -121,7 +132,7 @@ impl DesignerApp {
             };
             match parsed {
                 Ok(next) => {
-                    self.field_errors.remove(key);
+                    self.resolve_input_error(key);
                     if *value != next {
                         self.field_attempts
                             .insert(key.into(), (attempt, accepted.clone()));

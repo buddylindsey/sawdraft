@@ -129,3 +129,47 @@ fn queued_action_is_consumed_once_and_removed_targets_are_harmless() {
             == 1
     );
 }
+
+#[test]
+fn queued_actions_cannot_replace_an_unresolved_transition_editor() {
+    use crate::application::transitions::TransitionCommand;
+    let (project, room_id, _, run_id) = two_room_project();
+    for kind in [
+        UiActionKind::AddRoom,
+        UiActionKind::AddRun {
+            room_id: room_id.clone(),
+            kind: RunKind::Wall,
+        },
+        UiActionKind::AddRun {
+            room_id: room_id.clone(),
+            kind: RunKind::Island,
+        },
+        UiActionKind::OpenFittingSettings {
+            run_id: run_id.clone(),
+        },
+    ] {
+        let mut app = DesignerApp::new(project.clone(), None);
+        app.queue_ui_action(kind);
+        app.request_transition(TransitionCommand::SaveAs);
+        app.field_errors
+            .insert("cabinet.width".into(), "Not applied: 1/".into());
+        assert!(!app.resolve_transition_inputs());
+        let selection = app.selected.clone();
+        let details = app.show_details;
+        let intent = app.pending_transition();
+        let mut draft = project.clone();
+        app.dispatch_ui_actions(&mut draft);
+        assert_eq!(draft, project);
+        assert_eq!(app.selected, selection);
+        assert_eq!(app.show_details, details);
+        assert_eq!(app.pending_transition(), intent);
+        assert!(app.field_errors.contains_key("cabinet.width"));
+        assert!(app.pending_actions.is_empty());
+        app.cancel_transition();
+        app.dispatch_ui_actions(&mut draft);
+        assert_eq!(
+            draft, project,
+            "blocked actions must not replay after cancellation"
+        );
+    }
+}

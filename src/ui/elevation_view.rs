@@ -1143,7 +1143,7 @@ impl DesignerApp {
                 Color32::from_rgb(42, 58, 51),
             );
         }
-        if !interactive || preview {
+        if !interactive || preview || self.transition_input_pending() {
             return;
         }
         hits.extend(shelf_hits);
