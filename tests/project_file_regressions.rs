@@ -234,9 +234,8 @@ fn owned_recovery_blocks_checkpoint_replacement_and_cleanup_until_release() {
             .contains("already open")
     );
     assert_eq!(std::fs::read(&recovery).unwrap(), checkpoint);
-    // A deliberate save remains usable; failed checkpoint cleanup is a warning.
+    // #30: a deliberate save remains usable without touching recovery ownership.
     owner.save().unwrap();
-    assert!(owner.save_warning().unwrap().contains("already open"));
     assert_eq!(std::fs::read(&recovery).unwrap(), checkpoint);
     assert_eq!(persistence::load_project(&path).unwrap(), *owner.project());
     assert_protected(&recovery, &checkpoint);
@@ -252,7 +251,7 @@ fn owned_recovery_blocks_checkpoint_replacement_and_cleanup_until_release() {
 }
 
 #[test]
-fn owned_identical_recovery_is_kept_by_destination_cleanup() {
+fn identical_legacy_recovery_is_kept_whether_owned_or_unowned() {
     let dir = Scratch::new();
     let path = dir.file("project.json");
     let recovery = persistence::recovery_path(&path);
@@ -263,12 +262,11 @@ fn owned_identical_recovery_is_kept_by_destination_cleanup() {
     recovery_editor.open(&recovery).unwrap();
     let mut owner = Session::new(project);
     owner.save_as(&path).unwrap();
-    assert!(owner.save_warning().unwrap().contains("already open"));
     assert_eq!(std::fs::read(&recovery).unwrap(), checkpoint);
     assert_protected(&recovery, &checkpoint);
     drop(recovery_editor);
     owner.save().unwrap();
-    assert!(!recovery.exists());
+    assert_eq!(std::fs::read(&recovery).unwrap(), checkpoint);
 }
 
 #[cfg(unix)]

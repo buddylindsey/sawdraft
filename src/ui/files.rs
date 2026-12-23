@@ -541,7 +541,7 @@ impl DesignerApp {
 mod tests {
     use super::project_filename;
     #[test]
-    fn failed_open_keeps_work_and_discard_open_does_not_offer_the_discarded_checkpoint() {
+    fn failed_open_keeps_work_and_discard_open_preserves_legacy_checkpoint() {
         use super::{DesignerApp, ReplaceAction};
         use crate::{defaults, persistence};
         let dir = std::env::temp_dir().join(crate::model::new_id("file-open"));
@@ -556,14 +556,24 @@ mod tests {
             .apply(app.session.preview_project(draft))
             .unwrap();
         app.session.save_recovery().unwrap();
+        let recovery_path = persistence::recovery_path(&path);
+        let recovery_bytes = std::fs::read(&recovery_path).unwrap();
         let before = app.session.project().clone();
         app.perform_replace(ReplaceAction::Open(dir.join("missing.json")), true);
         assert_eq!(app.session.project(), &before);
         assert!(app.session.dirty && persistence::recovery_path(&path).exists());
+        assert_eq!(std::fs::read(&recovery_path).unwrap(), recovery_bytes);
         app.perform_replace(ReplaceAction::Open(path.clone()), true);
         assert_eq!(app.session.project(), &saved);
-        assert!(app.recovery.is_none());
-        assert!(!persistence::recovery_path(&path).exists());
+        assert!(!app.session.dirty);
+        // Issue #30 supersedes automatic deletion on discard: reopening still
+        // discovers the retained legacy copy without promoting it to primary.
+        assert_eq!(app.recovery.as_ref(), Some(&before));
+        assert_eq!(std::fs::read(&recovery_path).unwrap(), recovery_bytes);
+        assert_eq!(persistence::load_project(&path).unwrap(), saved);
+        // Deliberate legacy-helper deletion remains available.
+        app.session.discard_recovery().unwrap();
+        assert!(!recovery_path.exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]

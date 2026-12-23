@@ -1512,15 +1512,17 @@ fn keeping_saved_project_retires_recovery_and_does_not_prompt_again() {
     std::fs::remove_file(path).unwrap();
 }
 #[test]
-fn discard_and_new_do_not_bring_back_the_outgoing_recovery() {
+fn discard_and_new_preserve_outgoing_legacy_recovery_without_opening_it() {
     let size = Vec2::new(1000., 700.);
     let ctx = egui::Context::default();
     let mut a = app();
+    a.set_autosave_clock(Box::new(|| std::time::Duration::ZERO));
     let path = std::env::temp_dir().join(format!("sawdraft-new-{}.json", uuid::Uuid::new_v4()));
     a.session.save_as(&path).unwrap();
     settle(&ctx, &mut a, size);
     edit(&ctx, &mut a, size, "design.run_length", "108");
-    a.session.save_recovery().unwrap();
+    let checkpoint = a.session.save_recovery().unwrap().unwrap();
+    let checkpoint_bytes = std::fs::read(&checkpoint).unwrap();
     click(&ctx, &mut a, size, "file.menu");
     click(&ctx, &mut a, size, "new");
     click(&ctx, &mut a, size, "unsaved.cancel");
@@ -1529,10 +1531,11 @@ fn discard_and_new_do_not_bring_back_the_outgoing_recovery() {
     click(&ctx, &mut a, size, "new");
     click(&ctx, &mut a, size, "unsaved.discard");
     assert!(!a.widget_rects.contains_key("recovery.restore"));
-    assert!(!sawdraft::persistence::recovery_path(&path).exists());
+    assert_eq!(std::fs::read(&checkpoint).unwrap(), checkpoint_bytes);
     assert!(a.session.path.is_none());
     assert!(a.session.project().rooms[0].runs.is_empty());
     std::fs::remove_file(path).unwrap();
+    std::fs::remove_file(checkpoint).unwrap();
 }
 #[test]
 fn rejected_input_cannot_silently_pass_save_and_continue() {
@@ -3607,7 +3610,7 @@ fn dirty_open_can_cancel_and_retry_discard_without_losing_the_incoming_document(
         let ctx = egui::Context::default();
         let mut a = app();
         // This test needs unsaved edits throughout cancel/retry. Wall-clock
-        // autosave can otherwise save them and retire recovery on a slow runner.
+        // autosave can otherwise save them on a slow runner.
         a.set_autosave_clock(Box::new(|| std::time::Duration::ZERO));
         add_drawers(&ctx, &mut a, size);
         let dir =
@@ -3621,7 +3624,8 @@ fn dirty_open_can_cancel_and_retry_discard_without_losing_the_incoming_document(
         sawdraft::persistence::save_project(&incoming, &second).unwrap();
         edit(&ctx, &mut a, size, "design.run_length", "108");
         let work = a.session.project().clone();
-        a.session.save_recovery().unwrap();
+        let checkpoint = a.session.save_recovery().unwrap().unwrap();
+        let checkpoint_bytes = std::fs::read(&checkpoint).unwrap();
         a.queue_open_project(second.clone());
         settle(&ctx, &mut a, size);
         click(&ctx, &mut a, size, "unsaved.cancel");
@@ -3632,7 +3636,7 @@ fn dirty_open_can_cancel_and_retry_discard_without_losing_the_incoming_document(
         click(&ctx, &mut a, size, "unsaved.discard");
         assert_eq!(*a.session.project(), incoming);
         assert!(!a.session.dirty);
-        assert!(!sawdraft::persistence::recovery_path(&first).exists());
+        assert_eq!(std::fs::read(&checkpoint).unwrap(), checkpoint_bytes);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

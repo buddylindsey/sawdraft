@@ -75,7 +75,6 @@ pub struct Session {
     undo: Vec<Project>,
     redo: Vec<Project>,
     checkpoint: Option<RecoveryCheckpoint>,
-    recovery_write: std::sync::Mutex<Option<std::sync::Arc<autosave::RecoveryWrite>>>,
     save_warning: Option<String>,
 }
 impl Session {
@@ -131,7 +130,6 @@ impl Session {
             undo: vec![],
             redo: vec![],
             checkpoint: None,
-            recovery_write: Default::default(),
             save_warning: None,
         }
     }
@@ -451,19 +449,12 @@ impl Session {
         self.checkpoint = None;
     }
     pub fn discard_changes(&mut self) -> Result<(), String> {
-        // A first recovery snapshot may still be in flight and not yet observed.
-        // Retire it as well as the checkpoint already known to this Session.
-        let pending = self.recovery_write.lock().unwrap().take();
-        let retirement = pending.map_or(Ok(()), |write| write.retire());
-        if self
-            .checkpoint
-            .as_ref()
-            .is_some_and(|c| c.project.id == self.project.id)
-        {
-            self.discard_recovery()?;
-        }
-        retirement
+        // Leaving a document forgets only the in-memory observation. Legacy
+        // recovery files belong to explicit recovery actions, not transitions.
+        self.defer_recovery();
+        Ok(())
     }
+
     pub fn save_warning(&self) -> Option<&str> {
         self.save_warning.as_deref()
     }
@@ -482,31 +473,7 @@ impl Session {
         self.path = Some(ownership.target.clone());
         self.ownership = Some(ownership);
         self.dirty = false;
-        self.save_warning = self.discard_changes().err();
-        // An identical destination checkpoint is redundant; different data is preserved.
-        let saved_path = self.path.as_ref().unwrap();
-        let target = persistence::recovery_path(saved_path);
-        if target.exists()
-            && self
-                .checkpoint
-                .as_ref()
-                .is_none_or(|c| c.base != *saved_path)
-        {
-            match persistence::load_project(&target) {
-                Ok(snapshot) if snapshot == self.project => {
-                    if let Err(e) = persistence::remove_recovery(saved_path, &snapshot) {
-                        self.save_warning = Some(e);
-                    }
-                }
-                Ok(_) => {
-                    self.save_warning = Some(format!(
-                        "Different recovery data at {} was kept.",
-                        target.display()
-                    ))
-                }
-                Err(e) => self.save_warning = Some(format!("Recovery file was kept: {e}")),
-            }
-        }
+        self.save_warning = None;
         Ok(())
     }
     fn acquire_ownership(

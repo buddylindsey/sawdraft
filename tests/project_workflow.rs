@@ -358,7 +358,7 @@ fn recovery_detection_compares_content_even_at_equal_or_lower_revisions() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 #[test]
-fn save_as_retires_owned_checkpoint_and_changes_current_file_without_rewriting_original() {
+fn save_as_preserves_legacy_checkpoint_and_changes_current_file_without_rewriting_original() {
     let dir = temp();
     let old = dir.join("original.cabinet.json");
     let next = dir.join("alternative.cabinet.json");
@@ -370,8 +370,9 @@ fn save_as_retires_owned_checkpoint_and_changes_current_file_without_rewriting_o
     draft.name = "Alternative".into();
     s.apply(s.preview_project(draft)).unwrap();
     let checkpoint = s.save_recovery().unwrap().unwrap();
+    let checkpoint_bytes = std::fs::read(&checkpoint).unwrap();
     s.save_as(&next).unwrap();
-    assert!(!checkpoint.exists());
+    assert_eq!(std::fs::read(&checkpoint).unwrap(), checkpoint_bytes);
     assert_eq!(s.path.as_ref(), Some(&next));
     assert!(!s.dirty);
     assert_eq!(persistence::load_project(&next).unwrap(), *s.project());
@@ -414,7 +415,7 @@ fn changed_checkpoint_is_preserved_during_autosave_and_successful_save_cleanup()
     persistence::save_recovery(&other, &path).unwrap();
     assert!(s.save_recovery().is_err());
     s.save().unwrap();
-    assert!(!s.dirty && s.save_warning().is_some());
+    assert!(!s.dirty); // #30: routine saving no longer attempts checkpoint cleanup.
     assert_eq!(
         persistence::load_project(&persistence::recovery_path(&path)).unwrap(),
         other

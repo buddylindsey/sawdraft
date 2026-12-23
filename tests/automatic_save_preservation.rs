@@ -20,17 +20,18 @@ fn flush(driver: &mut Autosave, session: &mut Session, tick: u64) {
 }
 
 #[test]
-fn successful_primary_autosave_retires_observed_old_checkpoint_without_stale_offer() {
+fn successful_primary_autosave_preserves_observed_legacy_checkpoint() {
     let dir = Scratch::new();
     let path = dir.file("primary.json");
     let mut session = Session::new(defaults::empty_project());
     session.save_as(&path).unwrap();
     rename(&mut session, "Old checkpoint");
     let checkpoint = session.save_recovery().unwrap().unwrap();
+    let checkpoint_bytes = std::fs::read(&checkpoint).unwrap();
     rename(&mut session, "Later accepted primary");
     let mut driver = Autosave::new();
     flush(&mut driver, &mut session, 1);
-    assert!(!checkpoint.exists());
+    assert_eq!(std::fs::read(&checkpoint).unwrap(), checkpoint_bytes);
     rename(&mut session, "Even later primary");
     flush(&mut driver, &mut session, 2);
     let expected = session.project().clone();
@@ -38,11 +39,16 @@ fn successful_primary_autosave_retires_observed_old_checkpoint_without_stale_off
     let mut reopened = Session::new(defaults::empty_project());
     reopened.open(&path).unwrap();
     assert_eq!(*reopened.project(), expected);
-    assert!(reopened.discover_recovery().unwrap().is_none());
+    // Discovery is a legacy explicit API; #30 does not remove its offer.
+    assert_eq!(
+        reopened.discover_recovery().unwrap().unwrap().name,
+        "Old checkpoint"
+    );
+    assert_eq!(std::fs::read(&checkpoint).unwrap(), checkpoint_bytes);
 }
 
 #[test]
-fn external_checkpoint_replacement_is_kept_with_warning_after_successful_primary_write() {
+fn external_checkpoint_replacement_is_kept_after_successful_primary_write() {
     let dir = Scratch::new();
     let path = dir.file("primary.json");
     let mut session = Session::new(defaults::empty_project());
@@ -63,12 +69,7 @@ fn external_checkpoint_replacement_is_kept_with_warning_after_successful_primary
     );
     driver.complete(&mut session, job, result);
     assert_eq!(driver.status(&session), SaveStatus::Saved);
-    assert!(
-        session
-            .save_warning()
-            .unwrap()
-            .contains("changed and was kept")
-    );
+    // Routine saving no longer attempts recovery cleanup (#30).
     assert_eq!(std::fs::read(&checkpoint).unwrap(), before);
     assert_eq!(
         persistence::load_project(&path).unwrap(),
@@ -142,7 +143,7 @@ fn failed_atomic_rename_keeps_destination_and_removes_complete_temporary_file() 
 }
 
 #[test]
-fn untitled_native_edits_remain_recoverable_across_existing_interval() {
+fn untitled_edits_remain_unsaved_across_existing_interval() {
     let dir = Scratch::new();
     let status = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "isolated_untitled_worker", "--ignored"])
@@ -152,11 +153,10 @@ fn untitled_native_edits_remain_recoverable_across_existing_interval() {
         .unwrap();
     assert!(status.success());
     let path = dir.file("cabinet-designer/unsaved.cabinet.json");
-    let recovered = persistence::load_project(&persistence::recovery_path(&path)).unwrap();
-    assert_eq!(recovered.name, "Untitled latest B");
+    assert!(!persistence::recovery_path(&path).exists());
     assert!(
         !path.exists(),
-        "temporary protection must not create a primary destination"
+        "untitled work must not create a primary destination"
     );
 }
 
@@ -164,6 +164,20 @@ fn untitled_native_edits_remain_recoverable_across_existing_interval() {
 #[ignore = "subprocess with isolated application state"]
 fn isolated_untitled_worker() {
     assert!(std::env::var_os("SAWDRAFT_UNTITLED_TEST").is_some());
+    // The former 30-second recovery contract is superseded by #30. Drive the
+    // GUI-used application operation synchronously so absence is deterministic.
+    let mut session = Session::new(defaults::empty_project());
+    let mut driver = Autosave::new();
+    for time in [1, 29, 30, 31, 60, 61] {
+        rename(&mut session, &format!("Untitled edit at {time}"));
+        assert!(
+            driver.check(&session, Duration::from_secs(time)).is_none(),
+            "untitled timer must not schedule a recovery write"
+        );
+        assert!(session.dirty && session.path.is_none());
+        assert_eq!(driver.status(&session), SaveStatus::Pending);
+    }
+    assert!(session.save().is_err());
     #[cfg(feature = "gui")]
     {
         use eframe::egui;
@@ -171,52 +185,49 @@ fn isolated_untitled_worker() {
             Arc,
             atomic::{AtomicU64, Ordering},
         };
-        let clock = Arc::new(AtomicU64::new(0));
-        let now = clock.clone();
-        let mut app = sawdraft::ui::DesignerApp::new(defaults::empty_project(), None);
-        app.set_autosave_clock(Box::new(move || {
-            Duration::from_secs(now.load(Ordering::SeqCst))
-        }));
-        let ctx = egui::Context::default();
-        let frame = |app: &mut sawdraft::ui::DesignerApp| {
-            let _ = ctx.run(egui::RawInput::default(), |ctx| app.show(ctx));
-        };
-        rename(&mut app.session, "Untitled A");
-        clock.store(29, Ordering::SeqCst);
-        frame(&mut app);
-        let file = persistence::recovery_path(&persistence::unsaved_project_path());
-        assert!(!file.exists());
-        for (time, name) in [(30, "Untitled A"), (60, "Untitled latest B")] {
-            clock.store(time, Ordering::SeqCst);
-            let deadline = std::time::Instant::now() + Duration::from_secs(10);
-            loop {
+        for size in [[1000.0, 700.0], [1600.0, 1000.0]] {
+            let dir = Scratch::new();
+            let incoming = dir.file("incoming.json");
+            persistence::save_project(&defaults::empty_project(), &incoming).unwrap();
+            let mut app = sawdraft::ui::DesignerApp::new(defaults::demo_project(), None);
+            let clock = Arc::new(AtomicU64::new(0));
+            let now = clock.clone();
+            app.set_autosave_clock(Box::new(move || {
+                Duration::from_secs(now.load(Ordering::SeqCst))
+            }));
+            let ctx = egui::Context::default();
+            let frame = |app: &mut sawdraft::ui::DesignerApp| {
+                let _ = ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(size[0], size[1]),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| app.show(ctx),
+                );
+            };
+            rename(&mut app.session, "Edited demo must be named");
+            let expected = app.session.project().clone();
+            for time in [1, 31, 62] {
+                clock.store(time, Ordering::SeqCst);
                 frame(&mut app);
-                if persistence::load_project(&file).is_ok_and(|p| p.name == name) {
-                    break;
-                }
-                assert!(std::time::Instant::now() < deadline);
-                std::thread::yield_now();
+                assert!(app.session.dirty && app.session.path.is_none());
+                assert_eq!(*app.session.project(), expected);
             }
-            // Consume completion, then accept another state without changing path.
-            for _ in 0..5 {
+            app.queue_open_project(incoming);
+            for _ in 0..3 {
                 frame(&mut app);
             }
-            assert!(app.session.dirty);
-            assert!(app.session.path.is_none());
-            if time == 30 {
-                rename(&mut app.session, "Untitled latest B");
-            }
+            assert!(app.widget_rects.contains_key("unsaved.save"));
+            assert!(app.widget_rects.contains_key("unsaved.cancel"));
+            assert!(app.session.dirty && app.session.path.is_none());
+            assert_eq!(*app.session.project(), expected);
+            app.queue_save_as_choice(None);
+            frame(&mut app);
+            assert!(app.session.dirty && app.session.path.is_none());
+            assert_eq!(*app.session.project(), expected);
         }
-    }
-    #[cfg(not(feature = "gui"))]
-    {
-        let mut session = Session::new(defaults::empty_project());
-        let mut driver = Autosave::new();
-        rename(&mut session, "Untitled latest B");
-        assert!(driver.check(&session, Duration::from_secs(29)).is_none());
-        let job = driver.check(&session, Duration::from_secs(30)).unwrap();
-        let result = job.write();
-        driver.complete(&mut session, job, result);
-        assert!(session.dirty);
     }
 }
