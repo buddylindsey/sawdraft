@@ -173,6 +173,10 @@ impl DesignerApp {
         }
     }
     pub(super) fn request_replace(&mut self, action: ReplaceAction) {
+        if matches!(action, ReplaceAction::New) {
+            self.begin_new_transition();
+            return;
+        }
         if matches!(action, ReplaceAction::Quit) {
             self.begin_quit_transition();
             return;
@@ -184,6 +188,10 @@ impl DesignerApp {
         }
     }
     pub(super) fn perform_replace(&mut self, action: ReplaceAction, discard: bool) {
+        if matches!(action, ReplaceAction::New) {
+            self.begin_new_transition();
+            return;
+        }
         if matches!(action, ReplaceAction::Quit) {
             self.begin_quit_transition();
             return;
@@ -195,7 +203,7 @@ impl DesignerApp {
                 .session
                 .prepare_copy(source, destination, true)
                 .map(Some),
-            ReplaceAction::New => Ok(Some(Session::new(defaults::empty_project()))),
+            ReplaceAction::New => unreachable!("New uses named owned creation"),
             ReplaceAction::Quit => Ok(None),
         };
         let replacement = match replacement {
@@ -226,35 +234,42 @@ impl DesignerApp {
             None
         };
         if let Some(session) = replacement {
-            let outgoing_session = self.session.instance_id();
-            self.report_jobs.cancel_session(outgoing_session);
-            let jobs = std::mem::replace(&mut self.report_jobs, report_jobs::ReportJobs::new());
-            let mut next = Self::from_session(session, None);
-            // Keep the window's single bounded report worker across document changes.
-            next.report_jobs = jobs;
-            next.welcome_host = self.welcome_host;
-            next.status = if matches!(action, ReplaceAction::New) {
-                "New project. Choose Project → Save As to name its file and folder.".into()
-            } else {
-                "Opened saved project.".into()
-            };
-            if let Some(error) = cleanup {
-                next.status
-                    .push_str(&format!(" Recovery copy kept: {error}"));
-            }
-            std::mem::swap(&mut next.open_picker, &mut self.open_picker);
-            std::mem::swap(&mut next.save_picker, &mut self.save_picker);
-            next.recents = self.recents.clone();
-            next.remember_project_file();
-            // The save driver and worker mailbox belong to the window, not the
-            // document. Consume old completions without losing reservations.
-            std::mem::swap(&mut next.autosave, &mut self.autosave);
-            std::mem::swap(&mut next.autosave_clock, &mut self.autosave_clock);
-            std::mem::swap(&mut next.autosave_writer, &mut self.autosave_writer);
-            std::mem::swap(&mut next.autosave_completed, &mut self.autosave_completed);
-            std::mem::swap(&mut next.autosave_sender, &mut self.autosave_sender);
-            *self = next;
+            self.activate_owned_session(session, "Opened saved project.", cleanup);
         }
+    }
+
+    pub(super) fn activate_owned_session(
+        &mut self,
+        session: Session,
+        message: &str,
+        cleanup: Option<String>,
+    ) {
+        let outgoing_session = self.session.instance_id();
+        self.report_jobs.cancel_session(outgoing_session);
+        let jobs = std::mem::replace(&mut self.report_jobs, report_jobs::ReportJobs::new());
+        let mut next = Self::from_session(session, None);
+        // Keep the window's single bounded report worker across document changes.
+        next.report_jobs = jobs;
+        next.welcome_host = self.welcome_host;
+        next.status = message.into();
+        if let Some(error) = cleanup {
+            next.status
+                .push_str(&format!(" Recovery copy kept: {error}"));
+        }
+        std::mem::swap(&mut next.open_picker, &mut self.open_picker);
+        std::mem::swap(&mut next.save_picker, &mut self.save_picker);
+        next.recents = self.recents.clone();
+        next.remember_project_file();
+        // The save driver and worker mailbox belong to the window, not the
+        // document. Consume old completions without losing reservations.
+        std::mem::swap(&mut next.autosave, &mut self.autosave);
+        std::mem::swap(&mut next.autosave_clock, &mut self.autosave_clock);
+        std::mem::swap(&mut next.autosave_writer, &mut self.autosave_writer);
+        std::mem::swap(&mut next.autosave_completed, &mut self.autosave_completed);
+        std::mem::swap(&mut next.autosave_sender, &mut self.autosave_sender);
+        self.creation.cancel();
+        std::mem::swap(&mut next.creation, &mut self.creation);
+        *self = next;
     }
     pub(super) fn ownership_dialog(&mut self, ctx: &egui::Context) {
         let Some((source, error)) = self.ownership_conflict.clone() else {

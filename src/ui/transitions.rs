@@ -31,6 +31,8 @@ impl DesignerApp {
     pub fn cancel_transition(&mut self) {
         self.transition.cancel();
         self.pending_open = None;
+        self.pending_new = None;
+        self.creation.cancel();
         self.pending_close = None;
         self.pending_quit = None;
     }
@@ -140,6 +142,17 @@ impl DesignerApp {
         self.submit_active_inputs = true;
     }
 
+    pub(super) fn begin_new_transition(&mut self) {
+        self.transition.synchronize(&self.session);
+        self.abandon_failed_copy();
+        if self.transition.intent.is_some() {
+            return;
+        }
+        self.request_transition(TransitionCommand::Leave);
+        self.pending_new = self.pending_transition();
+        self.submit_active_inputs = true;
+    }
+
     pub(super) fn begin_close_transition(&mut self) {
         if !self.welcome_host {
             return;
@@ -206,6 +219,10 @@ impl DesignerApp {
         {
             self.pending_open = None;
         }
+        if self.pending_new != self.pending_transition() {
+            self.pending_new = None;
+            self.creation.cancel();
+        }
         if self.pending_close != self.pending_transition() {
             self.pending_close = None;
         }
@@ -225,6 +242,13 @@ impl DesignerApp {
                 }
                 self.transition
                     .settle_leave(&self.session, self.autosave.status(&self.session));
+                if self.pending_new.is_some()
+                    && self.transition.outcome == TransitionOutcome::NeedsName
+                    && self.save(true)
+                {
+                    // Name the outgoing edited document separately before New.
+                    self.begin_new_transition();
+                }
                 if self.pending_close.is_some()
                     && self.transition.outcome == TransitionOutcome::NeedsName
                     && self.save(true)

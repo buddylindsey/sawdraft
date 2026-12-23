@@ -2491,3 +2491,57 @@ Linux X11, injected-chooser, and platform limits described above apply. The new
 Save As → menu Close → Welcome case is actual-input integration evidence, not an
 additional native walkthrough scenario. Full-suite/release checks remain with
 the runner.
+
+## Issue #36 — named New from an active editor (2026-12-23)
+
+Project → New project now submits outgoing input and settles saving through the
+shared Leave gate before presenting the same named creation form used by Welcome.
+The outgoing editor stays owned until Session publishes the new owned file.
+Cancellation and target errors retain the current document and Undo; creation
+errors retain form fields. New no longer uses the historical unnamed replacement
+or routine Save/Discard flow described in earlier audit entries.
+
+The owned-session handoff retains the window's autosave driver, worker mailbox,
+writer/clock, report worker, pickers, recents and Welcome capability. Added actual
+menu/form coverage for hosted and standalone editors, including Save As with an
+older original-file write held through New, completion delivery after activation,
+and another edit saved by the retained worker. Edited untitled work uses its own
+Save As destination before the new empty project's form. Copy rescue invalidates
+New. A new regression exposed disabled rescue controls when accepted state changed
+after the form opened; the editor now remains usable while the gate is unresolved,
+with the entered form retained for readiness or discarded on explicit cancellation.
+
+Native evidence: built `editor_named_creation_audit` and ran it on Linux X11 at
+1000×700 and 1600×1000 with isolated XDG preferences and injected folder/publication
+callbacks. Each walkthrough typed 42 without Enter, chose New, entered a long
+project name, selected a folder, failed publication once, retried, and activated
+an owned empty project with fresh Undo. Both runs passed their exact saved-width,
+published-project and control-bound assertions. Inspected all six screenshots:
+name/folder form, retained publication error, and empty new editor at each size.
+Labels and Create/Cancel/Browse controls fit, error text remains readable, and the
+outgoing editor is visibly disabled while the form is ready. The long folder field
+scrolls horizontally as before; no new styling was introduced.
+
+Evidence is under `output/editor-named-creation-native/{1000x700,1600x1000}/`
+(`run.log`, `0-named-form.png`, `0-publication-error.png`, `0-created.png`). The first
+sandboxed launch failed to connect to DISPLAY=:1 (`XOpenDisplayFailed`); the approved
+display-access runs succeeded. This checks the real eframe window/rendering and
+input pipeline, not native OS folder-chooser layout or other operating systems.
+Chooser cancel/collision/validation, held storage, proposal resolution and retry
+are actual-input integration-test evidence rather than additional native scenarios.
+
+Final verification passed: 305 tests across the library and 15 selected
+integration targets (4 pre-existing helper tests remain marked ignored and
+are invoked by their parent acceptance tests). The targets were
+`editor_named_creation`, `editor_named_creation_publication`,
+`editor_named_creation_edges`, all three `welcome_creation*` suites,
+`project_menu_choices`, `project_menu_ui`, `pending_project_transitions`,
+`automatic_open_transitions`, all three `close_project_*` suites,
+`quit_after_save_as`, and `usability_cleanup_ui`. Full output is retained in
+`output/issue-36-focused-tests.log`. Strict all-target/all-feature Clippy,
+core-only all-target compilation, formatting and diff whitespace checks passed.
+The native audit example is registered with `required-features = ["gui"]`.
+Full repository-wide tests and release build remain with the factory runner.
+No locked tests were changed in this resumed implementation; the coordinator's
+accepted import-only harness correction was retained. No stale package artifact
+mismatch occurred in this run.

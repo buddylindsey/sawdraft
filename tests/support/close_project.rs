@@ -3,7 +3,7 @@
 #[path = "pending_transitions.rs"]
 pub(crate) mod pending;
 #[path = "welcome_creation.rs"]
-mod welcome;
+pub(crate) mod welcome;
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
 use sawdraft::{
     application::Session, measure::Length, model::Project, persistence, ui::DesktopApp,

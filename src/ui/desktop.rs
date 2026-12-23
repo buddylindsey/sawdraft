@@ -1,22 +1,14 @@
 //! Normal desktop launch has no document until an owned open succeeds.
 use super::*;
-use std::path::Path;
 
-type FolderPicker = Box<dyn FnMut(&Path) -> Option<PathBuf>>;
-
-struct NewProject {
-    name: String,
-    folder: String,
-    error: String,
-}
+use super::project_creation::{FolderPicker, ProjectCreation, ProjectPublisher};
 
 pub struct DesktopApp {
     editor: Option<DesignerApp>,
     recents: RecentProjects,
     missing_recent: Option<PathBuf>,
     open_picker: Box<dyn FnMut() -> Option<PathBuf>>,
-    new_folder_picker: FolderPicker,
-    new_project: Option<NewProject>,
+    creation: ProjectCreation,
     appearance_initialized: bool,
     status: String,
     ownership_conflict: Option<(PathBuf, String)>,
@@ -43,13 +35,7 @@ impl DesktopApp {
             recents,
             missing_recent: None,
             open_picker: Box::new(|| files::open_project_dialog().pick_file()),
-            new_folder_picker: Box::new(|folder| {
-                rfd::FileDialog::new()
-                    .set_title("Choose project folder")
-                    .set_directory(folder)
-                    .pick_folder()
-            }),
-            new_project: None,
+            creation: Default::default(),
             appearance_initialized: false,
             status,
             ownership_conflict: None,
@@ -72,6 +58,9 @@ impl DesktopApp {
             .as_mut()
             .is_some_and(DesignerApp::take_closed_project)
         {
+            if let Some(editor) = &mut self.editor {
+                std::mem::swap(&mut self.creation, &mut editor.creation);
+            }
             self.editor = None;
             self.widget_rects.clear();
             self.activated_controls.clear();
@@ -90,7 +79,20 @@ impl DesktopApp {
 
     /// Replace only the OS folder chooser; creation still uses the owned operation.
     pub fn set_new_folder_picker(&mut self, picker: FolderPicker) {
-        self.new_folder_picker = picker;
+        if let Some(editor) = &mut self.editor {
+            editor.set_new_folder_picker(picker);
+        } else {
+            self.creation.folder_picker = picker;
+        }
+    }
+
+    /// Replace only creation publication; Session still validates and reserves the file.
+    pub fn set_new_project_publisher(&mut self, publisher: ProjectPublisher) {
+        if let Some(editor) = &mut self.editor {
+            editor.set_new_project_publisher(publisher);
+        } else {
+            self.creation.publisher = publisher;
+        }
     }
 
     pub fn report_work_pending(&self) -> bool {
@@ -109,6 +111,7 @@ impl DesktopApp {
     fn accept_session(&mut self, session: Session, message: &str) {
         let mut editor = DesignerApp::from_session(session, None);
         editor.welcome_host = true;
+        std::mem::swap(&mut editor.creation, &mut self.creation);
         editor.status = message.into();
         editor.enable_recent_projects(
             crate::persistence::unsaved_project_path().with_file_name("recent-projects.json"),
@@ -166,17 +169,11 @@ impl DesktopApp {
                 ui.label("Create a project or open a saved project to continue designing.");
                 ui.add_space(20.);
                 ui.add_enabled_ui(
-                    self.ownership_conflict.is_none() && self.new_project.is_none(),
+                    self.ownership_conflict.is_none() && !self.creation.is_open(),
                     |ui| {
                         if self.button(ui, "welcome.new", "New project…", true) {
                             self.status.clear();
-                            self.new_project = Some(NewProject {
-                                name: String::new(),
-                                folder: crate::persistence::new_project_folder()
-                                    .display()
-                                    .to_string(),
-                                error: String::new(),
-                            });
+                            self.creation.start();
                         }
                         open = self.button(ui, "welcome.open", "Open project…", false);
                     },
@@ -195,7 +192,7 @@ impl DesktopApp {
                     ui.label("Projects you open or create will appear here.");
                 } else {
                     ui.add_enabled_ui(
-                        self.ownership_conflict.is_none() && self.new_project.is_none(),
+                        self.ownership_conflict.is_none() && !self.creation.is_open(),
                         |ui| {
                             egui::ScrollArea::vertical()
                                 .id_salt("welcome_recents")
@@ -252,7 +249,13 @@ impl DesktopApp {
             ctx.request_repaint();
         }
         self.ownership_dialog(ctx);
-        self.new_project_dialog(ctx);
+        let created = self.creation.show(ctx);
+        self.widget_rects.extend(self.creation.widget_rects.clone());
+        self.activated_controls
+            .extend(self.creation.activated_controls.clone());
+        if let Some((session, message)) = created {
+            self.accept_session(session, &message);
+        }
         recent_projects::missing_dialog(
             ctx,
             &mut self.missing_recent,
@@ -260,109 +263,6 @@ impl DesktopApp {
             &mut self.status,
             &mut self.widget_rects,
         );
-    }
-
-    fn new_project_dialog(&mut self, ctx: &egui::Context) {
-        let Some(mut form) = self.new_project.take() else {
-            return;
-        };
-        let mut create = false;
-        let mut cancel = false;
-        egui::Window::new("New project")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .fixed_size(Vec2::new(
-                (ctx.content_rect().width() - 64.).min(560.),
-                280.,
-            ))
-            .show(ctx, |ui| {
-                ui.label("Project name");
-                let name =
-                    ui.add(egui::TextEdit::singleline(&mut form.name).desired_width(f32::INFINITY));
-                self.widget_rects.insert("new.name".into(), name.rect);
-                if name.changed() {
-                    form.error.clear();
-                }
-                ui.add_space(10.);
-                ui.label("Project folder");
-                ui.horizontal(|ui| {
-                    let folder = ui.add(
-                        egui::TextEdit::singleline(&mut form.folder)
-                            .desired_width((ui.available_width() - 100.).max(160.)),
-                    );
-                    self.widget_rects.insert("new.folder".into(), folder.rect);
-                    if folder.changed() {
-                        form.error.clear();
-                    }
-                    if self.button(ui, "new.browse", "Browse…", false)
-                        && let Some(folder) = (self.new_folder_picker)(Path::new(&form.folder))
-                    {
-                        form.folder = folder.display().to_string();
-                        form.error.clear();
-                    }
-                });
-                ui.add(
-                    egui::Label::new(format!("File: {}", files::project_filename(&form.name)))
-                        .wrap(),
-                );
-                ui.add_space(10.);
-                if !form.error.is_empty() {
-                    ui.colored_label(appearance::RED, &form.error);
-                }
-                ui.horizontal(|ui| {
-                    create = self.button(ui, "new.create", "Create project", true);
-                    cancel = self.button(ui, "new.cancel", "Cancel", false);
-                });
-            });
-        if cancel {
-            ctx.request_repaint();
-            return;
-        }
-        if create {
-            let result = if form.name.trim().is_empty() {
-                Err("Enter a project name before creating the project.".into())
-            } else if form.folder.trim().is_empty() {
-                Err("Choose or enter a project folder.".into())
-            } else {
-                let folder = Path::new(&form.folder);
-                std::fs::create_dir_all(folder)
-                    .map_err(|e| {
-                        format!("Could not create project folder: {e}. Choose another folder.")
-                    })
-                    .and_then(|()| {
-                        Session::create_owned(
-                            &form.name,
-                            &folder.join(files::project_filename(&form.name)),
-                        )
-                    })
-            };
-            match result {
-                Ok(session) => {
-                    let folder = session
-                        .path
-                        .as_ref()
-                        .unwrap()
-                        .parent()
-                        .unwrap()
-                        .to_path_buf();
-                    let preference = crate::persistence::remember_project_folder(&folder);
-                    self.accept_session(session, "Created project.");
-                    if let Some(editor) = &mut self.editor
-                        && let Err(error) = preference
-                    {
-                        editor
-                            .status
-                            .push_str(&format!(" Could not remember project folder: {error}"));
-                    }
-                    ctx.request_repaint();
-                    return;
-                }
-                Err(error) => form.error = format!("Could not create project: {error}"),
-            }
-            ctx.request_repaint();
-        }
-        self.new_project = Some(form);
     }
 
     fn ownership_dialog(&mut self, ctx: &egui::Context) {

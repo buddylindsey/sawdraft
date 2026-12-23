@@ -1515,7 +1515,11 @@ fn explicit_legacy_discard_retires_recovery_and_normal_open_does_not_prompt() {
     std::fs::remove_file(path).unwrap();
 }
 #[test]
-fn discard_and_new_preserve_outgoing_legacy_recovery_without_opening_it() {
+fn named_new_preserves_outgoing_legacy_recovery_without_opening_it() {
+    if creation_support::isolated("named_new_preserves_outgoing_legacy_recovery_without_opening_it")
+    {
+        return;
+    }
     let size = Vec2::new(1000., 700.);
     let ctx = egui::Context::default();
     let mut a = app();
@@ -1528,14 +1532,23 @@ fn discard_and_new_preserve_outgoing_legacy_recovery_without_opening_it() {
     let checkpoint_bytes = std::fs::read(&checkpoint).unwrap();
     click(&ctx, &mut a, size, "file.menu");
     click(&ctx, &mut a, size, "new");
-    click(&ctx, &mut a, size, "unsaved.cancel");
+    wait_new_form(&ctx, &mut a, size);
+    click(&ctx, &mut a, size, "new.cancel");
     assert!(sawdraft::persistence::recovery_path(&path).exists());
+    assert_eq!(
+        sawdraft::persistence::load_project(&path).unwrap(),
+        *a.session.project()
+    );
     click(&ctx, &mut a, size, "file.menu");
     click(&ctx, &mut a, size, "new");
-    click(&ctx, &mut a, size, "unsaved.discard");
+    let destination = creation_support::Scratch::new();
+    create_named(&ctx, &mut a, size, &destination.0);
     assert!(!a.widget_rects.contains_key("recovery.restore"));
     assert_eq!(std::fs::read(&checkpoint).unwrap(), checkpoint_bytes);
-    assert!(a.session.path.is_none());
+    assert_eq!(
+        a.session.path.as_ref(),
+        Some(&destination.file("New design.cabinet.json"))
+    );
     assert!(a.session.project().rooms[0].runs.is_empty());
     std::fs::remove_file(path).unwrap();
     std::fs::remove_file(checkpoint).unwrap();
@@ -1552,11 +1565,12 @@ fn rejected_input_cannot_silently_pass_save_and_continue() {
     let before = a.session.project().clone();
     click(&ctx, &mut a, size, "file.menu");
     click(&ctx, &mut a, size, "new");
-    assert!(a.widget_rects.contains_key("unsaved.save"));
-    click(&ctx, &mut a, size, "unsaved.save");
+    assert!(a.widget_rects.contains_key("transition.fix_input"));
+    click(&ctx, &mut a, size, "transition.fix_input");
     assert_eq!(a.session.project(), &before);
     assert_eq!(sawdraft::persistence::load_project(&path).unwrap(), before);
-    assert!(a.widget_rects.contains_key("unsaved.cancel"));
+    assert!(a.widget_rects.contains_key("transition.cancel"));
+    assert!(!a.widget_rects.contains_key("new.create"));
     std::fs::remove_file(path).unwrap();
 }
 
@@ -3518,6 +3532,11 @@ mod island_workflow;
 
 #[test]
 fn clean_populated_project_new_does_not_submit_the_previous_frames_draft() {
+    if creation_support::isolated(
+        "clean_populated_project_new_does_not_submit_the_previous_frames_draft",
+    ) {
+        return;
+    }
     for size in [Vec2::new(1000., 700.), Vec2::new(1600., 1000.)] {
         let ctx = egui::Context::default();
         let mut a = app();
@@ -3529,6 +3548,8 @@ fn clean_populated_project_new_does_not_submit_the_previous_frames_draft() {
         let outgoing = a.session.project().id.clone();
         click(&ctx, &mut a, size, "file.menu");
         click(&ctx, &mut a, size, "new");
+        assert_eq!(a.session.project().id, outgoing);
+        create_named(&ctx, &mut a, size, &dir);
         for _ in 0..15 {
             frame(&ctx, &mut a, size, vec![]);
         }
@@ -4525,4 +4546,33 @@ fn washer_and_dryer_can_be_added_from_the_picker_and_empty_space_at_both_sizes()
             *a.session.project()
         );
     }
+}
+
+#[path = "support/welcome_creation.rs"]
+mod creation_support;
+
+fn wait_new_form(ctx: &egui::Context, a: &mut DesignerApp, size: Vec2) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !a.widget_rects.contains_key("new.create") {
+        frame(ctx, a, size, vec![]);
+        assert!(
+            std::time::Instant::now() < deadline,
+            "New did not reach named form"
+        );
+        std::thread::yield_now();
+    }
+}
+fn create_named(ctx: &egui::Context, a: &mut DesignerApp, size: Vec2, folder: &std::path::Path) {
+    wait_new_form(ctx, a, size);
+    edit(ctx, a, size, "new.name", "New design");
+    edit(ctx, a, size, "new.folder", folder.to_str().unwrap());
+    click(ctx, a, size, "new.create");
+    assert_eq!(
+        a.session.path.as_ref(),
+        Some(&folder.join("New design.cabinet.json"))
+    );
+    assert_eq!(
+        sawdraft::persistence::load_project(a.session.path.as_ref().unwrap()).unwrap(),
+        *a.session.project()
+    );
 }
