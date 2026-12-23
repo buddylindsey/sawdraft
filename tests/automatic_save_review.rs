@@ -60,7 +60,7 @@ fn copy_over_physical_alias_waits_for_autosave() {
 }
 
 #[test]
-fn delayed_untitled_recovery_lifecycle() {
+fn untitled_transitions_preserve_explicit_legacy_recovery() {
     let dir = Scratch::new();
     let mut failures = Vec::new();
     for scenario in [
@@ -98,7 +98,8 @@ fn isolated_recovery_lifecycle() {
     let dir = Scratch::new();
     let base = persistence::unsaved_project_path();
     let file = persistence::recovery_path(&base);
-    // Exercise both sides of the publication/transition handshake.
+    // #30 retires the old delayed-write handshake from routine operation.
+    // Keep explicit legacy-helper coverage on either side of each transition.
     for save_as in [false, true] {
         for published in [false, true] {
             if save_as != scenario.starts_with("save-as")
@@ -109,23 +110,26 @@ fn isolated_recovery_lifecycle() {
             let mut session = Session::new(defaults::empty_project());
             rename(&mut session, "Outgoing untitled A");
             let mut driver = Autosave::new();
-            let job = driver.check(&session, Duration::from_secs(30)).unwrap();
-            if published {
-                job.write().unwrap();
-            }
+            let bytes = if published {
+                let file = session.save_recovery().unwrap().unwrap();
+                Some(std::fs::read(file).unwrap())
+            } else {
+                None
+            };
+            assert!(
+                driver.check(&session, Duration::from_secs(30)).is_none(),
+                "untitled timer must not schedule a recovery write"
+            );
             if save_as {
                 session.save_as(&dir.file("saved.json")).unwrap();
             } else {
                 session.discard_changes().unwrap();
                 session = Session::new(defaults::empty_project());
             }
-            if !published {
-                job.write().unwrap();
-            }
-            driver.complete(&mut session, job, Ok(()));
-            assert!(
-                !file.exists(),
-                "obsolete first recovery survived save_as={save_as}, published={published}"
+            assert_eq!(
+                std::fs::read(&file).ok(),
+                bytes,
+                "routine transition must preserve the legacy slot"
             );
             if save_as {
                 assert_eq!(
@@ -135,22 +139,23 @@ fn isolated_recovery_lifecycle() {
                 session = Session::new(defaults::empty_project());
             }
             rename(&mut session, "Subsequent untitled B");
-            let expected = session.project().clone();
-            let next = driver.check(&session, Duration::from_secs(60)).unwrap();
-            let result = next.write();
-            assert!(result.is_ok(), "{result:?}");
-            driver.complete(&mut session, next, result);
-            assert_eq!(persistence::load_project(&file).unwrap(), expected);
+            assert!(driver.check(&session, Duration::from_secs(60)).is_none());
+            assert!(session.dirty && session.path.is_none());
+            assert_eq!(std::fs::read(&file).ok(), bytes);
             session.discard_changes().unwrap();
+            assert_eq!(std::fs::read(&file).ok(), bytes);
+            if file.exists() {
+                std::fs::remove_file(&file).unwrap();
+            }
         }
     }
-    // Retiring a published job must preserve replacement bytes and ownership.
+    // Routine Save As must preserve externally replaced legacy bytes and ownership.
     for owned in [false, true] {
         let mut session = Session::new(defaults::empty_project());
         rename(&mut session, "Captured checkpoint");
         let mut driver = Autosave::new();
-        let job = driver.check(&session, Duration::from_secs(30)).unwrap();
-        job.write().unwrap();
+        session.save_recovery().unwrap();
+        assert!(driver.check(&session, Duration::from_secs(30)).is_none());
         let mut external = session.project().clone();
         external.name = "Newer or unrelated replacement".into();
         persistence::save_project(&external, &file).unwrap();
@@ -160,8 +165,7 @@ fn isolated_recovery_lifecycle() {
             owner.open(&file).unwrap();
         }
         session.save_as(&dir.file("rescued.json")).unwrap();
-        assert!(session.save_warning().is_some());
-        driver.complete(&mut session, job, Ok(()));
+        assert!(!session.dirty);
         assert_eq!(std::fs::read(&file).unwrap(), bytes);
         drop(owner);
         std::fs::remove_file(&file).unwrap();
@@ -184,6 +188,7 @@ fn restored_recovery_autosaves_on_idle_and_explains_safe_alternative() {
         let mut recovered = saved.clone();
         recovered.name = "Recovered alternative".into();
         persistence::save_recovery(&recovered, &path).unwrap();
+        let recovery_bytes = std::fs::read(persistence::recovery_path(&path)).unwrap();
         let mut app = sawdraft::ui::DesignerApp::new(saved.clone(), Some(path.clone()));
         let clock = Arc::new(AtomicU64::new(0));
         let now = clock.clone();
@@ -256,7 +261,10 @@ fn restored_recovery_autosaves_on_idle_and_explains_safe_alternative() {
             std::thread::yield_now();
         }
         assert_eq!(persistence::load_project(&path).unwrap(), recovered);
-        assert!(!persistence::recovery_path(&path).exists());
+        assert_eq!(
+            std::fs::read(persistence::recovery_path(&path)).unwrap(),
+            recovery_bytes
+        );
     }
     let guide = include_str!("../docs/USER_GUIDE.md");
     assert!(guide.contains("before opening the automatic copy"));
