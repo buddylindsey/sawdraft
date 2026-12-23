@@ -2356,3 +2356,58 @@ text and repair controls fit, the accepted 42-inch value remains visible, and th
 incoming editor has disabled Undo/Redo and no save/discard question. This repeats
 the native scripted workflow, not OS chooser automation. Logs for focused checks
 are in `.factory-out/issue33-*.log`; full-suite verification remains with the runner.
+
+## Issue #34 — Close project (2026-12-23)
+
+Native `examples/close_project_audit.rs` exercised the actual DesktopApp update
+path at 1000×700 and 1600×1000. Each run typed 42 without Enter, used Project →
+Close project, checked persisted exact width and released ownership, then reopened
+from Welcome recents with fresh Undo history. It repeated with width 44. Both
+runs passed; the window remained open through Close. Inspected menu, Welcome and
+reopened screenshots at both sizes, including a long project name, selected
+cabinet/open inspector and unselected reopened view. Close and the Welcome
+controls fit and remained readable. No new appearance tokens were needed.
+
+Evidence: `output/close-project-audit/{1000,1600}/{0,1}-{project-menu,welcome,reopened}.png`
+(ignored local artifacts). Build with `cargo build --locked --example close_project_audit`.
+Run `target/debug/examples/close_project_audit WIDTH HEIGHT OUTPUT` with
+`XDG_STATE_HOME` and `XDG_CONFIG_HOME` set to isolated directories. On this Linux
+host the final runs used `env -u WAYLAND_DISPLAY DISPLAY=:1` with display access.
+Initial sandbox launches could not connect to Wayland/X11; granted display access
+resolved that environment limitation. Initial captures isolated preferences only;
+final captures also isolated recent-history state.
+
+The locked Close tests and `close_project_edges`, `project_menu_ui`,
+`project_menu_choices`, `automatic_open_transitions`, `transition_destination_failure`,
+`pending_project_transitions`, `pending_transition_save_as`, `desktop_document_open`
+and `welcome_open` passed. Storage-barrier tests cover delayed writes, repeated
+Close, failed saves/retry/rescue, invalid input and proposals; native walkthroughs
+cover ordinary repeated Close/reopen, not OS chooser automation or injected failure
+screens. Strict all-target/all-feature Clippy and `git diff --check` passed.
+
+The first build reproduced E0599 for `editor_mut` despite its presence in source.
+Cargo verbose/fingerprint output reused `libsawdraft-dbfdaf206d739c43.rlib`
+(timestamp 14:03:09) while `src/ui/desktop.rs` was older (13:57:51). Cleaning only
+this package with `cargo clean -p sawdraft` rebuilt the current implementation and
+resolved the mismatch. This was stale compiled state, not an intermittent test.
+Before the fixes, standalone-menu assertions and the new failed-copy/Close
+regression failed as expected; both pass after the fixes.
+
+The coordinator resolved the locked menu-helper formatting defect before the
+resumed verification attempt. `cargo fmt --all -- --check`, `git diff --check`
+and `cargo clippy --locked --all-targets --all-features -- -D warnings` now pass.
+The resumed attempt reran all eleven focused test targets listed above: 29 tests
+passed, with two existing subprocess-protocol helpers ignored by the outer harness.
+No locked tests or implementation files were changed during resumed verification.
+The retained native menu, Welcome and reopened screenshots were inspected again
+at both sizes; the native walkthrough itself was not rerun. The full suites and
+release build remain for the factory runner.
+
+The next resumed attempt corrected the headless CI build failure by declaring
+`close_project_audit` with `required-features = ["gui"]` in Cargo.toml, matching
+the existing native audit examples. `cargo test --locked --no-default-features`,
+the eleven focused targets above, formatting, strict Clippy, `git diff --check`
+and `python3 -m unittest discover -s tools/tests` passed. The retained native
+menu, Welcome and reopened captures were inspected at both sizes; the native
+walkthrough was not rerun for this manifest-only correction. Full all-feature
+tests and the release build remain with the runner.

@@ -228,6 +228,10 @@ impl DesignerApp {
                                 self.submit_active_inputs = true;
                                 ui.close();
                             }
+                            if self.welcome_host && self.button(ui, "close", "Close project") {
+                                self.begin_close_transition();
+                                ui.close();
+                            }
                             ui.separator();
                             if self.button(ui, "settings.project", "Project settings…") {
                                 self.project_setup_tab = 4;
