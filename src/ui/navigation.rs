@@ -216,6 +216,7 @@ impl DesignerApp {
                             }
                             if self.button(ui, "save_as", "Save As…") {
                                 self.save_requested = Some(true);
+                                self.submit_active_inputs = true;
                                 ui.close();
                             }
                             ui.separator();
