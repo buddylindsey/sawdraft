@@ -2545,3 +2545,43 @@ Full repository-wide tests and release build remain with the factory runner.
 No locked tests were changed in this resumed implementation; the coordinator's
 accepted import-only harness correction was retained. No stale package artifact
 mismatch occurred in this run.
+
+
+## Issue #37 — active Save As destination (2026-12-23)
+
+Native eframe/Glow rendering inspected at 1000×700 and 1600×1000 in both
+Welcome-hosted and standalone editors. `examples/save_as_audit.rs` uses actual
+pointer/key events, an injected destination chooser, a directory at the target
+to force publication failure, and explicit retry. It independently reloads the
+original (36 inches) and destination (42 inches). Captures are retained under
+`.factory-out/native/save-as/{1000,1600}/{desktop,direct}/`:
+`help.png`, `destination-error.png`, `now-editing.png`, `active-file.png`.
+
+The success announcement now shows the filename first and the folder below in
+the shared toolbar. Both remain readable with the long audit destination; normal
+editing can replace the status while Project retains full file details and Copy
+file location. The preservation help is visible beneath Save As. The Project
+menu uses existing compact control spacing and a stable width; actions and
+Advanced tools fit at the minimum size, with recents retaining their original
+scrolling height. An attempted smaller recent-list viewport failed existing
+reachability checks and was reverted. No test assertions were changed.
+
+The existing `quit_audit` rescue scenario also ran at both sizes/hosts with
+native X11 WM_DELETE_WINDOW delivery using `tools/run_quit_audit.py`'s helper.
+Failure retained Try again / Save a copy; rescue showed the new destination and
+cleared the pending exit; a later explicit close exited and released ownership.
+Captures are under `.factory-out/native/rescue/{1000,1600}/{desktop,direct}/`.
+The ordinary desktop display was unavailable; approved isolated Xvfb runs supplied
+real native rendering. OS file-chooser layout and other operating systems were
+not inspected. Close-project rescue, cancellation, ownership conflicts, aliases,
+held writes, Undo/Redo and physical-work retention are covered by actual-input
+and Session regression tests rather than separate native scenarios.
+
+Verification: five locked feedback tests, 58 focused transition/Session tests,
+and ten recent-picker/removal/history tests passed. Two existing subprocess
+helper tests remain ignored as designed and are exercised by their parent tests.
+Formatting, diff whitespace, strict Clippy for the locked test and new GUI-only
+audit example, and headless example compilation passed. Full repository checks
+and release build remain with the factory runner. USER_GUIDE's saving section
+now describes the Project menu, keyboard commands, active destination, rescue
+and using Save As before experimentation to preserve an earlier original.

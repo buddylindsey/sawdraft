@@ -305,7 +305,10 @@ impl DesignerApp {
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| self.paint_scene(ui, scene, project),
             );
-            let hint = if preview {
+            let hint = if self.status.starts_with("Now editing ") {
+                // The toolbar shows the complete destination on every workspace.
+                "File and folder details are also available in Project."
+            } else if preview {
                 "Preview · scroll to zoom, middle-drag to pan. Back to design restores the editing tools."
             } else if self.island_projection_active() && !self.status.is_empty() {
                 self.status.as_str()

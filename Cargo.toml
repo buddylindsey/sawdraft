@@ -50,3 +50,7 @@ required-features = ["gui"]
 [[example]]
 name = "editor_named_creation_audit"
 required-features = ["gui"]
+
+[[example]]
+name = "save_as_audit"
+required-features = ["gui"]

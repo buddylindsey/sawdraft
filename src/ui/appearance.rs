@@ -75,10 +75,7 @@ pub(super) fn apply(ctx: &egui::Context, design: bool) {
     let heading = bold(ctx, if design { 26. } else { 18. });
     let button = bold(ctx, if design { 16. } else { 14. });
     ctx.style_mut(|style| {
-        style.spacing.item_spacing = Vec2::new(10., if design { 10. } else { 8. });
-        style.spacing.button_padding =
-            Vec2::new(if design { 14. } else { 10. }, if design { 9. } else { 6. });
-        style.spacing.interact_size = Vec2::new(40., if design { 36. } else { 18. });
+        control_spacing(&mut style.spacing, design);
         style.text_styles.insert(egui::TextStyle::Heading, heading);
         style.text_styles.insert(
             egui::TextStyle::Body,
@@ -90,4 +87,12 @@ pub(super) fn apply(ctx: &egui::Context, design: bool) {
             egui::FontId::proportional(if design { 13. } else { 12. }),
         );
     });
+}
+
+/// Shared density for large Design controls and compact menus/forms.
+pub(super) fn control_spacing(spacing: &mut egui::style::Spacing, design: bool) {
+    spacing.item_spacing = Vec2::new(10., if design { 10. } else { 8. });
+    spacing.button_padding =
+        Vec2::new(if design { 14. } else { 10. }, if design { 9. } else { 6. });
+    spacing.interact_size = Vec2::new(40., if design { 36. } else { 18. });
 }
