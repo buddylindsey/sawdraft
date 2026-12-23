@@ -1791,3 +1791,40 @@ and the tests pass. This was a verified build-artifact mismatch, not an
 unexplained intermittent test failure. Existing native captures were reused;
 representative list, missing, malformed and unreadable captures across both
 sizes were re-inspected rather than recaptured.
+
+## Issue #29 — active input before Save As (2026-12-22)
+
+The six locked `save_as_active_input` cases pass at 1000×700 and 1600×1000,
+using actual egui input and nondecreasing context time. They cover exact 67/2-inch
+persistence, all three price targets, bookcase source, rejected text/correction,
+chooser cancellation, proposal review, Undo/Redo, source bytes and ownership.
+`save_as_submission_routes` additionally checks the keyboard route for a toolbar
+measurement (including no chooser on rejection) and verified-bookcase source
+validation/no-op correction. The focused file-choice, copy and regression suites
+also pass; the existing keyboard Save test remains green. Formatting, library
+Clippy and Clippy for the new test target pass.
+
+Native `layout_visual_audit` exploratory runs used the rebuilt application on
+Xvfb because the inherited Wayland/X displays were unavailable. At both sizes,
+entered `1/`, invoked Project → Save As, and inspected the retained accepted
+measurement, readable error and blocked-save status. Inspected the bookcase source
+validator with whitespace replacing the source of a verified bookcase; Save As
+stayed blocked and the accepted source/verification remained unchanged. The
+source error wraps inside the existing scrollable details pane; scrolling exposes
+the complete message without covering the fixed actions. Native screenshots:
+
+- `.factory-out/native-final-1000/explore-004.png`
+- `.factory-out/native-1600/explore-004.png`
+- `.factory-out/bookcase-1000/explore-008.png`
+- `.factory-out/bookcase-1600/explore-008.png`
+
+Native interaction covered rejection feedback; successful copies and chooser
+cancellation were verified through the injected chooser tests, not an OS picker.
+An initial native run used the shared legacy unsaved-recovery location and caused
+one concurrent locked test to see a recovery dialog. Its recovery JSON exactly
+matched the captured audit project; it was moved to the audit evidence directory.
+Subsequent native runs used isolated `XDG_STATE_HOME` directories. The final focused
+suite passed with the ordinary test environment after that cleanup. Added test
+harness corrections included real empty-field deletion and revealing scrolled
+controls. The toolbar shortcut test exposed and verified the fix for submission
+being requested too late for toolbar fields.

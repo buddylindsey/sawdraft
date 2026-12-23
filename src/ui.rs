@@ -192,6 +192,7 @@ pub struct DesignerApp {
     field_errors: BTreeMap<String, String>,
     dirty_fields: std::collections::BTreeSet<String>,
     field_attempts: BTreeMap<String, (String, String)>,
+    submit_active_inputs: bool,
     input_entity: String,
     input_revision: u64,
     show_house: Option<bool>,
@@ -347,6 +348,7 @@ impl DesignerApp {
             field_errors: BTreeMap::new(),
             dirty_fields: std::collections::BTreeSet::new(),
             field_attempts: BTreeMap::new(),
+            submit_active_inputs: false,
             input_entity,
             input_revision,
             show_house: None,
@@ -801,11 +803,13 @@ impl DesignerApp {
             })
             .flatten();
         if let Some(as_new) = save_shortcut {
-            ctx.memory_mut(|m| {
-                if let Some(id) = m.focused() {
-                    m.surrender_focus(id);
-                }
-            });
+            if !as_new {
+                ctx.memory_mut(|m| {
+                    if let Some(id) = m.focused() {
+                        m.surrender_focus(id);
+                    }
+                });
+            }
             self.save_requested = Some(as_new);
         }
         if editing_enabled
@@ -835,12 +839,12 @@ impl DesignerApp {
                 self.remove_selected_cabinet(&mut draft);
             }
         }
+        // Submit through the rendered editors before validating the frame candidate.
+        self.submit_active_inputs =
+            editing_enabled && (self.save_requested == Some(true) || self.save_as_choice.is_some());
         self.toolbar(ctx, editing_enabled, &mut draft);
         if editing_enabled && let Some(path) = self.requested_open.take() {
             self.request_replace(ReplaceAction::Open(path));
-        }
-        if editing_enabled && let Some(choice) = self.save_as_choice.take() {
-            self.complete_save_as_choice(choice);
         }
         // Open/New can replace the Session inside the toolbar. Its outgoing
         // frame draft must never be applied to the newly opened document.
@@ -1168,6 +1172,7 @@ impl DesignerApp {
         if !self.clean_elevation_preview() {
             self.countertop_dialog(ctx, &mut draft);
         }
+        self.submit_active_inputs = false;
         self.dispatch_ui_actions(&mut draft);
         if source_revision != self.session.project().revision {
             draft.progress = self.session.project().progress.clone();
@@ -1193,6 +1198,9 @@ impl DesignerApp {
             &mut self.status,
             &mut self.widget_rects,
         );
+        if editing_enabled && let Some(choice) = self.save_as_choice.take() {
+            self.complete_save_as_choice(choice);
+        }
         if let Some(as_new) = self.save_requested.take() {
             if self.pending.is_none() {
                 self.save(as_new);

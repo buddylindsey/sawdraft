@@ -636,7 +636,9 @@ impl DesignerApp {
                 self.buffers.insert(key.clone(), text.clone());
                 self.dirty_fields.insert(key.clone());
             }
-            if (r.lost_focus() || r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+            if (self.submit_active_inputs
+                || r.lost_focus()
+                || r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
                 && self.buffers.contains_key(&key)
             {
                 let parsed = if text.trim().is_empty() {
