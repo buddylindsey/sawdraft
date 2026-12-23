@@ -2299,3 +2299,60 @@ for repeat commands and automated input coverage, including active-editor opens
 and errors. Historical recovery-dialog captures remain evidence of earlier
 behavior; they are not current UX requirements. The Session legacy helpers retain
 compatibility coverage, while normal desktop recovery choices have been removed.
+
+## Automatic Open transitions · issue #33 (2026-12-23)
+
+Open and Recent Open now submit active input and settle the outgoing primary through
+issue #31's Session-bound transition gate before the existing owned Open operation.
+New and Quit retain their existing guards. Failed target activation preserves the
+current Session, Undo and ownership; a completed outgoing flush remains saved.
+
+Built `cargo build --locked --all-features --example layout_visual_audit` and ran
+`python3 tools/run_native_audit.py --modes open-replace --widths 1000 1600 --jobs 2 --output output/ui/issue-33`.
+Both native runs passed, capturing 16 screens each. Inspected successful incoming
+activation, repeated missing-target failure and invalid-width resolution at both
+1000×700 and 1600×1000. The failure text wraps beneath the Project toolbar, including
+while cabinet inspection is open. The accepted 42-inch width stays visible; Fix it,
+Keep previous value and Cancel fit without obscuring its repair editor. Incoming
+screens show their own content, Saved and disabled Undo/Redo, without an unsaved-work
+question. Captures/logs are under `output/ui/issue-33/{1000,1600}/open-replace/`,
+particularly `automatic-open-missing-repeat.png`, `automatic-open-invalid.png` and
+`open-incoming-resolved.png`. Initial sandboxed native launches could not connect to
+X; approved execution outside the sandbox used isolated Xvfb displays successfully.
+
+The native harness uses completed file choices and accepted edits; it does not
+claim OS chooser automation or delayed-storage coverage. The five locked
+`automatic_open_transitions` tests provide actual pointer/keyboard Open and Recent
+input, focused 42 without Enter, frozen-clock/blocked-storage settlement, failed
+saves with retry/rescue, invalid-input repair, target failures/cancellation, exact
+file/history preservation and repeated equal-ID/revision replacement. All passed.
+Existing `ui::report_job_tests` passed, including deterministic cancellation of the
+outgoing report worker. Related transition, ownership, recent-history, file-choice,
+legacy-copy preservation and focused usability checks passed. Formatting, strict
+all-target/all-feature Clippy and `git diff --check` passed. Full suite and release
+build remain the factory runner's checks.
+
+### Factory follow-up verification
+
+The runner exposed an obsolete recent-history prompt assertion and a real blocked
+Open after a failed Save As destination. Open now abandons that failed copy
+transition before settling the active original; pending saves and unresolved input
+retain their guards. The recent-history test now verifies the complete outgoing
+project was saved automatically before activation. No locked tests were changed.
+
+Passed `cargo test --locked --all-features --lib --test project_menu_choices
+--test automatic_open_transitions --test pending_project_transitions --test
+project_menu_ui --test recent_project_picker --no-fail-fast` (167 passed, one
+existing subprocess-helper ignore). After strengthening the outgoing-file assertion,
+reran the exact recent-history unit test successfully. Formatting, strict
+all-target/all-feature Clippy and `git diff --check` passed.
+
+Rebuilt the native audit and repeated `python3 tools/run_native_audit.py --modes
+open-replace --widths 1000 1600 --jobs 2 --output output/ui/issue-33-final`.
+Sandboxed execution failed to connect to X; approved execution outside the sandbox
+passed both sizes with 16 captures each. Inspected repeated missing-target errors,
+invalid-input resolution and successful incoming activation at both sizes. Error
+text and repair controls fit, the accepted 42-inch value remains visible, and the
+incoming editor has disabled Undo/Redo and no save/discard question. This repeats
+the native scripted workflow, not OS chooser automation. Logs for focused checks
+are in `.factory-out/issue33-*.log`; full-suite verification remains with the runner.

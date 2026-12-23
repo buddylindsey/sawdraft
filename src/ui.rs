@@ -208,6 +208,7 @@ pub struct DesignerApp {
     insertion_preparations: u64,
     save_requested: Option<bool>,
     requested_open: Option<PathBuf>,
+    pending_open: Option<(crate::application::transitions::TransitionIntent, PathBuf)>,
     open_picker: Option<Box<dyn FnMut() -> Option<PathBuf>>>,
     save_picker: Option<Box<dyn FnMut() -> Option<PathBuf>>>,
     save_as_choice: Option<Option<PathBuf>>,
@@ -350,6 +351,7 @@ impl DesignerApp {
             insertion_preparations: 0,
             save_requested: None,
             requested_open: None,
+            pending_open: None,
             open_picker: None,
             save_picker: None,
             save_as_choice: None,
@@ -911,10 +913,11 @@ impl DesignerApp {
         self.transition.submit = false;
         self.toolbar(ctx, editing_enabled, &mut draft);
         if editing_enabled && let Some(path) = self.requested_open.take() {
-            self.request_replace(ReplaceAction::Open(path));
+            self.begin_open_transition(path);
         }
-        // Open/New can replace the Session inside the toolbar. Its outgoing
-        // frame draft must never be applied to the newly opened document.
+        // Legacy New can replace the Session inside the toolbar. Its outgoing
+        // frame draft must never be applied to the new document. Open waits
+        // until after this frame candidate has been submitted and settled.
         if self.session.instance_id() != source_session {
             ctx.request_repaint();
             return;
@@ -1260,13 +1263,6 @@ impl DesignerApp {
         self.finish_catalog_removal(catalog_draft);
         self.finish_selection_action(selection_draft);
         self.dialogs(ctx);
-        recent_projects::missing_dialog(
-            ctx,
-            &mut self.missing_recent,
-            &mut self.recents,
-            &mut self.status,
-            &mut self.widget_rects,
-        );
         if let Some(choice) = self.save_as_choice.take() {
             self.complete_save_as_choice(choice);
         }
@@ -1278,6 +1274,14 @@ impl DesignerApp {
             }
         }
         self.advance_transition(ctx);
+        self.ownership_dialog(ctx);
+        recent_projects::missing_dialog(
+            ctx,
+            &mut self.missing_recent,
+            &mut self.recents,
+            &mut self.status,
+            &mut self.widget_rects,
+        );
         self.transition_controls(ctx);
         if self.allow_close {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -2595,7 +2599,6 @@ impl DesignerApp {
                 self.perform_replace(action, discard);
             }
         }
-        self.ownership_dialog(ctx);
     }
 }
 impl eframe::App for DesignerApp {

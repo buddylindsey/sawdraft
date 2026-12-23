@@ -220,8 +220,11 @@ fn isolated_untitled_worker() {
             for _ in 0..3 {
                 frame(&mut app);
             }
-            assert!(app.widget_rects.contains_key("unsaved.save"));
-            assert!(app.widget_rects.contains_key("unsaved.cancel"));
+            assert_eq!(
+                app.transition_outcome(),
+                sawdraft::application::transitions::TransitionOutcome::NeedsName
+            );
+            assert!(!app.widget_rects.contains_key("unsaved.cancel"));
             assert!(app.session.dirty && app.session.path.is_none());
             assert_eq!(*app.session.project(), expected);
             app.queue_save_as_choice(None);

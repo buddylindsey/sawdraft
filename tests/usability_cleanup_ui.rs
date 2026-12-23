@@ -3611,12 +3611,11 @@ fn opening_distinct_snapshots_with_equal_identity_and_revision_keeps_the_incomin
     }
 }
 #[test]
-fn dirty_open_can_cancel_and_retry_discard_without_losing_the_incoming_document() {
+fn dirty_open_can_cancel_choice_then_flush_without_losing_the_incoming_document() {
     for size in [Vec2::new(1000., 700.), Vec2::new(1600., 1000.)] {
         let ctx = egui::Context::default();
         let mut a = app();
-        // This test needs unsaved edits throughout cancel/retry. Wall-clock
-        // autosave can otherwise save them on a slow runner.
+        // Freeze timer saves so Open must flush the accepted edits.
         a.set_autosave_clock(Box::new(|| std::time::Duration::ZERO));
         add_drawers(&ctx, &mut a, size);
         let dir =
@@ -3632,14 +3631,34 @@ fn dirty_open_can_cancel_and_retry_discard_without_losing_the_incoming_document(
         let work = a.session.project().clone();
         let checkpoint = a.session.save_recovery().unwrap().unwrap();
         let checkpoint_bytes = std::fs::read(&checkpoint).unwrap();
-        a.queue_open_project(second.clone());
-        settle(&ctx, &mut a, size);
-        click(&ctx, &mut a, size, "unsaved.cancel");
+        a.set_open_picker(Box::new(|| None));
+        click(&ctx, &mut a, size, "file.menu");
+        click(&ctx, &mut a, size, "open");
         assert_eq!(*a.session.project(), work);
         assert!(sawdraft::persistence::recovery_path(&first).exists());
-        a.queue_open_project(second);
-        settle(&ctx, &mut a, size);
-        click(&ctx, &mut a, size, "unsaved.discard");
+        a.queue_open_project(dir.join("Missing.cabinet.json"));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while a.pending_transition().is_some() || !a.report_status().contains("Could not open") {
+            settle(&ctx, &mut a, size);
+            assert!(
+                std::time::Instant::now() < deadline,
+                "failed Open did not finish"
+            );
+            std::thread::yield_now();
+        }
+        let text = settle(&ctx, &mut a, size);
+        assert!(text.contains("Could not open project:"));
+        assert_eq!(*a.session.project(), work);
+        assert!(a.session.can_undo());
+        a.queue_open_project(second.clone());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while a.session.path.as_ref() != Some(&second) {
+            settle(&ctx, &mut a, size);
+            assert!(std::time::Instant::now() < deadline, "Open did not finish");
+            std::thread::yield_now();
+        }
+        assert!(!a.widget_rects.contains_key("unsaved.cancel"));
+        assert_eq!(sawdraft::persistence::load_project(&first).unwrap(), work);
         assert_eq!(*a.session.project(), incoming);
         assert!(!a.session.dirty);
         assert_eq!(std::fs::read(&checkpoint).unwrap(), checkpoint_bytes);

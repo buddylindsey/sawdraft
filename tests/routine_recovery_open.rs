@@ -133,7 +133,7 @@ impl Surface {
                 persistence::load_project(source).unwrap(),
                 Some(source.into()),
             );
-            // Deterministic: no elapsed real time may save a dirty failure fixture.
+            // Freeze timer saves; only the Open transition may flush this fixture.
             app.set_autosave_clock(Box::new(|| Duration::ZERO));
             Self::Editor(Box::new(app))
         } else {
@@ -249,7 +249,14 @@ impl Input {
             Surface::Editor(a) => {
                 a.set_open_picker(picker);
                 self.click(app, "file.menu");
-                self.click(app, "open")
+                self.click(app, "open");
+                let deadline = std::time::Instant::now() + Duration::from_secs(10);
+                while app.editor().unwrap().pending_transition().is_some() {
+                    self.frame(app, vec![]);
+                    assert!(std::time::Instant::now() < deadline, "Open did not settle");
+                    std::thread::yield_now();
+                }
+                self.settle(app)
             }
         }
     }
@@ -432,7 +439,11 @@ fn failed_primary_open_preserves_work_and_retry_uses_only_primary() {
                     "unreadable" => std::fs::create_dir(&target).unwrap(),
                     _ => (),
                 }
-                let files = snapshot(&[source.clone(), recovery]);
+                let files = if editor {
+                    snapshot(&[recovery])
+                } else {
+                    snapshot(&[source.clone(), recovery])
+                };
                 let mut app = Surface::new(editor, &source);
                 let mut input = Input::new(size);
                 let identity = if let Surface::Editor(a) = &mut app {
@@ -442,20 +453,8 @@ fn failed_primary_open_preserves_work_and_retry_uses_only_primary() {
                     None
                 };
                 let work = app.editor().map(|a| a.session.project().clone());
-                let mut text = input.open(&mut app, &target);
-                if editor {
-                    assert!(
-                        app.rects().contains_key("unsaved.cancel"),
-                        "retain the unmigrated Open save guard"
-                    );
-                    input.click(&mut app, "unsaved.cancel");
-                    assert_eq!(
-                        app.editor().unwrap().session.project().name,
-                        "Current unsaved work"
-                    );
-                    input.open(&mut app, &target);
-                    text = input.click(&mut app, "unsaved.discard");
-                }
+                let text = input.open(&mut app, &target);
+                assert!(!app.rects().contains_key("unsaved.cancel"));
                 assert!(
                     text.to_lowercase().contains("could not open"),
                     "explain primary failure: {text}"
@@ -472,7 +471,11 @@ fn failed_primary_open_preserves_work_and_retry_uses_only_primary() {
                     );
                     assert_eq!(a.session.path.as_ref(), Some(&source));
                     assert_eq!(a.session.project().name, "Current unsaved work");
-                    assert!(a.session.dirty && a.session.can_undo());
+                    assert!(!a.session.dirty && a.session.can_undo());
+                    assert_eq!(
+                        persistence::load_project(&source).unwrap(),
+                        *a.session.project()
+                    );
                     blocked(peer.open(&source), "failed Open must retain ownership");
                     assert!(a.session.undo());
                     // Undo is a new accepted revision, while restoring the entire design.
@@ -501,11 +504,13 @@ fn failed_primary_open_preserves_work_and_retry_uses_only_primary() {
                 }
                 std::fs::write(&target, &good_bytes).unwrap();
                 let text = input.open(&mut app, &target);
-                let text = if app.rects().contains_key("unsaved.discard") {
-                    input.click(&mut app, "unsaved.discard")
-                } else {
-                    text
-                };
+                assert!(!app.rects().contains_key("unsaved.discard"));
+                if editor {
+                    let saved = persistence::load_project(&source).unwrap();
+                    let mut restored = original.clone();
+                    restored.revision = saved.revision;
+                    assert_eq!(saved, restored, "retry flushes the accepted Undo");
+                }
                 primary(&app, &expected, &target);
                 unchanged(&files);
                 assert_eq!(std::fs::read(&target).unwrap(), good_bytes);

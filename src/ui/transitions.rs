@@ -30,6 +30,7 @@ impl DesignerApp {
     }
     pub fn cancel_transition(&mut self) {
         self.transition.cancel();
+        self.pending_open = None;
     }
     pub fn take_ready_transition(&mut self) -> Option<TransitionIntent> {
         self.transition.synchronize(&self.session);
@@ -62,6 +63,7 @@ impl DesignerApp {
                 self.transition.outcome,
                 TransitionOutcome::Failed(_) | TransitionOutcome::NeedsName
             ) {
+                self.cancel_transition();
                 self.transition = Default::default();
             } else {
                 return false;
@@ -125,8 +127,39 @@ impl DesignerApp {
             false
         }
     }
+    pub(super) fn begin_open_transition(&mut self, path: PathBuf) {
+        self.transition.synchronize(&self.session);
+        // A failed copy has finished without changing the active binding. A new
+        // Open command may abandon that destination and settle the original.
+        if self.transition.destination_failure.is_some()
+            && matches!(self.transition.outcome, TransitionOutcome::Failed(_))
+            && self
+                .transition
+                .intent
+                .as_ref()
+                .is_some_and(|intent| intent.command == TransitionCommand::SaveAs)
+        {
+            self.cancel_transition();
+        }
+        // The first command owns the gate; repeated choices cannot retarget it.
+        if self.transition.intent.is_some() {
+            return;
+        }
+        self.request_transition(TransitionCommand::Leave);
+        self.pending_open = self.pending_transition().map(|intent| (intent, path));
+        // Open is dispatched after the toolbar, but before the active editor.
+        self.submit_active_inputs = true;
+    }
+
     pub(super) fn advance_transition(&mut self, ctx: &egui::Context) {
         self.transition.synchronize(&self.session);
+        if self
+            .pending_open
+            .as_ref()
+            .is_some_and(|(intent, _)| self.transition.intent.as_ref() != Some(intent))
+        {
+            self.pending_open = None;
+        }
         let Some(intent) = self.transition.intent.clone() else {
             return;
         };
@@ -140,6 +173,11 @@ impl DesignerApp {
                 }
                 self.transition
                     .settle_leave(&self.session, self.autosave.status(&self.session));
+                if self.pending_open.is_some() && self.take_ready_transition().is_some() {
+                    let (_, path) = self.pending_open.take().unwrap();
+                    self.perform_replace(ReplaceAction::Open(path), false);
+                    ctx.request_repaint();
+                }
             }
             TransitionCommand::SaveAs => {
                 // Destination failures need an explicit retry, not a per-frame loop.

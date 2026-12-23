@@ -460,23 +460,28 @@ fn edited_untitled_leave_requires_naming_cancellation_is_fresh_and_navigation_st
         );
         assert_eq!(persistence::load_project(&destination).unwrap(), accepted);
         assert_owned(&destination);
-        // The shared preflight does not authorize removing legacy Open/New guards.
+        // Open now consumes the gate, while New retains its legacy guard.
         persistence::save_project(&accepted, &incoming_path).unwrap();
         set_width(&mut app, 44);
-        let dirty = app.session.project().clone();
+        let outgoing = app.session.project().clone();
         app.queue_open_project(incoming_path.clone());
-        ui.settle(&mut app);
-        assert_eq!(app.session.project(), &dirty);
-        assert_eq!(app.session.path.as_ref(), Some(&destination));
-        assert!(app.widget_rects.contains_key("unsaved.cancel"));
-        ui.click(&mut app, "unsaved.cancel");
+        until(&ui, &mut app, "Open settles outgoing work", |a, _| {
+            a.session.path.as_ref() == Some(&incoming_path)
+        });
+        assert_eq!(persistence::load_project(&destination).unwrap(), outgoing);
+        assert_eq!(app.session.project(), &accepted);
+        assert!(!app.widget_rects.contains_key("unsaved.cancel"));
+        assert!(!app.session.can_undo());
+        let identity = app.session.instance_id();
+        set_width(&mut app, 44);
+        let dirty = app.session.project().clone();
         ui.click(&mut app, "file.menu");
         ui.click(&mut app, "new");
         assert_eq!(app.session.project(), &dirty);
         assert_eq!(app.session.instance_id(), identity);
         assert!(app.widget_rects.contains_key("unsaved.cancel"));
         ui.click(&mut app, "unsaved.cancel");
-        assert_owned(&destination);
+        assert_owned(&incoming_path);
         assert_eq!(persistence::load_project(&incoming_path).unwrap(), accepted);
     }
 }

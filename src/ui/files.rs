@@ -50,8 +50,8 @@ impl DesignerApp {
         }
     }
 
-    /// Complete a native file choice in the UI update, with the same unsaved-work
-    /// prompt and document replacement boundary as the Open menu.
+    /// Complete a native file choice through the same automatic-save transition
+    /// and document replacement boundary as the Open menu.
     pub fn queue_open_project(&mut self, path: PathBuf) {
         self.missing_recent = None;
         self.requested_open = Some(path);

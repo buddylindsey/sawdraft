@@ -49,15 +49,22 @@ fn single_project_menu_retains_settings_new_recent_and_draft_guards() {
         for action in ["new", "file.recent.0", "new", "file.recent.0"] {
             click(&ctx, &mut app, size, "file.menu");
             click(&ctx, &mut app, size, action);
-            assert!(app.widget_rects.contains_key("unsaved.cancel"));
-            click(&ctx, &mut app, size, "unsaved.save");
-            assert_eq!(
-                app.session.project(),
-                &original,
-                "invalid draft must block Save & continue"
-            );
-            assert!(app.widget_rects.contains_key("unsaved.cancel"));
-            click(&ctx, &mut app, size, "unsaved.cancel");
+            if action == "new" {
+                assert!(app.widget_rects.contains_key("unsaved.cancel"));
+                click(&ctx, &mut app, size, "unsaved.save");
+                assert_eq!(app.session.project(), &original, "invalid draft blocks New");
+                assert!(app.widget_rects.contains_key("unsaved.cancel"));
+                click(&ctx, &mut app, size, "unsaved.cancel");
+            } else {
+                assert!(app.widget_rects.contains_key("transition.fix_input"));
+                assert!(!app.widget_rects.contains_key("unsaved.cancel"));
+                assert_eq!(
+                    app.session.project(),
+                    &original,
+                    "invalid draft blocks Open"
+                );
+                click(&ctx, &mut app, size, "transition.cancel");
+            }
             assert_eq!(app.session.path.as_ref(), Some(&path));
             assert_eq!(std::fs::read(&path).unwrap(), original_bytes);
             assert_eq!(std::fs::read(&other).unwrap(), recent_bytes);

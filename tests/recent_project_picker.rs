@@ -344,17 +344,23 @@ fn menu_recents_preserve_guards_and_activation_history_across_autosave() {
     let ctx = egui::Context::default();
     app.queue_open_project(a.clone());
     settle(&ctx, &mut app);
-    let baseline = snapshot();
     welcome::ownership::rename(&mut app.session, "Accepted edit");
     click(&ctx, &mut app, "file.menu");
     click(&ctx, &mut app, "file.recent.1");
-    assert!(
-        app.widget_rects.contains_key("unsaved.cancel"),
-        "recent menu bypassed dirty-document guard"
-    );
-    click(&ctx, &mut app, "unsaved.cancel");
-    assert_eq!(app.session.project().name, "Accepted edit");
-    assert_eq!(snapshot(), baseline);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.session.path.as_ref() != Some(&b) {
+        settle(&ctx, &mut app);
+        assert!(Instant::now() < deadline, "Recent Open did not finish");
+        std::thread::yield_now();
+    }
+    assert!(!app.widget_rects.contains_key("unsaved.cancel"));
+    assert_eq!(persistence::load_project(&a).unwrap().name, "Accepted edit");
+    assert!(!app.session.can_undo());
+    // Return to the source so subsequent timer saves still exercise its history.
+    app.queue_open_project(a.clone());
+    settle(&ctx, &mut app);
+    assert_eq!(app.session.path.as_ref(), Some(&a));
+    let baseline = snapshot();
     // Drive the actual #3 worker after three accepted edits, not manual saves.
     std::thread::sleep(Duration::from_millis(1100));
     let history_bytes = std::fs::read(history()).unwrap();

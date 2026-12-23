@@ -396,6 +396,16 @@ impl DesignerApp {
                     );
                 }
                 self.autosave_failure_actions(ui);
+                if self.status.starts_with("Could not open project:")
+                    && self.ownership_conflict.is_none()
+                    && self.missing_recent.is_none()
+                {
+                    // Inspection views do not show the elevation status footer.
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(&self.status).color(appearance::RED))
+                            .wrap(),
+                    );
+                }
                 if self.destination == Destination::Design {
                     ui.add_space(12.);
                     self.simple_run_toolbar(ui, project);
