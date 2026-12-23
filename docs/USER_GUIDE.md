@@ -15,6 +15,8 @@ the current file location then identifies that physical file.
 
 **Project** contains New, Open, Save As, Project settings and a recent-project list. Recent projects show the saved project name and filename; hover for the full path. Clicking one follows the same automatic-save and ownership checks as Open. The list remembers up to 12 files locally, outside your cabinet JSON.
 
+When launched from Welcome, **Project → Close project** submits valid active input and waits for saving before returning to Welcome in the same window. Incomplete input and proposed changes must be resolved first; save failure keeps the editor open. An edited unnamed project asks for a filename, and cancelling keeps it open. A successful Save a copy rescue keeps you editing the new copy; choose Close project again when ready. Reopening a closed project starts a fresh Undo/Redo history. Direct-file and demo launches keep their standalone editor and do not offer Close project.
+
 You can run several SawDraft windows for different projects. Each file can be
 edited in only one window at a time. If it is already open, choose **Cancel** to
 keep your current project, or **Open separate copy…** and choose a different file

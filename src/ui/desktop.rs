@@ -62,6 +62,27 @@ impl DesktopApp {
         self.editor.as_ref()
     }
 
+    pub fn editor_mut(&mut self) -> Option<&mut DesignerApp> {
+        self.editor.as_mut()
+    }
+
+    fn finish_project_close(&mut self, ctx: &egui::Context) {
+        if self
+            .editor
+            .as_mut()
+            .is_some_and(DesignerApp::take_closed_project)
+        {
+            self.editor = None;
+            self.widget_rects.clear();
+            self.activated_controls.clear();
+            self.status.clear();
+            if let Err(error) = self.recents.refresh() {
+                self.status = error;
+            }
+            ctx.request_repaint();
+        }
+    }
+
     /// Replace only the native chooser; loading and ownership still use Session.
     pub fn set_open_picker(&mut self, picker: Box<dyn FnMut() -> Option<PathBuf>>) {
         self.open_picker = picker;
@@ -87,6 +108,7 @@ impl DesktopApp {
 
     fn accept_session(&mut self, session: Session, message: &str) {
         let mut editor = DesignerApp::from_session(session, None);
+        editor.welcome_host = true;
         editor.status = message.into();
         editor.enable_recent_projects(
             crate::persistence::unsaved_project_path().with_file_name("recent-projects.json"),
@@ -118,10 +140,12 @@ impl DesktopApp {
         self.widget_rects.clear();
         self.activated_controls.clear();
         if let Some(editor) = &mut self.editor {
+            editor.welcome_host = true;
             editor.show(ctx);
             self.widget_rects.clone_from(&editor.widget_rects);
             self.activated_controls
                 .clone_from(&editor.activated_controls);
+            self.finish_project_close(ctx);
             return;
         }
         if !self.appearance_initialized {
@@ -382,11 +406,13 @@ impl DesktopApp {
 impl eframe::App for DesktopApp {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         if let Some(editor) = &mut self.editor {
+            editor.welcome_host = true;
             // Preserve the editor's unsaved-work close guard.
             editor.update(ctx, frame);
             self.widget_rects.clone_from(&editor.widget_rects);
             self.activated_controls
                 .clone_from(&editor.activated_controls);
+            self.finish_project_close(ctx);
         } else {
             self.show(ctx);
         }

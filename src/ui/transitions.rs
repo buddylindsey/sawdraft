@@ -31,6 +31,7 @@ impl DesignerApp {
     pub fn cancel_transition(&mut self) {
         self.transition.cancel();
         self.pending_open = None;
+        self.pending_close = None;
     }
     pub fn take_ready_transition(&mut self) -> Option<TransitionIntent> {
         self.transition.synchronize(&self.session);
@@ -127,10 +128,35 @@ impl DesignerApp {
             false
         }
     }
-    pub(super) fn begin_open_transition(&mut self, path: PathBuf) {
+    pub(super) fn begin_close_transition(&mut self) {
+        if !self.welcome_host {
+            return;
+        }
         self.transition.synchronize(&self.session);
-        // A failed copy has finished without changing the active binding. A new
-        // Open command may abandon that destination and settle the original.
+        self.abandon_failed_copy();
+        if self.transition.intent.is_some() {
+            return;
+        }
+        self.request_transition(TransitionCommand::Leave);
+        self.pending_close = self.pending_transition();
+        self.submit_active_inputs = true;
+    }
+
+    /// Only the shell may drop the editor after its own Close intent settles.
+    pub(super) fn take_closed_project(&mut self) -> bool {
+        if self.pending_close.is_none()
+            || self.pending_close != self.pending_transition()
+            || self.take_ready_transition().is_none()
+        {
+            return false;
+        }
+        self.pending_close = None;
+        true
+    }
+
+    fn abandon_failed_copy(&mut self) {
+        // A completed failed copy leaves the active binding unchanged. A new
+        // Open or Close may abandon that destination and settle the original.
         if self.transition.destination_failure.is_some()
             && matches!(self.transition.outcome, TransitionOutcome::Failed(_))
             && self
@@ -141,6 +167,11 @@ impl DesignerApp {
         {
             self.cancel_transition();
         }
+    }
+
+    pub(super) fn begin_open_transition(&mut self, path: PathBuf) {
+        self.transition.synchronize(&self.session);
+        self.abandon_failed_copy();
         // The first command owns the gate; repeated choices cannot retarget it.
         if self.transition.intent.is_some() {
             return;
@@ -160,6 +191,9 @@ impl DesignerApp {
         {
             self.pending_open = None;
         }
+        if self.pending_close != self.pending_transition() {
+            self.pending_close = None;
+        }
         let Some(intent) = self.transition.intent.clone() else {
             return;
         };
@@ -173,6 +207,14 @@ impl DesignerApp {
                 }
                 self.transition
                     .settle_leave(&self.session, self.autosave.status(&self.session));
+                if self.pending_close.is_some()
+                    && self.transition.outcome == TransitionOutcome::NeedsName
+                    && self.save(true)
+                {
+                    // Naming is part of Close; unlike failure rescue, finish leaving
+                    // after publication. Cancellation leaves the untitled editor open.
+                    self.begin_close_transition();
+                }
                 if self.pending_open.is_some() && self.take_ready_transition().is_some() {
                     let (_, path) = self.pending_open.take().unwrap();
                     self.perform_replace(ReplaceAction::Open(path), false);

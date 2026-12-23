@@ -224,6 +224,7 @@ impl DesignerApp {
             let mut next = Self::from_session(session, None);
             // Keep the window's single bounded report worker across document changes.
             next.report_jobs = jobs;
+            next.welcome_host = self.welcome_host;
             next.status = if matches!(action, ReplaceAction::New) {
                 "New project. Choose Project → Save As to name its file and folder.".into()
             } else {

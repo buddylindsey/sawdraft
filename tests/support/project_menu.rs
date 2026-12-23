@@ -130,7 +130,11 @@ pub fn single_menu(ctx: &egui::Context, app: &mut DesignerApp, size: Vec2) {
         !text
             .lines()
             .any(|line| line.trim().starts_with("Close project")),
-        "do not introduce a placeholder Close project action"
+        "standalone editors must not offer Close without a Welcome-capable host"
+    );
+    assert!(
+        !app.widget_rects.contains_key("close"),
+        "standalone editors must not expose an inert Close control"
     );
     key(ctx, app, size, Key::Escape, Modifiers::NONE);
 }
