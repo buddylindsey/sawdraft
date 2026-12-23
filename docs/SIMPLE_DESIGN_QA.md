@@ -1739,3 +1739,55 @@ Pass output-directory, width, height and mode (`empty`, `menu-empty`, `welcome`,
 execution outside that sandbox supplied the native captures. The audit's first
 menu wheel coordinate was above the list; it was corrected to the list viewport
 and both menu bottom captures were repeated and inspected.
+
+## Issue #19 — safe recent removal
+
+Welcome and Project menu share a separate Remove control for each recent row.
+Removal calls the merging preference store only; it never transitions the active
+document. Missing recent files offer Remove from recent projects and Dismiss in
+a bounded window. Other Open attempts remain available, preserving the existing
+retry workflow. Parse/permission failures retain history and show explicit
+Could not open project feedback. Existing guarded replacement remains in force.
+
+Actually run: `cargo test --locked --all-features --test recent_project_removal
+--test recent_project_picker --test recent_history_gui --test recent_history_store
+--test welcome_open`: 17 passed, three existing subprocess helpers ignored by
+the parent runner. The four locked removal tests exercise both supported sizes,
+actual pointer input, restart persistence, concurrent history additions, exact
+file bytes, current session identity, Undo/Redo and ownership. Permission tests
+ran as uid 1000 and exercised real permission denial. Initial checks found and
+resolved a modal blocking the existing retry flow and missing explicit failure
+wording on parser errors; these were deterministic failures, not flaky reruns.
+
+Native eframe/Xvfb captures were inspected for list/removal, missing, malformed
+and unreadable states on both welcome and menu at 1000×700 and 1600×1000 (16
+captures). Evidence is in ignored `output/ui/removal/{1000,1600}/` with separate
+`{welcome,menu}-{list,missing,malformed,unreadable}/top.png` files. Controls fit,
+paths wrap in rows and missing-file windows, and existing welcome/editor screens
+remain visible. At 1000px the existing editor status footer truncates long error
+paths, while its explicit failure label remains visible. Removal uses the shared
+secondary control appearance because it removes only a shortcut.
+
+Reproduce with `cargo build --locked --all-features --example
+recent_project_removal_audit`; run that binary with output-directory, width,
+height, surface (`welcome` or `menu`) and state (`list`, `missing`, `malformed`,
+`unreadable`). Use isolated XDG_STATE_HOME/XDG_CONFIG_HOME, unset WAYLAND_DISPLAY,
+and set LIBGL_ALWAYS_SOFTWARE=1 under `xvfb-run -a -s '-screen 0 1000x700x24'`
+(or 1600x1000). The sandbox could not connect to Xvfb; approved execution outside
+it produced the captures. Also passed: `cargo fmt -- --check`, `git diff --check`,
+and `cargo clippy --locked --all-features --lib --example
+recent_project_removal_audit -- -D warnings`. The audit's Unix permission literal
+was corrected after Clippy flagged its non-octal spelling.
+
+Attempt 3 verification after the locked fixture's octal-permission correction:
+all 17 focused tests above passed again (three existing subprocess helpers
+ignored at top level), and `cargo clippy --locked --all-features --all-targets
+-- -D warnings` passed. Formatting and diff checks passed. No locked tests or
+implementation contents were changed during this attempt. The first test run
+used a stale compiled library: its archive lacked the removal messages and
+widget keys present in source. Updating the four implementation files' mtimes
+forced recompilation; the rebuilt archive contains the removal implementation
+and the tests pass. This was a verified build-artifact mismatch, not an
+unexplained intermittent test failure. Existing native captures were reused;
+representative list, missing, malformed and unreadable captures across both
+sizes were re-inspected rather than recaptured.

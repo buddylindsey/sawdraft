@@ -187,6 +187,84 @@ pub(super) fn recent_project_row(ui: &mut egui::Ui, entry: &RecentProject) -> eg
     response.on_hover_text(entry.path.display().to_string())
 }
 
+/// A missing shortcut is distinct from permission and format failures.
+pub(super) fn is_missing(path: &Path) -> bool {
+    std::fs::metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
+pub(super) fn removable_row(
+    ui: &mut egui::Ui,
+    entry: &RecentProject,
+) -> (egui::Response, egui::Response) {
+    ui.horizontal(|ui| {
+        let width = (ui.available_width() - 80.).max(120.);
+        let open = ui
+            .allocate_ui_with_layout(
+                Vec2::new(width, 0.),
+                egui::Layout::top_down(egui::Align::LEFT),
+                |ui| recent_project_row(ui, entry),
+            )
+            .inner;
+        let remove = ui
+            .button("Remove")
+            .on_hover_text("Remove from recent projects. The project file is kept.");
+        (open, remove)
+    })
+    .inner
+}
+
+pub(super) fn remove_recent(store: &mut RecentProjects, path: &Path, status: &mut String) -> bool {
+    match store.remove(path) {
+        Ok(()) => {
+            *status = "Removed from recent projects. The project file was not changed.".into();
+            true
+        }
+        Err(error) => {
+            *status = format!("Could not remove from recent projects: {error}");
+            false
+        }
+    }
+}
+
+pub(super) fn missing_dialog(
+    ctx: &egui::Context,
+    missing: &mut Option<PathBuf>,
+    store: &mut RecentProjects,
+    status: &mut String,
+    rects: &mut BTreeMap<String, Rect>,
+) {
+    let Some(path) = missing.as_ref() else { return };
+    let mut remove = false;
+    let mut dismiss = false;
+    egui::Window::new("Missing recent project")
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::RIGHT_BOTTOM, Vec2::splat(-16.))
+        .show(ctx, |ui| {
+            ui.set_max_width((ctx.content_rect().width() - 64.).min(560.));
+            ui.heading("Project file not found");
+            ui.add(
+                egui::Label::new(format!("The project file is missing: {}", path.display())).wrap(),
+            );
+            ui.label("Remove this shortcut from recent projects, or dismiss to keep it.");
+            ui.horizontal(|ui| {
+                let r = ui.button("Remove from recent projects");
+                rects.insert("recent.missing.remove".into(), r.rect);
+                remove = r.clicked();
+                let r = ui.button("Dismiss");
+                rects.insert("recent.missing.dismiss".into(), r.rect);
+                dismiss = r.clicked();
+            });
+        });
+    if dismiss || (remove && remove_recent(store, path, status)) {
+        *missing = None;
+        if dismiss {
+            status.clear();
+        }
+        ctx.request_repaint();
+    }
+}
+
 impl DesignerApp {
     /// Opt in at the desktop boundary; tests/captures do not touch user history.
     pub fn enable_recent_projects(&mut self, path: PathBuf) {
@@ -232,7 +310,11 @@ impl DesignerApp {
             .max_height(230.)
             .show(ui, |ui| {
                 for (i, entry) in self.recents.entries.clone().iter().enumerate() {
-                    let r = recent_project_row(ui, entry);
+                    let (r, remove) = removable_row(ui, entry);
+                    self.remember(format!("file.recent.remove.{i}"), &remove);
+                    if remove.clicked() {
+                        remove_recent(&mut self.recents, &entry.path, &mut self.status);
+                    }
                     self.remember(format!("file.recent.{i}"), &r);
                     let clicked = r.clicked();
                     if clicked {
