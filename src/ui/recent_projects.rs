@@ -396,16 +396,19 @@ mod tests {
         app.session
             .apply(app.session.preview_project(edited))
             .unwrap();
+        let outgoing = app.session.project().clone();
         app.queue_open_project(dir.join("0.cabinet.json"));
-        render(&mut app);
-        assert!(app.replace.is_some());
-        assert_eq!(app.session.project().name, "Unsaved changes");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while app.session.path.as_ref() != Some(&dir.join("0.cabinet.json")) {
+            render(&mut app);
+            assert!(app.replace.is_none(), "Open must not ask to discard work");
+            assert!(std::time::Instant::now() < deadline, "Open did not settle");
+            std::thread::yield_now();
+        }
         assert_eq!(
-            std::fs::read(dir.join("preferences/history.json")).unwrap(),
-            history
+            crate::persistence::load_project(&dir.join("13.cabinet.json")).unwrap(),
+            outgoing
         );
-        app.replace = None; // the same cancellation state as Keep editing
-        app.perform_replace(ReplaceAction::Open(dir.join("0.cabinet.json")), true);
         assert_eq!(app.recents.entries[0].path, dir.join("0.cabinet.json"));
         assert_eq!(app.recents.entries.len(), 12);
         assert_eq!(*app.session.project(), original);

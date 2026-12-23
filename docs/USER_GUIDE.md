@@ -2,13 +2,18 @@
 
 Design your cabinet runs visually, get illustrated building plans, and see what to buy. The everyday tabs are **Design**, **Plans** and **Shopping**. No production handoff, order or progress setup is needed to use them.
 
-Open replaces the current document after any unsaved-work decision. A failed or
-cancelled Open keeps the current design. Repeated Save with unchanged contents
+Open and recent-project choices submit valid active input and automatically save
+the current design before opening the selected file. Incomplete input offers
+**Fix it** or **Keep previous value**. A save failure keeps the design open with
+**Try again** and **Save a copy…**; a successful rescue stays in the new copy.
+An edited unnamed project needs a name through **Save As** before leaving.
+A failed or cancelled Open keeps the current design and Undo history; valid edits
+already saved remain saved. Repeated Save with unchanged contents
 preserves distinct previous-save backups instead of filling history with
 duplicates. Saving through a file link updates the target file and keeps the link;
 the current file location then identifies that physical file.
 
-**Project** contains New, Open, Save As, Project settings and a recent-project list. Recent projects show the saved project name and filename; hover for the full path. Clicking one follows the same unsaved-work and ownership checks as Open. The list remembers up to 12 files locally, outside your cabinet JSON.
+**Project** contains New, Open, Save As, Project settings and a recent-project list. Recent projects show the saved project name and filename; hover for the full path. Clicking one follows the same automatic-save and ownership checks as Open. The list remembers up to 12 files locally, outside your cabinet JSON.
 
 You can run several SawDraft windows for different projects. Each file can be
 edited in only one window at a time. If it is already open, choose **Cancel** to

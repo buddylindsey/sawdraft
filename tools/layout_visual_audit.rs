@@ -1315,6 +1315,23 @@ impl Audit {
             assert!(!self.app.session.dirty);
             assert!(!self.app.widget_rects.contains_key("preview.cancel"));
         }
+        if label.starts_with("automatic-open-missing") || label == "automatic-open-invalid" {
+            assert_eq!(
+                p.cabinet("original").unwrap().2.width,
+                sawdraft::measure::Length::whole(42)
+            );
+            assert!(self.app.session.can_undo());
+            assert!(!self.app.widget_rects.contains_key("unsaved.cancel"));
+            assert_eq!(
+                persistence::load_project(self.app.session.path.as_ref().unwrap()).unwrap(),
+                *p
+            );
+            if label == "automatic-open-invalid" {
+                assert!(self.app.widget_rects.contains_key("transition.fix_input"));
+            } else {
+                assert!(self.app.report_status().contains("Could not open"));
+            }
+        }
         if label.starts_with("open-original-") {
             assert_eq!(p.rooms[0].runs[0].cabinets.len(), 1);
             assert_eq!(p.name, "Outgoing saved design");
@@ -3507,7 +3524,27 @@ fn main() -> eframe::Result {
                 shot(&format!("open-original-{index}")),
             ]);
         }
-        steps.extend([click("file.menu"), click("new"), shot("open-clean-new")]);
+        // Issue #33: inspect submitted input, repeated failures and resolution
+        // through the same native renderer as successful equal-identity opens.
+        steps.extend([
+            click("drawing.original"),
+            click("cabinet.inspect"),
+            Step::Edit("cabinet.width".into(), "42".into()),
+            Step::OpenSibling("Missing.cabinet.json"),
+            shot("automatic-open-missing-first"),
+            Step::OpenSibling("Missing.cabinet.json"),
+            shot("automatic-open-missing-repeat"),
+            Step::Edit("cabinet.width".into(), "1/".into()),
+            Step::OpenSibling("Second.cabinet.json"),
+            shot("automatic-open-invalid"),
+            click("transition.keep_previous"),
+            shot("open-incoming-resolved"),
+            Step::OpenSibling("First.cabinet.json"),
+            shot("open-original-flushed"),
+            click("file.menu"),
+            click("new"),
+            shot("open-clean-new"),
+        ]);
     }
     if args.get(4).is_some_and(|s| s == "freezer-upper") {
         steps = vec![
