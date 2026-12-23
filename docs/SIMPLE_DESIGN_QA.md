@@ -1828,3 +1828,457 @@ suite passed with the ordinary test environment after that cleanup. Added test
 harness corrections included real empty-field deletion and revealing scrolled
 controls. The toolbar shortcut test exposed and verified the fix for submission
 being requested too late for toolbar fields.
+
+## Issue #31 — Pending project transitions (2026-12-22)
+
+Added one transient Session-bound preflight and kept the existing Open/New guards.
+Actual native `pending_transition_audit` runs passed at 1000×700 and 1600×1000
+using isolated Xvfb displays. Inspected `resolution.png` and `failure.png` in
+`.factory-out/native/1000/` and `.factory-out/native/1600/`. The three resolution
+buttons fit, the rejected `1/` and accepted 36 remain readable beside the editor,
+Fix it restores field focus, and entering 42 reaches the existing Couldn't save /
+Try again / Save a copy controls without losing the selected cabinet. Long wall
+names remain available in the elevation and truncated in the toolbar. Final
+captures wait for window animations to finish. The audit uses an injected failed
+writer and a queued destination; it does not exercise an OS chooser.
+
+Commands actually run:
+
+- `cargo test --locked --all-features --test transition_destination_failure --test pending_project_transitions --test pending_transition_save_as --test save_as_active_input --test save_as_submission_routes --test automatic_project_save_ui --test immediate_autosave_flush --test project_file_ownership` — 34 passed; two existing subprocess-protocol tests remain ignored as designed and are invoked by their parent tests.
+- `cargo test --locked --all-features --lib ui::recent_projects` — two passed.
+- `cargo clippy --locked --all-features --all-targets -- -D warnings` — passed.
+- `cargo check --locked --no-default-features` — passed.
+- `cargo fmt --all -- --check` and `git diff --check` — passed.
+- `cargo build --locked --all-features --example pending_transition_audit` — passed.
+- `xvfb-run -a -s '-screen 0 1000x700x24' env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 target/debug/examples/pending_transition_audit 1000 700 .factory-out/native/1000` — passed; equivalent 1600×1000 command also passed.
+
+The regression run caught premature chooser invocation for invalid shortcut input;
+submission now resolves before the chooser opens. The initial native script clicked
+a clipped inspection control and activated Duplicate instead; it was corrected to
+use the already visible width field. These were deterministic failures with fixes,
+not reruns of intermittent tests. Native display socket access required an approved
+sandbox escalation after the first launch could not connect to Xvfb.
+
+### Issue #31 review follow-up (2026-12-23)
+
+Retained unresolved input obligations independently of editor cleanup and guarded
+cabinet selection while resolving them. Successful validation explicitly resolves
+the matching entity/field obligation. Destination failure authorization is now
+separate from input/review outcomes, so editing cannot retry publication.
+
+Added actual-pointer/input regressions at both sizes in
+`tests/transition_destination_failure.rs`: selection during blocked Save As/Leave,
+and accepting 42 after a failed copy destination becomes writable. Both retain
+the intent and source ownership until explicit resolution/retry.
+
+Repeated the focused eight integration binaries listed above: 36 tests passed;
+the two subprocess helpers remain ignored as designed. Repeated Clippy with
+warnings denied, the non-GUI check, formatting and diff whitespace checks: passed.
+Rebuilt and ran the native audit at both sizes, with isolated XDG state directories,
+and inspected all four regenerated resolution/failure PNGs in
+`.factory-out/native/{1000,1600}/`. Controls fit, Fix it restores focus, and the
+42-inch editor remains visible with Couldn't save and Try again. Initial sandboxed
+native launches could not connect to Xvfb; approved display-socket escalation
+allowed both runs to pass. No intermittent test failure occurred.
+
+### Issue #31 final repair-flow follow-up (2026-12-23)
+
+While a transition has unresolved input, destination tabs, inspector Close,
+View all sides & parts, and toolbar/keyboard Undo and Redo preserve the current
+editor instead of hiding it or clearing its validation feedback. Detail navigation
+also checks the same guard. Cancel or deliberate input resolution releases it.
+
+`blocked_input_preserves_editor_through_close_navigation_and_history` uses actual
+pointer and text events at both supported sizes, with both Undo and Redo initially
+available. Attempts to close the inspector, switch to Plans, undo or redo retain
+the same intent, accepted project, live width field and rejected `1/` feedback.
+Fix it restores focus; typing 42 and Enter completes that original Save As without
+a new request.
+
+Checks run in this follow-up:
+
+- `cargo test --locked --all-features --test transition_destination_failure --test pending_project_transitions --test pending_transition_save_as` — 10 passed.
+- `cargo test --locked --all-features --test save_as_active_input --test save_as_submission_routes --test automatic_project_save_ui --test immediate_autosave_flush --test project_file_ownership` — 27 passed; two subprocess helpers ignored as designed and exercised by their parent tests.
+- `cargo clippy --locked --all-features --all-targets -- -D warnings` — passed.
+- `cargo check --locked --no-default-features` — passed.
+- `cargo fmt --all -- --check` and `git diff --check` — passed.
+- `cargo build --locked --all-features --example pending_transition_audit` — passed.
+- Native audit under Xvfb at 1000×700 and 1600×1000, using isolated XDG state — passed. The audit now attempts Close, Plans and Undo before checking Fix it focus.
+
+Inspected `.factory-out/native/final-1000/{resolution,failure}.png` and
+`.factory-out/native/final-1600/{resolution,failure}.png`. Resolution controls fit;
+tabs and Close visibly disable while the width and rejected-input feedback remain
+readable. Failure controls and the accepted 42-inch editor fit at both sizes.
+The first sandboxed native launch failed to connect to Xvfb; approved display-socket
+access allowed the audits to run. No intermittent test failure occurred.
+
+### Issue #31 complete navigation guard follow-up (2026-12-23)
+
+The shared pending-input guard now covers action buttons, entire room/wall chooser
+handlers, Show editor, queued actions at enqueue and dispatch, cabinet deletion,
+keyboard Delete/Backspace, and canvas interaction. Design navigation is disabled
+without disabling its right-hand measurement editor. Keep previous and Cancel
+release the guards. Blocked queued actions are discarded, never replayed later.
+The resolution panel sits at the lower left in Design to expose its toolbar;
+Shopping keeps its original top placement to expose the price editor.
+
+Added `tests/transition_editor_guards.rs`: actual pointer/text input at 1000×700
+and 1600×1000 attempts 16 escape actions, checks the same intent and accepted
+project, then uses Fix it and types 42 to finish that original Save As. Separate
+cases verify Keep previous and Cancel release room/wall creation and deletion.
+`ui::action_tests::queued_actions_cannot_replace_an_unresolved_transition_editor`
+checks actions queued before preflight, including fitting settings.
+
+Checks run for this follow-up:
+
+- `cargo test --locked --all-features --test pending_project_transitions --test pending_transition_save_as --test transition_destination_failure --test transition_editor_guards --test save_as_active_input --test save_as_submission_routes --test automatic_project_save_ui --test immediate_autosave_flush --test project_file_ownership` — 39 passed; two subprocess helpers ignored as designed and exercised by their parent tests.
+- `cargo test --locked --all-features --lib ui::action_tests` — 5 passed.
+- `cargo clippy --locked --all-features --all-targets -- -D warnings` — passed.
+- `cargo check --locked --no-default-features` — passed.
+- `cargo fmt --all -- --check` and `git diff --check` — passed.
+- `cargo build --locked --all-features --example pending_transition_audit` — passed.
+- Native audit under Xvfb at 1000×700 and 1600×1000, with isolated XDG state — passed. Inspected `.factory-out/native/guard-{1000,1600}/{resolution,failure}.png`: resolution buttons fit, toolbar and width remain exposed, and failure shows accepted 42 with Couldn't save / Try again / Save a copy.
+
+The new regression first reproduced the reported hidden-editor bug. During test
+construction a cloned cabinet reused child identities; the fixture now creates a
+fresh preset. The expanded checks caught disabled Shopping repair fields and an
+overlapping resolution panel; restricting canvas disabling to Design and retaining
+Shopping's top panel placement fixed both. These were deterministic failures, not
+intermittent reruns. The initial sandboxed native launch lacked display access;
+approved display-socket access allowed both audits to pass. Locked tests were not
+edited. Independent review and full-suite execution remain the runner's steps.
+
+### Issue #31 repair-action follow-up (2026-12-23)
+
+The pending-input button guard now allows the affected Record work / Correct
+recorded quantities validator to run. Aggregate quantity errors register the cut
+TextEdit as their focus target. Cabinet layout replacement is guarded before it
+can remove drawer editors. The same guard covers custom front type, crown removal,
+bookcase placement/height/width mode and shelf count, width locking, and Plans
+cabinet/scope/tab changes that can hide unresolved editors.
+
+Added two actual-input regressions in `tests/transition_editor_guards.rs`, each at
+1000×700 and 1600×1000. Quantity cases cover both recording and correction: reject
+999 cut, preserve the pending Save As while attempting Cut list, focus the real
+cut field, then save valid 1 cut / 1 assembled. The drawer case rejects `1/`,
+attempts Doors in Replace cabinet layout, verifies the original three front
+records/editor remain, then corrects the same field and finishes the same intent.
+Both tests failed deterministically before the fixes (missing focus and replaced
+front records respectively). Locked tests were unchanged.
+
+Checks run for this follow-up:
+
+- `cargo test --locked --all-features --test pending_project_transitions --test pending_transition_save_as --test transition_destination_failure --test transition_editor_guards --test save_as_active_input --test save_as_submission_routes --test crown_ui --test bookcase_ui` — 32 passed.
+- `cargo test --locked --all-features --test transition_editor_guards recorded_quantity_errors_remain_submittable_during_save_as` — passed after strengthening the assertion to verify saved 1 cut / 1 assembled.
+- `cargo build --locked --all-features --example pending_transition_audit` — passed.
+- Native Xvfb audits at 1000×700 and 1600×1000 — passed with isolated XDG state. Inspected `.factory-out/native/repair-{1000,1600}/{resolution,failure}.png`: resolution actions fit and leave the width field visible; failure retains accepted 42 and exposes Couldn't save / Try again / Save a copy. Initial sandboxed launch could not access its display; the approved display-access retry succeeded.
+
+The full suite and independent review remain the runner's steps.
+
+### Issue #31 structural-control consistency pass (2026-12-23)
+
+Continued the existing coordinator and guards. Audited the confirmed reachable
+structural controls and used `transition_input_pending()` before widget mutation:
+
+- `planning_controls.rs`: the sink shape selector row. This preserves rectangular
+  depth and bowl/apron/support records. Guarding the existing row also preserves
+  its normal wrapping at narrow inspector widths.
+- `sink_installation.rs`: mount and support-stock combo boxes, apron-enabled and
+  support-enabled checkboxes. Material selection cannot overwrite a pending
+  support thickness. Measurement/text fields and installation checks remain active.
+- `full_height_editor.rs`: reusable drawer/door count +/- buttons and Fill to
+  ceiling checkboxes. Individual front records and manual overall height remain
+  available for repair.
+- `cabinet_settings.rs`: construction-profile combo box and Keep height during
+  automatic sizing checkbox. Custom construction and manual-height editors remain.
+
+No new state, persistence queue, schema fields or lifecycle adapters were added.
+Earlier navigation/front-layout guards and workshop Record/Correct exceptions are
+retained. Unproven settings/catalog routes and unrelated faucet/shelf controls were
+not expanded into this pass.
+
+`tests/transition_structural_guards.rs` adds five parameterized actual-pointer/input
+regressions at both 1000×700 and 1600×1000. They cover shape, mount, apron, support,
+support material, both directions of drawer/door count, manual full-height sizing,
+profile replacement and height fitting. Each repair case types `1/`, requests Save
+As, attempts the structural action, checks the entire accepted project and original
+intent, checks Fix it focus, corrects the original field, and loads the original
+Save As destination to verify the exact measurement. Controls must work again after
+correction; separate cases exercise Keep previous and Cancel for every control
+family. The four repair groups failed before guards were added, each because a
+structural action changed accepted records. Locked tests were not edited.
+
+During test development, the sink fixture initially combined basin dimensions with
+a drawer cabinet, so the real validator rejected support removal after resolution.
+The fixture now uses the ordinary sink preset and a basin clear of its braces.
+The alternate stock was moved to the first menu item so actual pointer input reaches
+a visible option. These deterministic fixture problems were corrected without
+changing production validation. An initial command named a nonexistent
+`sink_fitting` target; the actual `sink_sizing` and `sink_spacing` targets were run.
+
+Native checks used `examples/pending_transition_audit.rs` under Xvfb with isolated
+XDG state. Its optional `sink` mode now preloads a measured sink and deliberately
+scrolls to visible controls, attempts Round while depth is invalid, verifies the
+rectangular field survives and Fix it restores focus, then accepts 21 inches and
+shows failed-save recovery. Early audit setup attempts clicked an offscreen Add
+sink control; preloading the fixture and allowing scrolling to settle corrected
+the audit. Native inspection caught per-option guard scopes squeezing Round into
+letter wrapping; the final guard surrounds the original selector row instead.
+Sandboxed launches could not connect to Wayland/X11; approved display-socket access
+with explicit X11 succeeded.
+
+Inspected fresh native screenshots at both sizes:
+
+- `.factory-out/native/structural-{1000,1600}/{resolution,failure}.png`: accepted
+  width 36, unresolved `1/`, visible resolution actions, then accepted 42 with
+  Couldn't save / Try again / Save a copy.
+- `.factory-out/native/sink-{1000,1600}/{resolution,failure}.png`: disabled, readable
+  shape controls with editable rectangular depth, then corrected depth 21 and save
+  failure actions. At minimum size the long inspector uses its existing vertical
+  scrolling; the resolution panel does not cover the inspector.
+
+Checks run:
+
+- `cargo test --locked --all-features --test pending_project_transitions --test pending_transition_save_as --test transition_destination_failure --test transition_editor_guards --test transition_structural_guards --test save_as_active_input --test save_as_submission_routes --test full_height --test sink_sizing --test sink_spacing` — 41 passed.
+- `cargo test --locked --all-features --test transition_structural_guards --test pending_project_transitions --test pending_transition_save_as` after the selector-row layout adjustment — 11 passed.
+- `cargo test --locked --all-features` — 743 passed, 17 existing ignored helpers/checks.
+- `cargo clippy --locked --all-features --all-targets -- -D warnings` — passed.
+- `cargo check --locked --no-default-features` — passed.
+- `cargo fmt --all -- --check` and `git diff --check` — passed.
+- `cargo build --locked --all-features --example pending_transition_audit` and
+  native width/sink audits at both sizes — passed.
+
+Independent review, commit and PR creation remain the runner's steps, as instructed.
+
+## Issue #31: review while another measurement remains unresolved
+
+The latest review follow-up keeps proposal Apply actionable while the shared
+pending-input guard continues blocking navigation and structural changes.
+Proposal creation, application and revision refresh retain drafts/errors for the
+coordinator's unresolved fields; accepted fields refresh normally. Review remains
+explicit: applying width 42 returns to the unresolved depth editor before the
+original Save As may finish. Session still owns application and publication.
+
+Added `tests/transition_review_repair.rs`, using real pointer/TextEdit events at
+1000×700 and 1600×1000 with ordinary advancing revisions. The test records cut work,
+rejects width and depth with `1/`, requests Save As, corrects width to 42, explicitly
+applies review, checks the retained depth error and original intent/destination,
+uses Fix it to restore depth focus, corrects depth to 25, and verifies the saved
+copy and build history. It failed before the fix at the disabled Apply assertion
+(width remained 36); it passes after the fix. Locked tests were unchanged.
+
+Checks run in this follow-up:
+
+- `cargo test --locked --all-features --test transition_review_repair --test pending_project_transitions --test pending_transition_save_as --test transition_destination_failure --test transition_editor_guards --test transition_structural_guards --test save_as_active_input --test save_as_submission_routes` — 28 passed.
+- `cargo clippy --locked --all-features --all-targets -- -D warnings` — passed.
+- `cargo check --locked --no-default-features` — passed.
+- `cargo fmt --all -- --check` and `git diff --check` — passed.
+- `cargo build --locked --all-features --example pending_transition_audit` — passed.
+
+Extended the native audit with a `review` mode. Actual native runs under isolated
+Xvfb passed at both sizes, including both explicit proposal applications and
+completion of the original Save As. Inspected screenshots in
+`.factory-out/native/review-{1000,1600}/`: `review-with-depth-error.png` shows usable
+Apply/Cancel, and `remaining-depth-error.png` shows accepted width 42, the depth
+error and separate repair controls. Existing resolution/failure audits also passed;
+inspected `.factory-out/native/recheck-{1000,1600}/{resolution,failure}.png` for
+visible repair fields and Couldn't save / Try again / Save a copy controls.
+
+The first sandboxed native launch could not access X11. After display access was
+approved, the shared-display audit failed to select the cabinet; isolated Xvfb
+removed external focus interference and both sizes passed. No test was rerun to
+hide an intermittent failure. Full-suite execution and independent review remain
+the runner's steps for this follow-up.
+
+### Issue #31 review-7 follow-up — first submission and disclosure ownership
+
+The first Save As now captures rejected/dirty input obligations before choosing
+whether proposal review or input repair is shown. The separate regression in
+`tests/transition_review_repair.rs` starts with invalid depth, then focused width
+42, then the **first** Save As. Applying the physical-work proposal keeps the
+original intent/destination blocked on depth; either correction to 25 or explicit
+Keep previous (24) finishes that same copy. Before this fix the new test observed
+Idle after Apply, because the copy had already been published.
+
+Input-owning disclosures use `editor_disclosure` before showing their header.
+The helper freezes the current open/closed state only while the existing
+`transition_input_pending()` predicate holds; editable bodies remain enabled.
+Existing salts and defaults are preserved, including section/front/sink-specific
+salts and dynamically named plumbing sections. `remember_disclosure` remains
+observation/scroll behavior. One implementation detail differs from the proposed
+lookup expression: egui 0.33.3 `CollapsingHeader::show_dyn` calls `ui.vertical`
+before loading state, so the helper includes that stable `child` scope when
+looking up the existing ID. Looking up the parent scope instead closed formerly
+open sections using the fallback default; focused tests caught this immediately.
+
+Audited disclosure boundaries:
+
+- Simple inspector drawer sizes, position, appliance details and add-above;
+  full-height individual drawers, boxes, position and installation.
+- Fitting, custom layout, individual Column and Hardware, construction,
+  exposed-side and build-note inputs; bookcase shelves and source checks.
+- Sink planning and placement; installation parent, individual Sink and nested
+  plumbing zones; independent/shared kick-plate settings.
+- Room obstacle measurements, wall fitting/heights/tall-upper/kick-plate settings,
+  room top-box defaults (the room inspector, not the settings window), opening
+  height/depth, alignment, opening clearance, enclosure/service space and
+  insertion fitting.
+- Workshop recorded work and nested corrections, removed-work corrections in
+  Progress, and supply recording disclosures. Read-only report/review sections
+  retain normal disclosure behavior. Settings/catalog modal routes remain outside
+  this change; `editing_enabled` excludes those windows from Save As.
+
+Enter prices is reachable through Shopping → Enter prices with Save As enabled.
+While its input remains unresolved, its window omits the title-bar close control
+and disables collapse, leaving fields and scrolling active. The resolution
+window uses the foreground layer so clicking the price title bar cannot cover
+Fix it. Normal close/collapse returns after correction, Keep previous or Cancel.
+Other input windows are excluded by `editing_enabled` (project settings, import,
+advanced tools, countertop, width, wall and appliance dialogs).
+
+Actual-pointer/input regressions run at 1000×700 and 1600×1000. They cover the
+full-height drawer disclosure, sink parent/nested headers, construction parent,
+workshop parent/correction headers, and both price-window title-bar controls.
+They verify retained records, rendered repair fields, Fix it focus, original
+Save As completion and restoration after resolution/cancellation. Deliberately
+removing only the shared disclosure override makes the new test fail with
+`full.individual hid repair`; removing only the price-window guard fails with
+`window hid rejected price`. Logs are in
+`.factory-out/disclosures-before-fix.log` and
+`.factory-out/price-window-before-fix.log`. These were controlled red checks,
+not retries of intermittent failures. The locked test files were not edited.
+
+Native eframe/Glow audits ran on isolated Xvfb displays at both sizes. Reviewed
+`remaining-depth-error.png`, `price-window-retained.png` and `failure.png` in
+`.factory-out/native-review-{1000,1600}/`,
+`.factory-out/native-prices-{1000,1600}/`, and
+`.factory-out/native-sink-{1000,1600}/`. The rejected measurement/price remains
+editable, repair controls fit, and Couldn't save / Try again / Save a copy remain
+available. The price-resolution window overlaps part of the price list but leaves
+the active field accessible; the list can scroll. Native assertions also verified
+Fix it focus and completed copies. The sink flow exercised attempted collapse,
+then correction and the deliberately injected storage failure. The initial
+sandbox launches could not connect to X11/Wayland; approved isolated Xvfb runs
+completed successfully. Independent review remains the factory runner's step.
+
+Final checks for this follow-up: formatting and all-target/all-feature Clippy with
+`-D warnings` passed. `cargo test --locked --all-features --no-fail-fast` passed
+(747 passed, 17 existing ignored);
+`cargo test --locked --no-default-features` passed
+(430 passed, 8 existing ignored).
+Full logs are `.factory-out/all-feature-tests.log` and
+`.factory-out/headless-tests.log`. `git diff --check` passed.
+
+## Issue #31: rejected input hidden before Save As (2026-12-23)
+
+Continued the existing review-8 implementation. `EditorDisclosure` records the
+ancestor disclosure IDs while a field is rendered; `field_disclosures` retains
+that path with the editor entity and field key. A pending transition opens only
+ancestors of its unresolved inputs and freezes the other disclosure states.
+This restores a rejected field collapsed before the first Save As without
+opening unrelated Position or Box sizes sections. Draft cleanup clears those
+paths, and resolution/cancellation releases the existing shared guard.
+
+`rejected_input_hidden_before_save_as_reopens_only_its_disclosure_path` exercises
+full-height drawers, nested sink installation and construction overrides at
+1000×700 and 1600×1000, including original intent/destination, focus, accepted
+records, successful correction and restored disclosure controls.
+
+The native audit's former `missing-drawer` shortcut to phase 317 was removed;
+missing fields now fail an assertion. Its input driver now moves the pointer in
+a separate frame before pressing and releases at the press position. This
+prevents synthetic movement from dragging the scroll area; it also no longer
+scrolls between a press and release. No-GUI audit builds exit with an error rather
+than silently returning success. A diagnostic run and an empty no-GUI run are
+not acceptance evidence.
+
+Fresh eframe/Glow hidden-input runs completed on isolated Xvfb displays at both
+sizes. Each actually opened a drawer field, typed and rejected `1/`, collapsed
+the disclosure, requested Save As, observed the field reopen, used Fix it to
+restore its focus, corrected it to 7 inches and completed the original copy.
+Inspected `hidden-input-revealed.png` and `hidden-input-repaired.png` under
+`.factory-out/native-hidden-{1000,1600}/`. The repair field remains enabled and
+the resolution buttons fit at both sizes; the small inspector scrolls to show
+long rejection text. Unrelated disclosures remain closed. These runs include
+assertions on the accepted measurement, copy destination and consumed intent,
+and their logs contain the completed-flow PASS marker.
+
+Also reran the proposal/depth, Enter prices close/collapse and injected save
+failure native modes at both sizes. Inspected the fresh
+`remaining-depth-error.png`, `price-window-retained.png` and `failure.png` files
+in `.factory-out/native-{review,prices,sink}-{1000,1600}/`. The price window's
+repair field remains accessible despite the resolution window overlap, and the
+failure banner exposes Try again and Save a copy. All eight native runs have an
+explicit PASS marker after their assertions; zero exit status alone is not used.
+
+A controlled red check removed only the ancestor-reopening expression, keeping
+the disclosure freeze. The new regression failed at `hidden full_drawers_increase
+at [1000.0 700.0]` (`.factory-out/hidden-before-fix.log`). Restoring the exact source
+made the regression pass (`.factory-out/hidden-after-fix.log`). No locked tests
+were changed and no intermittent failures were retried into a pass.
+
+Current validation: 24 focused tests passed; the complete all-features suite
+passed (748 passed, 17 existing ignored); the no-default-features suite passed
+(430 passed, 8 existing ignored). Formatting, all-target/all-feature Clippy with
+`-D warnings`, and `git diff --check` passed. Logs are under `.factory-out/`.
+The runner owns independent review, remaining factory gates, commit and PR;
+this implementer did not delegate or publish.
+
+### Issue #31 — review-10 hidden workshop and price editors
+
+The shared `alias_input_field` operation now copies both the editable field's
+focus ID and its disclosure ancestry to aggregate validation keys. Both Record
+and Correct quantity editors use it for their `.status` errors. The owning
+Recorded building progress / Correct recorded quantities ancestors therefore
+reopen even if the user collapsed them before requesting Save As.
+
+Enter prices now restores itself when the current transition has unresolved
+supplier-price input, before its closed-window early return. The existing
+pending-input close/collapse protection then applies, with the price field still
+editable. Correction, Keep previous and cancellation restore normal controls.
+This adds no persistence queue, schema fields or command adapters.
+
+Added separate actual-input regressions at 1000×700 and 1600×1000:
+
+- `hidden_recorded_quantity_errors_reveal_owning_ancestors`: reject cut 999,
+  collapse the correction disclosure, its recorded-work parent, or both before
+  Save As; verify the cut editor is restored, Fix it focuses it, the same intent
+  survives repair, and the original copy contains corrected (1, 1) quantities.
+  The correction disclosure can collapse normally after completion.
+- `closed_rejected_price_window_restores_owning_editor`: reject price `1/`, close
+  with Done or title-bar X before Save As, then verify the original field and
+  focus return. A 12.34 correction saves 1234 cents at the original destination;
+  Keep previous and Cancel also release the close/collapse guards.
+
+Both regressions were run before the fixes and failed at their missing-field
+assertions (workshop line 424 and price-window line 157 in the pre-format source).
+They passed after the fixes; locked tests were not edited.
+
+Extended the real eframe/Glow native audit with `hidden-workshop` and
+`closed-prices` modes. Each completed its actual reject/hide/Save As/reveal/
+Fix it/correct/save flow at both sizes, with assertions and a final PASS marker.
+Inspected fresh `workshop-input-revealed.png` and `price-window-retained.png`
+under `.factory-out/attempt12-native-{workshop,prices}-{1000,1600}/`.
+The workshop correction and its error fit in the scrollable panel, and the
+price input remains accessible. At 1000×700 the resolution window overlaps the
+price window's explanatory text but leaves the repair field and resolution
+buttons usable. No extra sections are opened by the aggregate alias.
+
+Reran the native invalid-width / failed-leave audit at both sizes and inspected
+`failure.png` under `.factory-out/attempt12-native-failure-{1000,1600}/`:
+accepted width 42 remains editable, with Couldn't save, Try again and Save a copy
+visible. All six native logs end with the completed-flow PASS marker. Initial
+sandboxed launches failed to access a compositor/display; isolated Xvfb launches
+with approved display access succeeded. No failed native flow was skipped.
+
+The runner remains responsible for independent review, final gates, commit and
+PR creation. This implementer did not delegate or publish.
+
+Validation for this continuation: the focused transition command passed all 26
+tests; `cargo test --locked --all-features --no-fail-fast` passed 750 tests with
+17 existing ignores; `cargo test --locked --no-default-features` passed 430 with
+8 existing ignores. `cargo fmt --all -- --check`,
+`cargo clippy --locked --all-targets --all-features -- -D warnings` and
+`git diff --check` passed. Logs use `.factory-out/attempt12-*.log`. The native
+example was built with `cargo build --locked --all-features --example
+pending_transition_audit`. Release building is left to the runner.

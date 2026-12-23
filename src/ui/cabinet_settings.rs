@@ -2,13 +2,13 @@
 use super::*;
 impl DesignerApp {
     pub(super) fn cabinet_fitting(&mut self, ui: &mut egui::Ui, cab: &mut Cabinet, island: bool) {
-        let fitting = ui.collapsing("Fitting & locks", |ui| {
+        let fitting = self.editor_disclosure(ui, "Fitting & locks", "Fitting & locks", false).show(ui, |ui| {
                     self.length(ui,"cabinet.scribe_left","Left scribe allowance",&mut cab.scribe_left);
                     self.length(ui,"cabinet.scribe_right","Right scribe allowance",&mut cab.scribe_right);
-                    ui.checkbox(&mut cab.width_locked,"Keep width fixed when fitting");
+                    ui.add_enabled(!self.transition_input_pending(), egui::Checkbox::new(&mut cab.width_locked,"Keep width fixed when fitting"));
                     let grouped = self.session.project().rooms.iter().flat_map(|r| &r.runs)
                         .flat_map(|r| &r.built_ins).any(|g| g.columns.iter().any(|c|c.modules.contains(&cab.id)));
-                    if cab.above_appliance.is_none() && (cab.kind == CabinetKind::Upper && !cab.square_top_doors || grouped) { ui.checkbox(&mut cab.height_locked,"Keep height during automatic sizing"); }
+                    if cab.above_appliance.is_none() && (cab.kind == CabinetKind::Upper && !cab.square_top_doors || grouped) { let r=ui.add_enabled(!self.transition_input_pending(), egui::Checkbox::new(&mut cab.height_locked,"Keep height during automatic sizing"));self.remember("cabinet.height_locked",&r); }
                     if grouped { ui.checkbox(&mut cab.depth_locked,"Keep depth during built-in resizing"); }
                     ui.checkbox(&mut cab.position_locked,"Lock cabinet position");
                     if !cab.width_locked {
@@ -61,7 +61,7 @@ impl DesignerApp {
         hardware: &[Hardware],
     ) -> Option<String> {
         let mut shelf_request = None;
-        let arrangement=ui.collapsing("Custom layout",|ui| {
+        let arrangement=self.editor_disclosure(ui, "Custom layout", "Custom layout", false).show(ui,|ui| {
                 ui.small("Columns sit side by side; fronts are listed top to bottom. Blank widths/heights share the remaining space.");
                 ui.small("Choose one height reference: entering a front height clears its opening height, and vice versa. Drawer boxes have separate sizes.");
                 if self.button(ui, "section.add", "+ Side-by-side section") {
@@ -74,9 +74,7 @@ impl DesignerApp {
                 }
                 let mut remove_section = None;
                 for (si, section) in cab.sections.iter_mut().enumerate() {
-                    egui::CollapsingHeader::new(format!("Column {}", si + 1))
-                        .id_salt(&section.id)
-                        .default_open(si == 0)
+                    self.editor_disclosure(ui, format!("Column {}", si + 1), &section.id, si == 0)
                         .show(ui, |ui| {
                             self.optional_length(
                                 ui,
@@ -105,6 +103,7 @@ impl DesignerApp {
                                         egui::ComboBox::from_id_salt(&prefix)
                                             .selected_text(front_kind_name(front.kind))
                                             .show_ui(ui, |ui| {
+                                                if self.transition_input_pending() { ui.disable(); }
                                                 for kind in [
                                                     FrontKind::Drawer,
                                                     FrontKind::Door,
@@ -172,8 +171,7 @@ impl DesignerApp {
                                         });
                                     }
                                     if matches!(front.kind, FrontKind::Drawer | FrontKind::Door | FrontKind::DoorPair) {
-                                    egui::CollapsingHeader::new("Hardware for this front")
-                                        .id_salt(format!("{prefix}.hardware_override"))
+                                    self.editor_disclosure(ui, "Hardware for this front", format!("{prefix}.hardware_override"), false)
                                         .show(ui, |ui| {
                                             let mut slide =
                                                 front.slide_id.clone().unwrap_or_default();
@@ -283,18 +281,18 @@ impl DesignerApp {
         profile: Option<ConstructionProfile>,
     ) -> bool {
         let mut upgrade = false;
-        let construction=ui.collapsing("Construction & hardware", |ui| {
+        let construction=self.editor_disclosure(ui, "Construction & hardware", "Construction & hardware", false).show(ui, |ui| {
                     if profiles.len()==1 && profiles[0].id==cab.profile_id {
                         ui.label(if cab.profile_override.is_some(){"Custom settings for this cabinet"}else{"Construction method"});ui.strong(&profiles[0].name);
                     } else {
                     let previous_profile=cab.profile_id.clone();
-                    let method=egui::ComboBox::from_id_salt("profile").width((ui.available_width()-8.).max(100.)).truncate()
+                    let method=ui.add_enabled_ui(!self.transition_input_pending(), |ui| egui::ComboBox::from_id_salt("profile").width((ui.available_width()-8.).max(100.)).truncate()
                         .selected_text(cab.profile_override.as_ref().map(|p| format!("{} (this cabinet)",p.name)).unwrap_or_else(||profiles.iter().find(|p|p.id==cab.profile_id).map(|p|p.name.clone()).unwrap_or_else(||"Choose construction method".into())))
                         .show_ui(ui, |ui| {
                             for p in profiles {
                                 let r=ui.selectable_value(&mut cab.profile_id, p.id.clone(), &p.name); self.remember(format!("cabinet.profile.{}",p.id),&r);
                             }
-                        });
+                        })).inner;
                     self.remember("cabinet.profile",&method.response);
                     if cab.profile_id!=previous_profile {cab.profile_override=None;}
                     }
@@ -367,12 +365,12 @@ impl DesignerApp {
                         ui.small("Carcass insets are measured inside the frame envelope; scribe extensions remain separate.");
                         ui.small("These changes apply only to this cabinet.");
                     }
-                    ui.collapsing("Exposed sides",|ui| {
+                    self.editor_disclosure(ui, "Exposed sides", "Exposed sides", false).show(ui,|ui| {
                         surface(ui,"surface_left","Left",&mut cab.surfaces.left);
                         surface(ui,"surface_right","Right",&mut cab.surfaces.right);
                         surface(ui,"surface_back","Back",&mut cab.surfaces.back);
                     });
-                    ui.collapsing("Build notes",|ui| {ui.text_edit_multiline(&mut cab.notes);});
+                    self.editor_disclosure(ui, "Build notes", "Build notes", false).show(ui,|ui| {ui.text_edit_multiline(&mut cab.notes);});
                 });
         self.remember_disclosure("cabinet.construction", &construction);
         upgrade

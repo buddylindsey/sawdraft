@@ -517,7 +517,7 @@ impl DesignerApp {
                     if row.minimum_blank_length>Length::ZERO {ui.small(format!("Usable blanks need up to {} wide × {} long. Volume coverage is estimated; confirm suitable stock before cutting.",self.dimension(row.minimum_blank_width),self.dimension(row.minimum_blank_length)));}
                     if row.planned_owned_quantity>0. {ui.small(format!("Catalog allocation includes {:.2} existing {unit}. Confirm it in the available total below once; catalog entries alone are not receipts.",row.planned_owned_quantity));}
                     ui.label(row.net_cost_cents.map(|c|format!("Estimated remaining cost: {} {:.2}",report.project.currency,c as f64/100.)).unwrap_or_else(||"Price missing · remaining estimate unknown".into()));
-                    let supply_panel=ui.collapsing("Record / correct supply for this scope",|ui|{
+                    let supply_panel=self.editor_disclosure(ui, "Record / correct supply for this scope", "Record / correct supply for this scope", false).show(ui,|ui|{
                         let old=self.session.project().material_records.iter().find(|r|r.scope_id==scope&&r.basis==row.basis).cloned();
                         let key=format!("supply.{}.{}",scope,row.id);
                         let mut values=[old.as_ref().map_or(0.,|r|r.available_quantity),old.as_ref().map_or(0.,|r|r.ordered_quantity),old.as_ref().map_or(0.,|r|r.received_quantity)];

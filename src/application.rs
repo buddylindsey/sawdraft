@@ -3,6 +3,7 @@ pub mod autosave;
 mod catalog;
 pub(crate) mod ownership;
 mod selection;
+pub mod transitions;
 pub(crate) use selection::renew_cabinet;
 mod preparation;
 use preparation::prepare_candidate;

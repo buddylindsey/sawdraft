@@ -49,21 +49,21 @@ impl DesignerApp {
             return;
         }
         let box_mid_height = cab.height / 2;
-        let panel=ui.collapsing("Sink installation details",|ui| {
+        let panel=self.editor_disclosure(ui, "Sink installation details", "Sink installation details", false).show(ui,|ui| {
             ui.small("Use the sink manufacturer's instructions for mounting, supports and plumbing space. Dimensions above remain the source for basin size and position.");
             for (i,sink) in cab.sinks.iter_mut().enumerate() {
-                egui::CollapsingHeader::new(format!("Sink {}",i+1)).id_salt(("sink.installation",&sink.id)).default_open(true).show(ui,|ui| {
+                let sink_panel = self.editor_disclosure(ui, format!("Sink {}",i+1), ("sink.installation",&sink.id), true).show(ui,|ui| {
                     ui.label("Sink model / name");let name=ui.text_edit_singleline(&mut sink.name);self.remember(format!("sink.{i}.name"),&name);
-                    let mount=egui::ComboBox::from_id_salt(("sink.mount",&sink.id)).selected_text(sink_mount_name(sink.mount)).show_ui(ui,|ui| {
-                        for kind in [SinkMount::DropIn,SinkMount::Undermount,SinkMount::Apron] {ui.selectable_value(&mut sink.mount,kind,sink_mount_name(kind));}
-                    });self.remember(format!("sink.{i}.mount"),&mount.response);
+                    let mount=ui.add_enabled_ui(!self.transition_input_pending(), |ui| egui::ComboBox::from_id_salt(("sink.mount",&sink.id)).selected_text(sink_mount_name(sink.mount)).show_ui(ui,|ui| {
+                        for kind in [SinkMount::DropIn,SinkMount::Undermount,SinkMount::Apron] {let r=ui.selectable_value(&mut sink.mount,kind,sink_mount_name(kind));self.remember(format!("sink.{i}.mount.{kind:?}"),&r);}
+                    })).inner;self.remember(format!("sink.{i}.mount"),&mount.response);
                     self.optional_length(ui,&format!("sink.{i}.drop"),"Bowl depth below rim",&mut sink.bowl_depth);
                     self.length(ui,&format!("sink.{i}.clearance"),"Required clearance around bowl",&mut sink.clearance);
                     ui.label("Manufacturer installation instructions / reference");let source=ui.text_edit_singleline(&mut sink.source);self.remember(format!("sink.{i}.source"),&source);
                     self.sink_check(ui, &sink.id, crate::application::SinkCheck::Installation, &mut sink.installation_verified, "Installation information checked against these instructions");
                             if sink.mount==SinkMount::Apron{
                                 let mut defined=sink.apron.is_some();
-                                let r=ui.checkbox(&mut defined,"Apron front opening specified");self.remember(format!("sink.{i}.apron.enabled"),&r);
+                                let r=ui.add_enabled(!self.transition_input_pending(),egui::Checkbox::new(&mut defined,"Apron front opening specified"));self.remember(format!("sink.{i}.apron.enabled"),&r);
                                 if r.changed(){sink.apron=if defined{Some(ApronSpec{opening_width:sink.width,opening_height:l("9"),remove_front_stretcher:false,verified:false})}else{None};}
                                 if let Some(apron)=&mut sink.apron{
                                     self.length(ui,&format!("sink.{i}.apron.width"),"Apron opening width",&mut apron.opening_width);
@@ -73,7 +73,7 @@ impl DesignerApp {
                                 }
                             }
                             let mut support_defined=sink.support.is_some();
-                            let r=ui.checkbox(&mut support_defined,"Sink support arrangement specified");self.remember(format!("sink.{i}.support.enabled"),&r);
+                            let r=ui.add_enabled(!self.transition_input_pending(),egui::Checkbox::new(&mut support_defined,"Sink support arrangement specified"));self.remember(format!("sink.{i}.support.enabled"),&r);
                             if r.changed(){
                                 sink.support=if support_defined{
                                     materials.iter().find(|m|m.kind==MaterialKind::Sheet).map(|m|SinkSupport{material_id:m.id.clone(),width:l("3"),thickness:m.thickness,elevation:l("24"),verified:false,notes:String::new()})
@@ -81,9 +81,9 @@ impl DesignerApp {
                             }
                             if let Some(support)=&mut sink.support{
                                 ui.label("Support stock");
-                                egui::ComboBox::from_id_salt(format!("sink.{i}.support.material")).selected_text(materials.iter().find(|m|m.id==support.material_id).map(|m|m.name.as_str()).unwrap_or("Choose support material")).show_ui(ui,|ui|{
-                                    for material in materials{if ui.selectable_value(&mut support.material_id,material.id.clone(),&material.name).changed(){support.thickness=material.thickness;}}
-                                });
+                                let material_combo=ui.add_enabled_ui(!self.transition_input_pending(), |ui| egui::ComboBox::from_id_salt(format!("sink.{i}.support.material")).selected_text(materials.iter().find(|m|m.id==support.material_id).map(|m|m.name.as_str()).unwrap_or("Choose support material")).show_ui(ui,|ui|{
+                                    for material in materials{let r=ui.selectable_value(&mut support.material_id,material.id.clone(),&material.name);self.remember(format!("sink.{i}.support.material.{}",material.id),&r);if r.changed(){support.thickness=material.thickness;}}
+                                })).inner;self.remember(format!("sink.{i}.support.material"),&material_combo.response);
                                 self.length(ui,&format!("sink.{i}.support.width"),"Support member width",&mut support.width);
                                 self.length(ui,&format!("sink.{i}.support.thickness"),"Actual support thickness",&mut support.thickness);
                                 self.length(ui,&format!("sink.{i}.support.elevation"),"Support height above box bottom",&mut support.elevation);
@@ -95,7 +95,7 @@ impl DesignerApp {
                             if self.button(ui,&format!("sink.{i}.plumbing"),"+ Plumbing reservation"){sink.plumbing.push(Zone{name:"Drain / supply".into(),x:sink.center_x,y:sink.center_y,z:box_mid_height,width:Length::ZERO,depth:Length::ZERO,height:Length::ZERO});}
                             let mut remove_zone = None;
                             for (zi,z) in sink.plumbing.iter_mut().enumerate(){
-                                let zone_panel=ui.collapsing(format!("Plumbing zone {}",zi+1),|ui|{
+                                let zone_panel=self.editor_disclosure(ui, format!("Plumbing zone {}",zi+1), format!("Plumbing zone {}",zi+1), false).show(ui,|ui|{
                                     if z.width <= Length::ZERO || z.depth <= Length::ZERO || z.height <= Length::ZERO { ui.small("Enter the measured size and position. An empty reservation is not installation evidence."); }
                                     let name=ui.text_edit_singleline(&mut z.name);
                                     self.remember(format!("sink.{i}.zone.{zi}.name"), &name);
@@ -107,6 +107,7 @@ impl DesignerApp {
                             if let Some(index)=remove_zone { sink.plumbing.remove(index); }
 
                 });
+                self.remember_disclosure(format!("sink.{i}.installation.open"), &sink_panel);
             }
         });
         self.remember_disclosure("cabinet.sink_installation", &panel);

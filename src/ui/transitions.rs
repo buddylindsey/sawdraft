@@ -1,0 +1,214 @@
+use super::*;
+use crate::application::{
+    autosave::SaveStatus,
+    transitions::{TransitionCommand, TransitionIntent, TransitionOutcome},
+};
+use input_fields::InputSubmission;
+
+impl DesignerApp {
+    /// Preserve the editor and its validation feedback until the user resolves it.
+    pub(super) fn transition_input_pending(&self) -> bool {
+        self.pending_transition().is_some() && !self.transition.unresolved_inputs.is_empty()
+    }
+
+    /// Queue submission while the normal editor can still validate its candidate.
+    pub fn request_transition(&mut self, command: TransitionCommand) {
+        self.transition.request(&self.session, command);
+    }
+    pub fn pending_transition(&self) -> Option<TransitionIntent> {
+        self.transition
+            .intent
+            .clone()
+            .filter(|i| i.session_id == self.session.instance_id())
+    }
+    pub fn transition_outcome(&self) -> TransitionOutcome {
+        if self.transition.intent.is_some() && self.pending_transition().is_none() {
+            TransitionOutcome::Idle
+        } else {
+            self.transition.outcome.clone()
+        }
+    }
+    pub fn cancel_transition(&mut self) {
+        self.transition.cancel();
+    }
+    pub fn take_ready_transition(&mut self) -> Option<TransitionIntent> {
+        self.transition.synchronize(&self.session);
+        if self.transition.outcome != TransitionOutcome::Ready
+            || self.transition.intent.as_ref()?.command != TransitionCommand::Leave
+            || self.input_submission_outcome() != InputSubmission::Ready
+            || self.autosave.status(&self.session) != SaveStatus::Saved
+        {
+            return None;
+        }
+        let intent = self.transition.intent.take();
+        self.transition = Default::default();
+        intent
+    }
+    pub(super) fn begin_save_as(&mut self, choice: Option<PathBuf>) -> bool {
+        self.transition.synchronize(&self.session);
+        let Some(path) = choice else {
+            self.cancel_transition();
+            self.status = "Save cancelled. Your design is still open.".into();
+            return false;
+        };
+        // An explicit rescue/naming choice supersedes a failed or unnamed leave.
+        if self
+            .transition
+            .intent
+            .as_ref()
+            .is_some_and(|i| i.command == TransitionCommand::Leave)
+        {
+            if matches!(
+                self.transition.outcome,
+                TransitionOutcome::Failed(_) | TransitionOutcome::NeedsName
+            ) {
+                self.transition = Default::default();
+            } else {
+                return false;
+            }
+        }
+        self.request_transition(TransitionCommand::SaveAs);
+        if self.transition.destination.is_none() || self.transition.destination_failure.is_some() {
+            self.transition.destination = Some(path);
+            self.transition.destination_failure = None;
+        }
+        self.resolve_transition_inputs() && self.publish_ready_copy()
+    }
+    pub(super) fn resolve_transition_inputs(&mut self) -> bool {
+        // Review has display priority, but must not erase another field's rejected
+        // input when the first submission also creates a proposal.
+        self.transition.unresolved_inputs.extend(
+            self.field_errors
+                .keys()
+                .chain(self.dirty_fields.iter())
+                .map(|key| (self.input_entity.clone(), key.clone())),
+        );
+        match self.input_submission_outcome() {
+            InputSubmission::Invalid => {
+                self.transition.outcome = TransitionOutcome::BlockedInput;
+            }
+            InputSubmission::ReviewRequired => {
+                self.transition.outcome = TransitionOutcome::ReviewRequired
+            }
+            InputSubmission::Ready => {
+                if self.transition.unresolved_inputs.is_empty() {
+                    return true;
+                }
+                self.transition.outcome = TransitionOutcome::BlockedInput;
+            }
+        }
+        false
+    }
+    fn publish_ready_copy(&mut self) -> bool {
+        let Some(path) = self.transition.destination.clone() else {
+            self.transition.outcome = TransitionOutcome::NeedsName;
+            return false;
+        };
+        match self.autosave.reserves_target(&path) {
+            Ok(true) => {
+                self.transition.outcome = TransitionOutcome::Saving;
+                return false;
+            }
+            Err(error) => {
+                self.transition.destination_failure = Some(error.clone());
+                self.transition.outcome = TransitionOutcome::Failed(error);
+                return false;
+            }
+            Ok(false) => {}
+        }
+        if self.publish_transition_copy(path) {
+            self.transition = Default::default();
+            true
+        } else {
+            self.transition.destination_failure = Some(self.status.clone());
+            self.transition.outcome = TransitionOutcome::Failed(self.status.clone());
+            false
+        }
+    }
+    pub(super) fn advance_transition(&mut self, ctx: &egui::Context) {
+        self.transition.synchronize(&self.session);
+        let Some(intent) = self.transition.intent.clone() else {
+            return;
+        };
+        if !self.resolve_transition_inputs() {
+            return;
+        }
+        match intent.command {
+            TransitionCommand::Leave => {
+                if let Some(job) = self.autosave.flush(&self.session) {
+                    self.start_autosave(ctx, job);
+                }
+                self.transition
+                    .settle_leave(&self.session, self.autosave.status(&self.session));
+            }
+            TransitionCommand::SaveAs => {
+                // Destination failures need an explicit retry, not a per-frame loop.
+                if let Some(error) = self.transition.destination_failure.clone() {
+                    self.transition.outcome = TransitionOutcome::Failed(error);
+                } else {
+                    if self.transition.destination.is_none() {
+                        self.save(true);
+                    } else {
+                        self.publish_ready_copy();
+                    }
+                }
+            }
+        }
+    }
+    pub(super) fn transition_controls(&mut self, ctx: &egui::Context) {
+        if self.transition.outcome == TransitionOutcome::BlockedInput {
+            // Keep the Design toolbar and right-hand repair field exposed;
+            // price editors use the central workspace and need the top placement.
+            let (anchor, offset) = if self.destination == Destination::Design {
+                (egui::Align2::LEFT_BOTTOM, [16., -16.])
+            } else {
+                (egui::Align2::CENTER_TOP, [0., 100.])
+            };
+            egui::Window::new("Resolve input before continuing")
+                .order(egui::Order::Foreground)
+                .collapsible(false)
+                .resizable(false)
+                .default_width(390.)
+                .anchor(anchor, offset)
+                .show(ctx, |ui| {
+                    ui.label("Correct the marked input or keep its accepted value.");
+                    if self.button(ui, "transition.fix_input", "Fix it")
+                        && let Some(key) = self
+                            .field_errors
+                            .keys()
+                            .next()
+                            .or_else(|| self.dirty_fields.iter().next())
+                        && let Some(id) = self.field_ids.get(key)
+                    {
+                        ctx.memory_mut(|m| m.request_focus(*id));
+                    }
+                    if self.button(ui, "transition.keep_previous", "Keep previous value") {
+                        self.transition.unresolved_inputs.clear();
+                        self.clear_input_drafts();
+                    }
+                    if self.button(ui, "transition.cancel", "Cancel") {
+                        self.cancel_transition();
+                    }
+                });
+        } else if let TransitionOutcome::Failed(error) = self.transition.outcome.clone()
+            && self
+                .transition
+                .intent
+                .as_ref()
+                .is_some_and(|i| i.command == TransitionCommand::SaveAs)
+        {
+            egui::Window::new("Couldn't save")
+                .collapsible(false)
+                .show(ctx, |ui| {
+                    ui.colored_label(appearance::RED, error);
+                    if self.button(ui, "transition.retry", "Try again") {
+                        self.transition.destination_failure = None;
+                        self.transition.outcome = TransitionOutcome::Idle;
+                    }
+                    if self.button(ui, "transition.cancel", "Cancel") {
+                        self.cancel_transition();
+                    }
+                });
+        }
+    }
+}

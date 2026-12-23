@@ -12,13 +12,19 @@ impl DesignerApp {
     ) {
         ui.horizontal(|ui| {
             ui.label(label);
-            let r = ui.add_enabled(*value > 1, egui::Button::new("−"));
+            let r = ui.add_enabled(
+                !self.transition_input_pending() && *value > 1,
+                egui::Button::new("−"),
+            );
             self.remember(format!("{key}.decrease"), &r);
             if r.clicked() {
                 *value -= 1;
             }
             ui.strong(value.to_string());
-            let r = ui.add_enabled(*value < max, egui::Button::new("+"));
+            let r = ui.add_enabled(
+                !self.transition_input_pending() && *value < max,
+                egui::Button::new("+"),
+            );
             self.remember(format!("{key}.increase"), &r);
             if r.clicked() {
                 *value += 1;
@@ -34,7 +40,10 @@ impl DesignerApp {
         self.length(ui, "full.insert.width", "Width", &mut opt.width);
         self.length(ui, "full.insert.depth", "Depth", &mut opt.depth);
         let mut fill = opt.height.is_none();
-        let r = ui.checkbox(&mut fill, "Fill to ceiling");
+        let r = ui.add_enabled(
+            !self.transition_input_pending(),
+            egui::Checkbox::new(&mut fill, "Fill to ceiling"),
+        );
         self.remember("full.insert.fill", &r);
         if r.changed() {
             opt.height = if fill { None } else { Some(l("96")) };
@@ -95,7 +104,10 @@ impl DesignerApp {
         self.remember("full.name", &response);
         self.length(ui, "full.width", "Width", &mut width);
         self.length(ui, "full.depth", "Depth", &mut depth);
-        let r = ui.checkbox(&mut auto, "Fill to ceiling");
+        let r = ui.add_enabled(
+            !self.transition_input_pending(),
+            egui::Checkbox::new(&mut auto, "Fill to ceiling"),
+        );
         self.remember("full.fill", &r);
         if auto {
             ui.label(format!("Overall height · {}", self.dimension(height)));
@@ -113,56 +125,72 @@ impl DesignerApp {
             &mut shared,
         );
         ui.small("Visible front height, including its Shaker frame. Changing this resets individual drawer heights.");
-        let drawer_details = ui.collapsing("Individual drawer heights", |ui| {
-            for (i, front) in next.cabinet_mut(&root_id).unwrap().sections[0]
-                .fronts
-                .iter_mut()
-                .rev()
-                .enumerate()
-            {
-                self.length(
-                    ui,
-                    &format!("full.drawer.{}", front.id),
-                    &format!("Drawer {} · from bottom", i + 1),
-                    front.height.as_mut().unwrap(),
-                );
-            }
-        });
+        let drawer_details = self
+            .editor_disclosure(
+                ui,
+                "Individual drawer heights",
+                "Individual drawer heights",
+                false,
+            )
+            .show(ui, |ui| {
+                for (i, front) in next.cabinet_mut(&root_id).unwrap().sections[0]
+                    .fronts
+                    .iter_mut()
+                    .rev()
+                    .enumerate()
+                {
+                    self.length(
+                        ui,
+                        &format!("full.drawer.{}", front.id),
+                        &format!("Drawer {} · from bottom", i + 1),
+                        front.height.as_mut().unwrap(),
+                    );
+                }
+            });
         self.remember_disclosure("full.individual", &drawer_details);
         ui.separator();
         ui.strong("Door cabinets above");
         self.full_height_count(ui, "full.doors", "Number of boxes", &mut doors, 8);
         ui.small("Changing box count shares the remaining height equally among unlocked boxes.");
-        let box_list = ui.collapsing("Box sizes & build views", |ui| {
-            for (i, cid) in members.iter().enumerate() {
-                let c = p.cabinet(cid).unwrap().2;
-                let box_height = c.height - if i == 0 { base } else { Length::ZERO };
-                ui.label(format!(
-                    "{} · {} W × {} H × {} D",
-                    if i == 0 {
-                        "Drawer cabinet".to_owned()
-                    } else {
-                        format!("Door box {i}")
-                    },
-                    self.dimension(c.width),
-                    self.dimension(box_height),
-                    self.dimension(c.depth)
-                ));
-                if self.button(
-                    ui,
-                    &format!("full.inspect.{cid}"),
-                    "View this box's sides & parts",
-                ) {
-                    self.open_detail(cid.clone());
+        let box_list = self
+            .editor_disclosure(
+                ui,
+                "Box sizes & build views",
+                "Box sizes & build views",
+                false,
+            )
+            .show(ui, |ui| {
+                for (i, cid) in members.iter().enumerate() {
+                    let c = p.cabinet(cid).unwrap().2;
+                    let box_height = c.height - if i == 0 { base } else { Length::ZERO };
+                    ui.label(format!(
+                        "{} · {} W × {} H × {} D",
+                        if i == 0 {
+                            "Drawer cabinet".to_owned()
+                        } else {
+                            format!("Door box {i}")
+                        },
+                        self.dimension(c.width),
+                        self.dimension(box_height),
+                        self.dimension(c.depth)
+                    ));
+                    if self.button(
+                        ui,
+                        &format!("full.inspect.{cid}"),
+                        "View this box's sides & parts",
+                    ) {
+                        self.open_detail(cid.clone());
+                    }
                 }
-            }
-        });
+            });
         self.remember_disclosure("full.boxes", &box_list);
-        let position = ui.collapsing("Position & fitting", |ui| {
-            self.length(ui, "full.offset", "From wall start", &mut offset);
-            self.length(ui, "full.base", "Kick-plate height", &mut base);
-            self.length(ui, "full.allowance", "Space below ceiling", &mut allowance);
-        });
+        let position = self
+            .editor_disclosure(ui, "Position & fitting", "Position & fitting", false)
+            .show(ui, |ui| {
+                self.length(ui, "full.offset", "From wall start", &mut offset);
+                self.length(ui, "full.base", "Kick-plate height", &mut base);
+                self.length(ui, "full.allowance", "Space below ceiling", &mut allowance);
+            });
         self.remember_disclosure("full.position", &position);
         let group = next
             .rooms
@@ -189,30 +217,37 @@ impl DesignerApp {
             Err(error) => self.reject_edit(&error),
         }
         self.crown_editor(ui, p, &id);
-        let installation = ui.collapsing("Stack installation details", |ui| {
-            if let Some(group) = p
-                .rooms
-                .iter_mut()
-                .flat_map(|r| &mut r.runs)
-                .flat_map(|r| &mut r.built_ins)
-                .find(|g| g.id == gid)
-            {
-                ui.label("Construction / mounting source");
-                let r = ui.text_edit_singleline(&mut group.source);
-                self.remember("full.source", &r);
-                let r = ui.add_enabled(
-                    !group.source.trim().is_empty(),
-                    egui::Checkbox::new(
-                        &mut group.construction_verified,
-                        "Stack construction and mounting checked",
-                    ),
-                );
-                self.remember("full.verified", &r);
-                if group.source.trim().is_empty() {
-                    group.construction_verified = false;
+        let installation = self
+            .editor_disclosure(
+                ui,
+                "Stack installation details",
+                "Stack installation details",
+                false,
+            )
+            .show(ui, |ui| {
+                if let Some(group) = p
+                    .rooms
+                    .iter_mut()
+                    .flat_map(|r| &mut r.runs)
+                    .flat_map(|r| &mut r.built_ins)
+                    .find(|g| g.id == gid)
+                {
+                    ui.label("Construction / mounting source");
+                    let r = ui.text_edit_singleline(&mut group.source);
+                    self.remember("full.source", &r);
+                    let r = ui.add_enabled(
+                        !group.source.trim().is_empty(),
+                        egui::Checkbox::new(
+                            &mut group.construction_verified,
+                            "Stack construction and mounting checked",
+                        ),
+                    );
+                    self.remember("full.verified", &r);
+                    if group.source.trim().is_empty() {
+                        group.construction_verified = false;
+                    }
                 }
-            }
-        });
+            });
         self.remember_disclosure("full.installation", &installation);
         ui.small("Box parts use the selected construction method. Verify how the stack is fastened and installed before building.");
         // Keep run context intact while inspecting a physical member.

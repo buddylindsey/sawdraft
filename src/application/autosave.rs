@@ -92,6 +92,16 @@ impl Autosave {
         }
     }
 
+    /// Test the captured physical destination, including aliases and obsolete jobs.
+    #[cfg(feature = "gui")]
+    pub(crate) fn reserves_target(&self, path: &std::path::Path) -> Result<bool, String> {
+        let target = super::ownership::physical_target(path)?;
+        Ok(self
+            .in_flight
+            .as_ref()
+            .is_some_and(|(_, _, active)| *active == target))
+    }
+
     pub fn check(&mut self, session: &Session, now: Duration) -> Option<SaveJob> {
         if now.saturating_sub(self.last_tick) < Duration::from_secs(1) {
             return None;

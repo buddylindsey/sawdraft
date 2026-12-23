@@ -652,7 +652,7 @@ impl DesignerApp {
                 };
                 if let Some(price) = parsed {
                     *value = price;
-                    self.field_errors.remove(&key);
+                    self.resolve_input_error(&key);
                     self.dirty_fields.remove(&key);
                 } else {
                     self.field_errors.insert(
@@ -672,11 +672,30 @@ impl DesignerApp {
         buying: &ProcurementSummary,
         project: &mut Project,
     ) {
+        let input_pending = self.transition_input_pending();
+        // Supplier price drafts survive closing this window. Restore their
+        // owning editor before freezing its close/collapse controls so Fix it
+        // can target a rendered field even when it was hidden before Save As.
+        if input_pending
+            && self
+                .transition
+                .unresolved_inputs
+                .iter()
+                .any(|(entity, key)| {
+                    entity == &self.input_entity && key.starts_with("shopping.price.")
+                })
+        {
+            self.shopping_catalog_open = true;
+        }
         if !self.shopping_catalog_open {
             return;
         }
         let mut open = true;
-        egui::Window::new("Enter prices").open(&mut open).default_width(680.).show(ctx,|ui|{
+        let mut window = egui::Window::new("Enter prices").collapsible(!input_pending);
+        if !input_pending {
+            window = window.open(&mut open);
+        }
+        window.default_width(680.).show(ctx,|ui|{
             ui.label("Enter supplier prices for this shopping list. Blank means unknown; zero is a free item.");
             egui::ScrollArea::vertical().id_salt("shopping_prices").max_height(430.).show(ui,|ui|{self.widget_rects.insert("shopping.prices.viewport".into(),ui.clip_rect());for row in &buying.rows{ui.push_id(&row.id,|ui|{ui.strong(&row.name);self.shopping_price_fields(ui,project,row);ui.separator();});}});
             if self.button(ui,"shopping.prices.close","Done"){self.shopping_catalog_open=false;}

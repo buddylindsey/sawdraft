@@ -45,6 +45,9 @@ impl DesignerApp {
             .width(ui.available_width())
             .selected_text(style.map_or("None", CrownStyle::label))
             .show_ui(ui, |ui| {
+                if self.transition_input_pending() {
+                    ui.disable();
+                }
                 let r = ui.selectable_value(&mut style, None, "None");
                 self.remember("crown.style.none", &r);
                 for choice in [

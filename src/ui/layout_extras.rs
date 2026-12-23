@@ -48,7 +48,7 @@ impl DesignerApp {
         materials: &[Material],
     ) -> bool {
         let before = item.clone();
-        let extras=ui.collapsing("Enclosure panels and reserved service space",|ui|{
+        let extras=self.editor_disclosure(ui, "Enclosure panels and reserved service space", "Enclosure panels and reserved service space", false).show(ui,|ui|{
             ui.small("Panels use actual material thickness outside the clear opening. Zones are opening-local, measured from its left/front/floor reference; enter the appliance manual's requirements.");
             for (side,label) in [(Alignment::Left,"Add left enclosure panel"),(Alignment::Right,"Add right enclosure panel")] {
                 if !item.enclosure_panels.iter().any(|p|p.side==side) && self.button(ui,&format!("opening.panel.add.{side:?}"),label) && let Some(material)=materials.first(){

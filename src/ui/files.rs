@@ -185,13 +185,9 @@ impl DesignerApp {
         self.save_as_choice = Some(choice);
     }
     pub(super) fn complete_save_as_choice(&mut self, choice: Option<PathBuf>) -> bool {
-        if !self.inputs_ready_to_save() {
-            return false;
-        }
-        let Some(path) = choice else {
-            self.status = "Save cancelled. Your design is still open.".into();
-            return false;
-        };
+        self.begin_save_as(choice)
+    }
+    pub(super) fn publish_transition_copy(&mut self, path: PathBuf) -> bool {
         let result = self.session.save_as(&path);
         let saved = self.report_save(result);
         if saved {
@@ -257,12 +253,10 @@ impl DesignerApp {
         dialog
     }
     pub(super) fn save(&mut self, as_new: bool) -> bool {
-        if self.pending.is_some() {
-            self.status = "Review or cancel the proposed change before saving.".into();
-            return false;
-        }
         if as_new || self.session.path.is_none() {
-            if !self.inputs_ready_to_save() {
+            if self.input_submission_outcome() != input_fields::InputSubmission::Ready {
+                self.request_transition(crate::application::transitions::TransitionCommand::SaveAs);
+                self.resolve_transition_inputs();
                 return false;
             }
             let choice = match self.save_picker.as_mut() {
@@ -270,6 +264,10 @@ impl DesignerApp {
                 None => self.save_dialog().save_file(),
             };
             return self.complete_save_as_choice(choice);
+        }
+        if self.pending.is_some() {
+            self.status = "Review or cancel the proposed change before saving.".into();
+            return false;
         }
         let result = self.session.save();
         self.report_save(result)

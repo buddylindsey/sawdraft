@@ -30,9 +30,7 @@ impl DesignerApp {
             })
             .map(|group| (group.id.clone(), group.name.clone()))
         {
-            let panel = egui::CollapsingHeader::new(
-                format!("Built-in kick plate · {group_name}"))
-                .id_salt(("base_panel",&cabinet_id)).show(ui, |ui| {
+            let panel = self.editor_disclosure(ui, format!("Built-in kick plate · {group_name}"), ("base_panel",&cabinet_id), false).show(ui, |ui| {
                     ui.label(format!("{cabinet_name} retains an independent kick plate within this built-in group."));
                     ui.small("The group's base height and installation allowance govern this module; its kick plate remains independent.");
                     if self.button(ui, "base.open_builtin", "Open built-in group") {
@@ -53,9 +51,7 @@ impl DesignerApp {
 
         if let Some(span) = span {
             let matches_defaults = span.platform == run_defaults;
-            let panel = egui::CollapsingHeader::new(
-                format!("Kick plate · {} high", self.dimension(span.platform.height)),
-            ).id_salt(("base_panel",&cabinet_id)).show(ui, |ui| {
+            let panel = self.editor_disclosure(ui, format!("Kick plate · {} high", self.dimension(span.platform.height)), ("base_panel",&cabinet_id), false).show(ui, |ui| {
                     ui.heading(format!("{cabinet_name} kick plate"));
                     if matches_defaults {
                         ui.label("Matches this wall or island’s defaults (saved snapshot)");
@@ -142,7 +138,7 @@ impl DesignerApp {
         } else {
             "Add independent kick plate"
         };
-        let panel = egui::CollapsingHeader::new(summary).id_salt(("base_panel",&cabinet_id)).show(ui, |ui| {
+        let panel = self.editor_disclosure(ui, summary, ("base_panel",&cabinet_id), false).show(ui, |ui| {
             ui.heading(format!("{cabinet_name} kick plate · {run_name}"));
             ui.label(status);
             if !detail.is_empty() {

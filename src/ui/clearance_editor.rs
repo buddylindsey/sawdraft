@@ -8,7 +8,7 @@ impl DesignerApp {
         if p.cabinet(&id).is_none() {
             return;
         }
-        let panel=ui.collapsing("Opening clearance",|ui|{
+        let panel=self.editor_disclosure(ui, "Opening clearance", "Opening clearance", false).show(ui,|ui|{
             ui.small("Closed fit and opening/access are separate. The ½-inch total right fitting reserve is not a universal wall gap. Enter applicable hardware/site evidence.");
             for side in [ClearanceSide::Left,ClearanceSide::Right,ClearanceSide::Front] {
                 let current=p.operating_clearances.iter().position(|r|r.cabinet_id==id&&r.side==side);

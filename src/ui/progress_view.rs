@@ -76,7 +76,7 @@ impl DesignerApp {
                 if self.output_scope==OutputScope::Project {
                     let removed:Vec<_>=self.session.project().progress.iter().filter(|(id,r)|r.quantities(0).0>0&&!self.session.design().parts.iter().any(|p|p.id==**id)).filter_map(|(_,r)|r.original.clone()).collect();
                     if !removed.is_empty(){
-                        let history=ui.collapsing(format!("Original recorded work from removed parts ({})",removed.len()),|ui| {
+                        let history=self.editor_disclosure(ui, format!("Original recorded work from removed parts ({})",removed.len()), format!("Original recorded work from removed parts ({})",removed.len()), false).show(ui,|ui| {
                             ui.small("These pieces remain recorded on their original dimensions.");
                             for part in removed {ui.push_id(("removed_work",&part.id),|ui|{ui.strong(&part.name);self.part_progress_controls(ui,&report.project,&part);});}
                         });self.remember("workshop.removed_work",&history.header_response);

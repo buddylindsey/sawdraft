@@ -154,7 +154,8 @@ impl DesignerApp {
                 (WorkshopTab::Cutting, "Cut list", "workshop.tab.cutting"),
             ] {
                 let active = self.workshop_tab == tab;
-                let r = ui.add(
+                let r = ui.add_enabled(
+                    !self.transition_input_pending(),
                     egui::Button::new(
                         egui::RichText::new(label).font(appearance::bold(ui.ctx(), 16.)),
                     )
@@ -256,6 +257,9 @@ impl DesignerApp {
                                         .font(appearance::bold(ui.ctx(), 21.)),
                                 )
                                 .show_ui(ui, |ui| {
+                                    if self.transition_input_pending() {
+                                        ui.disable();
+                                    }
                                     for c in &cabinets {
                                         let r = ui.selectable_value(
                                             &mut self.workshop_cabinet_id,
@@ -434,16 +438,27 @@ impl DesignerApp {
                                 part.cabinet_id == sheet.cabinet.id
                                     && scoped.project.progress.contains_key(&part.id)
                             }) {
-                                let work = ui.collapsing("Recorded building progress", |ui| {
-                                    for part in &scoped.design.parts {
-                                        if part.cabinet_id == sheet.cabinet.id
-                                            && scoped.project.progress.contains_key(&part.id)
-                                        {
-                                            ui.strong(&part.name);
-                                            self.part_progress_controls(ui, &scoped.project, part);
+                                let work = self
+                                    .editor_disclosure(
+                                        ui,
+                                        "Recorded building progress",
+                                        "Recorded building progress",
+                                        false,
+                                    )
+                                    .show(ui, |ui| {
+                                        for part in &scoped.design.parts {
+                                            if part.cabinet_id == sheet.cabinet.id
+                                                && scoped.project.progress.contains_key(&part.id)
+                                            {
+                                                ui.strong(&part.name);
+                                                self.part_progress_controls(
+                                                    ui,
+                                                    &scoped.project,
+                                                    part,
+                                                );
+                                            }
                                         }
-                                    }
-                                });
+                                    });
                                 self.remember_disclosure("plans.recorded_work", &work);
                             }
                         });
@@ -1072,8 +1087,13 @@ impl DesignerApp {
                     ui.small(format!("Original part: {} x {} x {}; current planned: {} x {} x {}. Prior counts: {} cut, {} assembled of {}.", shop_measurement(original.width,self.units), shop_measurement(original.length,self.units), shop_measurement(original.thickness,self.units), shop_measurement(part.width,self.units), shop_measurement(part.length,self.units), shop_measurement(part.thickness,self.units), cut, assembled, basis_quantity));
                 }
             }
-            let correction = egui::CollapsingHeader::new("Correct recorded quantities")
-                .id_salt(format!("{}.correction", prefix))
+            let correction = self
+                .editor_disclosure(
+                    ui,
+                    "Correct recorded quantities",
+                    format!("{}.correction", prefix),
+                    false,
+                )
                 .show(ui, |ui| {
                     ui.label(format!(
                         "Edits are explicit corrections against the original {}-piece part basis.",
@@ -1105,7 +1125,7 @@ impl DesignerApp {
                         self.scope_reports_cache = None;
                         self.buffers.remove(&format!("{}.cut", prefix));
                         self.buffers.remove(&format!("{}.assembled", prefix));
-                        self.field_errors.remove(&format!("{}.status", prefix));
+                        self.resolve_input_error(&format!("{}.status", prefix));
                     }
                     Err(error) => {
                         self.field_errors
@@ -1115,8 +1135,7 @@ impl DesignerApp {
             }
         } else {
             self.progress_count_editor(ui, part, (cut, assembled), basis_quantity, false, &prefix);
-            let correction=egui::CollapsingHeader::new("Correct recorded quantities")
-                .id_salt(format!("{}.correction", prefix))
+            let correction=self.editor_disclosure(ui, "Correct recorded quantities", format!("{}.correction", prefix), false)
                 .show(ui, |ui| {
                     ui.label("Use a correction when an earlier work count was entered incorrectly; this is recorded in build history.");
                     self.progress_count_editor(ui,part,(cut,assembled),basis_quantity,true,&format!("{prefix}.correction"));
@@ -1171,6 +1190,9 @@ impl DesignerApp {
                 )
             };
             self.remember(&cut_key, &cut_response);
+            // Count validation reports one aggregate error; Fix it must focus
+            // an actual editable quantity rather than the non-widget status key.
+            self.alias_input_field(format!("{prefix}.status"), &cut_key);
             let assembled_default = accepted_assembled.to_string();
             let assembled_response = {
                 let draft = self
@@ -1230,7 +1252,7 @@ impl DesignerApp {
                         self.buffers.retain(|key, _| {
                             !key.starts_with(&format!("workshop.progress.{}.", part.id))
                         });
-                        self.field_errors.remove(&format!("{prefix}.status"));
+                        self.resolve_input_error(&format!("{prefix}.status"));
                     }
                     Err(error) => {
                         self.field_errors.insert(format!("{prefix}.status"), error);
