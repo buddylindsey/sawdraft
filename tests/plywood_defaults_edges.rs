@@ -70,7 +70,11 @@ fn diy_recipe_uses_its_own_nominal_requirements_and_partial_export_captures_fall
 
 #[test]
 fn frozen_versions_reject_selection_fields_and_current_versions_validate_role_references() {
-    let p = fixture();
+    let mut p = fixture();
+    // These fixtures predate physical-material appearance (project v23).
+    for material in &mut p.materials {
+        material.appearance = None;
+    }
     let mut value = serde_json::to_value(&p).unwrap();
     value["format_version"] = json!(19);
     let migrated = persistence::parse_project(&value.to_string()).unwrap();

@@ -189,7 +189,17 @@ impl Harness {
                     ..Modifiers::NONE
                 },
             },
-            Event::Text(value.into()),
+            if value.is_empty() {
+                Event::Key {
+                    key: Key::Backspace,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                }
+            } else {
+                Event::Text(value.into())
+            },
         ]);
         self.frame(vec![Event::Key {
             key: Key::Tab,

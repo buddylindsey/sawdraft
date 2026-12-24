@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 pub(super) struct FamilyDraft {
     family: PlywoodFamily,
+    color: String,
     variants: Vec<VariantDraft>,
     error: Option<String>,
     submitted: Option<Project>,
@@ -31,6 +32,10 @@ impl FamilyDraft {
             })
             .collect();
         Self {
+            color: family
+                .appearance
+                .as_ref()
+                .map_or(String::new(), |a| a.color.clone()),
             family,
             variants,
             error: None,
@@ -43,6 +48,9 @@ impl FamilyDraft {
         }
         let mut candidate = project.clone();
         let mut family = self.family.clone();
+        family.appearance = (!self.color.trim().is_empty()).then(|| PlywoodAppearance {
+            color: self.color.trim().into(),
+        });
         family.variants.clear();
         let mut actuals = BTreeMap::new();
         let mut nominals = BTreeSet::new();
@@ -191,7 +199,23 @@ impl DesignerApp {
             ));
         }
         if let Some(mut draft) = self.catalog.family.take() {
+            // History or another accepted edit may replace the illustrative value.
+            if let Some(accepted) = project
+                .plywood_families
+                .iter()
+                .find(|f| f.id == draft.family.id)
+                && accepted.appearance != draft.family.appearance
+            {
+                draft.family.appearance = accepted.appearance.clone();
+                draft.color = accepted
+                    .appearance
+                    .as_ref()
+                    .map_or(String::new(), |a| a.color.clone());
+            }
             ui.push_id(&draft.family.id, |ui| {
+                ui.label("Illustrative color (#RRGGBB, blank for default)");
+                let r = ui.text_edit_singleline(&mut draft.color);
+                self.remember("catalog.family.appearance", &r);
                 ui.label("Family name");
                 let r = ui.add(egui::TextEdit::singleline(&mut draft.family.name).desired_width(620.));
                 self.remember("catalog.family.name", &r);

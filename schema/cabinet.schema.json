@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SawDraft v12 cabinet",
+  "title": "SawDraft v13 cabinet",
   "$ref": "#/$defs/CabinetDocument",
   "$defs": {
     "Length": {
@@ -1908,6 +1908,9 @@
         },
         "purchase_allowance_percent": {
           "type": "number"
+        },
+        "appearance": {
+          "$ref": "#/$defs/PlywoodAppearance"
         }
       },
       "required": [
@@ -2414,7 +2417,7 @@
           "const": "cabinet-designer-cabinet"
         },
         "format_version": {
-          "const": 12
+          "const": 13
         },
         "cabinet": {
           "$ref": "#/$defs/Cabinet"

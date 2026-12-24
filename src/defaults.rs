@@ -223,7 +223,7 @@ pub fn legacy_project() -> Project {
             )
         })
         .collect();
-    Project{plywood_type_defaults:Default::default(),plywood_defaults:None,plywood_families:vec![],top_box_height:None,hardwood_purchasing,material_records:vec![],workshop_handoff:None,operating_clearances:vec![],format:"cabinet-designer".into(),format_version:22,id:new_id("project"),name:"My cabinet project".into(),revision:1,currency:"USD".into(),
+    Project{plywood_type_defaults:Default::default(),plywood_defaults:None,plywood_families:vec![],top_box_height:None,hardwood_purchasing,material_records:vec![],workshop_handoff:None,operating_clearances:vec![],format:"cabinet-designer".into(),format_version:23,id:new_id("project"),name:"My cabinet project".into(),revision:1,currency:"USD".into(),
         rooms:vec![Room::new("Kitchen")],profiles:vec![ConstructionProfile{
             id:"house-face-frame-v1".into(),name:"Face frame / self-built Shaker fronts".into(),revision:2,
             source:"Standard Cabinet Plans (local reference), clarified with Blum 2025 hardware; Ana White wall-carcass and Woodshop Diaries pantry construction. See docs/CONSTRUCTION.md; no structural load certification.".into(),
@@ -241,6 +241,7 @@ pub fn legacy_project() -> Project {
 }
 fn material(id: &str, name: &str, kind: MaterialKind, thickness: &str, grain: Grain) -> Material {
     Material {
+        appearance: None,
         id: id.into(),
         name: name.into(),
         kind,

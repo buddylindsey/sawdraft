@@ -97,7 +97,7 @@ fn frozen_versions_reject_general_choices_and_migrate_absence_sparsely() {
     let mut project = serde_json::to_value(&p).unwrap();
     project["format_version"] = 21.into();
     let migrated = persistence::parse_project(&project.to_string()).unwrap();
-    assert_eq!(migrated.format_version, 22);
+    assert_eq!(migrated.format_version, 23);
     for c in migrated
         .rooms
         .iter()
@@ -123,11 +123,11 @@ fn frozen_versions_reject_general_choices_and_migrate_absence_sparsely() {
     persistence::parse_project(&project.to_string()).unwrap();
 
     let doc = persistence::cabinet_document(&p, "doors").unwrap();
-    assert_eq!(doc.format_version, 12);
+    assert_eq!(doc.format_version, 13);
     let mut cabinet = serde_json::to_value(doc).unwrap();
     cabinet["format_version"] = 11.into();
     let migrated = persistence::parse_cabinet(&cabinet.to_string()).unwrap();
-    assert_eq!(migrated.format_version, 12);
+    assert_eq!(migrated.format_version, 13);
     assert!(migrated.cabinet.plywood_general_id.is_none());
     assert!(migrated.cabinet.plywood_context.is_empty());
     assert!(

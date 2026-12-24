@@ -72,7 +72,7 @@ fn sparse_type_validation_and_noop_counts_preserve_sources() {
         .remove("plywood_type_defaults");
     value["format_version"] = json!(20);
     let migrated = persistence::parse_project(&value.to_string()).unwrap();
-    assert_eq!(migrated.format_version, 22);
+    assert_eq!(migrated.format_version, 23);
     assert!(migrated.plywood_type_defaults.is_empty());
     assert!(
         serde_json::to_value(migrated)

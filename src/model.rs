@@ -558,6 +558,9 @@ fn is_default_countertop_color(value: &[u8; 3]) -> bool {
 /// Skipped defaults retain the pre-v5 serialization order for legacy evidence.
 pub(crate) fn fabrication_source(p: &Project) -> Project {
     let mut p = p.clone();
+    for material in &mut p.materials {
+        material.appearance = None;
+    }
     for family in &mut p.plywood_families {
         family.appearance = None;
     }
@@ -793,6 +796,8 @@ pub struct PlywoodAppearance {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Material {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<PlywoodAppearance>,
     pub id: String,
     pub name: String,
     pub kind: MaterialKind,

@@ -2671,3 +2671,131 @@ and `.factory-out/python-checks.log`.
 `make build` then completed successfully (optimized release build), so this fresh
 `make verify` run completed all five required stages with exit status 0. This
 supersedes the previous attempt's incomplete verification record above.
+
+## 2026-12-24 — issue #57 illustrative wood appearance
+
+Native evidence is retained in `output/ui/wood-appearance/{1000,1600}` rather than
+`.factory-out`. The `wood_appearance_audit` example exercises actual pointer and
+keyboard input with 1000×700 and 1600×1000 native windows. The smaller walkthrough
+was completed in wall/editor and end-view segments; the larger walkthrough ran
+through all steps. Captures include coordinated walnut, mixed light plywood/dark
+hardwood, cabinet selection, open shelves, long family names, buffered family and
+material color drafts, an explicitly blue-gray applied island end panel, and a
+missing thickness variant. Main elevation dimensions, grain, Shaker outlines,
+pulls and green selection remain readable. Family and material color controls
+fit/scroll with visible actions at both sizes. Missing variants retain project
+checks despite their usable illustrative colors. Existing narrow island-end
+captions still truncate/crowd; this appearance change does not alter that layout.
+
+The audit initially omitted selecting a family before editing its color, then
+attempted an applied panel at zero offset, where its thickness exceeded the island
+boundary. Both fixture mistakes were corrected without weakening production
+validation. Sandbox launches could not connect to Wayland/X11; approved X-display
+access enabled the native runs. These were harness/access failures, not flaky
+application tests. Earlier partial captures and logs remain alongside final ones.
+
+The actual exported workshop wall-layout page was rendered with Poppler and
+inspected (`output/ui/wood-appearance/print-elevation.png`). It retains the existing
+neutral schematic print artwork and receives neither selected appearance colors
+nor grain textures. Automated tests compare print scene geometry before/after
+appearance edits. The added solid-render test checks configured color without a
+texture; the locked tests verify shared texture reuse on repaint.
+
+All four locked appearance tests pass. Additional tests cover mirrored explicit
+end-panel materials/no-texture rendering and an open family editor after Undo.
+The schema bump also updates exact current-version assertions in existing tests;
+the older plywood-default and house-wall fixtures now omit the physical appearance
+field that their frozen schemas predate. No migration/physical assertions were removed.
+Previous v22 project and v12 cabinet schemas were checked byte-for-byte against
+the former current schemas. Formatting, strict all-target/all-feature Clippy,
+focused catalog/elevation/migration tests and the full headless suite pass
+(508 passed, 8 existing ignored). Full all-feature verification and the release
+build were attempted but interrupted by SIGTERM. All all-feature test targets
+were then covered across the initial run and bounded follow-ups: 870 passed,
+17 existing ignored, with no unresolved failures. The final usability target
+passed all 121 tests. `test-coverage.json` maps every target to its final result.
+The release build remains for the factory runner. See the retained check logs
+for commands and outcomes; no uninterrupted `make verify` success is claimed.
+
+### Issue #57 review follow-up — exposed hardwood frames (2026-12-24)
+
+The elevation now projects the calculated `frame-stile` and `frame-rail` parts
+with the effective Frame appearance before painting fronts/openings. This covers
+outer framing and internal dividing members without recoloring the case or
+shelves. Finished part extents, cabinet base offset and the existing shared grain
+are reused; fabrication geometry and hardware drawing are unchanged.
+
+The new `exposed_face_frames_are_independent_of_case_and_shelf_appearance` unit
+test first reproduced the exposed-frame defect. It now checks all four exposed
+outer members beside open shelves and overlay doors, independently changes Case
+and Frame colors, and confirms that the open shelf remains plywood. The fixture
+explicitly specifies its 30-inch height to match its independently placed probes.
+The locked acceptance tests were not edited.
+
+Fresh native captures and logs are retained under
+`output/ui/wood-appearance/review/{1000,1600}`. The display required approved
+socket access after the sandboxed launch reported `XOpenDisplayFailed`; this was
+an access failure, not an intermittent application test failure.
+
+Both complete native walkthroughs passed. Inspected fresh coordinated-walnut,
+mixed-wood, selected/open-shelf and catalog-draft captures: the open cabinet's
+outer frame remains dark hardwood against light plywood backs/shelves, with
+readable green selection, dimensions, Shaker seams and pulls. Long names and
+illustrative color controls remain readable with their existing scrolling.
+
+`make build` completed successfully on this final production change:
+`Finished release profile [optimized] target(s) in 1m 14s` (exit 0), retained in
+`output/ui/wood-appearance/review/release.log`. `make test-headless` passed
+508 tests with 8 existing ignored tests (`review/headless.log`). The prior
+incomplete-release statement above is superseded by this successful build.
+
+Final verification: `make test` completed successfully with 877 passed,
+18 existing ignored, and zero failures, including all four locked appearance
+tests, the new exposed-frame regression, catalog/elevation tests and the full
+121-test usability target (`review/all-features.log`). Formatting and strict
+all-target/all-feature Clippy passed in `review/verify.log`; final formatting
+also passed in `review/format.log`. `git diff --check` passed. The frozen project
+v22 and cabinet v12 schemas were checked byte-for-byte against their former
+current schemas and remain identical.
+
+The initial combined `make verify` was interrupted by SIGTERM during all-feature
+testing after compilation, with no test failure reported. The separate complete
+`make test`, `make test-headless` and `make build` runs above all exited 0. Every
+required verification stage now has successful evidence on the final change;
+this does not claim the initial combined invocation completed uninterrupted.
+
+### Issue #57 review follow-up — opaque wood shading (2026-12-24)
+
+Replaced alpha-changing gamma multiplication for backs and Shaker centers with
+RGB-only shading that retains opaque coverage. The shared texture and solid
+fallback now fully obscure the underlying Case/Frame appearance.
+
+Added `shaded_back_and_shaker_center_do_not_blend_underlying_wood`: it composites
+actual cabinet painter layers at an unobstructed interior point for open backs,
+doors and drawers, with a constant opaque texture and without texture. Changing
+the underlying case/frame from red to green must leave the selected blue surface
+unchanged. It reproduced the original back leak before the fix. During test
+development the fixture was corrected to explicitly color the independently
+selected MDF door/drawer materials as well as the plywood back; the initial
+fixture only colored the back. No locked tests were changed.
+
+Checks run in this follow-up: all 157 library tests; all four locked
+`wood_appearance` tests; `wood_appearance_history`; 15 tests across
+`plywood_family_catalog`, `plywood_catalog_editor`,
+`plywood_catalog_accepted_edits`, and `elevation_interaction`;
+`make check-format`; `make lint`; and `git diff --check`, all passed. The runner
+will rerun the full suite/headless/release checks; this follow-up does not claim
+to have rerun those slower checks.
+
+Fresh native screenshots are under `output/ui/wood-appearance/opacity/{1000,1600}`.
+Display access required escalation after Wayland/X11 sandbox connection failures.
+Inspected the fresh mixed-wood 1000×700 and selected coordinated-walnut 1600×1000
+views: dimensions, selection, grain, recessed panels, shelves and pulls remain
+readable.
+
+The 1000×700 audit reached its final PASS before process shutdown returned 143.
+The 1600×1000 audit received SIGTERM during the hardwood-draft capture (that PNG
+is incomplete); its prior walnut, mixed, selected, shelves and family captures
+are retained. A separate `--ends-only` run completed the remaining applied-panel
+and missing-variant steps and reported PASS. Inspected its applied-panel capture.
+These are not claimed as two uninterrupted exit-zero full native audit runs.

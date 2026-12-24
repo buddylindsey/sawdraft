@@ -363,4 +363,4 @@ Keep family setup in Materials → Edit material details above the existing phys
 material editor. Use bounded named selectors with full names on hover, explicit
 nominal and actual thickness fields, and scrolling variant rows. Family Apply/Cancel
 and inline validation sit below the scroll viewport. Reserve footer space at the
-minimum window size. No appearance controls are shown until rendering consumes them.
+minimum window size. Optional illustrative color fields use #RRGGBB (blank restores the default). Family Apply/Cancel and material Apply color/Cancel color edits buffer these presentation changes. Native elevations use role-specific colors with shared grain; hardwood remains independent of plywood. These swatches are not exact finish matches and never imply construction readiness.

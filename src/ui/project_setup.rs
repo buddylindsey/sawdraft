@@ -60,7 +60,7 @@ impl DesignerApp {
                                 if self.catalog.material_details { self.project_materials(ui, project); }
                                 else {
                                     ui.heading("Choose wood for each part");
-                                    ui.small("The walnut elevation is a visual preview; these selections determine the real materials and shopping list.");
+                                    ui.small("Elevation colors are an illustrative visual preview, not an exact finish match; material selections determine the real materials and shopping list.");
                                     self.project_material_assignments(ui, project);
                                 }
                             },

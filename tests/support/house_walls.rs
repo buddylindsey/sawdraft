@@ -6,6 +6,10 @@ fn n(v: i64) -> Length {
 }
 pub fn fixture() -> Project {
     let mut p = defaults::empty_project();
+    // Physical appearance did not exist in the v12 source document.
+    for material in &mut p.materials {
+        material.appearance = None;
+    }
     p.name = "Two kitchen walls".into();
     p.rooms[0].name = "Kitchen".into();
     p.rooms[0].width = n(240);

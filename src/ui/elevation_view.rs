@@ -730,11 +730,7 @@ impl DesignerApp {
                                 } else {
                                     egui::epaint::WHITE_UV
                                 },
-                                color: if self.walnut_texture.is_some() {
-                                    Color32::from_rgb(225, 205, 180)
-                                } else {
-                                    color(&fill)
-                                },
+                                color: color(&fill),
                             });
                         }
                         if points.len() == 4 {
@@ -761,9 +757,24 @@ impl DesignerApp {
                             ));
                         }
                     } else {
+                        let wood = if self.workspace == Workspace::Elevation {
+                            id.as_deref()
+                                .and_then(|id| project.cabinet(id))
+                                .filter(|(_, _, c)| label == c.name)
+                                .map(|(_, _, c)| island_wood(project, c, self.island_view))
+                        } else {
+                            None
+                        };
+                        if let Some(tint) = wood {
+                            paint_wood(&painter, r, self.walnut_texture.as_ref(), false, tint);
+                        }
                         painter.add(egui::Shape::convex_polygon(
                             points.clone(),
-                            color(&fill),
+                            if wood.is_some() {
+                                Color32::TRANSPARENT
+                            } else {
+                                color(&fill)
+                            },
                             Stroke::new(
                                 if self.workspace == Workspace::Elevation {
                                     1.7
@@ -1557,6 +1568,25 @@ fn paint_window_face(painter: &egui::Painter, rect: Rect, name: &str, selected: 
     }
 }
 
+/// End projections expose the local side (opposing island rows are mirrored).
+fn island_wood(project: &Project, c: &Cabinet, view: Option<drawing::IslandView>) -> Color32 {
+    let surface = match (view, c.row == 0) {
+        (Some(drawing::IslandView::Left), true) | (Some(drawing::IslandView::Right), false) => {
+            c.surfaces.left
+        }
+        (Some(drawing::IslandView::Right), true) | (Some(drawing::IslandView::Left), false) => {
+            c.surfaces.right
+        }
+        _ => Surface::Unfinished,
+    };
+    if matches!(surface, Surface::PlainPanel | Surface::DecorativePanel)
+        && let Some(id) = &c.surfaces.panel_material
+    {
+        return appearance::material_wood(project, id);
+    }
+    appearance::role_wood(project, c, crate::construction::MaterialRole::Case)
+}
+
 /// Appearance is layered over exact opening/front geometry; it never edits the project.
 pub(super) fn paint_cabinet_face(
     painter: &egui::Painter,
@@ -1567,14 +1597,10 @@ pub(super) fn paint_cabinet_face(
     selected: bool,
     texture: Option<&egui::TextureHandle>,
 ) {
+    use crate::construction::MaterialRole;
+    let wood = |role| appearance::role_wood(project, cabinet, role);
     let scale = rect.width() / cabinet.width.inches() as f32;
-    paint_wood(
-        painter,
-        rect,
-        texture,
-        false,
-        Color32::from_rgb(255, 251, 242),
-    );
+    paint_wood(painter, rect, texture, false, wood(MaterialRole::Case));
     let profile = project.profile(cabinet);
     let rail = profile.map_or(2.0, |p| p.front_frame_width.inches()) as f32 * scale;
     let overlay = profile.map_or(0.5, |p| p.overlay.inches()) as f32 * scale;
@@ -1590,6 +1616,30 @@ pub(super) fn paint_cabinet_face(
             ),
             0.,
             Color32::from_rgb(67, 48, 35),
+        );
+    }
+    // Project the accepted hardwood frame parts before the fronts cover them.
+    // This includes section stiles and dividing rails around open shelving.
+    for part in design.parts.iter().filter(|part| {
+        part.cabinet_id == cabinet.id && matches!(part.role.as_str(), "frame-stile" | "frame-rail")
+    }) {
+        let zone = crate::engine::part_zone(part);
+        let frame = Rect::from_min_size(
+            Pos2::new(
+                rect.left() + zone.x.inches() as f32 * scale,
+                rect.bottom() - base - (zone.z + zone.height).inches() as f32 * scale,
+            ),
+            Vec2::new(
+                zone.width.inches() as f32 * scale,
+                zone.height.inches() as f32 * scale,
+            ),
+        );
+        paint_wood(
+            painter,
+            frame.intersect(rect),
+            texture,
+            part.role == "frame-rail",
+            wood(MaterialRole::Frame),
         );
     }
     for opening in design
@@ -1631,7 +1681,7 @@ pub(super) fn paint_cabinet_face(
                 bounds,
                 texture,
                 false,
-                Color32::from_rgb(172, 150, 127),
+                shade_wood(wood(MaterialRole::Back), 0.75),
             );
             painter.rect_stroke(
                 bounds,
@@ -1641,13 +1691,7 @@ pub(super) fn paint_cabinet_face(
             );
             for (_, shelf) in shelf_rects(rect, cabinet, project, design) {
                 let shelf = shelf.intersect(bounds);
-                paint_wood(
-                    painter,
-                    shelf,
-                    texture,
-                    true,
-                    Color32::from_rgb(240, 218, 186),
-                );
+                paint_wood(painter, shelf, texture, true, wood(MaterialRole::Case));
                 painter.line_segment(
                     [shelf.left_bottom(), shelf.right_bottom()],
                     Stroke::new(1.5, Color32::from_rgb(53, 35, 24)),
@@ -1689,6 +1733,12 @@ pub(super) fn paint_cabinet_face(
                     horizontal_rail,
                     texture,
                     ShakerFace {
+                        frame_color: wood(MaterialRole::Frame),
+                        panel_color: wood(if front.kind == FrontKind::Drawer {
+                            MaterialRole::DrawerPanel
+                        } else {
+                            MaterialRole::DoorPanel
+                        }),
                         door: true,
                         handle_right: side == 0,
                         upper: cabinet.kind == CabinetKind::Upper,
@@ -1704,6 +1754,12 @@ pub(super) fn paint_cabinet_face(
                 horizontal_rail,
                 texture,
                 ShakerFace {
+                    frame_color: wood(MaterialRole::Frame),
+                    panel_color: wood(if front.kind == FrontKind::Drawer {
+                        MaterialRole::DrawerPanel
+                    } else {
+                        MaterialRole::DoorPanel
+                    }),
                     door: front.kind == FrontKind::Door,
                     handle_right: false,
                     upper: cabinet.kind == CabinetKind::Upper,
@@ -1762,6 +1818,13 @@ fn shelf_rects(rect: Rect, c: &Cabinet, p: &Project, design: &Design) -> Vec<(St
         })
         .collect()
 }
+// Wood shading changes brightness, never coverage: each surface must fully
+// obscure the independently selected wood beneath it, with or without grain.
+fn shade_wood(color: Color32, brightness: f32) -> Color32 {
+    let shade = |channel: u8| (channel as f32 * brightness).round() as u8;
+    Color32::from_rgb(shade(color.r()), shade(color.g()), shade(color.b()))
+}
+
 fn paint_wood(
     painter: &egui::Painter,
     rect: Rect,
@@ -1769,7 +1832,7 @@ fn paint_wood(
     horizontal: bool,
     tint: Color32,
 ) {
-    painter.rect_filled(rect, 0., Color32::from_rgb(128, 85, 53));
+    painter.rect_filled(rect, 0., tint);
     if let Some(texture) = texture {
         let mut mesh = egui::Mesh::with_texture(texture.id());
         let corners = [
@@ -1805,6 +1868,8 @@ fn paint_wood(
     }
 }
 struct ShakerFace {
+    frame_color: Color32,
+    panel_color: Color32,
     door: bool,
     handle_right: bool,
     upper: bool,
@@ -1819,6 +1884,8 @@ fn paint_shaker(
     face: ShakerFace,
 ) {
     let ShakerFace {
+        frame_color,
+        panel_color,
         door,
         handle_right,
         upper,
@@ -1827,13 +1894,7 @@ fn paint_shaker(
     let rail = rail.max(1.).min(rect.width() / 2.);
     let horizontal_rail = horizontal_rail.max(1.).min(rect.height() / 2.);
     let center = rect.shrink2(Vec2::new(rail, horizontal_rail));
-    paint_wood(
-        painter,
-        rect,
-        texture,
-        false,
-        Color32::from_rgb(255, 253, 243),
-    );
+    paint_wood(painter, rect, texture, false, frame_color);
     if glass {
         painter.rect_filled(center, 0., appearance::GLASS);
         painter.line_segment(
@@ -1846,7 +1907,7 @@ fn paint_shaker(
             center,
             texture,
             false,
-            Color32::from_rgb(238, 227, 208),
+            shade_wood(panel_color, 0.92),
         );
     }
     for r in [
@@ -1859,7 +1920,7 @@ fn paint_shaker(
             Pos2::new(rect.right() - rail, rect.bottom()),
         ),
     ] {
-        paint_wood(painter, r, texture, true, Color32::from_rgb(255, 250, 236));
+        paint_wood(painter, r, texture, true, frame_color);
     }
     painter.rect_stroke(
         center,
@@ -2042,5 +2103,215 @@ mod refrigerator_target_tests {
                 |s| matches!(s,Shape::Rect{id:Some(id),..}if id.starts_with("fridge-upper:"))
             ));
         }
+    }
+}
+
+#[cfg(test)]
+mod wood_tests {
+    use super::*;
+
+    #[test]
+    fn shaded_back_and_shaker_center_do_not_blend_underlying_wood() {
+        // Composite the actual painter layers at an unobstructed interior point,
+        // including texture modulation. Looking only at the last fill misses
+        // translucent wood bleeding through from the case or hardwood frame.
+        let render = |kind, underlying: &str, textured: bool| {
+            let mut p = defaults::legacy_project();
+            for (id, color) in [
+                ("ply34", underlying),
+                ("poplar", underlying),
+                ("ply14", "#6080A0"),
+                ("mdf14", "#6080A0"),
+                ("mdf12", "#6080A0"),
+            ] {
+                p.materials
+                    .iter_mut()
+                    .find(|m| m.id == id)
+                    .unwrap()
+                    .appearance = Some(PlywoodAppearance {
+                    color: color.into(),
+                });
+            }
+            let mut c = Cabinet::preset(CabinetKind::Upper, "Opaque wood audit");
+            c.height = l("30");
+            c.sections[0].fronts = vec![Front::new(kind)];
+            c.sections[0].shelves.clear();
+            let mut run = Run::new("Audit", RunKind::Wall);
+            run.cabinets = vec![c.clone()];
+            p.rooms[0].runs = vec![run];
+            let design = crate::engine::calculate(&p);
+            let ctx = egui::Context::default();
+            // A constant opaque texel makes the texture path's source-over
+            // composition independently calculable without a GPU or UV sampling.
+            let texture = textured.then(|| {
+                ctx.load_texture(
+                    "wood opacity test",
+                    egui::ColorImage::new([1, 1], vec![Color32::from_gray(204)]),
+                    egui::TextureOptions::LINEAR,
+                )
+            });
+            let rect = Rect::from_min_size(Pos2::new(20., 20.), Vec2::new(360., 300.));
+            let output = ctx.run(egui::RawInput::default(), |ctx| {
+                paint_cabinet_face(
+                    &ctx.layer_painter(egui::LayerId::background()),
+                    rect,
+                    &c,
+                    &p,
+                    &design,
+                    false,
+                    texture.as_ref(),
+                );
+            });
+            let point = Pos2::new(rect.center().x, rect.top() + rect.height() * 0.35);
+            let mut pixel = [255.0_f32; 3];
+            for shape in output.shapes {
+                let (color, modulation) = match shape.shape {
+                    egui::Shape::Rect(r) if r.rect.contains(point) => (r.fill, 1.0),
+                    egui::Shape::Mesh(m) if m.calc_bounds().contains(point) => {
+                        assert!(m.vertices.iter().all(|v| v.color == m.vertices[0].color));
+                        (m.vertices[0].color, 0.8)
+                    }
+                    _ => continue,
+                };
+                for (channel, source) in pixel.iter_mut().zip(color.to_array()) {
+                    *channel =
+                        source as f32 * modulation + *channel * (1.0 - color.a() as f32 / 255.0);
+                }
+            }
+            pixel
+        };
+        for kind in [FrontKind::Open, FrontKind::Door, FrontKind::Drawer] {
+            for textured in [false, true] {
+                let red = render(kind, "#E02020", textured);
+                let green = render(kind, "#20E020", textured);
+                assert_eq!(
+                    red, green,
+                    "{kind:?}, textured={textured}: underlying wood leaked through"
+                );
+                assert!(
+                    red[2] > red[0],
+                    "{kind:?} textured={textured} pixel={red:?}: independently selected blue panel"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn exposed_face_frames_are_independent_of_case_and_shelf_appearance() {
+        let mut p = defaults::legacy_project();
+        let mut run = Run::new("Frame audit", RunKind::Wall);
+        let mut c = Cabinet::preset(CabinetKind::Upper, "Custom framing");
+        c.id = "frame-audit".into();
+        c.height = l("30");
+        c.sections[0].shelves = vec![Shelf {
+            id: "shelf".into(),
+            kind: ShelfKind::Fixed,
+            elevation: l("18"),
+            depth: l("10"),
+        }];
+        run.cabinets = vec![c];
+        p.rooms[0].runs = vec![run];
+        let render = |p: &Project| {
+            let c = &p.rooms[0].runs[0].cabinets[0];
+            let design = crate::engine::calculate(p);
+            let rect = Rect::from_min_size(Pos2::new(20., 20.), Vec2::new(360., 300.));
+            let ctx = egui::Context::default();
+            let output = ctx.run(egui::RawInput::default(), |ctx| {
+                paint_cabinet_face(
+                    &ctx.layer_painter(egui::LayerId::background()),
+                    rect,
+                    c,
+                    p,
+                    &design,
+                    false,
+                    None,
+                );
+            });
+            // Quarter-inch inset is exposed even beside overlay doors, and avoids outlines.
+            let points = [
+                Pos2::new(22.5, 100.),
+                Pos2::new(377.5, 100.),
+                Pos2::new(200., 22.5),
+                Pos2::new(200., 317.5),
+                Pos2::new(200., 136.25), // center of the 3/4-inch shelf at 18 inches
+            ];
+            points.map(|point| {
+                output
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        egui::Shape::Rect(r) if r.rect.contains(point) && r.fill.a() > 0 => {
+                            Some(r.fill)
+                        }
+                        _ => None,
+                    })
+                    .next_back()
+                    .unwrap()
+            })
+        };
+        let red = Color32::from_rgb(192, 64, 48);
+        let blue = Color32::from_rgb(48, 80, 192);
+        let green = Color32::from_rgb(48, 160, 64);
+        for kind in [FrontKind::Open, FrontKind::Door] {
+            p.rooms[0].runs[0].cabinets[0].sections[0].fronts = vec![Front::new(kind)];
+            for (case, frame, expected_case, expected_frame) in [
+                ("#C04030", "#3050C0", red, blue),
+                ("#30A040", "#3050C0", green, blue),
+                ("#30A040", "#C04030", green, red),
+            ] {
+                for (id, color) in [("ply34", case), ("poplar", frame)] {
+                    p.materials
+                        .iter_mut()
+                        .find(|m| m.id == id)
+                        .unwrap()
+                        .appearance = Some(PlywoodAppearance {
+                        color: color.into(),
+                    });
+                }
+                let colors = render(&p);
+                assert_eq!(
+                    &colors[..4],
+                    &[expected_frame; 4],
+                    "exposed {kind:?} framing"
+                );
+                if kind == FrontKind::Open {
+                    assert_eq!(colors[4], expected_case, "shelf remains plywood");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn applied_end_materials_follow_mirrored_sides_and_solid_fallback() {
+        let mut p = defaults::legacy_project();
+        p.materials
+            .iter_mut()
+            .find(|m| m.id == "ply14")
+            .unwrap()
+            .appearance = Some(PlywoodAppearance {
+            color: "#3050C0".into(),
+        });
+        let mut c = Cabinet::preset(CabinetKind::Base, "Custom name");
+        c.surfaces.left = Surface::PlainPanel;
+        c.surfaces.panel_material = Some("ply14".into());
+        let blue = Color32::from_rgb(48, 80, 192);
+        for row in [0, 1] {
+            c.row = row;
+            let (visible, opposite) = if row == 0 {
+                (drawing::IslandView::Left, drawing::IslandView::Right)
+            } else {
+                (drawing::IslandView::Right, drawing::IslandView::Left)
+            };
+            assert_eq!(island_wood(&p, &c, Some(visible)), blue);
+            assert_eq!(island_wood(&p, &c, Some(opposite)), appearance::WOOD);
+        }
+        let ctx = egui::Context::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::splat(100.));
+        let output = ctx.run(egui::RawInput::default(), |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            paint_wood(&painter, rect, None, false, blue);
+        });
+        assert!(output.shapes.iter().any(|s| matches!(&s.shape,
+            egui::Shape::Rect(r) if r.rect == rect && r.fill == blue)));
     }
 }
