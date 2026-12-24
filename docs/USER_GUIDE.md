@@ -309,6 +309,25 @@ physical work retain the existing review. Hardwood/frame choices stay separate.
 Construction recipe fallback materials remain under **Construction** when family
 defaults are configured.
 
+Cabinet **Details → Plywood** shows the effective material and its source.
+**Customize** opens a buffered choice for the whole cabinet; **Part choices…**
+separates boxes, backs, drawer sides/bottoms and door/drawer panels. A whole
+selection replaces existing part exceptions; a part choice refines the general
+selection. Choose **Inherit** for a part to clear only that exception.
+**Use default**, then **Apply**, clears all plywood exceptions, including imported
+material pins. Cancel leaves accepted choices unchanged. A selected bookcase
+module edits its whole logical bookcase, including future regenerated modules;
+its supporting base and hardwood remain separate. Started physical work still
+requires the existing review. Catalog repairs accepted while a choice is open
+are preserved when that choice is applied or cancelled.
+
+Scroll below the basic cabinet controls for materials. The Details summary
+identifies **Boxes / shelves** specifically. In Customize,
+**Whole plywood** shows the logical cabinet's general choice. A part's **Inherit**
+means it follows that general choice or the defaults; its effective material and
+source appear underneath. Explicit imported part selections remain visible,
+including **Custom: …** for direct material pins. Browsing does not convert them.
+
 Missing-setup links open the exact family/nominal variant, material's stock editor,
 or offer price. Opening a repair does not apply pending choices or create records.
 After a repair, pending defaults are combined with the latest accepted project.

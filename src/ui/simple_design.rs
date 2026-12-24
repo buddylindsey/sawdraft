@@ -319,7 +319,17 @@ impl DesignerApp {
         });
     }
 
+    fn compact_cabinet_plywood(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        ui.push_id("cabinet_plywood", |ui| {
+            appearance::control_spacing(ui.spacing_mut(), false);
+            self.cabinet_plywood(ui, project);
+        });
+    }
+
     pub(super) fn simple_inspector(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        if self.multi.ids.len() <= 1 {
+            self.cabinet_plywood_notice(ui, project);
+        }
         self.widget_rects
             .insert("details.viewport".into(), input_fields::scroll_viewport(ui));
         if self.multi.ids.len() > 1 {
@@ -327,6 +337,7 @@ impl DesignerApp {
             return;
         }
         if self.full_height_inspector(ui, project) || self.bookcase_inspector(ui, project) {
+            self.compact_cabinet_plywood(ui, project);
             return;
         }
         if self.wall_inspector(ui, project) || self.simple_appliance_inspector(ui, project) {
@@ -345,6 +356,7 @@ impl DesignerApp {
                 self.select(id.clone());
             }
             self.drawer_properties(ui, project);
+            self.compact_cabinet_plywood(ui, project);
             return;
         }
         let Some((_, run, cabinet)) = project.cabinet(&id) else {
@@ -708,6 +720,7 @@ impl DesignerApp {
                 }
             }
         }
+        self.compact_cabinet_plywood(ui, project);
         self.crown_editor(ui, project, &id);
         if self.detail_return.is_none()
             && self.button(ui, "cabinet.inspect", "View all sides & parts")

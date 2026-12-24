@@ -377,3 +377,21 @@ variants can create a distinct physical sheet draft with explicit name, nominal/
 thickness, grain and allowance. No stock or price is inferred. Use the shared opaque
 RGB picker beside optional hex text for family, sheet and hardwood appearance;
 keep Apply/Cancel visible and omit edging appearance controls.
+
+Cabinet Details has a compact plywood summary with the effective family/material
+and source, Customize and buffered Use default. Optional part choices retain
+separate drawer sides/bottoms and door/drawer panels. Use the shared compact form
+spacing inside this editor, a bounded family selector with full-name hover, and
+per-role provenance so a custom back does not imply a custom box. Keep the
+existing Details scroll and fixed cabinet actions. Whole replacement clears part
+exceptions; explain this beside the draft. Repair links are scoped to the selected
+logical owner and open the existing catalog or stock editor.
+Label the summary Boxes / shelves. Whole plywood shows the root general choice;
+part selectors show explicit role choices, or Inherit when following a general
+choice, with effective material/source below. Imported root/member material pins
+use a display-only Custom material label and retain an explicit Inherit action.
+Keep ordinary cabinet identity, dimensions, Replace cabinet layout and Drawer
+sizes & style ahead of the plywood editor. Composite and component editors retain
+their basic controls first. The compact Boxes / shelves summary includes the
+material name on one bounded line. An unknown nominal specification gets a short
+warning above the basic controls; detailed repair actions stay with materials.
