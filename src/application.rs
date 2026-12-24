@@ -8,7 +8,11 @@ pub(crate) use selection::renew_cabinet;
 mod preparation;
 use preparation::prepare_candidate;
 pub(crate) use preparation::prepare_geometry;
+mod plywood_buying;
 mod reports;
+pub use plywood_buying::{
+    PlywoodBuyingAffectedPart, PlywoodBuyingDiagnostic, PlywoodBuyingProblem,
+};
 mod sink_verification;
 use crate::{engine, measure::Length, model::*, persistence};
 pub use reports::{
@@ -1528,43 +1532,10 @@ pub fn scoped_export(
                 || (part.cabinet_id.is_empty() && runs.contains(&part.run_id))
         });
     }
-    let layout_ids: BTreeSet<_> = p
-        .rooms
-        .iter()
-        .flat_map(|r| &r.runs)
-        .flat_map(|r| {
-            r.appliance_openings
-                .iter()
-                .map(|o| o.id.clone())
-                .chain(r.built_ins.iter().map(|g| g.id.clone()))
-        })
-        .collect();
-    let child_ids: BTreeSet<_> = p
-        .rooms
-        .iter()
-        .flat_map(|r| &r.runs)
-        .flat_map(|r| &r.cabinets)
-        .flat_map(|c| {
-            c.sections
-                .iter()
-                .flat_map(|s| {
-                    std::iter::once(s.id.clone())
-                        .chain(s.fronts.iter().map(|f| f.id.clone()))
-                        .chain(s.shelves.iter().map(|s| s.id.clone()))
-                })
-                .chain(c.sinks.iter().map(|s| s.id.clone()))
-        })
-        .collect();
-    d.issues.retain(|i| {
-        child_ids.contains(&i.entity_id)
-            || selected.contains(&i.entity_id)
-            || rooms.contains(&i.entity_id)
-            || runs.contains(&i.entity_id)
-            || part_ids.contains(&i.entity_id)
-            || layout_ids.contains(&i.entity_id)
-            || d.crowns.iter().any(|c| c.id == i.entity_id)
-            || i.entity_id == project.id
-    });
+    let ownership = crate::scope_ownership::ScopeOwnership::captured(project, design);
+    d.issues
+        .retain(|issue| ownership.affects(&issue.entity_id, scope, id));
+    d.scope_ownership = Some(ownership);
     Ok((p, d))
 }
 

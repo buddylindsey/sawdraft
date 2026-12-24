@@ -573,11 +573,44 @@ pub fn estimate(project: &Project, design: &Design, cuts: &CutPlan) -> Estimate 
     } else {
         Some(e.known_consumed_cents)
     };
-    if incomplete {
-        for s in scopes.values_mut() {
-            s.purchase_total_cents = None;
+    // Incompleteness follows physical contributors, just like purchase allocation.
+    // A project-wide failure must not erase a configured cabinet's known total.
+    let mut unresolved = BTreeMap::new();
+    for part in &design.parts {
+        if !part.ready || cuts.exclusions.iter().any(|e| e.part_id == part.id) {
+            add_part_weight(project, part, 1., &mut unresolved);
         }
     }
+    for usage in &design.hardware {
+        if (!usage.ready || project.hardware_item(&usage.hardware_id).is_none())
+            && let Some((room, run, _)) = project.cabinet(&usage.cabinet_id)
+        {
+            for key in scope_keys(project, &usage.cabinet_id, &run.id, &room.id) {
+                unresolved.insert(key, 1.);
+            }
+        }
+    }
+    let ownership = crate::scope_ownership::ScopeOwnership::captured(project, design);
+    for room in &project.rooms {
+        for run in &room.runs {
+            for key in scope_keys(project, "", &run.id, &room.id)
+                .into_iter()
+                .chain(
+                    run.cabinets
+                        .iter()
+                        .flat_map(|c| scope_keys(project, &c.id, &run.id, &room.id)),
+                )
+            {
+                if design.issues.iter().any(|issue| {
+                    issue.severity != Severity::Warning
+                        && ownership.affects(&issue.entity_id, &key.0, &key.1)
+                }) {
+                    unresolved.insert(key, 1.);
+                }
+            }
+        }
+    }
+    allocate(project, &mut scopes, None, &unresolved);
     e.scopes = scopes.into_values().collect();
     e.scopes.push(ScopeCost {
         scope: "project".into(),

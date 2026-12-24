@@ -230,3 +230,27 @@ fn back_groove_scribe_and_custom_slide_readiness_are_explicit() {
                 && m.depth == Length::mm(10, 1))
     );
 }
+
+#[test]
+fn excluded_shared_part_marks_only_its_contributing_scopes_incomplete() {
+    let project = fixture();
+    let mut shared = part("shared", "a", "ply34", "10", "10");
+    shared.shared_with = vec!["b".into()];
+    shared.ready = false;
+    let design = Design {
+        parts: vec![shared, part("private", "c", "ply34", "10", "10")],
+        ..Default::default()
+    };
+    let cuts = cutting::optimize(&project, &design);
+    let estimate = estimate::estimate(&project, &design, &cuts);
+    assert_eq!(estimate.purchase_total_cents, None);
+    for id in ["a", "b"] {
+        let scope = estimate
+            .scopes
+            .iter()
+            .find(|s| s.scope == "cabinet" && s.id == id)
+            .unwrap();
+        assert_eq!(scope.purchase_total_cents, None);
+    }
+    assert_eq!(cost(&estimate, "cabinet", "c"), 10000);
+}
