@@ -133,15 +133,33 @@ pub(super) fn pages(
         .map(|r| r.purchase_coverage)
         .sum();
     let bf: f64 = proc.rows.iter().map(|r| r.purchase_board_feet).sum();
+    let partial = material_description::partial_quantities(d, cuts);
     for (x, title, sub) in [
-        (36., format!("{sheets:.0} sheets"), "Plywood & sheet goods"),
-        (280., format!("{bf:.2} board ft"), "Hardwood to buy"),
+        (
+            36.,
+            format!("{sheets:.0} sheets{}", if partial { " known" } else { "" }),
+            "Plywood & sheet goods",
+        ),
+        (
+            280.,
+            format!("{bf:.2} board ft{}", if partial { " known" } else { "" }),
+            "Hardwood to buy",
+        ),
         (
             524.,
             proc.total_cost_cents
                 .map(|v| crate::money::format(&p.currency, v))
-                .unwrap_or_else(|| "Cost incomplete".into()),
-            "Estimated remaining purchases",
+                .unwrap_or_else(|| {
+                    format!(
+                        "{} known",
+                        crate::money::format(&p.currency, proc.known_cost_cents)
+                    )
+                }),
+            if proc.total_cost_cents.is_none() {
+                "Cost incomplete"
+            } else {
+                "Estimated remaining purchases"
+            },
         ),
     ] {
         c.push_str(&format!("0.90 0.93 0.85 rg {x} 466 232 60 re f\n"));

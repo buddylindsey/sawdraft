@@ -487,6 +487,7 @@ fn shop_note(note: &str) -> String {
 
 /// Shared recipes are printed once; cabinet rows retain every measured operation and instance.
 pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &mut Vec<String>) {
+    let descriptions = MaterialDescriptions::new(p, d);
     let packet = BuildPacket::new(p, d, aliases);
     let mut notes = Vec::<String>::new();
     for part in &d.parts {
@@ -716,7 +717,6 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
                     .collect(),
             );
         }
-        let materials = &p.materials;
         w.paragraph(&format!("Full piece labels below include {}-. Material M keys, grain, machining N notes and assembly S steps use the shared guide. Sizes are raw = finished unless stated; T = thickness.", label));
         let mut part_rows = Vec::new();
         for chunk in &sheet.chunks {
@@ -751,19 +751,24 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
                     } else {
                         members
                     };
-                    let material = materials
+                    let description = descriptions.get(part);
+                    let material = p
+                        .materials
                         .iter()
                         .position(|m| m.id == part.material_id)
-                        .map(|i| format!("M{}", i + 1))
-                        .unwrap_or_else(|| "Unknown material".into());
+                        .map(|i| format!("M{} {}", i + 1, description.compact))
+                        .unwrap_or_else(|| description.compact.clone());
                     let mut dimensions = format!(
                         "{}; T {}; {}\n{} x {}",
                         material,
-                        measure(part.thickness),
+                        description.actual,
                         grain_key(part.grain, part.allow_rotation),
                         measure(part.width),
                         measure(part.length)
                     );
+                    if !part.ready {
+                        dimensions.push_str("\nHELD - illustrative; do not machine");
+                    }
                     if part.width != part.finished_width || part.length != part.finished_length {
                         dimensions.push_str(&format!(
                             " raw\n{} x {} finished",
@@ -772,10 +777,8 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
                         ));
                     }
                     if part.finished_thickness.is_some() {
-                        dimensions.push_str(&format!(
-                            "\nPlane to T {} finished",
-                            measure(part.assembled_thickness())
-                        ));
+                        dimensions
+                            .push_str(&format!("\nPlane to T {} finished", description.finished));
                     }
                     let machining = part
                         .machining
@@ -793,11 +796,11 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
                     vec![
                         members,
                         dimensions,
-                        if machining.is_empty() {
+                        description.hold_reason(&if machining.is_empty() {
                             "No machining specified".into()
                         } else {
                             machining
-                        },
+                        }),
                     ]
                 })
                 .collect();
@@ -865,6 +868,17 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
                     }
                 });
             if let Some((part, machining)) = found {
+                if !part.ready {
+                    flow_text(
+                        &mut w.content,
+                        x + 4.,
+                        top - 20.,
+                        9.,
+                        "HELD - illustrative geometry only. Resolve requirements in the part schedule before machining.",
+                        40,
+                    );
+                    continue;
+                }
                 text_at(
                     &mut w.content,
                     x + 4.,
@@ -926,6 +940,7 @@ pub(super) fn build_pages(p: &Project, d: &Design, aliases: &AliasMap, pages: &m
 }
 pub(super) fn csv_summaries(
     p: &Project,
+    descriptions: &MaterialDescriptions,
     s: &WorkshopSummary<'_>,
     dir: &Path,
     out: &mut Vec<PathBuf>,
@@ -1088,13 +1103,12 @@ pub(super) fn csv_summaries(
     }
     for u in &s.uncut {
         let part = u.part;
+        let description = descriptions.get(part);
         rows.push(vec![
             "unreleased".into(),
             part.material_id.clone(),
-            p.material(&part.material_id)
-                .map(|m| m.name.clone())
-                .unwrap_or_default(),
-            part.thickness.to_string(),
+            description.full.clone(),
+            description.actual.clone(),
             part.width.to_string(),
             part.length.to_string(),
             part.finished_width.to_string(),
@@ -1105,8 +1119,8 @@ pub(super) fn csv_summaries(
             part.name.clone(),
             workshop::cabinet_name(p, part).into(),
             String::new(),
-            u.reason.clone(),
-            part.assembled_thickness().to_string(),
+            description.hold_reason(&u.reason),
+            description.finished.clone(),
         ]);
     }
     write_csv(

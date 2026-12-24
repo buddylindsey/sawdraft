@@ -101,6 +101,19 @@ struct PartGeometry {
     illustrative_thickness: Length,
     unresolved_roles: Vec<MaterialRole>,
 }
+/// Classify a physical blank's own stock, separately from machining dependencies.
+pub(crate) fn own_stock_role(role: &str, key: &str) -> MaterialRole {
+    use MaterialRole::*;
+    match role {
+        "case-back" => Back,
+        "drawer-side" | "drawer-box-end" => Drawer,
+        "drawer-bottom" => DrawerBottom,
+        "front-panel" if key.contains("/door-") => DoorPanel,
+        "front-panel" => DrawerPanel,
+        _ => Case,
+    }
+}
+
 impl PartGeometry {
     fn new(
         view: EffectiveConstruction<'_>,
@@ -134,14 +147,7 @@ impl PartGeometry {
                 _ => (&[], &[], &[]),
             };
         // Keep buying dependencies beside the authoritative geometry dependencies.
-        let material_role = match role {
-            "case-back" => Back,
-            "drawer-side" | "drawer-box-end" => Drawer,
-            "drawer-bottom" => DrawerBottom,
-            "front-panel" if key.contains("/door-") => DoorPanel,
-            "front-panel" => DrawerPanel,
-            _ => Case,
-        };
+        let material_role = own_stock_role(role, key);
         let mut unresolved_roles: Vec<_> = width
             .iter()
             .chain(length)

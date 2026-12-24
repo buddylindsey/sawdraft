@@ -459,8 +459,10 @@ fn pdf(pages: &[String]) -> Vec<u8> {
     );
     data
 }
+mod material_description;
 mod scoped;
 mod shop;
+use material_description::MaterialDescriptions;
 mod visual;
 /// Full shop output from one accepted Session snapshot.
 pub fn export_all(source: &ReportSource, dir: &Path) -> Result<Vec<PathBuf>, String> {
@@ -632,7 +634,8 @@ fn export_with_context(
     fs::create_dir_all(dir).map_err(|e| format!("Create export directory: {e}"))?;
     let mut out = vec![];
     let workshop = crate::workshop::summarize(p, d, cuts, e);
-    shop::csv_summaries(p, &workshop, dir, &mut out)?;
+    let descriptions = MaterialDescriptions::new(p, d);
+    shop::csv_summaries(p, &descriptions, &workshop, dir, &mut out)?;
     write_csv(
         dir,
         "crown-requirements.csv",
@@ -675,6 +678,7 @@ fn export_with_context(
             .iter()
             .filter(|part| !ready_only || status(part, cuts) == "ready")
             .map(|part| {
+                let description = descriptions.get(part);
                 vec![
                     part.id.clone(),
                     part.cabinet_id.clone(),
@@ -685,15 +689,15 @@ fn export_with_context(
                     part.quantity.to_string(),
                     part.width.to_string(),
                     part.length.to_string(),
-                    part.thickness.to_string(),
+                    description.actual.clone(),
                     part.finished_width.to_string(),
                     part.finished_length.to_string(),
                     status(part, cuts).into(),
                     format!("{:?}", part.grain),
                     part.allow_rotation.to_string(),
                     part.assembly_step.to_string(),
-                    part.notes.join("; "),
-                    part.assembled_thickness().to_string(),
+                    description.hold_reason(&part.notes.join("; ")),
+                    description.finished.clone(),
                 ]
             })
             .collect()
@@ -1215,7 +1219,7 @@ fn export_with_context(
         for (name, count) in crate::construction::pending_fasteners(p, d) {
             buy.push(format!("SPECIFY BEFORE BUYING: {count} {name}. Prototype allowance from selected handle fixings; confirm thread, length and hole spacing. Excluded from purchase-ready quantities/cost."));
         }
-        buy.push(format!("TOTAL TO BUY: {:.0} sheets | {:.2} hardwood board ft | {:.0} measured boards (whole packages included; see separate material/thickness rows)",procurement.rows.iter().filter(|r|matches!(r.basis,SupplyBasis::Sheet{..})).map(|r|r.purchase_coverage).fold(0.,|total,value|total+value),procurement.rows.iter().map(|r|r.purchase_board_feet).fold(0.,|total,value|total+value),procurement.rows.iter().filter(|r|matches!(r.basis,SupplyBasis::Board{..})).map(|r|r.purchase_coverage).fold(0.,|total,value|total+value)));
+        buy.push(format!("TOTAL TO BUY{}: {:.0} sheets | {:.2} hardwood board ft | {:.0} measured boards (whole packages included; see separate material/thickness rows)",if material_description::partial_quantities(d, cuts) { " (known quantities; INCOMPLETE)" } else { "" },procurement.rows.iter().filter(|r|matches!(r.basis,SupplyBasis::Sheet{..})).map(|r|r.purchase_coverage).fold(0.,|total,value|total+value),procurement.rows.iter().map(|r|r.purchase_board_feet).fold(0.,|total,value|total+value),procurement.rows.iter().filter(|r|matches!(r.basis,SupplyBasis::Board{..})).map(|r|r.purchase_coverage).fold(0.,|total,value|total+value)));
         for r in &procurement.rows {
             let instruction = crate::project_work::purchase_instruction(r);
             if let SupplyBasis::Hardware { hardware_id, .. } = &r.basis {

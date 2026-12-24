@@ -173,6 +173,7 @@ pub(super) fn pages(
                         .map(|e| e.reason.as_str())
                         .collect::<Vec<_>>()
                         .join("; ");
+                    let reasons = materials.get(part).hold_reason(&reasons);
                     groups
                         .entry((part.name.clone(), reasons))
                         .or_default()
@@ -388,100 +389,31 @@ fn cards<'a>(chunk: &BuildChunk<'a>, index: &CutIndex) -> Vec<GroupedBuildPart<'
 }
 
 /// The legend alone carries exact stock specifications; piece rows use short names.
-struct MaterialLegend {
-    names: std::collections::BTreeMap<String, String>,
-}
+type MaterialLegend = MaterialDescriptions;
 impl MaterialLegend {
-    fn new(p: &Project, d: &Design) -> Self {
-        let used: BTreeSet<_> = d
-            .parts
-            .iter()
-            .map(|part| part.material_id.clone())
-            .collect();
-        let mut names = std::collections::BTreeMap::new();
-        for id in used {
-            let label = p
-                .material(&id)
-                .map(|m| {
-                    if m.kind == MaterialKind::Hardwood {
-                        let quarters = m.rough_thickness.inches() * 4.;
-                        if quarters > 0. && quarters.fract().abs() < 1e-9 {
-                            format!("{quarters:.0}/4 hardwood")
-                        } else {
-                            format!("{} hardwood", measure(m.rough_thickness))
-                        }
-                    } else {
-                        let lower = m.name.to_lowercase();
-                        let kind = if m.kind == MaterialKind::Edging {
-                            "edging"
-                        } else if lower.contains("plywood") || lower.contains("ply ") {
-                            "plywood"
-                        } else if lower.contains("mdf") {
-                            "MDF"
-                        } else if lower.contains("glass") {
-                            "glass"
-                        } else {
-                            "sheet stock"
-                        };
-                        let nominal = m.nominal.trim().trim_end_matches(" in");
-                        let thickness = if nominal.is_empty() {
-                            measure(m.thickness)
-                        } else {
-                            nominal.to_owned()
-                        };
-                        format!("{thickness} {kind}")
-                    }
-                })
-                .unwrap_or_else(|| "Missing material".into());
-            names.insert(id, label);
-        }
-        let original = names.clone();
-        for (id, label) in &mut names {
-            let matching: Vec<_> = original
-                .iter()
-                .filter(|(_, name)| *name == label)
-                .map(|(id, _)| id)
-                .collect();
-            if matching.len() > 1 {
-                let n = matching.iter().position(|key| *key == id).unwrap() + 1;
-                *label = format!("{label} ({n})");
-            }
-        }
-        Self { names }
-    }
     fn name(&self, part: &Part) -> &str {
-        self.names
-            .get(&part.material_id)
-            .map(String::as_str)
-            .unwrap_or("Missing material")
+        self.descriptions
+            .get(&part.id)
+            .map(|d| d.compact.as_str())
+            .unwrap_or("Unresolved stock")
     }
-    fn pages(&self, shown: &Project, p: &Project, pages: &mut Vec<String>) {
+    fn pages(&self, shown: &Project, _p: &Project, pages: &mut Vec<String>) {
         let mut w = shop::Writer::new(shown, "Materials used", pages);
-        w.paragraph("Piece pages use the short names below. Cut sizes already account for the actual thickness; do not change the dimensions to match a nominal stock name.");
+        w.paragraph("Piece pages use the short names below. Cut sizes already account for the actual thickness; do not change the dimensions to match a nominal stock name. Unresolved nominal requirements are not actual stock thicknesses.");
         w.table(
             &["On the drawings", "Selected material", "Thickness used"],
             &[180., 345., 195.],
-            self.names
-                .iter()
-                .map(|(id, label)| {
-                    let m = p.material(id);
+            self.descriptions
+                .values()
+                .map(|d| {
                     vec![
-                        label.clone(),
-                        m.map(|m| m.name.clone()).unwrap_or_else(|| id.clone()),
-                        m.map(|m| {
-                            if m.kind == MaterialKind::Hardwood {
-                                format!(
-                                    "{} rough / {} finished",
-                                    measure(m.rough_thickness),
-                                    measure(m.thickness)
-                                )
-                            } else {
-                                measure(m.thickness)
-                            }
-                        })
-                        .unwrap_or_else(|| "Unresolved".into()),
+                        d.compact.clone(),
+                        d.full.clone(),
+                        d.legend_thickness.clone(),
                     ]
                 })
+                .collect::<BTreeSet<_>>()
+                .into_iter()
                 .collect(),
         );
         w.finish();
