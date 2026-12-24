@@ -2585,3 +2585,89 @@ audit example, and headless example compilation passed. Full repository checks
 and release build remain with the factory runner. USER_GUIDE's saving section
 now describes the Project menu, keyboard commands, active destination, rescue
 and using Save As before experimentation to preserve an earlier original.
+
+## Issue #51 — plywood family catalog (2026-12-23)
+
+Implemented and inspected the native Materials → Edit material details form at
+1000×700 and 1600×1000. Evidence is in `.factory-out/native/1000/` and
+`.factory-out/native/1600/`: `families.png`, `last-family.png`, `draft.png`,
+`accepted.png`, `duplicate-error.png`, `invalid-error.png`, `hardwood.png`, the
+saved `catalog-*.json` fixtures and `audit.log`. The GUI-only
+`examples/plywood_catalog_audit.rs` injects actual pointer, wheel and keyboard
+input into an eframe/Glow host and requests native viewport screenshots.
+
+Reproduce after `cargo build --locked --example plywood_catalog_audit`:
+
+```sh
+env -u WAYLAND_DISPLAY xvfb-run -a -s '-screen 0 1000x700x24' target/debug/examples/plywood_catalog_audit 1000 700 .factory-out/native/1000
+env -u WAYLAND_DISPLAY xvfb-run -a -s '-screen 0 1600x1000x24' target/debug/examples/plywood_catalog_audit 1600 1000 .factory-out/native/1600
+```
+
+Both native walkthroughs passed: scroll through forty long family names, edit
+with keyboard and Tab, create/apply a measured variant without buying offers or
+project defaults, reject equivalent-unit duplicates and zero/negative/malformed
+actual thickness, cancel new/changed definitions, browse and reopen settings
+repeatedly, and select hardwood details. Saved-file reload equals the accepted
+project. Native assertions independently verify 3/4-inch nominal against
+23/32-inch actual = 18.25625 mm and unchanged profiles, rooms and buying stock.
+The locked actual-input tests additionally apply a rename to only family 39 and
+exercise invalid nominal inputs and correction after cancellation.
+
+Inspected native captures against the established compact settings controls and
+the approved walnut Shaker concept: readable dark headings, green primary action,
+light bordered controls and red validation. Long dropdown names truncate with
+full hover text available; the selected family and editable name stay distinct.
+Variant fields align without collision. The form and selector scroll separately;
+Apply/Cancel, error text and Done remain outside the form's clipped viewport.
+Hardwood buying controls remain accessible. There are no inactive color controls.
+
+The first focused test run exposed a clipped Done button at 1000×700; reserving
+110 pixels for the family footer fixed it. Native launches initially needed the
+Wayland variable removed and permission to bind Xvfb's local socket. Two audit
+fixture issues were corrected: text entry and Tab must use separate frames, and
+repeat runs need unique file paths because startup intentionally opens an
+existing saved file. These were diagnosed failures, not reruns of flaky tests.
+
+Checks actually completed: all four locked tests; 137 existing tests across
+`plywood_family_catalog`, `catalog_cleanup`, `usability_cleanup_ui` and
+`automatic_project_save_ui`; two new draft validation/exact-preservation unit
+tests; `make check-format`; strict all-target/all-feature Clippy;
+`cargo check --locked --no-default-features --examples`; `git diff --check`;
+and `python3 -m unittest discover -s tools/tests` (four tests). `make verify`
+passed formatting and Clippy but was terminated with exit 143 while compiling
+the all-feature tests, without a reported test failure. Its full test suites and
+release build remain for the factory runner; this entry does not claim they passed.
+
+### Issue #51 review follow-up — accepted material edits (2026-12-23)
+
+Family drafts now distinguish explicitly edited actual thicknesses from untouched
+fields and retain the accepted measurement baseline. Untouched rows display and
+preserve current Material details measurements. A conflicting intervening edit
+produces an inline message explaining how to cancel/reselect and review the
+accepted thickness. The draft baseline resets only after the normal Session
+proposal/review path has accepted the submitted family and measurements.
+
+Added `tests/plywood_catalog_accepted_edits.rs` with three actual-input regressions:
+immediate Material details editing followed by a family-only rename/Apply at both
+sizes, conflicting explicit edits retaining the accepted saved file, and repeated
+Apply refreshing the baseline without reselecting. All three pass, including
+saved-file reload checks. The four locked tests remain unchanged and pass.
+
+Rebuilt and reran the native audit at both 1000×700 and 1600×1000. Both passed;
+fresh captures, saved fixtures and logs are in `.factory-out/native/{1000,1600}`.
+Inspected draft, long-name and duplicate-error captures at both sizes: readable
+controls, separate scrolling form, fixed Apply/Cancel/Done, and clear footer wording
+that distinguishes family drafts from immediate material edits. Initial sandboxed
+launches failed with XOpenDisplayFailed; the same commands succeeded after approved
+local display-socket access. This was a launch-permission issue, not a flaky test.
+
+Fresh verification: formatting and strict all-target/all-feature Clippy passed;
+the complete all-feature suite passed (825 tests, 18 existing ignored tests),
+including the locked tests and existing catalog/autosave/GUI regressions.
+`make test-headless` passed (463 tests, 8 existing ignored tests).
+`python3 -m unittest discover -s tools/tests` passed all four factory checks.
+`git diff --check` passed. Full output is retained in `.factory-out/verify.log`
+and `.factory-out/python-checks.log`.
+`make build` then completed successfully (optimized release build), so this fresh
+`make verify` run completed all five required stages with exit status 0. This
+supersedes the previous attempt's incomplete verification record above.

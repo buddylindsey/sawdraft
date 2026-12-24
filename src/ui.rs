@@ -28,6 +28,7 @@ mod layout_extras;
 mod multi_selection;
 mod navigation;
 mod planning_controls;
+mod plywood_catalog;
 mod progress_view;
 mod project_creation;
 mod project_setup;
@@ -1275,6 +1276,7 @@ impl DesignerApp {
         self.finish_catalog_removal(catalog_draft);
         self.finish_selection_action(selection_draft);
         self.dialogs(ctx);
+        self.finish_family_acceptance();
         if let Some(choice) = self.save_as_choice.take() {
             self.complete_save_as_choice(choice);
         }
@@ -2057,6 +2059,7 @@ impl DesignerApp {
         }
     }
     pub(super) fn project_materials(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        self.plywood_catalog(ui, project);
         ui.heading("Material details");
         let mut selected = self
             .catalog

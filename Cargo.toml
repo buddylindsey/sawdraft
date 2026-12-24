@@ -54,3 +54,7 @@ required-features = ["gui"]
 [[example]]
 name = "save_as_audit"
 required-features = ["gui"]
+
+[[example]]
+name = "plywood_catalog_audit"
+required-features = ["gui"]
