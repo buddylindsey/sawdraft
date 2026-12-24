@@ -324,8 +324,8 @@ source details and exact machining references behind their purposeful controls.
 ## Project settings window
 
 Keep General / Materials / Hardware / Construction / Saw & stock as stable task tabs. The
-Materials landing view is a warm striped table of cabinet-part roles and actual
-material selectors; Hardware starts with the four project-default product choices.
+Materials landing view groups project and broad-type plywood families with role
+choices, effective values and source labels; Hardware starts with the four project-default product choices.
 Use plain Choose materials / Edit material details, Choose hardware / Product
 catalog and Saw settings / Stock & offcuts navigation above the scrolling body.
 These settings views have no accordion sections.
@@ -364,3 +364,16 @@ material editor. Use bounded named selectors with full names on hover, explicit
 nominal and actual thickness fields, and scrolling variant rows. Family Apply/Cancel
 and inline validation sit below the scroll viewport. Reserve footer space at the
 minimum window size. Optional illustrative color fields use #RRGGBB (blank restores the default). Family Apply/Cancel and material Apply color/Cancel color edits buffer these presentation changes. Native elevations use role-specific colors with shared grain; hardwood remains independent of plywood. These swatches are not exact finish matches and never imply construction readiness.
+
+
+Plywood defaults lead with five compact general rows visible together at 1000×700.
+Each Part choices action reveals only its selected scope and scrolls to that editor.
+Keep setup diagnostics below the core choices, bound names with full hover text,
+and omit zero-count categories from the green Apply footer.
+Plywood defaults use sparse buffered choices with inline logical-owner affected/custom
+counts and fixed Apply/Cancel actions. Keep recipe fallbacks under Construction when
+families govern plywood; hardwood frames remain independently selectable. Family
+variants can create a distinct physical sheet draft with explicit name, nominal/actual
+thickness, grain and allowance. No stock or price is inferred. Use the shared opaque
+RGB picker beside optional hex text for family, sheet and hardwood appearance;
+keep Apply/Cancel visible and omit edging appearance controls.

@@ -36,7 +36,7 @@ impl DesignerApp {
                     for (key, r) in activated { if self.project_setup_tab == 1 && r.clicked() { self.hardware_focus = None; } self.remember(key, &r); }
                 });
                 let page = (self.project_setup_tab, self.catalog.material_details, self.catalog.hardware_products, self.catalog.stock_offers, self.hardware_focus.clone());
-                let family_footer = if self.project_setup_tab == 0 && self.catalog.material_details && self.catalog.family.is_some() { 110. } else { 0. };
+                let family_footer = if self.project_setup_tab == 0 && (self.catalog.family.is_some() || !self.catalog.material_details) { 110. } else { 0. };
                 egui::ScrollArea::vertical().id_salt(("project_setup", page))
                     .max_height((ctx.content_rect().height()-260.-family_footer).clamp(180., 560.)).auto_shrink([false, false]).show(ui, |ui| {
                         self.widget_rects.insert("setup.viewport".into(), input_fields::scroll_viewport(ui));
@@ -59,9 +59,8 @@ impl DesignerApp {
                             0 => {
                                 if self.catalog.material_details { self.project_materials(ui, project); }
                                 else {
-                                    ui.heading("Choose wood for each part");
-                                    ui.small("Elevation colors are an illustrative visual preview, not an exact finish match; material selections determine the real materials and shopping list.");
-                                    self.project_material_assignments(ui, project);
+                                    self.plywood_defaults_editor(ui, project);
+                                    self.project_material_assignments(ui, project, false);
                                 }
                             },
                             1 => {
@@ -76,6 +75,8 @@ impl DesignerApp {
                             2 => {
                                 ui.small("Shared build settings apply to cabinets using the selected construction method.");
                                 self.project_construction_defaults(ui, project);
+                                ui.heading("Construction material fallbacks");
+                                self.project_material_assignments(ui, project, true);
                             },
                             _ => {
                                 if self.catalog.stock_offers { self.project_stock(ui, project); }
@@ -87,8 +88,10 @@ impl DesignerApp {
                 if self.project_setup_tab == 0 && self.catalog.material_details {
                     self.plywood_catalog_actions(ui, project);
                 }
+                if self.project_setup_tab == 0 && !self.catalog.material_details { self.plywood_defaults_actions(ui, project); }
                 ui.horizontal(|ui| {
-                    ui.small(if self.project_setup_tab == 0 && self.catalog.material_details { "Other material details apply as you edit. Undo is available after closing." } else { "Changes apply as you edit. Undo is available after closing." });
+                    let footer = ui.small(if self.project_setup_tab == 0 && self.catalog.material_details { "Family and color edits need Apply. Other details apply as you edit." } else if self.project_setup_tab == 0 { "Plywood defaults need Apply. Other details apply as you edit." } else { "Changes apply as you edit. Undo is available after closing." });
+                    self.remember("setup.footer", &footer);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let r = ui.add(egui::Button::new(egui::RichText::new("Done").color(Color32::WHITE)).fill(appearance::GREEN));
                         self.remember("setup.close", &r);
@@ -102,6 +105,9 @@ impl DesignerApp {
         if !self.project_setup_open {
             self.hardware_focus = None;
             self.catalog.family = None;
+            self.catalog.plywood = Default::default();
+            self.catalog.material_colors.clear();
+            self.catalog.stock_material = None;
         }
     }
     pub(super) fn settings_profile_choice(
@@ -142,8 +148,24 @@ impl DesignerApp {
         self.catalog.profile_selected = selected.clone();
         selected
     }
-    fn project_material_assignments(&mut self, ui: &mut egui::Ui, project: &mut Project) {
-        let selected = self.settings_profile_choice(ui, project);
+    fn project_material_assignments(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &mut Project,
+        construction: bool,
+    ) {
+        let family_choices =
+            project.plywood_defaults.is_some() || !project.plywood_type_defaults.is_empty();
+        if !construction && family_choices {
+            ui.heading("Hardwood & frames");
+            ui.small("Plywood uses the family choices above. Edit recipe fallback materials under Construction.");
+        }
+        let selected = if construction {
+            // Construction already selected the method above its recipe fields.
+            self.catalog.profile_selected.clone()
+        } else {
+            self.settings_profile_choice(ui, project)
+        };
         for profile in project
             .profiles
             .iter_mut()
@@ -186,6 +208,9 @@ impl DesignerApp {
                                     &mut profile.door_panel_material,
                                 ),
                             ] {
+                                if !construction && family_choices && key != "frame" {
+                                    continue;
+                                }
                                 ui.label(label);
                                 let r = egui::ComboBox::from_id_salt((&profile.id, key))
                                     .width(picker_width)

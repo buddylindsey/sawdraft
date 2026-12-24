@@ -1330,15 +1330,10 @@ fn plywood_type_counts(
             .or_default();
         for role in EffectiveConstruction::PLYWOOD_ROLES {
             counts.0 |= old.material_id(role) != new.material_id(role);
-            // Only a changed type selection can contribute a type exception.
-            let selection = |project: &Project| {
-                project
-                    .plywood_type_defaults
-                    .get(&kind)
-                    .and_then(|d| d.roles.get(&role).or(d.general.as_ref()))
-                    .cloned()
-            };
-            counts.1 |= selection(before) != selection(after)
+            // Count explicit owner exceptions whenever the effective inherited
+            // choice changes, including project defaults and partial role pins.
+            counts.1 |= (before.plywood_defaults != after.plywood_defaults
+                || before.plywood_type_defaults != after.plywood_type_defaults)
                 && new.material_source(role) == PlywoodSource::Cabinet
                 && old.inherited_material_id(role) != new.inherited_material_id(role);
         }

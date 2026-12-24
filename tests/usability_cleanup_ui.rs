@@ -105,7 +105,8 @@ fn click(ctx: &egui::Context, a: &mut DesignerApp, size: Vec2, key: &str) {
             a.widget_rects.get("catalog.stock.list")
         } else if key.starts_with("room.") && a.widget_rects.contains_key("design.rooms.viewport") {
             a.widget_rects.get("design.rooms.viewport")
-        } else if key.starts_with("setup.")
+        } else if key == "settings.profile"
+            || key.starts_with("setup.")
             || key.starts_with("material.")
             || key.starts_with("price.")
             || key.starts_with("catalog.")
@@ -368,11 +369,13 @@ fn material_setup_is_explicit_preserves_geometry_and_blocks_background_delete() 
         click(&ctx, &mut a, size, "settings.project");
         click(&ctx, &mut a, size, "setup.tab.0");
         let text = settle(&ctx, &mut a, size);
-        assert!(text.contains("visual preview") && text.contains("Choose wood for each part"));
-        assert!(
-            a.widget_rects
-                .contains_key("setup.profile.house-face-frame-v1.case")
-        );
+        assert!(text.contains("Plywood") && text.contains("Custom cabinet choices stay in place"));
+        for scope in ["project", "base", "upper", "full_height", "bookcase"] {
+            assert!(
+                a.widget_rects
+                    .contains_key(&format!("plywood.{scope}.general"))
+            );
+        }
         assert!(!a.widget_rects.contains_key("material.ply34.name"));
         assert_eq!(*a.session.project(), before);
         frame(
@@ -401,7 +404,7 @@ fn material_setup_is_explicit_preserves_geometry_and_blocks_background_delete() 
                 .contains_key("profile.house-face-frame-v1.frame")
         );
         assert!(
-            !a.widget_rects
+            a.widget_rects
                 .contains_key("setup.profile.house-face-frame-v1.case")
         );
         click(&ctx, &mut a, size, "setup.close");
@@ -457,7 +460,7 @@ fn material_choices_edit_the_selected_build_method_and_reach_calculated_parts() 
         let before = a.session.project().clone();
         click(&ctx, &mut a, size, "file.menu");
         click(&ctx, &mut a, size, "settings.project");
-        click(&ctx, &mut a, size, "setup.tab.0");
+        click(&ctx, &mut a, size, "setup.tab.2");
         click(&ctx, &mut a, size, "settings.profile");
         click(&ctx, &mut a, size, "settings.profile.garage-method");
         click(&ctx, &mut a, size, "setup.profile.garage-method.case");

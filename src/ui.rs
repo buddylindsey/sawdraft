@@ -29,6 +29,7 @@ mod multi_selection;
 mod navigation;
 mod planning_controls;
 mod plywood_catalog;
+mod plywood_selection;
 mod progress_view;
 mod project_creation;
 mod project_setup;
@@ -531,7 +532,10 @@ impl DesignerApp {
         self.remember(key, header);
     }
     fn button(&mut self, ui: &mut egui::Ui, key: &str, label: &str) -> bool {
-        let primary = matches!(key, "save" | "design.add" | "insert.add" | "wall.add");
+        let primary = matches!(
+            key,
+            "save" | "design.add" | "insert.add" | "wall.add" | "plywood.apply"
+        );
         let destructive = key.contains("delete") || key.ends_with("remove");
         let duplicate = matches!(
             key,
@@ -2119,13 +2123,14 @@ impl DesignerApp {
                     ui.label("Material name / species");
                     let r=ui.text_edit_singleline(&mut m.name);self.remember(format!("material.{}.name",m.id),&r);
                     ui.small(&m.nominal);
+                    if matches!(m.kind, MaterialKind::Sheet | MaterialKind::Hardwood) {
                     let key = format!("material.{}.appearance", m.id);
-                    let entry = self.catalog.material_colors.entry(m.id.clone()).or_insert_with(|| (m.appearance.clone(), m.appearance.as_ref().map_or(String::new(), |a| a.color.clone())));
-                    if entry.0 != m.appearance { *entry = (m.appearance.clone(), m.appearance.as_ref().map_or(String::new(), |a| a.color.clone())); }
+                    let mut entry = self.catalog.material_colors.remove(&m.id).unwrap_or_else(|| (m.appearance.clone(), m.appearance.as_ref().map_or(String::new(), |a| a.color.clone())));
+                    if entry.0 != m.appearance { entry = (m.appearance.clone(), m.appearance.as_ref().map_or(String::new(), |a| a.color.clone())); }
                     ui.label("Illustrative color (#RRGGBB, blank for default)");
-                    let r = ui.text_edit_singleline(&mut entry.1);
+                    self.appearance_input(ui, &key, &mut entry.1);
                     let color = entry.1.trim().to_owned();
-                    self.remember(&key, &r);
+                    self.catalog.material_colors.insert(m.id.clone(), entry);
                     ui.horizontal(|ui| {
                         if self.button(ui, &format!("{key}.apply"), "Apply color") {
                             m.appearance = (!color.is_empty()).then_some(PlywoodAppearance { color });
@@ -2135,6 +2140,7 @@ impl DesignerApp {
                             self.catalog.material_colors.remove(&m.id);
                         }
                     });
+                    }
                     if m.kind == MaterialKind::Hardwood {
                         let mut offer=effective_offers[&m.id].clone();
                         let before=offer.clone();
