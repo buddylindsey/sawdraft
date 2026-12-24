@@ -42,7 +42,7 @@ fn project_v7_migrates_to_v8_without_changing_geometry() {
     let mut old = serde_json::to_value(&project).unwrap();
     old["format_version"] = 7.into();
     let loaded = persistence::parse_project(&old.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 20);
+    assert_eq!(loaded.format_version, 21);
     assert_eq!(
         loaded.cabinet(&id).unwrap().2,
         project.cabinet(&id).unwrap().2

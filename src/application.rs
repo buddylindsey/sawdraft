@@ -28,10 +28,17 @@ pub struct PartImpact {
     pub after: Option<Part>,
     pub state: BuildState,
 }
+/// Counts of logical owners; partial cabinet exceptions can occur in both counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PlywoodTypeCounts {
+    pub affected: usize,
+    pub exceptions: usize,
+}
 #[derive(Clone, Debug)]
 pub struct ChangePreview {
     source_session: uuid::Uuid,
     source_revision: u64,
+    plywood_type_counts: BTreeMap<PlywoodCabinetType, PlywoodTypeCounts>,
     project: Project,
     design: Design,
     impacts: Vec<PartImpact>,
@@ -39,6 +46,13 @@ pub struct ChangePreview {
     blocking_errors: Vec<String>,
 }
 impl ChangePreview {
+    pub fn plywood_type_counts(&self, kind: PlywoodCabinetType) -> PlywoodTypeCounts {
+        self.plywood_type_counts
+            .get(&kind)
+            .copied()
+            .unwrap_or_default()
+    }
+
     pub fn project(&self) -> &Project {
         &self.project
     }
@@ -268,6 +282,7 @@ impl Session {
         ChangePreview {
             source_session: self.identity,
             source_revision: self.project.revision,
+            plywood_type_counts: plywood_type_counts(&self.project, &project),
             project,
             design,
             impacts,
@@ -1188,6 +1203,51 @@ pub(crate) fn remap_document(
     }
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
+/// Aggregate component changes at the existing construction ownership boundary.
+fn plywood_type_counts(
+    before: &Project,
+    after: &Project,
+) -> BTreeMap<PlywoodCabinetType, PlywoodTypeCounts> {
+    use crate::construction::{EffectiveConstruction, PlywoodSource};
+    let mut owners = BTreeMap::<(PlywoodCabinetType, String), (bool, bool)>::new();
+    for cabinet in cabinets(after) {
+        let Some(new) = after.construction(cabinet) else {
+            continue;
+        };
+        let Some(old) = before
+            .cabinet(&cabinet.id)
+            .and_then(|(_, _, c)| before.construction(c))
+        else {
+            continue;
+        };
+        let kind = new.cabinet_type();
+        let counts = owners
+            .entry((kind, new.owner().root().id.clone()))
+            .or_default();
+        for role in EffectiveConstruction::PLYWOOD_ROLES {
+            counts.0 |= old.material_id(role) != new.material_id(role);
+            // Only a changed type selection can contribute a type exception.
+            let selection = |project: &Project| {
+                project
+                    .plywood_type_defaults
+                    .get(&kind)
+                    .and_then(|d| d.roles.get(&role).or(d.general.as_ref()))
+                    .cloned()
+            };
+            counts.1 |= selection(before) != selection(after)
+                && new.material_source(role) == PlywoodSource::Cabinet
+                && old.inherited_material_id(role) != new.inherited_material_id(role);
+        }
+    }
+    let mut result = BTreeMap::<_, PlywoodTypeCounts>::new();
+    for ((kind, _), (affected, exceptions)) in owners {
+        let counts = result.entry(kind).or_default();
+        counts.affected += usize::from(affected);
+        counts.exceptions += usize::from(exceptions);
+    }
+    result
+}
+
 fn cabinets(p: &Project) -> Vec<&Cabinet> {
     p.rooms
         .iter()

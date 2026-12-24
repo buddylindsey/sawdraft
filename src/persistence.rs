@@ -68,7 +68,7 @@ pub fn parse_project(input: &str) -> Result<Project, String> {
             }
         }
     }
-    project.format_version = 20;
+    project.format_version = 21;
     crate::planning::ensure_glass_catalog(&mut project);
     crate::bookcase::normalize(&mut project, None)?;
     validate_references(&project)?;
@@ -150,9 +150,10 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             | Some(18)
             | Some(19)
             | Some(20)
+            | Some(21)
     ) || (cabinet && version.is_some_and(|v| v > 11))
     {
-        return Err("Unsupported format_version. This application reads project versions 1 through 20 and cabinet versions 1 through 11; keep the original file and use a compatible application.".into());
+        return Err("Unsupported format_version. This application reads project versions 1 through 21 and cabinet versions 1 through 11; keep the original file and use a compatible application.".into());
     }
     static V9_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V6_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -170,6 +171,7 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     static V9_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V19_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V10_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V20_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V2_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -302,6 +304,10 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             &V10_CABINET,
             include_str!("../schema/cabinet-v10.schema.json"),
         ),
+        (false, Some(20)) => (
+            &V20_PROJECT,
+            include_str!("../schema/project-v20.schema.json"),
+        ),
         (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
         (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),
     };
@@ -354,7 +360,11 @@ pub(crate) fn validated_project_ids(p: &Project) -> Result<BTreeSet<String>, Str
             return Err(format!("{}: invalid material purchase allowance", m.id));
         }
     }
-    if let Some(defaults) = &p.plywood_defaults {
+    for defaults in p
+        .plywood_defaults
+        .iter()
+        .chain(p.plywood_type_defaults.values())
+    {
         if defaults
             .roles
             .contains_key(&crate::construction::MaterialRole::Frame)
@@ -1272,7 +1282,10 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
         .ok_or("Missing construction profile")?
         .portable_context();
     let mut c = c.clone();
-    if p.plywood_defaults.is_some() || !c.plywood_context.is_empty() {
+    if p.plywood_defaults.is_some()
+        || !p.plywood_type_defaults.is_empty()
+        || !c.plywood_context.is_empty()
+    {
         c.plywood_context = context;
     }
     c.slide_id = p

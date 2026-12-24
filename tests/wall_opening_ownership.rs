@@ -87,7 +87,7 @@ fn new_ownership_roundtrips_and_the_frozen_old_contract_rejects_it() {
         .unwrap()
         .remove("wall_face");
     let legacy = persistence::parse_project(&value.to_string()).unwrap();
-    assert_eq!(legacy.format_version, 20);
+    assert_eq!(legacy.format_version, 21);
     assert!(legacy.rooms[0].obstacles[0].wall_face.is_none());
     let mut old = p.clone();
     old.format_version = 11;

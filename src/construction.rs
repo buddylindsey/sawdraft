@@ -17,6 +17,15 @@ pub enum MaterialRole {
     DoorPanel,
 }
 
+/// The level supplying the selected plywood, even when its variant is unresolved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlywoodSource {
+    Construction,
+    Project,
+    CabinetType(PlywoodCabinetType),
+    Cabinet,
+}
+
 /// The user-facing assembly boundary; supporting bases are independent cabinets.
 #[derive(Clone, Copy, Debug)]
 pub enum ConstructionOwner<'a> {
@@ -112,6 +121,46 @@ impl<'a> EffectiveConstruction<'a> {
         })
     }
 
+    pub fn cabinet_type(self) -> PlywoodCabinetType {
+        match self.owner {
+            ConstructionOwner::Bookcase { .. } => PlywoodCabinetType::Bookcase,
+            ConstructionOwner::FullHeight { .. } => PlywoodCabinetType::FullHeight,
+            ConstructionOwner::Cabinet(c) => match c.kind {
+                CabinetKind::Base | CabinetKind::Sink => PlywoodCabinetType::Base,
+                CabinetKind::Upper => PlywoodCabinetType::Upper,
+                CabinetKind::Tall => PlywoodCabinetType::FullHeight,
+            },
+        }
+    }
+
+    fn inherited_selection(self, role: MaterialRole) -> (Option<&'a str>, PlywoodSource) {
+        if role != MaterialRole::Frame {
+            for (defaults, source) in [
+                (
+                    self.project.plywood_type_defaults.get(&self.cabinet_type()),
+                    PlywoodSource::CabinetType(self.cabinet_type()),
+                ),
+                (
+                    self.project.plywood_defaults.as_ref(),
+                    PlywoodSource::Project,
+                ),
+            ] {
+                if let Some(id) = defaults.and_then(|d| d.roles.get(&role).or(d.general.as_ref())) {
+                    return (Some(id), source);
+                }
+            }
+        }
+        (None, PlywoodSource::Construction)
+    }
+
+    pub fn material_source(self, role: MaterialRole) -> PlywoodSource {
+        if role != MaterialRole::Frame && self.cabinet.plywood_context.contains_key(&role) {
+            PlywoodSource::Cabinet
+        } else {
+            self.inherited_selection(role).1
+        }
+    }
+
     pub fn family_id(self, role: MaterialRole) -> Option<&'a str> {
         if role == MaterialRole::Frame {
             return None;
@@ -122,29 +171,36 @@ impl<'a> EffectiveConstruction<'a> {
                 PlywoodChoice::MaterialId(_) => None,
             };
         }
-        let defaults = self.project.plywood_defaults.as_ref()?;
-        defaults
-            .roles
-            .get(&role)
-            .or(defaults.general.as_ref())
-            .map(String::as_str)
+        self.inherited_selection(role).0
+    }
+
+    fn family_material_id(self, role: MaterialRole, id: &'a str) -> &'a str {
+        self.project
+            .plywood_families
+            .iter()
+            .find(|f| f.id == id)
+            .and_then(|f| {
+                f.variants
+                    .iter()
+                    .find(|v| Some(v.nominal_thickness) == self.nominal_thickness(role))
+            })
+            .map_or(id, |v| v.material_id.as_str())
+    }
+
+    pub(crate) fn inherited_material_id(self, role: MaterialRole) -> &'a str {
+        self.inherited_selection(role).0.map_or_else(
+            || self.fallback_id(role),
+            |id| self.family_material_id(role, id),
+        )
     }
 
     pub fn material_id(self, role: MaterialRole) -> &'a str {
         if let Some(id) = self.family_id(role) {
-            return self
-                .project
-                .plywood_families
-                .iter()
-                .find(|f| f.id == id)
-                .and_then(|f| {
-                    f.variants
-                        .iter()
-                        .find(|v| Some(v.nominal_thickness) == self.nominal_thickness(role))
-                })
-                .map_or(id, |v| v.material_id.as_str());
+            return self.family_material_id(role, id);
         }
-        if let Some(PlywoodChoice::MaterialId(id)) = self.cabinet.plywood_context.get(&role) {
+        if role != MaterialRole::Frame
+            && let Some(PlywoodChoice::MaterialId(id)) = self.cabinet.plywood_context.get(&role)
+        {
             return id;
         }
         self.fallback_id(role)

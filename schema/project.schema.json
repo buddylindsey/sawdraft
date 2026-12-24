@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SawDraft v20 project",
+  "title": "SawDraft v21 project",
   "$ref": "#/$defs/Project",
   "$defs": {
     "Length": {
@@ -732,7 +732,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 20
+          "const": 21
         },
         "id": {
           "type": "string"
@@ -847,6 +847,24 @@
               "type": "null"
             }
           ]
+        },
+        "plywood_type_defaults": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "$ref": "#/$defs/PlywoodDefaults"
+            },
+            "upper": {
+              "$ref": "#/$defs/PlywoodDefaults"
+            },
+            "full_height": {
+              "$ref": "#/$defs/PlywoodDefaults"
+            },
+            "bookcase": {
+              "$ref": "#/$defs/PlywoodDefaults"
+            }
+          }
         }
       },
       "required": [

@@ -268,7 +268,7 @@ fn old_contracts_migrate_without_crown_and_new_contract_roundtrips_strictly() {
     let mut old = serde_json::to_value(&original).unwrap();
     old["format_version"] = 8.into();
     let parsed = persistence::parse_project(&old.to_string()).unwrap();
-    assert_eq!(parsed.format_version, 20);
+    assert_eq!(parsed.format_version, 21);
     assert_eq!(parsed.rooms, original.rooms);
     let p = crown::configure(
         &original,

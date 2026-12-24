@@ -4,7 +4,7 @@
 
 SawDraft uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 20.
+- A whole-house document has format "cabinet-designer" and format_version 21.
 - A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 11.
 
 SawDraft was previously named Cabinet Designer. The existing format identifiers,
@@ -547,3 +547,22 @@ this field and continue to inherit. When importing an older or no-selection
 template, omitted roles are captured from its embedded construction assignments
 before destination defaults apply. Project v19 and cabinet v10 schemas are frozen;
 older documents validate against their original schemas before migration.
+
+
+## Version 21 cabinet-type plywood defaults
+
+The optional sparse `plywood_type_defaults` object maps `base`, `upper`,
+`full_height`, and `bookcase` to the same general/roles selections as
+`plywood_defaults`. Missing roles inherit that type's general choice, then the
+project role/general choice, then the embedded construction assignment. Explicit
+cabinet context takes precedence; hardwood frames remain independent. Sink and
+drawer/door base recipes share the base type. Linked bookcases and full-height
+stacks resolve their logical owner before the physical module kind; a supporting
+base remains independent.
+
+The shared construction view exposes the selected source. Session previews count
+changed effective plywood and shielded type changes per logical owner, counting
+multi-box assemblies once; partial exceptions can be both affected and exceptions.
+Reset removes selections without pinning inherited values. Project v20 is frozen
+and rejects type selections; older files migrate to v21 without adding selections
+or changing physical-work records.

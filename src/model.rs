@@ -210,6 +210,8 @@ pub struct Project {
     pub plywood_families: Vec<PlywoodFamily>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plywood_defaults: Option<PlywoodDefaults>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plywood_type_defaults: BTreeMap<PlywoodCabinetType, PlywoodDefaults>,
     pub stocks: Vec<Stock>,
     pub hardware: Vec<Hardware>,
     pub cutting: CuttingSettings,
@@ -731,6 +733,16 @@ impl DrawerRailDefault {
     fn is_full_width(&self) -> bool {
         *self == Self::FullWidth
     }
+}
+
+/// Broad logical cabinet types; front arrangements do not change membership.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum PlywoodCabinetType {
+    Base,
+    Upper,
+    FullHeight,
+    Bookcase,
 }
 
 /// Sparse project selections. An absent role inherits general, then construction.
