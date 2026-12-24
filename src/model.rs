@@ -208,6 +208,8 @@ pub struct Project {
     pub materials: Vec<Material>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plywood_families: Vec<PlywoodFamily>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plywood_defaults: Option<PlywoodDefaults>,
     pub stocks: Vec<Stock>,
     pub hardware: Vec<Hardware>,
     pub cutting: CuttingSettings,
@@ -358,6 +360,9 @@ pub struct Cabinet {
     pub max_width: Length,
     pub profile_id: String,
     pub profile_override: Option<ConstructionProfile>,
+    /// Effective portable material context; ordinary cabinets continue inheriting.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plywood_context: BTreeMap<crate::construction::MaterialRole, PlywoodChoice>,
     pub slide_id: String,
     pub hinge_id: String,
     pub pull_id: Option<String>,
@@ -726,6 +731,24 @@ impl DrawerRailDefault {
     fn is_full_width(&self) -> bool {
         *self == Self::FullWidth
     }
+}
+
+/// Sparse project selections. An absent role inherits general, then construction.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PlywoodDefaults {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub general: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub roles: BTreeMap<crate::construction::MaterialRole, String>,
+}
+
+/// Standalone clones capture both family selections and construction fallbacks.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum PlywoodChoice {
+    FamilyId(String),
+    MaterialId(String),
 }
 
 /// Optional catalog grouping. Nominal keys are requirements, not measured thicknesses.
@@ -1358,6 +1381,7 @@ impl Cabinet {
             width_locked: true,
             min_width: Length::whole(9),
             max_width: Length::whole(60),
+            plywood_context: BTreeMap::new(),
             profile_id: "house-face-frame-v1".into(),
             profile_override: None,
             slide_id: String::new(),

@@ -26,6 +26,7 @@ pub fn calculate(project: &Project) -> Design {
     let mut b = Builder {
         p: project,
         d: Design::default(),
+        geometry: Vec::new(),
     };
     for room in &project.rooms {
         if room.width <= Z || room.depth <= Z || room.ceiling <= Z {
@@ -40,6 +41,20 @@ pub fn calculate(project: &Project) -> Design {
             b.run(room, run);
         }
         b.scene(room);
+    }
+    let unresolved: std::collections::BTreeSet<_> =
+        b.d.parts
+            .iter()
+            .filter(|part| project.material(&part.material_id).is_none())
+            .map(|part| part.cabinet_id.clone())
+            .collect();
+    for id in unresolved {
+        b.block_cabinet(&id);
+        for part in &mut b.d.parts {
+            if part.cabinet_id == id || part.shared_with.contains(&id) {
+                part.machining.clear();
+            }
+        }
     }
     // Saved physical work is evidence, including when an older file is migrated on Open.
     for (id, record) in &project.progress {
@@ -74,6 +89,78 @@ pub fn calculate(project: &Project) -> Design {
 struct Builder<'a> {
     p: &'a Project,
     d: Design,
+    geometry: Vec<PartGeometry>,
+}
+// Derived only during calculation: no persisted second geometry or preparation pass.
+// Dimension dependencies are distinct from volume/position dependencies so an
+// unrelated missing role cannot turn a known invalid size/collision provisional.
+struct PartGeometry {
+    width_resolved: bool,
+    length_resolved: bool,
+    volume_resolved: bool,
+    illustrative_thickness: Length,
+}
+impl PartGeometry {
+    fn new(
+        view: EffectiveConstruction<'_>,
+        role: &str,
+        key: &str,
+        material: Option<&Material>,
+        mat: &str,
+    ) -> Self {
+        use MaterialRole::*;
+        let (width, length, position): (&[MaterialRole], &[MaterialRole], &[MaterialRole]) =
+            match role {
+                "case-side" => (&[Frame], &[], &[Case]),
+                "case-bottom" | "case-top" => (&[Case], &[Frame], &[Case]),
+                "case-back" => (&[Case], &[Case], &[Case]),
+                "brace" if key.contains("top-") => (&[Case], &[], &[Case, Frame]),
+                "mounting-rail" | "brace" if approved_recipe(view.profile()) => {
+                    (&[Case], &[], &[Case])
+                }
+                "mounting-rail" | "brace" => (&[Case], &[], &[Case, Back]),
+                "partition" => (&[Back, Frame], &[Case], &[Case, Back]),
+                "shelf" | "fixed-shelf" => (&[Case], &[Back, Frame], &[Case, Back]),
+                "drawer-side" => (&[], &[], &[Drawer]),
+                "drawer-box-end" => (&[Drawer], &[], &[Drawer]),
+                "drawer-bottom" => (&[Drawer], &[Drawer], &[Drawer]),
+                "sink-support" if key.ends_with("support-front") => (&[Case], &[], &[Case, Frame]),
+                "sink-support" => (&[Case], &[], &[Case, Back]),
+                "platform" if key.contains("/cross-") => (&[], &[Case], &[Case]),
+                "platform" => (&[], &[], &[Case]),
+                "front-spacer" => (&[], &[], &[DrawerPanel, Frame]),
+                "edge-band" => (&[Case, Back], &[Case, Back], &[Case, Back]),
+                _ => (&[], &[], &[]),
+            };
+        let width_resolved = view.geometry_resolved(width);
+        let length_resolved = view.geometry_resolved(length);
+        let illustrative_thickness = material.map(|m| m.thickness).unwrap_or_else(|| {
+            // A general family can be unresolved for several different nominal
+            // roles at once; its ID alone cannot identify the reference thickness.
+            let role = match role {
+                "case-back" => Back,
+                "drawer-side" | "drawer-box-end" => Drawer,
+                "drawer-bottom" => DrawerBottom,
+                "front-panel" if key.contains("/door-") => DoorPanel,
+                "front-panel" => DrawerPanel,
+                _ => Case,
+            };
+            if view.material_id(role) == mat {
+                view.planning_thickness(role)
+            } else {
+                Z
+            }
+        });
+        Self {
+            width_resolved,
+            length_resolved,
+            volume_resolved: material.is_some()
+                && width_resolved
+                && length_resolved
+                && view.geometry_resolved(position),
+            illustrative_thickness,
+        }
+    }
 }
 impl Builder<'_> {
     fn issue(&mut self, severity: Severity, id: &str, field: &str, message: impl Into<String>) {
@@ -106,10 +193,27 @@ impl Builder<'_> {
         let p = construction.profile();
         let material = self.p.material(mat);
         let t = material.map(|m| m.thickness).unwrap_or(Z);
-        let valid = w > Z && len > Z && t > Z;
-        if !valid {
+        let geometry = PartGeometry::new(construction, role, key, material, mat);
+        let valid = w > Z && len > Z && t > Z && geometry.volume_resolved;
+        if let Some(family) = self.p.plywood_families.iter().find(|f| f.id == mat) {
+            self.issue(Severity::Provisional, &c.id, "plywood_variant", format!(
+                "{name}: selected plywood family {} ({}) has no required nominal variant. Geometry is for planning only; actual thickness is unresolved.", family.name, family.id));
+        }
+        if w <= Z
+            || len <= Z
+            || (material.is_some() && t <= Z)
+            || (material.is_none() && !self.p.plywood_families.iter().any(|f| f.id == mat))
+        {
             self.issue(
-                Severity::Error,
+                if (w <= Z && geometry.width_resolved)
+                    || (len <= Z && geometry.length_resolved)
+                    || (material.is_some() && t <= Z)
+                    || (material.is_none() && !self.p.plywood_families.iter().any(|f| f.id == mat))
+                {
+                    Severity::Error
+                } else {
+                    Severity::Provisional
+                },
                 &c.id,
                 "parts",
                 format!(
@@ -120,6 +224,7 @@ impl Builder<'_> {
         let ready = valid && p.verified && !p.source.trim().is_empty();
         let allowance = p.edge_allowance.max(Z);
         let i = self.d.parts.len();
+        self.geometry.push(geometry);
         self.d.parts.push(Part{
             id:crate::bookcase::part_id(run,c,key),cabinet_id:c.id.clone(),run_id:run.id.clone(),room_id:room.id.clone(),
             name:name.into(),role:role.into(),material_id:mat.into(),width:w+allowance*2,length:len+allowance*2,thickness:t,
@@ -417,22 +522,9 @@ impl Builder<'_> {
         }
     }
     fn panel_t(&self, c: &Cabinet, s: Surface) -> Length {
-        if matches!(s, Surface::PlainPanel | Surface::DecorativePanel) {
-            c.surfaces
-                .panel_material
-                .as_deref()
-                .and_then(|id| self.p.material(id))
-                .map(|m| m.thickness)
-                .or_else(|| {
-                    self.p
-                        .construction(c)
-                        .map(|v| self.material_t(v.material_id(MaterialRole::Case)))
-                })
-                .unwrap_or(Z)
-        } else {
-            Z
-        }
+        crate::placement::panel_thickness(self.p, c, s)
     }
+
     fn elevation_height(&self, r: &Run, c: &Cabinet) -> (Length, Length) {
         if c.kind == CabinetKind::Upper {
             (c.mount_height, c.height)
@@ -465,9 +557,12 @@ impl Builder<'_> {
             return;
         };
         let p = construction.profile();
-        let t = self.material_t(construction.material_id(MaterialRole::Case));
-        let bt = self.material_t(construction.material_id(MaterialRole::Back));
-        let ft = self.material_t(construction.material_id(MaterialRole::Frame));
+        let t = construction.planning_thickness(MaterialRole::Case);
+        let bt = construction.planning_thickness(MaterialRole::Back);
+        let ft = construction.planning_thickness(MaterialRole::Frame);
+        let case_known = construction.material(MaterialRole::Case).is_some();
+        let case_min = construction.thickness(MaterialRole::Case).known();
+        let back_min = construction.thickness(MaterialRole::Back).known();
         let (elevation, h) = self.elevation_height(run, c);
         let w = c.width;
         let il = p.case_inset_left;
@@ -476,9 +571,10 @@ impl Builder<'_> {
         let apron = supported_apron(c).cloned();
         if il < Z
             || ir < Z
-            || cw <= t * 2
-            || il + t > p.frame_width
-            || ir + t > p.frame_width
+            || cw <= Z
+            || cw <= case_min * 2
+            || il + case_min > p.frame_width
+            || ir + case_min > p.frame_width
             || c.scribe_left < Z
             || c.scribe_right < Z
         {
@@ -514,9 +610,9 @@ impl Builder<'_> {
         if c.width <= Z
             || h <= Z
             || d <= Z
-            || t <= Z
+            || (t <= Z && construction.family_id(MaterialRole::Case).is_none())
             || ft <= Z
-            || f < t
+            || (case_known && f < t)
             || c.row > 1
             || c.offset < Z
             || elevation < Z
@@ -562,14 +658,19 @@ impl Builder<'_> {
                 "Upper is below the run's countertop reference plus upper gap.",
             );
         }
-        if g <= Z || g >= t || (!approved && (r <= Z || r >= t)) || back_y < Z || inner_back >= d {
+        if g <= Z
+            || (!approved && r <= Z)
+            || back_y < Z
+            || (case_known && (g >= t || (!approved && r >= t)))
+            || back_y + back_min >= d
+        {
             self.issue(Severity::Error,&c.id,"joinery","Back groove, bottom rabbet or rear setback is incompatible with actual case material.");
         }
-        if approved && (back_y < t || h < t * 2 + inch(8, 1)) {
+        if approved && (h < inch(8, 1) || (case_known && (back_y < t || h < t * 2 + inch(8, 1)))) {
             self.issue(Severity::Error, &c.id, "joinery", "The approved recipe needs room for both 4-inch mounting rails and a rear recess at least as thick as the rails.");
         }
         let enclosed = matches!(c.kind, CabinetKind::Upper | CabinetKind::Tall);
-        if approved && !enclosed && (inner_back > inch(4, 1) || d < inch(8, 1)) {
+        if approved && !enclosed && (back_y + back_min > inch(4, 1) || d < inch(8, 1)) {
             self.issue(Severity::Error, &c.id, "joinery", "The captured-back groove must fit completely within the 4-inch rear top brace, and the front/rear top braces must not overlap.");
         }
         for (side, x) in [("left", il), ("right", il + cw - t)] {
@@ -1135,8 +1236,8 @@ impl Builder<'_> {
     ) {
         let p = construction.profile();
         let f = p.frame_width;
-        let ft = self.material_t(construction.material_id(MaterialRole::Frame));
-        let t = self.material_t(construction.material_id(MaterialRole::Case));
+        let ft = construction.planning_thickness(MaterialRole::Frame);
+        let t = construction.planning_thickness(MaterialRole::Case);
         let apron = supported_apron(c);
         let n = s.fronts.len();
         let clear_h = h - f * (n as i64 + 1);
@@ -1325,7 +1426,7 @@ impl Builder<'_> {
                             dw,
                             front_h,
                             p,
-                            self.material_t(construction.material_id(MaterialRole::Frame)),
+                            construction.planning_thickness(MaterialRole::Frame),
                         );
                         self.hw(c, &id, count, "Supplier-sized glass door inserts; confirm final cut size, thickness and retention", true);
                     }
@@ -1374,16 +1475,22 @@ impl Builder<'_> {
             };
             let shelf_width = shelf_right - shelf_x;
             let depth = shelf.depth.min(c.depth - ft - inner_back);
-            if shelf.depth <= Z
+            let case = construction.thickness(MaterialRole::Case);
+            let back = construction.thickness(MaterialRole::Back);
+            let known_failure = shelf.depth <= Z
+                || shelf.depth > c.depth - ft - p.back_setback - back.known()
+                || shelf.elevation < case.known()
+                || shelf.elevation + case.known() > h - case.known();
+            if known_failure
                 || shelf.depth > c.depth - ft - inner_back
                 || shelf.elevation < t
                 || shelf.elevation + t > h - t
             {
                 self.issue(
-                    Severity::Error,
+                    if known_failure { Severity::Error } else { Severity::Provisional },
                     &c.id,
                     "shelf",
-                    "Shelf dimensions/elevation extend outside the usable carcass.",
+                    "Shelf dimensions/elevation extend outside the usable carcass; unresolved thickness is illustrative only.",
                 );
             }
             let i = self.part(
@@ -1414,7 +1521,11 @@ impl Builder<'_> {
                     .unwrap_or("shelf-pin");
                 let hardware = self.p.hardware_item(id);
                 let pin = hardware.and_then(|h| h.pin.as_ref());
-                let verified = hardware.is_some_and(|h| h.verified)
+                let verified = construction.geometry_resolved(&[
+                    MaterialRole::Case,
+                    MaterialRole::Back,
+                    MaterialRole::Frame,
+                ]) && hardware.is_some_and(|h| h.verified)
                     && pin.is_some_and(|r| {
                         r.diameter > Z
                             && r.depth > Z
@@ -1501,7 +1612,7 @@ impl Builder<'_> {
         let f = p.front_frame_width;
         let ten = p.front_tenon;
         let fit = p.panel_fit_clearance;
-        let ft = self.material_t(construction.material_id(MaterialRole::Frame));
+        let ft = construction.planning_thickness(MaterialRole::Frame);
         if infill == DoorInfill::Glass {
             for (name, role, width, height, offset) in [
                 ("stile-left", "front-stile", f, h, [Z, Z, Z]),
@@ -1729,8 +1840,8 @@ impl Builder<'_> {
             self.hw(c, id, 1, "drawer runner set", false);
             return None;
         };
-        let dt = self.material_t(construction.material_id(MaterialRole::Drawer));
-        let bt = self.material_t(construction.material_id(MaterialRole::DrawerBottom));
+        let dt = construction.planning_thickness(MaterialRole::Drawer);
+        let bt = construction.planning_thickness(MaterialRole::DrawerBottom);
         let side_mount = slide.mount == SlideMount::SideMount;
         let ow = if side_mount {
             o.width - slide.outside_width_deduction.unwrap_or(Z)
@@ -1878,7 +1989,10 @@ impl Builder<'_> {
         if machining_supported && ow > dl * 2 {
             self.issue(Severity::Warning,&f.id,"drawer_width","Blum recommends optional lateral stabilization when drawer width exceeds twice drawer length; this does not increase load capacity.");
         }
-        if bt <= Z || p.drawer_bottom_recess + bt >= dh {
+        if (bt <= Z && construction.family_id(MaterialRole::DrawerBottom).is_none())
+            || p.drawer_bottom_recess + construction.thickness(MaterialRole::DrawerBottom).known()
+                >= dh
+        {
             self.issue(
                 Severity::Error,
                 &c.id,
@@ -1902,8 +2016,8 @@ impl Builder<'_> {
         let p = construction.profile();
         self.issue(Severity::Provisional, &front.id, "front_attachment_prototype",
             "Pull-bolt-only drawer-front attachment is a prototype pending a physical test. Select the actual handle, hole spacing, bolt thread/length and verify alignment/retention. Sound front stock remains cuttable; installation is not approved.");
-        let ft = self.material_t(construction.material_id(MaterialRole::Frame));
-        let pt = self.material_t(construction.material_id(MaterialRole::DrawerPanel));
+        let ft = construction.planning_thickness(MaterialRole::Frame);
+        let pt = construction.planning_thickness(MaterialRole::DrawerPanel);
         let rail = front.horizontal_rail_width(p, opening.front_height);
         if let Some(box_y) = box_front_y {
             let target = c.depth + (ft - pt) / 2 - box_y;
@@ -2003,7 +2117,7 @@ impl Builder<'_> {
             self.block_since(start);
             return;
         };
-        let ft = self.material_t(construction.material_id(MaterialRole::Frame));
+        let ft = construction.planning_thickness(MaterialRole::Frame);
         let count = f.hinges_per_door;
         let conservative_count = conservative_hinge_count(h);
         let minimum_margin = rule.cup_diameter / 2 + mm(3);
@@ -2061,6 +2175,13 @@ impl Builder<'_> {
             }
         }
     }
+    fn planning_part(&self, index: usize) -> Part {
+        let mut part = self.d.parts[index].clone();
+        if part.thickness == Z {
+            part.thickness = self.geometry[index].illustrative_thickness;
+        }
+        part
+    }
     fn interior_conflicts(&mut self, c: &Cabinet, start: usize) {
         let parts = &self.d.parts[start..];
         let mut conflicts = vec![];
@@ -2069,24 +2190,33 @@ impl Builder<'_> {
             .enumerate()
             .filter(|(_, part)| matches!(part.role.as_str(), "shelf" | "fixed-shelf"))
         {
-            let zone = part_zone(shelf);
+            let zone = part_zone(&self.planning_part(start + i));
             for (j, other) in parts.iter().enumerate() {
                 if j == i || (matches!(other.role.as_str(), "shelf" | "fixed-shelf") && j < i) {
                     continue;
                 }
                 if (matches!(other.role.as_str(), "shelf" | "fixed-shelf")
                     || other.role.starts_with("drawer-"))
-                    && part_intersects(other, &zone)
+                    && part_intersects(&self.planning_part(start + j), &zone)
                 {
-                    conflicts.push(format!(
-                        "{} intersects {}. Move/remove the shelf or change the drawer layout.",
-                        shelf.name, other.name
+                    conflicts.push((
+                        self.geometry[start + i].volume_resolved && self.geometry[start + j].volume_resolved,
+                        format!("{} intersects {}. Move/remove the shelf or change the drawer layout; unresolved material geometry is illustrative only.", shelf.name, other.name)
                     ));
                 }
             }
         }
-        for message in conflicts {
-            self.issue(Severity::Error, &c.id, "interior.interference", message);
+        for (resolved, message) in conflicts {
+            self.issue(
+                if resolved {
+                    Severity::Error
+                } else {
+                    Severity::Provisional
+                },
+                &c.id,
+                "interior.interference",
+                message,
+            );
             self.block_since(start);
         }
     }
@@ -2189,20 +2319,43 @@ impl Builder<'_> {
                 depth: bd + sink.clearance * 2,
                 height: bh + sink.clearance,
             };
-            let t = self.material_t(construction.material_id(MaterialRole::Case));
-            if zone.x < p.case_inset_left + t
-                || zone.x + zone.width > c.width - p.case_inset_right - t
-                || zone.y < inner_back
-                || zone.y + zone.depth
-                    > c.depth - self.material_t(construction.material_id(MaterialRole::Frame))
-                || zone.z < t
+            let t = construction.planning_thickness(MaterialRole::Case);
+            // Nominal planning dimensions are not evidence of an impossible fit.
+            // Zero unknown thickness gives the independently known inner boundary;
+            // violations beyond it remain errors even while a role is unresolved.
+            let exceeds = |case_t, back_t, frame_t| {
+                zone.x < p.case_inset_left + case_t
+                    || zone.x + zone.width > c.width - p.case_inset_right - case_t
+                    || zone.y < p.back_setback + back_t
+                    || zone.y + zone.depth > c.depth - frame_t
+                    || zone.z < case_t
+            };
+            let known_t = |role| construction.thickness(role).known();
+            let known_failure = exceeds(
+                known_t(MaterialRole::Case),
+                known_t(MaterialRole::Back),
+                known_t(MaterialRole::Frame),
+            );
+            if !construction.geometry_resolved(&[
+                MaterialRole::Case,
+                MaterialRole::Back,
+                MaterialRole::Frame,
+            ]) || known_failure
+                || exceeds(
+                    t,
+                    construction.planning_thickness(MaterialRole::Back),
+                    construction.planning_thickness(MaterialRole::Frame),
+                )
             {
+                let blocking = measured && known_failure;
                 self.issue(
-                    if measured { Severity::Error } else { Severity::Provisional },
+                    if blocking { Severity::Error } else { Severity::Provisional },
                     &c.id,
                     "sink.position",
-                    if measured {
+                    if blocking {
                         "Bowl/mounting clearance exceeds the carcass interior."
+                    } else if measured {
+                        "Bowl/mounting clearance may exceed the nominal planning interior; resolve material thickness to establish fit."
                     } else {
                         "Outside-size planning envelope exceeds the interior; enter actual bowl dimensions to establish fit."
                     },
@@ -2215,16 +2368,15 @@ impl Builder<'_> {
             }
             if let Some(support) = &sink.support {
                 let available = c.width - p.case_inset_left - p.case_inset_right - t * 2;
-                let depth = (c.depth
-                    - self.material_t(construction.material_id(MaterialRole::Frame))
-                    - inner_back)
-                    .max(Z);
+                let depth =
+                    (c.depth - construction.planning_thickness(MaterialRole::Frame) - inner_back)
+                        .max(Z);
                 for (name, y) in [
                     ("rear", inner_back),
                     (
                         "front",
                         c.depth
-                            - self.material_t(construction.material_id(MaterialRole::Frame))
+                            - construction.planning_thickness(MaterialRole::Frame)
                             - support.width,
                     ),
                 ] {
@@ -2265,26 +2417,30 @@ impl Builder<'_> {
             if zone.width <= Z || zone.depth <= Z || zone.height <= Z {
                 continue;
             }
-            let conflicts: Vec<String> = self.d.parts[start..]
+            let conflicts: Vec<_> = self.d.parts[start..]
                 .iter()
-                .filter(|part| {
-                    part.role != "front-panel"
-                        && part.role != "front-stile"
-                        && part.role != "front-rail"
+                .enumerate()
+                .filter(|(_, part)| {
+                    !matches!(
+                        part.role.as_str(),
+                        "front-panel" | "front-stile" | "front-rail"
+                    )
                 })
-                .filter(|part| part_intersects(part, zone))
-                .map(|part| part.name.clone())
+                .filter(|(i, _)| part_intersects(&self.planning_part(start + i), zone))
+                .map(|(i, part)| (part.name.clone(), self.geometry[start + i].volume_resolved))
                 .collect();
             if !conflicts.is_empty() {
+                let blocking = *measured && conflicts.iter().any(|(_, resolved)| *resolved);
+                let names = conflicts
+                    .iter()
+                    .map(|(name, _)| name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 self.issue(
-                    if *measured { Severity::Error } else { Severity::Provisional },
+                    if blocking { Severity::Error } else { Severity::Provisional },
                     &c.id,
                     "sink.interference",
-                    if *measured {
-                        format!("{} interferes with {}. Change supports/front layout/interior or supply the manufacturer's opening detail.", zone.name, conflicts.join(", "))
-                    } else {
-                        format!("{} planning envelope may interfere with {}. Enter actual bowl dimensions to establish fit.", zone.name, conflicts.join(", "))
-                    },
+                    format!("{} {} {}. Resolve material and bowl measurements and verify supports/front layout/interior before building.", zone.name, if blocking { "interferes with" } else { "may interfere with illustrative geometry for" }, names),
                 );
                 self.block_since(start);
             }
@@ -2340,7 +2496,7 @@ impl Builder<'_> {
             let Some(construction) = self.p.construction(first) else {
                 continue;
             };
-            let t = self.material_t(construction.material_id(MaterialRole::Case));
+            let t = construction.planning_thickness(MaterialRole::Case);
             let end = group.last().unwrap();
             let span = end.offset + end.width - first.offset;
             let depth = first.depth - run.platform.setback;
@@ -2354,14 +2510,18 @@ impl Builder<'_> {
                 );
                 continue;
             }
-            if depth <= t * 2 {
+            let case = construction.thickness(MaterialRole::Case);
+            if depth <= t * 2 || !case.resolved() {
+                let blocking = depth <= case.known() * 2;
                 self.issue(
-                    Severity::Error,
+                    if blocking { Severity::Error } else { Severity::Provisional },
                     &run.id,
                     "platform.setback",
-                    "Platform setback leaves insufficient depth.",
+                    "Platform setback must leave room for two resolved rails and positive cross supports; unresolved thickness is illustrative only.",
                 );
-                continue;
+                if blocking {
+                    continue;
+                }
             }
             for (name, y) in [("rear", Z), ("front", depth - t)] {
                 self.part(
@@ -2485,8 +2645,15 @@ impl Builder<'_> {
         }
     }
     fn explicit_platform(&mut self, room: &Room, run: &Run, span: &PlatformSpan) {
+        let owner = span
+            .members
+            .iter()
+            .find_map(|id| run.cabinets.iter().find(|c| &c.id == id));
         let mut synthetic = Cabinet::preset(CabinetKind::Base, "Independent cabinet kick plate");
         synthetic.id = span.part_prefix.clone();
+        // The span owns construction/geometry; the actual cabinet owns portable
+        // selections. Copy only captured choices, retaining live project inheritance.
+        synthetic.plywood_context = owner.map(|c| c.plywood_context.clone()).unwrap_or_default();
         synthetic.profile_id = span.profile_id.clone();
         synthetic.profile_override = span.profile_override.clone();
         synthetic.row = span.row;
@@ -2547,7 +2714,7 @@ impl Builder<'_> {
             }
             if let Some(construction) = self.p.construction(c) {
                 let (_, h) = self.elevation_height(run, c);
-                let ft = self.material_t(construction.material_id(MaterialRole::Frame));
+                let ft = construction.planning_thickness(MaterialRole::Frame);
                 self.part(
                     room,
                     run,
@@ -2615,7 +2782,7 @@ impl Builder<'_> {
     }
 }
 fn intersects(a: Length, b: Length, x: Length, y: Length) -> bool {
-    a < y && x < b
+    a < b && x < y && a < y && x < b
 }
 fn zone_intersects(a: &Zone, b: &Zone) -> bool {
     intersects(a.x, a.x + a.width, b.x, b.x + b.width)

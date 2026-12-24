@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SawDraft v10 cabinet",
+  "title": "SawDraft v11 cabinet",
   "$ref": "#/$defs/CabinetDocument",
   "$defs": {
     "Length": {
@@ -716,7 +716,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 14
+          "const": 20
         },
         "id": {
           "type": "string"
@@ -815,6 +815,16 @@
         },
         "top_box_height": {
           "$ref": "#/$defs/Length"
+        },
+        "plywood_defaults": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlywoodDefaults"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1263,6 +1273,30 @@
         },
         "top_box_height": {
           "$ref": "#/$defs/Length"
+        },
+        "plywood_context": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "case": {
+              "$ref": "#/$defs/PlywoodChoice"
+            },
+            "back": {
+              "$ref": "#/$defs/PlywoodChoice"
+            },
+            "drawer": {
+              "$ref": "#/$defs/PlywoodChoice"
+            },
+            "drawer_bottom": {
+              "$ref": "#/$defs/PlywoodChoice"
+            },
+            "drawer_panel": {
+              "$ref": "#/$defs/PlywoodChoice"
+            },
+            "door_panel": {
+              "$ref": "#/$defs/PlywoodChoice"
+            }
+          }
         }
       },
       "required": [
@@ -2376,7 +2410,7 @@
           "const": "cabinet-designer-cabinet"
         },
         "format_version": {
-          "const": 10
+          "const": 11
         },
         "cabinet": {
           "$ref": "#/$defs/Cabinet"
@@ -3242,6 +3276,67 @@
           "type": "string"
         }
       }
+    },
+    "PlywoodDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "general": {
+          "type": "string"
+        },
+        "roles": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "case": {
+              "type": "string"
+            },
+            "back": {
+              "type": "string"
+            },
+            "drawer": {
+              "type": "string"
+            },
+            "drawer_bottom": {
+              "type": "string"
+            },
+            "drawer_panel": {
+              "type": "string"
+            },
+            "door_panel": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "PlywoodChoice": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "family_id"
+          ],
+          "properties": {
+            "family_id": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "material_id"
+          ],
+          "properties": {
+            "material_id": {
+              "type": "string"
+            }
+          }
+        }
+      ]
     }
   }
 }

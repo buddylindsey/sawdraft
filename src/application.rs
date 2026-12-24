@@ -1042,6 +1042,26 @@ impl Session {
         merge!(hardware, "hardware");
         merge!(stocks, "stock");
         merge!(profiles, "profile");
+        // Older/no-selection templates carry their effective fallbacks in the embedded
+        // profile. Capture those in the imported clone before destination defaults apply.
+        let construction = p
+            .construction(&doc.cabinet)
+            .ok_or("Missing imported profile")?;
+        let context = crate::construction::EffectiveConstruction::PLYWOOD_ROLES
+            .into_iter()
+            .map(|role| {
+                let choice = doc
+                    .cabinet
+                    .plywood_context
+                    .get(&role)
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        PlywoodChoice::MaterialId(construction.fallback_id(role).into())
+                    });
+                (role, choice)
+            })
+            .collect();
+        doc.cabinet.plywood_context = context;
         for (id, offer) in &doc.hardwood_purchasing {
             if let Some(existing) = p.hardwood_purchasing.get(id) {
                 if existing != offer {
