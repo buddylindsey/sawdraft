@@ -303,6 +303,28 @@ method first; individual cabinet overrides remain separate. **Edit material
 details** selects one material for its name, actual thickness, purchase thickness,
 milling allowance and hardwood buying mode. Board-foot buying needs no board shapes.
 
+The same **Edit material details** page also organizes **Plywood families &
+thickness variants**. Choose a family or use **+ Plywood family**, name it, and
+add each thickness variant explicitly. Select an existing physical sheet material,
+enter the exact nominal requirement (for example `3/4 in`) and its measured actual
+thickness (`23/32 in`, exactly `18.25625 mm`). Bare values are inches; `mm` is
+accepted. No species, thinner variants, project default, supplier or price is
+inferred or required. Physical materials remain editable in Material details below.
+
+**Apply family** submits the draft through the ordinary project review and automatic
+saving. **Cancel family edits**, choosing another family, or closing settings
+discards that family's unapplied draft. Actual thickness belongs to the selected
+physical material, so a change affects every use of that material; existing
+started-work review still applies. Equivalent nominal keys such as `3/4 in` and
+`19.05 mm` cannot both identify variants in the same family. Correct the inline
+message and Apply again. Missing variants stay missing. Hardwood choices and buying
+modes remain independent. Family Apply/Cancel stay below the scrolling form;
+other material details continue to apply as you edit. Family Apply preserves those
+accepted measurements when the family's actual-thickness field is untouched. If
+both editors change the same thickness, the family draft reports a conflict;
+cancel and reselect the family to review the accepted measurement before retrying.
+
+
 **Hardware → Choose hardware** sets the project's slides, hinges, handles and shelf
 supports. **Product catalog** has a searchable product list beside one selected
 editor. Search by name, SKU or type, then select a product for its specifications,

@@ -36,8 +36,9 @@ impl DesignerApp {
                     for (key, r) in activated { if self.project_setup_tab == 1 && r.clicked() { self.hardware_focus = None; } self.remember(key, &r); }
                 });
                 let page = (self.project_setup_tab, self.catalog.material_details, self.catalog.hardware_products, self.catalog.stock_offers, self.hardware_focus.clone());
+                let family_footer = if self.project_setup_tab == 0 && self.catalog.material_details && self.catalog.family.is_some() { 110. } else { 0. };
                 egui::ScrollArea::vertical().id_salt(("project_setup", page))
-                    .max_height((ctx.content_rect().height()-260.).clamp(230., 560.)).auto_shrink([false, false]).show(ui, |ui| {
+                    .max_height((ctx.content_rect().height()-260.-family_footer).clamp(180., 560.)).auto_shrink([false, false]).show(ui, |ui| {
                         self.widget_rects.insert("setup.viewport".into(), input_fields::scroll_viewport(ui));
                         match self.project_setup_tab {
                             4 => {
@@ -83,8 +84,11 @@ impl DesignerApp {
                         }
                     });
                 ui.separator();
+                if self.project_setup_tab == 0 && self.catalog.material_details {
+                    self.plywood_catalog_actions(ui, project);
+                }
                 ui.horizontal(|ui| {
-                    ui.small("Changes apply as you edit. Undo is available after closing.");
+                    ui.small(if self.project_setup_tab == 0 && self.catalog.material_details { "Other material details apply as you edit. Undo is available after closing." } else { "Changes apply as you edit. Undo is available after closing." });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let r = ui.add(egui::Button::new(egui::RichText::new("Done").color(Color32::WHITE)).fill(appearance::GREEN));
                         self.remember("setup.close", &r);
@@ -97,6 +101,7 @@ impl DesignerApp {
         }
         if !self.project_setup_open {
             self.hardware_focus = None;
+            self.catalog.family = None;
         }
     }
     pub(super) fn settings_profile_choice(

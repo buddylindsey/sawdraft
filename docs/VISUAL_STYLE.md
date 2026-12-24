@@ -355,3 +355,12 @@ lines or external label gutters. Put full keys beside the view and retain measur
 machining detail. Shopping omits generic workshop supplies; checked existing
 supply has a focused quantity screen. Historical orders remain in Advanced tools.
 Use the shared currency formatter for normal shopping and printed prices.
+
+
+## Plywood catalog definitions
+
+Keep family setup in Materials → Edit material details above the existing physical
+material editor. Use bounded named selectors with full names on hover, explicit
+nominal and actual thickness fields, and scrolling variant rows. Family Apply/Cancel
+and inline validation sit below the scroll viewport. Reserve footer space at the
+minimum window size. No appearance controls are shown until rendering consumes them.

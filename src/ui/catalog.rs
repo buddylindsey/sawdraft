@@ -4,6 +4,7 @@ use super::*;
 pub(super) struct CatalogUi {
     hardware_query: String,
     pub material_details: bool,
+    pub family: Option<super::plywood_catalog::FamilyDraft>,
     pub hardware_products: bool,
     pub stock_offers: bool,
     pub material_selected: Option<String>,
