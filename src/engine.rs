@@ -1,6 +1,10 @@
 // Construction primitives keep assembly references and machining dimensions explicit.
 #![allow(clippy::too_many_arguments)]
-use crate::{measure::Length, model::*};
+use crate::{
+    construction::{EffectiveConstruction, MaterialRole},
+    measure::Length,
+    model::*,
+};
 
 const Z: Length = Length::ZERO;
 fn approved_recipe(p: &ConstructionProfile) -> bool {
@@ -88,7 +92,7 @@ impl Builder<'_> {
         room: &Room,
         run: &Run,
         c: &Cabinet,
-        p: &ConstructionProfile,
+        construction: EffectiveConstruction<'_>,
         key: &str,
         name: &str,
         role: &str,
@@ -99,6 +103,7 @@ impl Builder<'_> {
         axes: [Axis; 2],
         step: u32,
     ) -> usize {
+        let p = construction.profile();
         let material = self.p.material(mat);
         let t = material.map(|m| m.thickness).unwrap_or(Z);
         let valid = w > Z && len > Z && t > Z;
@@ -127,7 +132,7 @@ impl Builder<'_> {
         // Frame-hidden case edges and framed/decorative panel edges are intentionally excluded.
         if matches!(role, "shelf" | "fixed-shelf" | "applied-panel")
             && material.is_some_and(|m| m.kind == MaterialKind::Sheet)
-            && let Some(edge_id) = p.edge_material.as_deref()
+            && let Some(edge_id) = construction.edge_material_id()
             && let Some(edge_axis) = axes.iter().position(|a| *a == Axis::Y)
         {
             let edge = self.p.material(edge_id);
@@ -156,7 +161,7 @@ impl Builder<'_> {
                     room,
                     run,
                     c,
-                    p,
+                    construction,
                     &format!("{key}/front-edge"),
                     &format!("{name} front edging"),
                     "edge-band",
@@ -418,7 +423,11 @@ impl Builder<'_> {
                 .as_deref()
                 .and_then(|id| self.p.material(id))
                 .map(|m| m.thickness)
-                .or_else(|| self.p.profile(c).map(|p| self.material_t(&p.case_material)))
+                .or_else(|| {
+                    self.p
+                        .construction(c)
+                        .map(|v| self.material_t(v.material_id(MaterialRole::Case)))
+                })
                 .unwrap_or(Z)
         } else {
             Z
@@ -446,7 +455,7 @@ impl Builder<'_> {
     }
     fn cabinet(&mut self, room: &Room, run: &Run, c: &Cabinet) {
         let start = self.d.parts.len();
-        let Some(p) = self.p.profile(c) else {
+        let Some(construction) = self.p.construction(c) else {
             self.issue(
                 Severity::Error,
                 &c.id,
@@ -455,9 +464,10 @@ impl Builder<'_> {
             );
             return;
         };
-        let t = self.material_t(&p.case_material);
-        let bt = self.material_t(&p.back_material);
-        let ft = self.material_t(&p.frame_material);
+        let p = construction.profile();
+        let t = self.material_t(construction.material_id(MaterialRole::Case));
+        let bt = self.material_t(construction.material_id(MaterialRole::Back));
+        let ft = self.material_t(construction.material_id(MaterialRole::Frame));
         let (elevation, h) = self.elevation_height(run, c);
         let w = c.width;
         let il = p.case_inset_left;
@@ -567,11 +577,11 @@ impl Builder<'_> {
                 room,
                 run,
                 c,
-                p,
+                construction,
                 &format!("case-{side}"),
                 &format!("{side} carcass side"),
                 "case-side",
-                &p.case_material,
+                construction.material_id(MaterialRole::Case),
                 d,
                 h,
                 [x, Z, Z],
@@ -608,11 +618,11 @@ impl Builder<'_> {
             room,
             run,
             c,
-            p,
+            construction,
             "case-bottom",
             "carcass bottom",
             "case-bottom",
-            &p.case_material,
+            construction.material_id(MaterialRole::Case),
             bottom_w,
             d,
             [bottom_x, Z, Z],
@@ -638,11 +648,11 @@ impl Builder<'_> {
                 room,
                 run,
                 c,
-                p,
+                construction,
                 "case-top",
                 "enclosed carcass top",
                 "case-top",
-                &p.case_material,
+                construction.material_id(MaterialRole::Case),
                 cw - t * 2,
                 d,
                 [il + t, Z, h - t],
@@ -669,11 +679,11 @@ impl Builder<'_> {
                     room,
                     run,
                     c,
-                    p,
+                    construction,
                     &format!("mount-rail-{name}"),
                     &format!("{name} rear mounting rail"),
                     "mounting-rail",
-                    &p.case_material,
+                    construction.material_id(MaterialRole::Case),
                     cw - t * 2,
                     rail_width,
                     [il + t, if approved { back_y - t } else { inner_back }, z],
@@ -737,11 +747,11 @@ impl Builder<'_> {
                     room,
                     run,
                     c,
-                    p,
+                    construction,
                     &format!("brace-{name}"),
                     &format!("{name} brace"),
                     "brace",
-                    &p.case_material,
+                    construction.material_id(MaterialRole::Case),
                     bw,
                     bl,
                     [il + t, y, z],
@@ -758,11 +768,11 @@ impl Builder<'_> {
             room,
             run,
             c,
-            p,
+            construction,
             "case-back",
             "grooved carcass back",
             "case-back",
-            &p.back_material,
+            construction.material_id(MaterialRole::Back),
             cw - t * 2 + g * 2,
             h - t * 2 + g * 2,
             [il + t - g, back_y, t - g],
@@ -776,11 +786,11 @@ impl Builder<'_> {
                 room,
                 run,
                 c,
-                p,
+                construction,
                 &format!("frame-{side}"),
                 &format!("{side} face-frame stile"),
                 "frame-stile",
-                &p.frame_material,
+                construction.material_id(MaterialRole::Frame),
                 f,
                 h,
                 [x, d, Z],
@@ -811,11 +821,11 @@ impl Builder<'_> {
                 room,
                 run,
                 c,
-                p,
+                construction,
                 &format!("frame-{name}"),
                 &format!("{name} face-frame rail"),
                 "frame-rail",
-                &p.frame_material,
+                construction.material_id(MaterialRole::Frame),
                 f,
                 w - f * 2,
                 [f, d, z],
@@ -881,11 +891,11 @@ impl Builder<'_> {
                     room,
                     run,
                     c,
-                    p,
+                    construction,
                     &format!("{}/stile", s.id),
                     "section dividing face stile",
                     "frame-stile",
-                    &p.frame_material,
+                    construction.material_id(MaterialRole::Frame),
                     f,
                     h - f * 2,
                     [x, d, f],
@@ -897,11 +907,11 @@ impl Builder<'_> {
                     room,
                     run,
                     c,
-                    p,
+                    construction,
                     &format!("{}/partition", s.id),
                     "section carcass partition",
                     "partition",
-                    &p.case_material,
+                    construction.material_id(MaterialRole::Case),
                     d - inner_back,
                     h - t * 2,
                     [px, inner_back, t],
@@ -915,7 +925,18 @@ impl Builder<'_> {
         // Shelf pins in an earlier column also need the partition belonging to
         // the next column. Emit every support before generating section contents.
         for (s, x, width) in section_bounds {
-            self.section(room, run, c, p, s, x, width, h, inside_depth, inner_back);
+            self.section(
+                room,
+                run,
+                c,
+                construction,
+                s,
+                x,
+                width,
+                h,
+                inside_depth,
+                inner_back,
+            );
         }
         if c.kind == CabinetKind::Tall
             && !c.omit_tall_middle_shelf
@@ -948,11 +969,11 @@ impl Builder<'_> {
                         room,
                         run,
                         c,
-                        p,
+                        construction,
                         &format!("{}/tall-fixed-middle", s.id),
                         "tall cabinet fixed middle shelf",
                         "fixed-shelf",
-                        &p.case_material,
+                        construction.material_id(MaterialRole::Case),
                         shelf_right - shelf_x,
                         d - inner_back,
                         [shelf_x, inner_back, z],
@@ -980,7 +1001,7 @@ impl Builder<'_> {
                     .surfaces
                     .panel_material
                     .as_deref()
-                    .unwrap_or(&p.case_material);
+                    .unwrap_or(construction.material_id(MaterialRole::Case));
                 if surface == Surface::DecorativePanel {
                     let (origin, ax) = if key == "back" {
                         ([Z, -self.material_t(mat), Z], [Axis::X, Axis::Z])
@@ -991,7 +1012,7 @@ impl Builder<'_> {
                         room,
                         run,
                         c,
-                        p,
+                        construction,
                         &format!("end-{key}"),
                         mat,
                         pw,
@@ -1009,7 +1030,7 @@ impl Builder<'_> {
                         room,
                         run,
                         c,
-                        p,
+                        construction,
                         &format!("end-{key}"),
                         &format!("applied {key} finish panel"),
                         "applied-panel",
@@ -1032,7 +1053,7 @@ impl Builder<'_> {
             self.block_since(start);
         }
         self.interior_conflicts(c, start);
-        self.sinks(room, run, c, p, h, inner_back, start);
+        self.sinks(room, run, c, construction, h, inner_back, start);
         // Part assembly_step is a stable construction stage, not a variable recipe index.
         // Keep an empty slot when a stage is inapplicable; presentations omit that slot.
         let fronts: Vec<_> = c.sections.iter().flat_map(|s| &s.fronts).collect();
@@ -1104,7 +1125,7 @@ impl Builder<'_> {
         room: &Room,
         run: &Run,
         c: &Cabinet,
-        p: &ConstructionProfile,
+        construction: EffectiveConstruction<'_>,
         s: &Section,
         x: Length,
         w: Length,
@@ -1112,9 +1133,10 @@ impl Builder<'_> {
         inside_depth: Length,
         inner_back: Length,
     ) {
+        let p = construction.profile();
         let f = p.frame_width;
-        let ft = self.material_t(&p.frame_material);
-        let t = self.material_t(&p.case_material);
+        let ft = self.material_t(construction.material_id(MaterialRole::Frame));
+        let t = self.material_t(construction.material_id(MaterialRole::Case));
         let apron = supported_apron(c);
         let n = s.fronts.len();
         let clear_h = h - f * (n as i64 + 1);
@@ -1228,11 +1250,11 @@ impl Builder<'_> {
                     room,
                     run,
                     c,
-                    p,
+                    construction,
                     &format!("{}/rail", front.id),
                     "front dividing rail",
                     "frame-rail",
-                    &p.frame_material,
+                    construction.material_id(MaterialRole::Frame),
                     f,
                     w,
                     [x, c.depth - ft, top],
@@ -1244,12 +1266,13 @@ impl Builder<'_> {
             match front.kind {
                 FrontKind::Open => {}
                 FrontKind::Drawer => {
-                    let box_front_y = self.drawer(room, run, c, p, front, &mut o, inside_depth);
+                    let box_front_y =
+                        self.drawer(room, run, c, construction, front, &mut o, inside_depth);
                     self.shaker(
                         room,
                         run,
                         c,
-                        p,
+                        construction,
                         &format!("{}/front", front.id),
                         "drawer front",
                         fw,
@@ -1260,7 +1283,7 @@ impl Builder<'_> {
                         DoorInfill::Wood,
                     );
                     if approved_recipe(p) {
-                        self.drawer_attachment(room, run, c, p, front, &o, box_front_y);
+                        self.drawer_attachment(room, run, c, construction, front, &o, box_front_y);
                     }
                     self.pull(c, front, 1);
                 }
@@ -1283,7 +1306,7 @@ impl Builder<'_> {
                             room,
                             run,
                             c,
-                            p,
+                            construction,
                             &key,
                             "door",
                             dw,
@@ -1293,7 +1316,7 @@ impl Builder<'_> {
                             p.front_frame_width,
                             front.infill,
                         );
-                        self.hinges(c, p, front, &key, start, door == 0, dw, front_h);
+                        self.hinges(c, construction, front, &key, start, door == 0, dw, front_h);
                     }
                     self.pull(c, front, count);
                     if front.infill == DoorInfill::Glass {
@@ -1302,7 +1325,7 @@ impl Builder<'_> {
                             dw,
                             front_h,
                             p,
-                            self.material_t(&p.frame_material),
+                            self.material_t(construction.material_id(MaterialRole::Frame)),
                         );
                         self.hw(c, &id, count, "Supplier-sized glass door inserts; confirm final cut size, thickness and retention", true);
                     }
@@ -1312,7 +1335,7 @@ impl Builder<'_> {
                         room,
                         run,
                         c,
-                        p,
+                        construction,
                         &format!("{}/front", front.id),
                         "false drawer front",
                         fw,
@@ -1367,7 +1390,7 @@ impl Builder<'_> {
                 room,
                 run,
                 c,
-                p,
+                construction,
                 &format!("{}/{}", s.id, shelf.id),
                 if shelf.kind == ShelfKind::Fixed {
                     "fixed shelf"
@@ -1375,7 +1398,7 @@ impl Builder<'_> {
                     "adjustable shelf"
                 },
                 "shelf",
-                &p.case_material,
+                construction.material_id(MaterialRole::Case),
                 shelf_width - clear,
                 depth,
                 [shelf_x + clear / 2, inner_back, shelf.elevation],
@@ -1464,7 +1487,7 @@ impl Builder<'_> {
         room: &Room,
         run: &Run,
         c: &Cabinet,
-        p: &ConstructionProfile,
+        construction: EffectiveConstruction<'_>,
         key: &str,
         label: &str,
         w: Length,
@@ -1474,10 +1497,11 @@ impl Builder<'_> {
         rail_width: Length,
         infill: DoorInfill,
     ) {
+        let p = construction.profile();
         let f = p.front_frame_width;
         let ten = p.front_tenon;
         let fit = p.panel_fit_clearance;
-        let ft = self.material_t(&p.frame_material);
+        let ft = self.material_t(construction.material_id(MaterialRole::Frame));
         if infill == DoorInfill::Glass {
             for (name, role, width, height, offset) in [
                 ("stile-left", "front-stile", f, h, [Z, Z, Z]),
@@ -1502,11 +1526,11 @@ impl Builder<'_> {
                     room,
                     run,
                     c,
-                    p,
+                    construction,
                     &format!("{key}/{name}"),
                     &format!("glass door {name}"),
                     role,
-                    &p.frame_material,
+                    construction.material_id(MaterialRole::Frame),
                     width,
                     height,
                     [origin[0] + offset[0], origin[1], origin[2] + offset[2]],
@@ -1524,9 +1548,9 @@ impl Builder<'_> {
             return;
         }
         let pm = if drawer {
-            &p.drawer_panel_material
+            construction.material_id(MaterialRole::DrawerPanel)
         } else {
-            &p.door_panel_material
+            construction.material_id(MaterialRole::DoorPanel)
         };
         let pt = self.material_t(pm);
         let groove = if pt > inch(1, 4) { inch(1, 4) } else { pt };
@@ -1553,11 +1577,11 @@ impl Builder<'_> {
                 room,
                 run,
                 c,
-                p,
+                construction,
                 &format!("{key}/stile-{name}"),
                 &format!("{label} {name} stile"),
                 "front-stile",
-                &p.frame_material,
+                construction.material_id(MaterialRole::Frame),
                 f,
                 h,
                 [origin[0] + dx, origin[1], origin[2]],
@@ -1571,11 +1595,11 @@ impl Builder<'_> {
                 room,
                 run,
                 c,
-                p,
+                construction,
                 &format!("{key}/rail-{name}"),
                 &format!("{label} {name} rail"),
                 "front-rail",
-                &p.frame_material,
+                construction.material_id(MaterialRole::Frame),
                 rail_width,
                 w - f * 2 + ten * 2,
                 [origin[0] + f - ten, origin[1], origin[2] + dz],
@@ -1609,7 +1633,7 @@ impl Builder<'_> {
             room,
             run,
             c,
-            p,
+            construction,
             &format!("{key}/panel"),
             &format!("{label} panel"),
             "front-panel",
@@ -1636,7 +1660,7 @@ impl Builder<'_> {
         room: &Room,
         run: &Run,
         c: &Cabinet,
-        p: &ConstructionProfile,
+        construction: EffectiveConstruction<'_>,
         key: &str,
         mat: &str,
         w: Length,
@@ -1644,12 +1668,13 @@ impl Builder<'_> {
         origin: [Length; 3],
         axes: [Axis; 2],
     ) {
+        let p = construction.profile();
         // Applied decorative slab with shallow applied trim, rather than assuming a door's hinge or loads.
         self.part(
             room,
             run,
             c,
-            p,
+            construction,
             key,
             "decorative applied panel substrate",
             "applied-panel",
@@ -1668,11 +1693,11 @@ impl Builder<'_> {
                 room,
                 run,
                 c,
-                p,
+                construction,
                 &format!("{key}/trim-{name}"),
                 "decorative end trim rail",
                 "decorative-trim",
-                &p.frame_material,
+                construction.material_id(MaterialRole::Frame),
                 trim,
                 w,
                 o,
@@ -1686,11 +1711,12 @@ impl Builder<'_> {
         room: &Room,
         run: &Run,
         c: &Cabinet,
-        p: &ConstructionProfile,
+        construction: EffectiveConstruction<'_>,
         f: &Front,
         o: &mut Opening,
         inside_depth: Length,
     ) -> Option<Length> {
+        let p = construction.profile();
         let start = self.d.parts.len();
         let id = f
             .slide_id
@@ -1703,8 +1729,8 @@ impl Builder<'_> {
             self.hw(c, id, 1, "drawer runner set", false);
             return None;
         };
-        let dt = self.material_t(&p.drawer_material);
-        let bt = self.material_t(&p.drawer_bottom_material);
+        let dt = self.material_t(construction.material_id(MaterialRole::Drawer));
+        let bt = self.material_t(construction.material_id(MaterialRole::DrawerBottom));
         let side_mount = slide.mount == SlideMount::SideMount;
         let ow = if side_mount {
             o.width - slide.outside_width_deduction.unwrap_or(Z)
@@ -1759,11 +1785,11 @@ impl Builder<'_> {
                 room,
                 run,
                 c,
-                p,
+                construction,
                 &format!("{}/box-side-{name}", f.id),
                 &format!("drawer {name} side"),
                 "drawer-side",
-                &p.drawer_material,
+                construction.material_id(MaterialRole::Drawer),
                 dh,
                 dl,
                 [x, back_y, box_z],
@@ -1777,11 +1803,11 @@ impl Builder<'_> {
                 room,
                 run,
                 c,
-                p,
+                construction,
                 &format!("{}/box-{name}", f.id),
                 &format!("drawer box {name}"),
                 "drawer-box-end",
-                &p.drawer_material,
+                construction.material_id(MaterialRole::Drawer),
                 iw,
                 dh,
                 [box_x + dt, y, box_z],
@@ -1823,11 +1849,11 @@ impl Builder<'_> {
             room,
             run,
             c,
-            p,
+            construction,
             &format!("{}/box-bottom", f.id),
             "drawer bottom",
             "drawer-bottom",
-            &p.drawer_bottom_material,
+            construction.material_id(MaterialRole::DrawerBottom),
             iw + groove * 2,
             dl - dt * 2 + groove * 2,
             [
@@ -1868,15 +1894,16 @@ impl Builder<'_> {
         room: &Room,
         run: &Run,
         c: &Cabinet,
-        p: &ConstructionProfile,
+        construction: EffectiveConstruction<'_>,
         front: &Front,
         opening: &Opening,
         box_front_y: Option<Length>,
     ) {
+        let p = construction.profile();
         self.issue(Severity::Provisional, &front.id, "front_attachment_prototype",
             "Pull-bolt-only drawer-front attachment is a prototype pending a physical test. Select the actual handle, hole spacing, bolt thread/length and verify alignment/retention. Sound front stock remains cuttable; installation is not approved.");
-        let ft = self.material_t(&p.frame_material);
-        let pt = self.material_t(&p.drawer_panel_material);
+        let ft = self.material_t(construction.material_id(MaterialRole::Frame));
+        let pt = self.material_t(construction.material_id(MaterialRole::DrawerPanel));
         let rail = front.horizontal_rail_width(p, opening.front_height);
         if let Some(box_y) = box_front_y {
             let target = c.depth + (ft - pt) / 2 - box_y;
@@ -1888,11 +1915,11 @@ impl Builder<'_> {
                     room,
                     run,
                     c,
-                    p,
+                    construction,
                     &format!("{}/front/pull-spacer", front.id),
                     "drawer pull spacer · plane to fitted thickness",
                     "front-spacer",
-                    &p.frame_material,
+                    construction.material_id(MaterialRole::Frame),
                     height,
                     width,
                     [
@@ -1951,7 +1978,7 @@ impl Builder<'_> {
     fn hinges(
         &mut self,
         c: &Cabinet,
-        p: &ConstructionProfile,
+        construction: EffectiveConstruction<'_>,
         f: &Front,
         key: &str,
         start: usize,
@@ -1959,6 +1986,7 @@ impl Builder<'_> {
         w: Length,
         h: Length,
     ) {
+        let p = construction.profile();
         let id = f
             .hinge_id
             .as_deref()
@@ -1975,7 +2003,7 @@ impl Builder<'_> {
             self.block_since(start);
             return;
         };
-        let ft = self.material_t(&p.frame_material);
+        let ft = self.material_t(construction.material_id(MaterialRole::Frame));
         let count = f.hinges_per_door;
         let conservative_count = conservative_hinge_count(h);
         let minimum_margin = rule.cup_diameter / 2 + mm(3);
@@ -2067,11 +2095,12 @@ impl Builder<'_> {
         room: &Room,
         run: &Run,
         c: &Cabinet,
-        p: &ConstructionProfile,
+        construction: EffectiveConstruction<'_>,
         h: Length,
         inner_back: Length,
         start: usize,
     ) {
+        let p = construction.profile();
         if c.kind == CabinetKind::Sink && c.sinks.is_empty() {
             self.issue(Severity::Provisional,&c.id,"sinks","Enter sink manufacturer's minimum cabinet, bowl, mounting and plumbing data; outside width alone cannot establish fit.");
             self.block_since(start);
@@ -2160,11 +2189,12 @@ impl Builder<'_> {
                 depth: bd + sink.clearance * 2,
                 height: bh + sink.clearance,
             };
-            let t = self.material_t(&p.case_material);
+            let t = self.material_t(construction.material_id(MaterialRole::Case));
             if zone.x < p.case_inset_left + t
                 || zone.x + zone.width > c.width - p.case_inset_right - t
                 || zone.y < inner_back
-                || zone.y + zone.depth > c.depth - self.material_t(&p.frame_material)
+                || zone.y + zone.depth
+                    > c.depth - self.material_t(construction.material_id(MaterialRole::Frame))
                 || zone.z < t
             {
                 self.issue(
@@ -2185,19 +2215,24 @@ impl Builder<'_> {
             }
             if let Some(support) = &sink.support {
                 let available = c.width - p.case_inset_left - p.case_inset_right - t * 2;
-                let depth = (c.depth - self.material_t(&p.frame_material) - inner_back).max(Z);
+                let depth = (c.depth
+                    - self.material_t(construction.material_id(MaterialRole::Frame))
+                    - inner_back)
+                    .max(Z);
                 for (name, y) in [
                     ("rear", inner_back),
                     (
                         "front",
-                        c.depth - self.material_t(&p.frame_material) - support.width,
+                        c.depth
+                            - self.material_t(construction.material_id(MaterialRole::Frame))
+                            - support.width,
                     ),
                 ] {
                     let i = self.part(
                         room,
                         run,
                         c,
-                        p,
+                        construction,
                         &format!("{}/support-{name}", sink.id),
                         &format!("sink {name} support"),
                         "sink-support",
@@ -2302,10 +2337,10 @@ impl Builder<'_> {
         for group in groups {
             let platform_start = self.d.parts.len();
             let first = group[0];
-            let Some(p) = self.p.profile(first) else {
+            let Some(construction) = self.p.construction(first) else {
                 continue;
             };
-            let t = self.material_t(&p.case_material);
+            let t = self.material_t(construction.material_id(MaterialRole::Case));
             let end = group.last().unwrap();
             let span = end.offset + end.width - first.offset;
             let depth = first.depth - run.platform.setback;
@@ -2333,11 +2368,11 @@ impl Builder<'_> {
                     room,
                     run,
                     first,
-                    p,
+                    construction,
                     &format!("platform/{}-{name}", first.id),
                     &format!("independent kick plate {name} rail"),
                     "platform",
-                    &p.case_material,
+                    construction.material_id(MaterialRole::Case),
                     ph,
                     span,
                     [Z, y, -ph],
@@ -2352,11 +2387,11 @@ impl Builder<'_> {
                     room,
                     run,
                     first,
-                    p,
+                    construction,
                     &format!("platform/{}/cross-{support}", first.id),
                     "independent kick plate cross support",
                     "platform",
-                    &p.case_material,
+                    construction.material_id(MaterialRole::Case),
                     ph,
                     depth - t * 2,
                     [x, t, -ph],
@@ -2406,6 +2441,8 @@ impl Builder<'_> {
             .collect();
         let mut owner = Cabinet::preset(CabinetKind::Upper, "Appliance enclosure");
         owner.id = opening.id.clone();
+        owner.profile_override = Some(profile);
+        let construction = self.p.construction(&owner).unwrap();
         for panel in &opening.enclosure_panels {
             let thickness = self.material_t(&panel.material_id);
             let x = match panel.side {
@@ -2417,7 +2454,7 @@ impl Builder<'_> {
                 room,
                 run,
                 &owner,
-                &profile,
+                construction,
                 &format!("enclosure/{}", panel.id),
                 "appliance enclosure side panel",
                 "enclosure-panel",
@@ -2508,18 +2545,18 @@ impl Builder<'_> {
             if width <= Z {
                 continue;
             }
-            if let Some(p) = self.p.profile(c) {
+            if let Some(construction) = self.p.construction(c) {
                 let (_, h) = self.elevation_height(run, c);
-                let ft = self.material_t(&p.frame_material);
+                let ft = self.material_t(construction.material_id(MaterialRole::Frame));
                 self.part(
                     room,
                     run,
                     c,
-                    p,
+                    construction,
                     &format!("filler-{name}"),
                     &format!("{name} run filler"),
                     "filler",
-                    &p.frame_material,
+                    construction.material_id(MaterialRole::Frame),
                     width,
                     h,
                     [x, c.depth - ft, Z],

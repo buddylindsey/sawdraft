@@ -1,6 +1,94 @@
-//! Approved construction defaults and explicit adoption; calculations stay in engine.
+//! Read-only effective construction, approved defaults and explicit adoption.
 use crate::{measure::Length, model::*};
 use std::collections::BTreeMap;
+
+/// Distinct construction roles, including materials that currently share a profile assignment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MaterialRole {
+    Case,
+    Back,
+    Frame,
+    Drawer,
+    DrawerBottom,
+    DrawerPanel,
+    DoorPanel,
+}
+
+/// The user-facing assembly boundary; supporting bases are independent cabinets.
+#[derive(Clone, Copy, Debug)]
+pub enum ConstructionOwner<'a> {
+    Cabinet(&'a Cabinet),
+    Bookcase {
+        group: &'a BuiltInGroup,
+        root: &'a Cabinet,
+    },
+    FullHeight {
+        group: &'a BuiltInGroup,
+        root: &'a Cabinet,
+    },
+}
+impl<'a> ConstructionOwner<'a> {
+    pub fn root(self) -> &'a Cabinet {
+        match self {
+            Self::Cabinet(c)
+            | Self::Bookcase { root: c, .. }
+            | Self::FullHeight { root: c, .. } => c,
+        }
+    }
+}
+
+/// Borrowed construction inputs, with no normalization or persisted selections.
+/// Ownership is contextual; the component's own profile still supplies every fallback.
+#[derive(Clone, Copy, Debug)]
+pub struct EffectiveConstruction<'a> {
+    project: &'a Project,
+    profile: &'a ConstructionProfile,
+    owner: ConstructionOwner<'a>,
+}
+impl<'a> EffectiveConstruction<'a> {
+    pub fn profile(self) -> &'a ConstructionProfile {
+        self.profile
+    }
+    pub fn owner(self) -> ConstructionOwner<'a> {
+        self.owner
+    }
+    pub fn material_id(self, role: MaterialRole) -> &'a str {
+        match role {
+            MaterialRole::Case => &self.profile.case_material,
+            MaterialRole::Back => &self.profile.back_material,
+            MaterialRole::Frame => &self.profile.frame_material,
+            MaterialRole::Drawer => &self.profile.drawer_material,
+            MaterialRole::DrawerBottom => &self.profile.drawer_bottom_material,
+            MaterialRole::DrawerPanel => &self.profile.drawer_panel_material,
+            MaterialRole::DoorPanel => &self.profile.door_panel_material,
+        }
+    }
+    /// Optional front-edge treatment remains independent of the plywood roles.
+    pub fn edge_material_id(self) -> Option<&'a str> {
+        self.profile.edge_material.as_deref()
+    }
+    /// Missing catalog entries stay missing; callers retain their existing error/planning policy.
+    pub fn material(self, role: MaterialRole) -> Option<&'a Material> {
+        self.project.material(self.material_id(role))
+    }
+}
+impl Project {
+    pub fn construction<'a>(&'a self, cabinet: &'a Cabinet) -> Option<EffectiveConstruction<'a>> {
+        let profile = self.profile(cabinet)?;
+        let owner = if let Some((_, _, group, root)) = crate::bookcase::group(self, &cabinet.id) {
+            ConstructionOwner::Bookcase { group, root }
+        } else if let Some((_, _, group, root)) = crate::full_height::group(self, &cabinet.id) {
+            ConstructionOwner::FullHeight { group, root }
+        } else {
+            ConstructionOwner::Cabinet(cabinet)
+        };
+        Some(EffectiveConstruction {
+            project: self,
+            profile,
+            owner,
+        })
+    }
+}
 
 pub const BLUM_F: &str = "blum-563f5330b-v15";
 pub const SIDE_MOUNT: &str = "accuride-3634ec-22";
