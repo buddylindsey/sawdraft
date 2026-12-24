@@ -362,7 +362,10 @@ pub struct Cabinet {
     pub max_width: Length,
     pub profile_id: String,
     pub profile_override: Option<ConstructionProfile>,
-    /// Effective portable material context; ordinary cabinets continue inheriting.
+    /// General plywood family for this logical construction owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plywood_general_id: Option<String>,
+    /// Explicit per-role choices, including captured portable material context.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plywood_context: BTreeMap<crate::construction::MaterialRole, PlywoodChoice>,
     pub slide_id: String,
@@ -1394,6 +1397,7 @@ impl Cabinet {
             min_width: Length::whole(9),
             max_width: Length::whole(60),
             plywood_context: BTreeMap::new(),
+            plywood_general_id: None,
             profile_id: "house-face-frame-v1".into(),
             profile_override: None,
             slide_id: String::new(),

@@ -26,6 +26,11 @@ pub enum PlywoodSource {
     Cabinet,
 }
 
+enum PlywoodSelection<'a> {
+    Family(&'a str),
+    Material(&'a str),
+}
+
 /// The user-facing assembly boundary; supporting bases are independent cabinets.
 #[derive(Clone, Copy, Debug)]
 pub enum ConstructionOwner<'a> {
@@ -153,25 +158,49 @@ impl<'a> EffectiveConstruction<'a> {
         (None, PlywoodSource::Construction)
     }
 
-    pub fn material_source(self, role: MaterialRole) -> PlywoodSource {
-        if role != MaterialRole::Frame && self.cabinet.plywood_context.contains_key(&role) {
-            PlywoodSource::Cabinet
-        } else {
-            self.inherited_selection(role).1
-        }
-    }
-
-    pub fn family_id(self, role: MaterialRole) -> Option<&'a str> {
+    /// Root choices precede obsolete portable member pins. Requirements still
+    /// come from the component profile, never from the owner's profile.
+    fn cabinet_selection(self, role: MaterialRole) -> Option<PlywoodSelection<'a>> {
         if role == MaterialRole::Frame {
             return None;
         }
-        if let Some(choice) = self.cabinet.plywood_context.get(&role) {
-            return match choice {
-                PlywoodChoice::FamilyId(id) => Some(id),
-                PlywoodChoice::MaterialId(_) => None,
-            };
+        for cabinet in [self.owner.root(), self.cabinet] {
+            if let Some(choice) = cabinet.plywood_context.get(&role) {
+                return Some(match choice {
+                    PlywoodChoice::FamilyId(id) => PlywoodSelection::Family(id),
+                    PlywoodChoice::MaterialId(id) => PlywoodSelection::Material(id),
+                });
+            }
+            if let Some(id) = cabinet.plywood_general_id.as_deref() {
+                return Some(PlywoodSelection::Family(id));
+            }
         }
-        self.inherited_selection(role).0
+        None
+    }
+
+    fn selection(self, role: MaterialRole) -> (PlywoodSelection<'a>, PlywoodSource) {
+        if let Some(choice) = self.cabinet_selection(role) {
+            return (choice, PlywoodSource::Cabinet);
+        }
+        let (family, source) = self.inherited_selection(role);
+        (
+            family.map_or_else(
+                || PlywoodSelection::Material(self.fallback_id(role)),
+                PlywoodSelection::Family,
+            ),
+            source,
+        )
+    }
+
+    pub fn material_source(self, role: MaterialRole) -> PlywoodSource {
+        self.selection(role).1
+    }
+
+    pub fn family_id(self, role: MaterialRole) -> Option<&'a str> {
+        match self.selection(role).0 {
+            PlywoodSelection::Family(id) => Some(id),
+            PlywoodSelection::Material(_) => None,
+        }
     }
 
     fn family_material_id(self, role: MaterialRole, id: &'a str) -> &'a str {
@@ -195,15 +224,10 @@ impl<'a> EffectiveConstruction<'a> {
     }
 
     pub fn material_id(self, role: MaterialRole) -> &'a str {
-        if let Some(id) = self.family_id(role) {
-            return self.family_material_id(role, id);
+        match self.selection(role).0 {
+            PlywoodSelection::Family(id) => self.family_material_id(role, id),
+            PlywoodSelection::Material(id) => id,
         }
-        if role != MaterialRole::Frame
-            && let Some(PlywoodChoice::MaterialId(id)) = self.cabinet.plywood_context.get(&role)
-        {
-            return id;
-        }
-        self.fallback_id(role)
     }
 
     pub fn thickness(self, role: MaterialRole) -> ThicknessEvidence {

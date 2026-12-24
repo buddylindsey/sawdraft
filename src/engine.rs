@@ -2653,7 +2653,11 @@ impl Builder<'_> {
         synthetic.id = span.part_prefix.clone();
         // The span owns construction/geometry; the actual cabinet owns portable
         // selections. Copy only captured choices, retaining live project inheritance.
+        let owner = owner
+            .and_then(|c| self.p.construction(c))
+            .map(|v| v.owner().root());
         synthetic.plywood_context = owner.map(|c| c.plywood_context.clone()).unwrap_or_default();
+        synthetic.plywood_general_id = owner.and_then(|c| c.plywood_general_id.clone());
         synthetic.profile_id = span.profile_id.clone();
         synthetic.profile_override = span.profile_override.clone();
         synthetic.row = span.row;
