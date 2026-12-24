@@ -7,6 +7,7 @@ pub(super) struct CatalogUi {
     pub material_colors: BTreeMap<String, (Option<PlywoodAppearance>, String)>,
     pub plywood: super::plywood_selection::DefaultsDraft,
     pub stock_material: Option<String>,
+    pub stock_draft: Option<StockDraft>,
     pub family: Option<super::plywood_catalog::FamilyDraft>,
     pub hardware_products: bool,
     pub stock_offers: bool,
@@ -21,6 +22,13 @@ pub(super) struct CatalogUi {
     error: Option<(String, String)>,
     error_reveal: bool,
 }
+pub(super) struct StockDraft {
+    session: uuid::Uuid,
+    material: String,
+    baseline: Vec<Stock>,
+    stocks: Vec<Stock>,
+    error: Option<String>,
+}
 pub(super) enum Removal {
     Hardware(String),
     Stock(String),
@@ -32,6 +40,132 @@ fn matches(query: &str, fields: &[&str]) -> bool {
         .all(|word| haystack.contains(&word.to_lowercase()))
 }
 impl DesignerApp {
+    pub(super) fn discard_stock_draft(&mut self) {
+        if self.catalog.stock_draft.is_none() && self.catalog.stock_material.is_none() {
+            return;
+        }
+        self.catalog.stock_draft = None;
+        self.catalog.stock_material = None;
+        self.catalog.error = None;
+        self.buffers.retain(|k, _| !k.starts_with("stock."));
+        self.dirty_fields.retain(|k| !k.starts_with("stock."));
+        self.field_errors.retain(|k, _| !k.starts_with("stock."));
+        self.field_attempts.retain(|k, _| !k.starts_with("stock."));
+    }
+    pub(super) fn contextual_stock(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        let Some(mut draft) = self.catalog.stock_draft.take() else {
+            self.project_stock(ui, project);
+            return;
+        };
+        let mut candidate = project.clone();
+        candidate.stocks = draft.stocks.clone();
+        self.project_stock(ui, &mut candidate);
+        if let Some(Removal::Stock(id)) = self.catalog.removal.take() {
+            let result = if draft.baseline.iter().any(|s| s.id == id) {
+                self.session.preview_remove_stock(&id).map(|_| ())
+            } else {
+                Ok(())
+            };
+            match result {
+                Ok(()) => {
+                    candidate.stocks.retain(|s| s.id != id);
+                    // Removing the draft offer explicitly abandons its measurements.
+                    // Keep every surviving offer's validation obligations intact.
+                    for dimension in ["width", "length"] {
+                        let key = format!("stock.{id}.{dimension}");
+                        self.resolve_input_error(&key);
+                        self.buffers.remove(&key);
+                        self.dirty_fields.remove(&key);
+                        self.field_attempts.remove(&key);
+                    }
+                }
+                Err(error) => {
+                    self.catalog.error = Some((id, error));
+                    self.catalog.error_reveal = true;
+                }
+            }
+        }
+        draft.stocks = candidate.stocks;
+        self.catalog.stock_draft = Some(draft);
+    }
+    pub(super) fn stock_actions(&mut self, ui: &mut egui::Ui, project: &mut Project) {
+        let Some(mut draft) = self.catalog.stock_draft.take() else {
+            return;
+        };
+        if let Some(error) = &draft.error {
+            ui.colored_label(appearance::RED, error);
+        }
+        let mut discard = false;
+        ui.horizontal(|ui| {
+            let r = ui.add(egui::Button::new(egui::RichText::new("Apply offers").color(Color32::WHITE)).fill(appearance::GREEN));
+            self.remember("stock.apply", &r);
+            if r.clicked() {
+                let mut candidate = self.session.project().clone();
+                let result = (|| -> Result<(), String> {
+                    if !self.field_errors.is_empty() || !self.dirty_fields.is_empty() {
+                        return Err("Finish or correct the measurement inputs before applying.".into());
+                    }
+                    if candidate.material(&draft.material).is_none() { return Err("This material no longer exists. Cancel and choose a material.".into()); }
+                    for before in &draft.baseline {
+                        let after = draft.stocks.iter().find(|s| s.id == before.id);
+                        if after == Some(before) { continue; }
+                        if candidate.stocks.iter().find(|s| s.id == before.id) != Some(before) {
+                            return Err("An offer changed elsewhere. Cancel and reopen to review the latest offers.".into());
+                        }
+                        if after.is_none() { self.session.preview_remove_stock(&before.id)?; }
+                        if let Some(after) = after {
+                            *candidate.stocks.iter_mut().find(|s| s.id == before.id).unwrap() = after.clone();
+                        } else { candidate.stocks.retain(|s| s.id != before.id); }
+                    }
+                    for stock in &draft.stocks {
+                        if !draft.baseline.iter().any(|s| s.id == stock.id) { candidate.stocks.push(stock.clone()); }
+                    }
+                    crate::persistence::validate_references(&candidate)?;
+                    Ok(())
+                })();
+                match result {
+                    Ok(()) => { *project = candidate; discard = true; }
+                    Err(error) => draft.error = Some(error),
+                }
+            }
+            discard |= self.button(ui, "stock.cancel", "Cancel offer edits");
+        });
+        if discard {
+            self.discard_stock_draft();
+            self.project_setup_tab = 0;
+        } else {
+            self.catalog.stock_draft = Some(draft);
+        }
+    }
+    pub(super) fn begin_stock_draft(&mut self, material: String) {
+        self.discard_stock_draft();
+        let stocks: Vec<_> = self
+            .session
+            .project()
+            .stocks
+            .iter()
+            .filter(|s| s.material_id == material)
+            .cloned()
+            .collect();
+        self.catalog.stock_material = Some(material.clone());
+        self.catalog.stock_draft = Some(StockDraft {
+            session: self.session.instance_id(),
+            material,
+            baseline: stocks.clone(),
+            stocks,
+            error: None,
+        });
+    }
+    pub(super) fn reset_replaced_stock_draft(&mut self) {
+        if self
+            .catalog
+            .stock_draft
+            .as_ref()
+            .is_some_and(|d| d.session != self.session.instance_id())
+        {
+            self.discard_stock_draft();
+        }
+    }
     fn catalog_search(&mut self, ui: &mut egui::Ui, hardware: bool) {
         let (key, query) = if hardware {
             ("catalog.hardware.search", &mut self.catalog.hardware_query)
@@ -241,19 +375,24 @@ impl DesignerApp {
             .as_ref()
             .and_then(|id| project.material(id))
         {
-            ui.label(format!("Offers for {}", material.name));
-            if self.button(ui, "stock.show_all", "Show all stock & offers") {
-                self.catalog.stock_material = None;
-            }
+            ui.label(format!(
+                "Offers for {} · {} actual thickness",
+                material.name,
+                self.dimension(material.thickness)
+            ));
         }
-        if self.button(ui, "stock.add", "+ Stock / offcut")
-            && let Some(m) = self
-                .catalog
-                .stock_material
-                .as_ref()
-                .and_then(|id| project.material(id))
-                .or_else(|| project.materials.first())
-        {
+        if self.button(
+            ui,
+            "stock.add",
+            if self.catalog.stock_material.is_some() {
+                "+ Sheet offer"
+            } else {
+                "+ Stock / offcut"
+            },
+        ) && let Some(m) = match &self.catalog.stock_material {
+            Some(id) => project.material(id),
+            None => project.materials.first(),
+        } {
             let id = new_id("stock");
             project.stocks.push(Stock {
                 id: id.clone(),
@@ -337,20 +476,22 @@ impl DesignerApp {
                     self.catalog.editing = Some(s.id.clone());
                 }
                 self.remember(format!("catalog.stock.{}.name", s.id), &name);
-                egui::ComboBox::from_id_salt(format!("stock.{}.material", s.id))
-                    .selected_text(material)
-                    .show_ui(ui, |ui| {
-                        for m in &project.materials {
-                            ui.selectable_value(&mut s.material_id, m.id.clone(), &m.name);
-                        }
-                    });
-                egui::ComboBox::from_id_salt(format!("stock.{}.kind", s.id))
-                    .selected_text(format!("{:?}", s.kind))
-                    .show_ui(ui, |ui| {
-                        for kind in [StockKind::Sheet, StockKind::Board, StockKind::Offcut] {
-                            ui.selectable_value(&mut s.kind, kind, format!("{kind:?}"));
-                        }
-                    });
+                ui.add_enabled_ui(self.catalog.stock_material.is_none(), |ui| {
+                    egui::ComboBox::from_id_salt(format!("stock.{}.material", s.id))
+                        .selected_text(material)
+                        .show_ui(ui, |ui| {
+                            for m in &project.materials {
+                                ui.selectable_value(&mut s.material_id, m.id.clone(), &m.name);
+                            }
+                        });
+                    egui::ComboBox::from_id_salt(format!("stock.{}.kind", s.id))
+                        .selected_text(format!("{:?}", s.kind))
+                        .show_ui(ui, |ui| {
+                            for kind in [StockKind::Sheet, StockKind::Board, StockKind::Offcut] {
+                                ui.selectable_value(&mut s.kind, kind, format!("{kind:?}"));
+                            }
+                        });
+                });
                 self.length(ui, &format!("stock.{}.width", s.id), "Width", &mut s.width);
                 self.length(
                     ui,
@@ -366,7 +507,7 @@ impl DesignerApp {
                 if let Some(n) = &mut s.available {
                     ui.add(egui::DragValue::new(n).range(0..=10000));
                 }
-                let unit = price(
+                let (unit, inputs) = price(
                     ui,
                     &s.id,
                     &mut s.price_cents,
@@ -376,6 +517,9 @@ impl DesignerApp {
                     false,
                 );
                 self.remember(format!("price.{}.unit", s.id), &unit);
+                for (key, response) in inputs {
+                    self.remember(key, &response);
+                }
                 ui.label("Supplier");
                 ui.text_edit_singleline(&mut s.supplier);
                 ui.label("Price source / reference");
@@ -475,7 +619,7 @@ impl DesignerApp {
                                 ui.small("Use the selected support maker's diameter, depth and setbacks. A generic 5 mm name alone does not establish these rules.");
                             }
                         }
-                        let unit=price(ui,&h.id,&mut h.price_cents,&mut h.price_unit,&mut h.package_quantity,&project.currency,true);self.remember(format!("price.{}.unit",h.id),&unit);
+                        let (unit, inputs)=price(ui,&h.id,&mut h.price_cents,&mut h.price_unit,&mut h.package_quantity,&project.currency,true);self.remember(format!("price.{}.unit",h.id),&unit); for (key, response) in inputs { self.remember(key, &response); }
                         ui.label("Supplier");ui.text_edit_singleline(&mut h.supplier);
                         if matches!(h.kind,HardwareKind::Slide|HardwareKind::Hinge) {ui.small("Slide/hinge rule parameters and accessories remain available in source JSON.");}
                         self.catalog_remove_button(ui,&h.id,true);

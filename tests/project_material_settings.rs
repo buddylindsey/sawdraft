@@ -551,6 +551,7 @@ fn repair_links_open_exact_variant_offer_and_price_without_accepting_defaults() 
             "offer" => {
                 assert!(h.settle().to_lowercase().contains("walnut"));
                 h.click("stock.add");
+                h.click("stock.apply");
                 let after = h.app.session.project();
                 let added: Vec<_> = after
                     .stocks

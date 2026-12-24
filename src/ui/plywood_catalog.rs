@@ -334,6 +334,10 @@ impl DesignerApp {
                             row.actual_edited |= r.changed();
                             self.remember(format!("catalog.variant.{index}.actual"), &r);
                         });
+                        let accepted = project.plywood_families.iter().find(|f| f.id == draft.family.id).is_some_and(|f| f.variants.iter().any(|v| v.material_id == row.material));
+                        let offers = ui.add_enabled(accepted && row.created.is_none(), egui::Button::new("Sheet sizes & prices…")).on_disabled_hover_text("Apply the family and variant first to edit sheet sizes and prices.");
+                        self.remember(format!("catalog.variant.{index}.offers"), &offers);
+                        if offers.clicked() { self.open_plywood_stock(row.material.clone(), None); }
                         if self.button(ui, &format!("catalog.variant.{index}.remove"), "Remove variant") { remove = Some(index); }
                     }));
                 }

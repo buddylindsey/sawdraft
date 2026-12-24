@@ -395,3 +395,14 @@ sizes & style ahead of the plywood editor. Composite and component editors retai
 their basic controls first. The compact Boxes / shelves summary includes the
 material name on one bounded line. An unknown nominal specification gets a short
 warning above the basic controls; detailed repair actions stay with materials.
+
+
+Accepted plywood variants have a repeatable Sheet sizes & prices action; disabled
+variants explain that Apply family is needed first. Reuse the stock editor with
+an exact physical-material filter, named material/actual-thickness context and
++ Sheet offer. Keep contextual Apply offers/Cancel offer edits outside scrolling
+content, with project currency and explicit unknown versus zero prices. This
+editor buffers offer edits; its footer must say so only while that editor is
+visible. Saw settings retains its ordinary immediate-edit wording and space.
+Done or window close discards the offer draft. Existing stock-removal guards
+remain in force, and removing an offer must not leave hidden input errors.
