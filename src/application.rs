@@ -16,7 +16,7 @@ pub use reports::{
 };
 pub use sink_verification::{SinkCheck, SinkCheckRequest};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 
@@ -89,6 +89,8 @@ pub struct Session {
     pub path: Option<PathBuf>,
     undo: Vec<Project>,
     redo: Vec<Project>,
+    // Identities that have represented physical stock during this design history.
+    physical_stock_ids: BTreeSet<String>,
     checkpoint: Option<RecoveryCheckpoint>,
     save_warning: Option<String>,
 }
@@ -138,6 +140,7 @@ impl Session {
             accepted_state: uuid::Uuid::new_v4(),
             save_binding: uuid::Uuid::new_v4(),
             ownership: None,
+            physical_stock_ids: catalog::physical_stock_ids(&project).collect(),
             project,
             design,
             dirty: false,
@@ -259,6 +262,9 @@ impl Session {
         let mut project = prepared.project;
         let mut operation_errors = prepared.errors;
         let sizing_notes = prepared.notes;
+        if let Err(error) = catalog::validate_physical_materials(&self.project, &project) {
+            operation_errors.push(error);
+        }
         if checks.iter().any(|r| {
             r.source_session != self.identity || r.source_revision != self.project.revision
         }) {
@@ -461,6 +467,8 @@ impl Session {
                 state: impact.state,
             });
         }
+        self.physical_stock_ids
+            .extend(catalog::physical_stock_ids(&preview.project));
         self.undo.push(self.project.clone());
         if self.undo.len() > 64 {
             self.undo.remove(0);
@@ -478,12 +486,18 @@ impl Session {
         !self.redo.is_empty()
     }
     pub fn undo(&mut self) -> bool {
-        if let Some(mut previous) = self.undo.pop() {
-            previous.progress = self.project.progress.clone();
-            previous.build_history = self.project.build_history.clone();
-            previous.material_records = self.project.material_records.clone();
-            previous.workshop_handoff = self.project.workshop_handoff.clone();
+        if let Some(mut previous) = self.undo.last().cloned() {
             previous.revision = self.project.revision.saturating_add(1);
+            if catalog::preserve_physical_facts(
+                &self.project,
+                &mut previous,
+                &self.physical_stock_ids,
+            )
+            .is_err()
+            {
+                return false;
+            }
+            self.undo.pop();
             self.redo.push(self.project.clone());
             self.project = previous;
             self.design = calculate_safely(&self.project);
@@ -494,12 +508,14 @@ impl Session {
         }
     }
     pub fn redo(&mut self) -> bool {
-        if let Some(mut next) = self.redo.pop() {
-            next.progress = self.project.progress.clone();
-            next.build_history = self.project.build_history.clone();
-            next.material_records = self.project.material_records.clone();
-            next.workshop_handoff = self.project.workshop_handoff.clone();
+        if let Some(mut next) = self.redo.last().cloned() {
             next.revision = self.project.revision.saturating_add(1);
+            if catalog::preserve_physical_facts(&self.project, &mut next, &self.physical_stock_ids)
+                .is_err()
+            {
+                return false;
+            }
+            self.redo.pop();
             self.undo.push(self.project.clone());
             self.project = next;
             self.design = calculate_safely(&self.project);
@@ -531,6 +547,7 @@ impl Session {
         self.identity = uuid::Uuid::new_v4();
         self.undo.clear();
         self.redo.clear();
+        self.physical_stock_ids = catalog::physical_stock_ids(&self.project).collect();
         self.mark_changed();
         Ok(())
     }
