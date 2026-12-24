@@ -4,8 +4,8 @@
 
 SawDraft uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 19.
-- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 10.
+- A whole-house document has format "cabinet-designer" and format_version 20.
+- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 11.
 
 SawDraft was previously named Cabinet Designer. The existing format identifiers,
 `.cabinet.json` files and unsaved-project recovery location are retained for
@@ -496,3 +496,54 @@ Cancel/Apply/Undo/Redo. Portable cabinets carry the catalog alongside physical
 materials; imports reuse equal definitions and remap conflicting material and family
 IDs together. Project v18 and cabinet v9 schemas are frozen; older input validates
 against its original schema before upgrading with an empty family catalog.
+
+
+## Project plywood defaults (project v20 / cabinet v11)
+
+Optional `plywood_defaults` contains `general` (a family ID) and `roles` (a sparse
+map of `case`, `back`, `drawer`, `drawer_bottom`, `drawer_panel`, `door_panel` to
+family IDs). A role selection overrides general; absence inherits the construction
+assignment. Explicit role choices remain explicit even when equal to general.
+Non-material profile settings, hardwood frames and edge treatments are unchanged.
+
+The shared construction view matches an optional construction nominal requirement
+to an exact family variant key. DIY 2026 explicitly requires 3/4 case and drawer
+sides, 1/4 back and door/drawer front panels, and 1/2 drawer bottoms (see
+CONSTRUCTION.md). Legacy profiles instead retain the nominal requirement of each
+assigned fallback material, including customized case/back assignments. Only a
+complete positive measurement in the existing exact Length notation is recognized
+in that material's `nominal` metadata (for example `3/4 in`, `1/4`, or `18 mm`).
+Unknown nominal metadata remains unresolved when a family is selected; without a
+selection, the existing physical assignment remains unchanged. Product names,
+selected variant labels and actual thickness never supply missing requirement
+keys. Actual thickness controls resolved geometry while outside dimensions remain
+fixed.
+
+A missing family reference is invalid. An existing family missing a required
+variant is provisional: no other family or physical product is substituted.
+The shared thickness view distinguishes resolved physical thickness from an
+illustrative reference. Missing variants retain the profile product's actual
+thickness for illustration where available, then the nominal requirement if
+known; neither becomes selected stock. Unresolved parts have zero physical
+thickness and the affected cabinet has no ready production or machining. Totals
+remain incomplete. Applied-panel placement uses known physical thickness only
+(zero extension while unresolved). Part dimensions and generated collision
+volumes track their material dependencies: placeholder-dependent failures in
+plinth supports, shelves and measured sink collisions remain provisional, while
+independent invalid dimensions, measured sink-to-sink overlap and resolved
+impossible fits still reject Apply. Bookcase normalization preserves shelf
+geometry when physical thickness is unavailable; known shelf overlaps remain
+errors.
+
+Standalone exports capture effective selections in the clone's `plywood_context`,
+a role map containing `{ "family_id": "..." }` or `{ "material_id": "..." }`.
+This retains unresolved families and construction fallbacks across destination
+default changes. Catalogs travel with the clone and conflicting references are
+remapped together. Explicit platforms take captured plywood choices from their actual owning
+cabinet while retaining the span's independent construction profile, geometry and
+physical identities. Later default changes preserve those independent settings.
+Export never pins the accepted project. Ordinary cabinets omit
+this field and continue to inherit. When importing an older or no-selection
+template, omitted roles are captured from its embedded construction assignments
+before destination defaults apply. Project v19 and cabinet v10 schemas are frozen;
+older documents validate against their original schemas before migration.

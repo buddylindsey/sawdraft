@@ -42,7 +42,7 @@ fn assert_kitchen(path: &Path) {
     let bytes = std::fs::read(path).unwrap();
     let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(json["format"], "cabinet-designer");
-    assert_eq!(json["format_version"], 19);
+    assert_eq!(json["format_version"], 20);
     assert_eq!(json["name"], "Kitchen");
     assert_eq!(json["currency"], "USD");
     assert_eq!(json["revision"], 1);

@@ -243,10 +243,10 @@ pub fn normalize(p: &mut Project, old: Option<&Project>) -> Result<(), String> {
                 .material(MaterialRole::Frame)
                 .ok_or("Bookcase frame material is missing")?
                 .thickness;
-            let bt = construction
-                .material(MaterialRole::Back)
-                .ok_or("Bookcase back material is missing")?
-                .thickness;
+            let Some(back) = construction.material(MaterialRole::Back) else {
+                continue; // Unknown physical thickness cannot constrain saved shelf depths.
+            };
+            let bt = back.thickness;
             let max_depth = c.depth - ft - construction.profile().back_setback - bt;
             if max_depth <= Z {
                 return Err("Bookcase depth leaves no usable shelf depth".into());
@@ -265,11 +265,13 @@ pub fn normalize(p: &mut Project, old: Option<&Project>) -> Result<(), String> {
     // Loading and direct project edits use this same collision check as GUI shelf edits.
     for run in next.rooms.iter().flat_map(|r| &r.runs) {
         for c in run.cabinets.iter().filter(|c| is_member(run, &c.id)) {
-            let t = next
+            let Some(material) = next
                 .construction(c)
                 .and_then(|construction| construction.material(MaterialRole::Case))
-                .ok_or("Missing bookcase case material")?
-                .thickness;
+            else {
+                continue; // Check physical overlap once the selected variant is known.
+            };
+            let t = material.thickness;
             let shelves = &c.sections[0].shelves;
             if shelves.iter().enumerate().any(|(i, a)| {
                 shelves
@@ -630,10 +632,13 @@ fn distribute(p: &Project, id: &str, keys: &[String], kind: ShelfKind) -> Result
         let depth = c.depth
             - construction
                 .material(MaterialRole::Frame)
-                .unwrap()
+                .ok_or("Resolve the frame material before spacing shelves")?
                 .thickness
             - construction.profile().back_setback
-            - construction.material(MaterialRole::Back).unwrap().thickness;
+            - construction
+                .material(MaterialRole::Back)
+                .ok_or("Resolve the back plywood variant before spacing shelves")?
+                .thickness;
         let values = (0..count)
             .map(|i| Shelf {
                 id: keys[at + i].clone(),
@@ -676,9 +681,9 @@ pub fn edit_shelf(
         let h = c.height - crate::placement::base_height(run, c);
         let t = p
             .construction(c)
-            .unwrap()
+            .ok_or("Missing construction profile")?
             .material(MaterialRole::Case)
-            .unwrap()
+            .ok_or("Resolve the case plywood variant before editing shelves")?
             .thickness;
         if elevation >= bottom + t && elevation + t <= bottom + h - t {
             destination = Some((cid.clone(), elevation - bottom));

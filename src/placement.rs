@@ -233,19 +233,18 @@ pub fn base_height(run: &Run, cabinet: &Cabinet) -> Length {
         .map(|base| base.height)
         .unwrap_or(Z)
 }
+/// Known physical extension for both placement and engine fit checks. Unresolved
+/// panels add no invented thickness to the envelope; their missing material keeps
+/// production provisional until a physical variant establishes the complete fit.
 pub fn panel_thickness(p: &Project, c: &Cabinet, s: Surface) -> Length {
     if !matches!(s, Surface::PlainPanel | Surface::DecorativePanel) {
         return Z;
     }
-    c.surfaces
-        .panel_material
-        .as_deref()
-        .and_then(|id| p.material(id))
-        .or_else(|| {
-            p.construction(c)
-                .and_then(|v| v.material(MaterialRole::Case))
-        })
-        .map(|m| m.thickness)
+    if let Some(id) = c.surfaces.panel_material.as_deref() {
+        return p.material(id).map(|m| m.thickness).unwrap_or(Z);
+    }
+    p.construction(c)
+        .map(|v| v.thickness(MaterialRole::Case).known())
         .unwrap_or(Z)
 }
 /// Rear of the front floor-level row. Overhead appliances do not establish the

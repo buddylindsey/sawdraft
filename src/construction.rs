@@ -3,7 +3,10 @@ use crate::{measure::Length, model::*};
 use std::collections::BTreeMap;
 
 /// Distinct construction roles, including materials that currently share a profile assignment.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
 pub enum MaterialRole {
     Case,
     Back,
@@ -37,11 +40,29 @@ impl<'a> ConstructionOwner<'a> {
     }
 }
 
+/// Physical evidence and an illustrative reference are deliberately separate.
+/// Unknown stock contributes zero only to conservative known-boundary checks;
+/// its illustrative thickness must never establish a fit or release production.
+#[derive(Clone, Copy, Debug)]
+pub struct ThicknessEvidence {
+    pub actual: Option<Length>,
+    pub illustrative: Length,
+}
+impl ThicknessEvidence {
+    pub fn known(self) -> Length {
+        self.actual.unwrap_or(Length::ZERO)
+    }
+    pub fn resolved(self) -> bool {
+        self.actual.is_some()
+    }
+}
+
 /// Borrowed construction inputs, with no normalization or persisted selections.
 /// Ownership is contextual; the component's own profile still supplies every fallback.
 #[derive(Clone, Copy, Debug)]
 pub struct EffectiveConstruction<'a> {
     project: &'a Project,
+    cabinet: &'a Cabinet,
     profile: &'a ConstructionProfile,
     owner: ConstructionOwner<'a>,
 }
@@ -52,7 +73,7 @@ impl<'a> EffectiveConstruction<'a> {
     pub fn owner(self) -> ConstructionOwner<'a> {
         self.owner
     }
-    pub fn material_id(self, role: MaterialRole) -> &'a str {
+    pub fn fallback_id(self, role: MaterialRole) -> &'a str {
         match role {
             MaterialRole::Case => &self.profile.case_material,
             MaterialRole::Back => &self.profile.back_material,
@@ -62,6 +83,107 @@ impl<'a> EffectiveConstruction<'a> {
             MaterialRole::DrawerPanel => &self.profile.drawer_panel_material,
             MaterialRole::DoorPanel => &self.profile.door_panel_material,
         }
+    }
+    pub const PLYWOOD_ROLES: [MaterialRole; 6] = [
+        MaterialRole::Case,
+        MaterialRole::Back,
+        MaterialRole::Drawer,
+        MaterialRole::DrawerBottom,
+        MaterialRole::DrawerPanel,
+        MaterialRole::DoorPanel,
+    ];
+
+    /// Explicit recipes own their requirements; legacy assignments carry exact nominal metadata.
+    /// Product names and measured thickness never supply a missing nominal requirement.
+    pub fn nominal_thickness(self, role: MaterialRole) -> Option<Length> {
+        if self.profile.recipe == ConstructionRecipe::Legacy {
+            return self
+                .project
+                .material(self.fallback_id(role))?
+                .nominal
+                .parse::<Length>()
+                .ok()
+                .filter(|value| *value > Length::ZERO);
+        }
+        Some(match role {
+            MaterialRole::Case | MaterialRole::Frame | MaterialRole::Drawer => l("3/4"),
+            MaterialRole::Back | MaterialRole::DoorPanel | MaterialRole::DrawerPanel => l("1/4"),
+            MaterialRole::DrawerBottom => l("1/2"),
+        })
+    }
+
+    pub fn family_id(self, role: MaterialRole) -> Option<&'a str> {
+        if role == MaterialRole::Frame {
+            return None;
+        }
+        if let Some(choice) = self.cabinet.plywood_context.get(&role) {
+            return match choice {
+                PlywoodChoice::FamilyId(id) => Some(id),
+                PlywoodChoice::MaterialId(_) => None,
+            };
+        }
+        let defaults = self.project.plywood_defaults.as_ref()?;
+        defaults
+            .roles
+            .get(&role)
+            .or(defaults.general.as_ref())
+            .map(String::as_str)
+    }
+
+    pub fn material_id(self, role: MaterialRole) -> &'a str {
+        if let Some(id) = self.family_id(role) {
+            return self
+                .project
+                .plywood_families
+                .iter()
+                .find(|f| f.id == id)
+                .and_then(|f| {
+                    f.variants
+                        .iter()
+                        .find(|v| Some(v.nominal_thickness) == self.nominal_thickness(role))
+                })
+                .map_or(id, |v| v.material_id.as_str());
+        }
+        if let Some(PlywoodChoice::MaterialId(id)) = self.cabinet.plywood_context.get(&role) {
+            return id;
+        }
+        self.fallback_id(role)
+    }
+
+    pub fn thickness(self, role: MaterialRole) -> ThicknessEvidence {
+        let actual = self.material(role).map(|m| m.thickness);
+        let illustrative = actual.unwrap_or_else(|| {
+            self.project
+                .material(self.fallback_id(role))
+                .map(|m| m.thickness)
+                .or_else(|| self.nominal_thickness(role))
+                .unwrap_or(Length::ZERO)
+        });
+        ThicknessEvidence {
+            actual,
+            illustrative,
+        }
+    }
+
+    pub fn planning_thickness(self, role: MaterialRole) -> Length {
+        self.thickness(role).illustrative
+    }
+
+    pub fn geometry_resolved(self, roles: &[MaterialRole]) -> bool {
+        roles.iter().all(|role| self.thickness(*role).resolved())
+    }
+
+    pub fn portable_context(self) -> BTreeMap<MaterialRole, PlywoodChoice> {
+        Self::PLYWOOD_ROLES
+            .into_iter()
+            .map(|role| {
+                let choice = match self.family_id(role) {
+                    Some(id) => PlywoodChoice::FamilyId(id.into()),
+                    None => PlywoodChoice::MaterialId(self.material_id(role).into()),
+                };
+                (role, choice)
+            })
+            .collect()
     }
     /// Optional front-edge treatment remains independent of the plywood roles.
     pub fn edge_material_id(self) -> Option<&'a str> {
@@ -84,6 +206,7 @@ impl Project {
         };
         Some(EffectiveConstruction {
             project: self,
+            cabinet,
             profile,
             owner,
         })

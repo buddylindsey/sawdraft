@@ -144,6 +144,8 @@ pub(super) fn prepare_candidate(previous: &Project, mut project: Project) -> Pre
                 }
                 if span.profile_id == before.profile_id
                     && span.profile_override == before.profile_override
+                    && before.profile_id == old.profile_id
+                    && before.profile_override == old.profile_override
                 {
                     span.profile_id = cab.profile_id.clone();
                     span.profile_override = cab.profile_override.clone();
