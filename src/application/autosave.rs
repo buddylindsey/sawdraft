@@ -70,6 +70,13 @@ impl Autosave {
         Self::default()
     }
 
+    /// Start periodic scheduling in a replacement clock's time domain without
+    /// dropping an in-flight destination reservation or an actionable failure.
+    #[cfg(feature = "gui")]
+    pub(crate) fn rebase_clock(&mut self, now: Duration) {
+        self.last_tick = Duration::from_secs(now.as_secs());
+    }
+
     /// Window exit must also wait for jobs captured before a binding switch.
     #[cfg(feature = "gui")]
     pub(crate) fn has_in_flight_write(&self) -> bool {

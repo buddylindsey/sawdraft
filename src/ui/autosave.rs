@@ -7,8 +7,10 @@ pub(super) type Writer = dyn Fn(&Project, &Path) -> Result<(), String> + Send + 
 pub(super) type Completion = (SaveJob, Result<(), String>);
 
 impl DesignerApp {
-    /// Replace the monotonic elapsed clock used by the actual native scheduler.
+    /// Replace the monotonic elapsed clock and rebase its periodic schedule.
+    /// The new clock may have a different epoch; outstanding saves are retained.
     pub fn set_autosave_clock(&mut self, clock: Box<dyn Fn() -> Duration + Send + Sync>) {
+        self.autosave.rebase_clock(clock());
         self.autosave_clock = clock;
     }
 

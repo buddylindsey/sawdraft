@@ -2954,3 +2954,50 @@ Sequential final-source `make build` passed with the optimized release executabl
 (`/tmp/issue59-resumed-build.log`). `cargo fmt --all -- --check` and
 `git diff --check` passed. No complete all-feature suite, Clippy run or independent
 review is claimed for this continuation; those remain the factory runner's gates.
+
+### CI continuation: autosave clock replacement
+
+The five CI failures in run `51599301197` timed out waiting for the first held
+publication. The scheduler retained `last_tick` from its original elapsed clock
+when `set_autosave_clock` installed a zero-based test clock after opening the
+editor. Startup crossing one second therefore prevented the injected 1000 ms
+tick from dispatching. This explains the machine-speed dependency; it was not
+fixed by rerunning until green or increasing a timeout.
+
+Before the fix, all five saving targets passed at ordinary local speed
+(`/tmp/issue59-saving-before.log`). Constraining the unchanged Close test to CPU 0
+alongside three busy processes reproduced the exact CI timeout on both attempts
+(`/tmp/issue59-saving-constrained-before.log`). A new actual-input regression
+models the prior clock reaching 30 seconds before replacement and failed with
+the same dispatch timeout (`/tmp/issue59-clock-red.log`). Its companion verifies
+held ownership, no duplicate publication, actionable failure and explicit retry.
+
+Clock replacement now rebases only the scheduler tick into the new time domain;
+it retains in-flight jobs, destination reservations and failures. Both new tests
+pass at both viewport sizes, with the periodic-save test covering both native
+hosts (`/tmp/issue59-clock-green.log`). No existing or factory-locked tests changed.
+
+No rendered behavior changed in this continuation. Reinspected the retained
+`contextual-final/{1000,1600}/defaults.png`, minimum-size `open-color-picker.png`,
+`new-sheet-draft.png`, `bookcase-parts.png`, `owners-1000/owner-summary.png` and
+`partial-1600/owner-summary.png`. These remain prior native captures, not new
+native runs: five general choices fit, the RGB popup is onscreen, the creation
+form has reachable Apply/Cancel, and summaries show 12/2 and 13/2 respectively.
+
+After the fix, each of the five exact CI failures passed **twice** with the same
+CPU-0/three-busy-process constraint: 10 successes, zero failures
+(`/tmp/issue59-saving-constrained-after.log`). Then the combined focused command
+passed **195 tests** (`/tmp/issue59-ci-focused.log`):
+
+```sh
+cargo test --locked --all-features --test autosave_clock_replacement --test close_project_gate --test editor_named_creation --test quit_after_save_as --test quit_safe_saving --test save_as_destination_feedback --test project_material_settings --test plywood_catalog_editor --test wood_appearance --test cabinet_type_plywood --test cabinet_type_plywood_reporting --test cabinet_type_plywood_edges --test cabinet_plywood_overrides --test plywood_buying_diagnostics --test plywood_buying_scopes --test catalog_cleanup --test automatic_project_save_ui --test plywood_catalog_accepted_edits --test usability_cleanup_ui
+```
+
+Sequential final-source `make test-headless` passed **514 tests**, with eight
+existing ignored helpers (`/tmp/issue59-ci-headless.log`). `cargo fmt --all --
+--check` and `git diff --check` passed. No complete all-feature suite or independent
+review is claimed for this continuation; those remain factory gates.
+
+Sequential final-source `make build` passed with the optimized release executable
+(`/tmp/issue59-ci-build.log`). The continuation changed no layout, schema, Session
+identity/revision guard, existing test, or protected factory file.
