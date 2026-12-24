@@ -2735,22 +2735,25 @@ fn price(
     quantity: &mut u32,
     currency: &str,
     hardware: bool,
-) -> egui::Response {
+) -> (egui::Response, Vec<(String, egui::Response)>) {
+    let mut inputs = vec![];
+    ui.label(format!("Currency: {currency}"));
     let mut known = cents.is_some();
-    if ui.checkbox(&mut known, "Price entered").changed() {
+    let r = ui.checkbox(&mut known, "Price entered");
+    inputs.push((format!("price.{key}.known"), r.clone()));
+    if r.changed() {
         *cents = if known { Some(0) } else { None };
     }
     if let Some(v) = cents {
         let mut dollars = *v as f64 / 100.;
-        if ui
-            .add(
-                egui::DragValue::new(&mut dollars)
-                    .speed(0.1)
-                    .range(0.0..=1000000.)
-                    .prefix(format!("{} ", crate::money::symbol(currency))),
-            )
-            .changed()
-        {
+        let r = ui.add(
+            egui::DragValue::new(&mut dollars)
+                .speed(0.1)
+                .range(0.0..=1000000.)
+                .prefix(format!("{} ", crate::money::symbol(currency))),
+        );
+        inputs.push((format!("price.{key}.amount"), r.clone()));
+        if r.changed() {
             *v = (dollars * 100.).round() as i64;
         }
     }
@@ -2769,15 +2772,23 @@ fn price(
                 PriceUnit::LinearFoot,
             ] {
                 if !hardware || !matches!(p, PriceUnit::BoardFoot | PriceUnit::LinearFoot) {
-                    ui.selectable_value(unit, p, shopping_view::price_unit(p));
+                    let r = ui.selectable_value(unit, p, shopping_view::price_unit(p));
+                    inputs.push((
+                        format!(
+                            "price.{key}.unit.option.{}",
+                            format!("{p:?}").to_lowercase()
+                        ),
+                        r,
+                    ));
                 }
             }
         });
     ui.horizontal(|ui| {
         ui.label("Items per selling unit");
-        ui.add(egui::DragValue::new(quantity).range(1..=100000));
+        let r = ui.add(egui::DragValue::new(quantity).range(1..=100000));
+        inputs.push((format!("price.{key}.quantity"), r));
     });
-    chooser.response
+    (chooser.response, inputs)
 }
 fn default_sink(width: Length) -> Sink {
     Sink {

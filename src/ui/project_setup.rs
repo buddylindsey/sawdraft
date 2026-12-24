@@ -3,7 +3,9 @@ use super::*;
 use crate::measure::DisplayUnits;
 impl DesignerApp {
     pub(super) fn project_setup_dialog(&mut self, ctx: &egui::Context, project: &mut Project) {
+        self.reset_replaced_stock_draft();
         if !self.project_setup_open {
+            self.discard_stock_draft();
             return;
         }
         let mut open = true;
@@ -36,7 +38,7 @@ impl DesignerApp {
                     for (key, r) in activated { if self.project_setup_tab == 1 && r.clicked() { self.hardware_focus = None; } self.remember(key, &r); }
                 });
                 let page = (self.project_setup_tab, self.catalog.material_details, self.catalog.hardware_products, self.catalog.stock_offers, self.hardware_focus.clone());
-                let family_footer = if self.project_setup_tab == 0 && (self.catalog.family.is_some() || !self.catalog.material_details) { 110. } else { 0. };
+                let family_footer = if self.project_setup_tab == 0 && (self.catalog.family.is_some() || !self.catalog.material_details) { 110. } else if self.project_setup_tab == 3 && self.catalog.stock_offers && self.catalog.stock_draft.is_some() { 60. } else { 0. };
                 egui::ScrollArea::vertical().id_salt(("project_setup", page))
                     .max_height((ctx.content_rect().height()-260.-family_footer).clamp(180., 560.)).auto_shrink([false, false]).show(ui, |ui| {
                         self.widget_rects.insert("setup.viewport".into(), input_fields::scroll_viewport(ui));
@@ -79,7 +81,7 @@ impl DesignerApp {
                                 self.project_material_assignments(ui, project, true);
                             },
                             _ => {
-                                if self.catalog.stock_offers { self.project_stock(ui, project); }
+                                if self.catalog.stock_offers { self.contextual_stock(ui, project); }
                                 else { self.project_cutting_defaults(ui, project); }
                             },
                         }
@@ -89,8 +91,9 @@ impl DesignerApp {
                     self.plywood_catalog_actions(ui, project);
                 }
                 if self.project_setup_tab == 0 && !self.catalog.material_details { self.plywood_defaults_actions(ui, project); }
+                if self.project_setup_tab == 3 && self.catalog.stock_offers { self.stock_actions(ui, project); }
                 ui.horizontal(|ui| {
-                    let footer = ui.small(if self.project_setup_tab == 0 && self.catalog.material_details { "Family and color edits need Apply. Other details apply as you edit." } else if self.project_setup_tab == 0 { "Plywood defaults need Apply. Other details apply as you edit." } else { "Changes apply as you edit. Undo is available after closing." });
+                    let footer = ui.small(if self.catalog.stock_draft.is_some() && self.project_setup_tab == 3 && self.catalog.stock_offers { "Offer edits need Apply. Cancel or Done discards them." } else if self.project_setup_tab == 0 && self.catalog.material_details { "Family and color edits need Apply. Other details apply as you edit." } else if self.project_setup_tab == 0 { "Plywood defaults need Apply. Other details apply as you edit." } else { "Changes apply as you edit. Undo is available after closing." });
                     self.remember("setup.footer", &footer);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let r = ui.add(egui::Button::new(egui::RichText::new("Done").color(Color32::WHITE)).fill(appearance::GREEN));
@@ -107,7 +110,7 @@ impl DesignerApp {
             self.catalog.family = None;
             self.catalog.plywood = Default::default();
             self.catalog.material_colors.clear();
-            self.catalog.stock_material = None;
+            self.discard_stock_draft();
         }
     }
     pub(super) fn settings_profile_choice(

@@ -70,3 +70,7 @@ required-features = ["gui"]
 [[example]]
 name = "cabinet_material_details_audit"
 required-features = ["gui"]
+
+[[example]]
+name = "variant_buying_offers_audit"
+required-features = ["gui"]

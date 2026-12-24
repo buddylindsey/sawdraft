@@ -622,6 +622,7 @@ fn details_repairs_open_exact_variant_offer_price_and_unknown_nominal_choices() 
             }
             "offer" => {
                 h.click("stock.add");
+                h.click("stock.apply");
                 let new: Vec<_> = h
                     .app
                     .session

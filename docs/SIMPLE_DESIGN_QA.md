@@ -3229,3 +3229,189 @@ release compilation followed sequentially in the same target directory.
 implementation checks are complete. Full lint/all-feature factory gates and
 independent review remain the runner's responsibility. No commit, push, branch,
 protected factory path or locked acceptance test was changed.
+
+## Issue #61 — contextual sheet buying offers (2026-12-24)
+
+The existing stock fields now run inside an ID-scoped contextual draft when
+opened from an accepted family variant or a plywood repair. Apply merges changed
+and added offers into the latest accepted project; unrelated accepted changes
+survive, and conflicting edits to the same offer require reopening. Cancel,
+Done, the settings title-bar close and session replacement discard the draft.
+Removal uses the existing Session guards on the click and rechecks on Apply.
+No purchasing model, schema, cabinet supplier override or repaint calculation
+was added. Generic stock editing remains immediate. The contextual heading shows
+actual thickness to disambiguate identically named physical variants.
+
+Final focused command (all **60 tests passed**):
+
+```sh
+cargo test --locked --all-features --test variant_buying_offers --test project_material_settings --test cabinet_material_details --test cabinet_material_details_edges --test plywood_catalog_editor --test plywood_buying_diagnostics --test plywood_buying_scopes --test catalog_cleanup --test physical_stock_history --test automatic_project_save_ui
+```
+
+Log: `/tmp/issue61-focused-final.log`. This includes all four locked tests and
+actual pointer/keyboard input at 1000×700 and 1600×1000. The purchasing fixture
+independently requires two sheets shared by two cabinets, then bills one package
+of two; unknown, zero and CAD 65.25 remain distinct. It also covers repeated
+browsing, accepted-state rebasing, owned/referenced removal guards, canceled
+removal, saved state and session replacement. Two historical repair assertions
+now click Apply after Add; their exact target-ID assertions remain in force.
+The locked Rust test and locked native checklist were not edited.
+
+Native build and commands, run sequentially after compilation:
+
+```sh
+cargo build --locked --example variant_buying_offers_audit
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' target/debug/examples/variant_buying_offers_audit 1000 700 /tmp/issue61-acceptance/1000x700
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' target/debug/examples/variant_buying_offers_audit 1600 1000 /tmp/issue61-acceptance/1600x1000
+```
+
+Both exited 0 and printed PASS. Logs are `/tmp/issue61-acceptance-small.log` and
+`/tmp/issue61-acceptance-large.log`. Native execution required approved display
+access; the ordinary sandbox could not connect to Wayland or X11. The successful
+runs used isolated Xvfb displays and the real eframe/Glow renderer.
+
+Retained artifacts: `output/ui/issue61/{1000x700,1600x1000}/`, outside
+`.factory-out`. Each contains `mixed-project.cabinet.json`, native screenshots
+and a `print/report-revision-7-*/` export containing workshop, labels, cut maps,
+machining-reference PDFs and accompanying schedules. These ignored local output
+files are available for coordinator inspection, not committed repository assets.
+
+The native walkthrough starts with the standard project catalog and two upper
+cabinets. Through the family creation fields it creates two distinct, identically
+named Measured walnut sheets: nominal 3/4, actual 23/32, and nominal 1/4, actual
+7/32. It adds 48×96 unknown-price and 60×120 CAD 65.25/package-of-two offers for
+the thick material, and a CAD 0.00 offer for the thin material. It reopens the
+configured variants, cancels added/removed draft offers, checks Done and title-bar
+close, and follows a used-sheet missing-price repair while project defaults are
+still a draft. Canceling that repair leaves both accepted stock and the defaults
+draft correct. Finally it accepts the new project default and assigns one
+cabinet's Back to a separate family using the standard 1/4 plywood. The other
+cabinet inherits the new thin walnut. JSON assertions and inspection confirm
+separate physical IDs, exact thicknesses, prices and the single back override.
+
+Inspected native unknown/zero/positive price forms, sheet dimensions, currency,
+selling-unit popup, scroll reachability and fixed Apply/Cancel/Done at both sizes.
+The footer truthfully explains buffering. Shopping shows two 23/32 sheets with
+unknown cost, one 7/32 sheet at known zero, and one separate 1/4 plywood back.
+The available positive-price alternate is not selected by this particular cutting
+plan; the locked purchasing test separately verifies positive package billing.
+The mixed Details capture shows the cabinet basics; saved JSON and the PDFs,
+rather than that capture, are the evidence for the back exception.
+
+PDF inspection used `pdfinfo`, `pdftotext -layout` and
+`pdftoppm -f PAGE -l PAGE -scale-to 1200 -png -singlefile PDF OUTPUT`.
+Rendered images and extracted text are retained under
+`output/ui/issue61/1000x700/rendered/`. Inspected workshop page 1 (shopping),
+page 10 (material legend), both label pages, and first pages of cut maps and
+machining reference. Workshop rows distinguish 7/32, 23/32 and 1/4 stock; U01-CBACK
+labels identify the separate 1/4 plywood, while U02-CBACK uses 7/32 walnut.
+Known zero and missing prices agree with native Shopping. Poppler emitted
+font-cache-directory warnings but exited successfully and produced readable
+renderings. This was inspection of existing exports; no PDF layout was changed.
+
+Evidence boundaries: native runs cover the new forms and mixed-project flow;
+owned/referenced removal and replacement-session checks use the locked actual-
+input egui tests rather than a second native repetition. Earlier hardwood,
+physical-history and geometry regression coverage remains intact. This record
+supports the parent #7–#9 combined acceptance; it does not close those issues.
+
+Development failures were deterministic and corrected: the first locked run
+found Done below the 700-pixel window (fixed by reserving footer space); an
+expanded native audit targeted an unused offer with no missing-price diagnostic
+(corrected to the used standard-project sheet). No intermittent test was rerun
+until green. The final focused run above passed on the final production source.
+
+Final sequential checks: `make test-headless` passed **514 tests**, with eight
+existing ignored subprocess helpers (`/tmp/issue61-headless.log`), then
+`make build` passed in the optimized release profile (`/tmp/issue61-build.log`).
+`cargo fmt --all -- --check` and `git diff --check` passed. Logs for final focused,
+headless, build and both native runs are also copied into `output/ui/issue61/`.
+The factory's complete all-feature/lint/independent-review gates remain the
+runner's responsibility. No commit, push, branch or protected path was changed.
+
+
+### Issue #61 coordinator UI follow-up (2026-12-24)
+
+Restricted the buffered-offer footer and reserved footer height to the actual
+Stock & offcuts view. Navigating to Saw settings preserves the offer draft but
+now truthfully says its visible controls apply immediately. The disabled Sheet
+sizes & prices action explains on hover that the family and variant must be
+applied first. No domain, purchasing, persistence or PDF behavior changed.
+
+Reran the 60-test focused command above on the final production source: all
+passed, including the four locked tests. Log: `/tmp/issue61-followup-focused.log`.
+`cargo fmt --all -- --check` and `git diff --check` passed. Built the native audit
+with `cargo build --locked --example variant_buying_offers_audit` (passed).
+Extended that audit to visit Saw settings with an offer draft and then return;
+accepted state remains unchanged and the draft remains available.
+
+Native commands (both exited 0 with PASS):
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' target/debug/examples/variant_buying_offers_audit 1000 700 output/ui/issue61-followup/1000x700
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' target/debug/examples/variant_buying_offers_audit 1600 1000 output/ui/issue61-followup/1600x1000
+```
+
+The first sandboxed small-window launch failed before opening a window with
+`XOpenDisplayFailed`; approved display access resolved that environmental
+restriction. This was not a test assertion failure or an intermittent rerun.
+Logs: `/tmp/issue61-followup-{small,large}.log`. Inspected native captures
+`saw-settings-with-offer-draft.png` and `resumed-offer-draft.png` at both sizes:
+correct footer wording, reachable Done and offer Apply/Cancel, and retained
+48×96 draft. Also inspected the small positive-package-price form and large
+zero-price form. Each output directory retains the mixed saved project and its
+revision-7 PDF exports together with the screenshots. Prior combined PDF
+inspection remains recorded above under `output/ui/issue61/`; these two UI
+follow-ups do not alter those export layouts or calculations. The disabled
+hover explanation was verified in source; no hover screenshot was captured.
+
+Final-source sequential checks also passed: `make test-headless` (514 passed,
+8 existing ignored subprocess helpers), then `make build` (optimized release).
+Logs: `/tmp/issue61-followup-headless.log` and `/tmp/issue61-followup-build.log`.
+The format check and `git diff --check` passed again. Copies of all follow-up
+logs are retained in `output/ui/issue61-followup/`. The complete all-feature
+suite and lint remain the factory runner's gates; they were not rerun here.
+
+### Issue #61 removed-offer validation follow-up (2026-12-24)
+
+Successful contextual removal now resolves and clears only the removed offer's
+width/length input state. Failed guarded removal leaves the inputs intact, and
+surviving offers retain their validation errors and draft edits. This fixes the
+case where an invalid measurement on a removed offer stranded Apply permanently.
+No control layout, purchasing calculation or export behavior changed.
+
+Added `tests/variant_offer_removal_inputs.rs` (the locked files are unchanged).
+Its actual pointer/keyboard inputs at 1000×700 and 1600×1000 rename a surviving
+offer, enter an invalid width on an existing removable offer and remove it,
+then add another offer, enter an invalid width and remove it. Apply accepts the
+surviving edit and autosaves exactly the expected project. A second scenario
+keeps an invalid surviving width: Apply stays blocked until that field is
+corrected, proving removal does not erase unrelated validation obligations.
+
+Before the fix, `cargo test --locked --all-features --test
+variant_offer_removal_inputs` failed deterministically at “removed offer's
+invalid input must not strand Apply” (`/tmp/issue61-removal-before.log`).
+After the fix, this focused command passed all 61 tests:
+
+```sh
+cargo test --locked --all-features --test variant_offer_removal_inputs --test variant_buying_offers --test project_material_settings --test cabinet_material_details --test cabinet_material_details_edges --test plywood_catalog_editor --test plywood_buying_diagnostics --test plywood_buying_scopes --test catalog_cleanup --test physical_stock_history --test automatic_project_save_ui
+```
+
+Log: `/tmp/issue61-removal-focused.log`. After extending the new regression to
+also cover newly added offers, reran `cargo test --locked --all-features --test
+variant_offer_removal_inputs`: passed (`/tmp/issue61-removal-final.log`).
+`make test-headless` passed 514 tests with 8 existing ignored subprocess helpers
+(`/tmp/issue61-removal-headless.log`). `cargo fmt --all -- --check` and
+`git diff --check` passed. There were no intermittent failures.
+
+Native/PDF evidence remains the retained earlier walkthrough and coordinator
+inspection recorded above, including both window sizes and the saved mixed
+project. This validation-state-only follow-up did not repeat native screenshots
+or PDF rendering; its new scenarios were exercised through actual egui inputs.
+Reinspected the retained `resumed-offer-draft.png` native captures under
+`output/ui/issue61-followup/{1000x700,1600x1000}/`: both retain readable ID-scoped
+material context and visible Apply/Cancel/Done footers. These are earlier native
+captures, not new screenshots of this follow-up.
+
+Final-source `make build` passed (optimized release), after headless tests
+completed; log: `/tmp/issue61-removal-build.log`.

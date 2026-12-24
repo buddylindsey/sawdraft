@@ -348,8 +348,21 @@ thickness (`23/32 in`, exactly `18.25625 mm`). Bare values are inches; `mm` is
 accepted. No species, thinner variants, project default, supplier or price is
 inferred or required. Apply creates the new sheet and variant together; cancelled,
 removed or invalid drafts create nothing. Existing materials and offers are unchanged.
-Configure sheet offers, sizes and prices separately in **Stock & offcuts**.
-Physical materials remain editable in Material details below.
+After **Apply family**, use a variant's **Sheet sizes & prices…** button to open
+its buying offers. You can return to this button even when no setup problem is
+reported. Physical materials remain editable in Material details below.
+
+The offer editor shows the selected material and actual thickness. **+ Sheet
+offer** adds another size for that same physical material; all cabinets using it
+share those offers. Enter Width, Length, selling unit and any package quantity.
+Leave **Price entered** unchecked for an unknown price, or check it and enter an
+amount in the displayed project currency. An explicit zero is a known zero price.
+**Apply offers** accepts the draft. **Cancel offer edits**, Done, or closing the
+settings window discards unapplied offer changes. Switching to Saw settings and
+back retains the draft; Saw settings itself still applies changes as you edit.
+If an edited offer changed elsewhere, cancel and reopen it to review the latest
+accepted values. Buying quantities still come from the existing cut layouts;
+missing prices leave the total cost incomplete.
 
 **Apply family** submits the draft through the ordinary project review and automatic
 saving. **Cancel family edits**, choosing another family, or closing settings
@@ -382,8 +395,11 @@ Apply removes the entry; Cancel leaves it in place, and Undo restores a removal.
 Items required by the design, construction/default settings, other products,
 cutting maps or buying list are protected. Owned stock/offcuts and entries matching
 recorded supply or purchases are protected too. The explanation appears beside the
-action. This cleanup does not delete purchasing or building history. Correct any
-unfinished measurement before requesting removal.
+action. This cleanup does not delete purchasing or building history. In the
+general catalog, correct unfinished measurements before requesting removal.
+In a variant's buffered offer editor, removing an unused offer stays in the draft
+until **Apply offers**. Cancel restores it. Removing that offer discards its own
+unfinished measurements; errors on surviving offers still need correction.
 
 
 For a cabinet linked above a fridge, **Above floor** and **Extra gap above clear

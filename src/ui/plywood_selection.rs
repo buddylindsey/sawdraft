@@ -358,9 +358,9 @@ impl DesignerApp {
             }
         }
     }
-    fn open_plywood_stock(&mut self, material: String, stock: Option<String>) {
+    pub(super) fn open_plywood_stock(&mut self, material: String, stock: Option<String>) {
         self.project_setup_open = true;
-        self.catalog.stock_material = Some(material);
+        self.begin_stock_draft(material);
         self.catalog.stock_selected = stock;
         self.catalog.stock_query.clear();
         self.catalog.stock_offers = true;
