@@ -139,23 +139,7 @@ impl<'a> EffectiveConstruction<'a> {
     }
 
     fn inherited_selection(self, role: MaterialRole) -> (Option<&'a str>, PlywoodSource) {
-        if role != MaterialRole::Frame {
-            for (defaults, source) in [
-                (
-                    self.project.plywood_type_defaults.get(&self.cabinet_type()),
-                    PlywoodSource::CabinetType(self.cabinet_type()),
-                ),
-                (
-                    self.project.plywood_defaults.as_ref(),
-                    PlywoodSource::Project,
-                ),
-            ] {
-                if let Some(id) = defaults.and_then(|d| d.roles.get(&role).or(d.general.as_ref())) {
-                    return (Some(id), source);
-                }
-            }
-        }
-        (None, PlywoodSource::Construction)
+        plywood_default_selection(self.project, Some(self.cabinet_type()), Some(role))
     }
 
     /// Root choices precede obsolete portable member pins. Requirements still
@@ -274,6 +258,31 @@ impl<'a> EffectiveConstruction<'a> {
         self.project.material(self.material_id(role))
     }
 }
+/// Shared project/type family precedence for construction and settings provenance.
+pub(crate) fn plywood_default_selection(
+    project: &Project,
+    kind: Option<PlywoodCabinetType>,
+    role: Option<MaterialRole>,
+) -> (Option<&str>, PlywoodSource) {
+    if role != Some(MaterialRole::Frame) {
+        for (defaults, source) in [
+            (
+                kind.and_then(|kind| project.plywood_type_defaults.get(&kind)),
+                kind.map_or(PlywoodSource::Construction, PlywoodSource::CabinetType),
+            ),
+            (project.plywood_defaults.as_ref(), PlywoodSource::Project),
+        ] {
+            if let Some(id) = defaults.and_then(|d| {
+                role.and_then(|role| d.roles.get(&role))
+                    .or(d.general.as_ref())
+            }) {
+                return (Some(id), source);
+            }
+        }
+    }
+    (None, PlywoodSource::Construction)
+}
+
 impl Project {
     pub fn construction<'a>(&'a self, cabinet: &'a Cabinet) -> Option<EffectiveConstruction<'a>> {
         let profile = self.profile(cabinet)?;

@@ -297,19 +297,40 @@ unchanged.
 
 ## Find and clean up catalog entries
 
-**Project → Project settings → Materials → Choose materials** assigns wood to cabinet
-boxes, backs, frames, drawers and panels. With several build methods, select the
-method first; individual cabinet overrides remain separate. **Edit material
-details** selects one material for its name, actual thickness, purchase thickness,
-milling allowance and hardwood buying mode. Board-foot buying needs no board shapes.
+**Project → Project settings → Materials → Choose materials** keeps project and
+base, upper, full-height and bookcase plywood defaults together. Choose a general
+family in one of the five rows. **Part choices…** opens only that row’s optional
+part-role editor; Inherit uses the next broader choice.
+Each row shows the effective family and its source. The inline summary counts
+logical cabinets affected and custom exceptions; a partly customized cabinet can
+appear in both counts. **Apply plywood defaults** accepts the buffered choices;
+Cancel discards them. Routine choices apply directly, while changes to started
+physical work retain the existing review. Hardwood/frame choices stay separate.
+Construction recipe fallback materials remain under **Construction** when family
+defaults are configured.
+
+Missing-setup links open the exact family/nominal variant, material's stock editor,
+or offer price. Opening a repair does not apply pending choices or create records.
+After a repair, pending defaults are combined with the latest accepted project.
+Unknown nominal requirements need a corrected construction specification or another
+selection; the app does not guess a thickness.
+
+**Edit material details** selects one material for its name, actual thickness,
+purchase thickness, milling allowance and hardwood buying mode. Board-foot buying
+needs no board shapes.
 
 The same **Edit material details** page also organizes **Plywood families &
 thickness variants**. Choose a family or use **+ Plywood family**, name it, and
-add each thickness variant explicitly. Select an existing physical sheet material,
+add each thickness variant explicitly. Select an existing physical sheet material
+for deliberate sharing, or use **Create sheet material…** for a distinct identity.
+Give the new sheet an explicit name, grain direction and purchase allowance, then
 enter the exact nominal requirement (for example `3/4 in`) and its measured actual
 thickness (`23/32 in`, exactly `18.25625 mm`). Bare values are inches; `mm` is
 accepted. No species, thinner variants, project default, supplier or price is
-inferred or required. Physical materials remain editable in Material details below.
+inferred or required. Apply creates the new sheet and variant together; cancelled,
+removed or invalid drafts create nothing. Existing materials and offers are unchanged.
+Configure sheet offers, sizes and prices separately in **Stock & offcuts**.
+Physical materials remain editable in Material details below.
 
 **Apply family** submits the draft through the ordinary project review and automatic
 saving. **Cancel family edits**, choosing another family, or closing settings
@@ -319,7 +340,10 @@ started-work review still applies. Equivalent nominal keys such as `3/4 in` and
 `19.05 mm` cannot both identify variants in the same family. Correct the inline
 message and Apply again. Missing variants stay missing. Hardwood choices and buying
 modes remain independent. Family Apply/Cancel stay below the scrolling form;
-other material details continue to apply as you edit. Family Apply preserves those
+family and sheet/hardwood color edits use the swatch picker or optional #RRGGBB
+text and require their Apply action. Cancel preserves the accepted appearance.
+Edge banding has no separate rendered wood color control. Other material details
+continue to apply as you edit. Family Apply preserves those
 accepted measurements when the family's actual-thickness field is untouched. If
 both editors change the same thickness, the family draft reports a conflict;
 cancel and reselect the family to review the accepted measurement before retrying.

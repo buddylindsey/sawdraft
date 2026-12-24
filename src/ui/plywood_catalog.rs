@@ -15,6 +15,8 @@ struct VariantDraft {
     actual: String,
     baseline: Option<Length>,
     actual_edited: bool,
+    created: Option<Material>,
+    allowance: String,
 }
 impl FamilyDraft {
     fn new(family: PlywoodFamily, project: &Project) -> Self {
@@ -24,6 +26,8 @@ impl FamilyDraft {
             .map(|v| VariantDraft {
                 baseline: project.material(&v.material_id).map(|m| m.thickness),
                 actual_edited: false,
+                created: None,
+                allowance: String::new(),
                 material: v.material_id.clone(),
                 nominal: v.nominal_thickness.to_string(),
                 actual: project
@@ -60,13 +64,38 @@ impl FamilyDraft {
                     .ok_or_else(|| format!("Variant {}: enter a positive {field} thickness (for example 3/4 in or 19.05 mm).", index + 1))
             };
             let nominal = positive(&row.nominal, "nominal")?;
-            let current = project
+            if let Some(created) = &row.created {
+                if created.name.trim().is_empty() {
+                    return Err("Enter a material name.".into());
+                }
+                let mut material = created.clone();
+                material.nominal = nominal.to_string();
+                material.thickness = positive(&row.actual, "actual")?;
+                material.rough_thickness = material.thickness;
+                material.purchase_allowance_percent = row
+                    .allowance
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|n| n.is_finite() && *n >= 0. && *n <= 1000.)
+                    .ok_or("Enter an allowance from 0 to 1000 percent.")?;
+                candidate.materials.push(material);
+            }
+            // Existing rows read accepted facts, never a previous draft row's edits.
+            let baseline_project = if row.created.is_some() {
+                &candidate
+            } else {
+                project
+            };
+            let current = baseline_project
                 .material(&row.material)
                 .filter(|m| m.kind == MaterialKind::Sheet)
                 .ok_or("Choose an existing sheet material for each variant.")?;
             let actual = if row.actual_edited {
                 let actual = positive(&row.actual, "actual")?;
-                if row.baseline != Some(current.thickness) && actual != current.thickness {
+                if row.created.is_none()
+                    && row.baseline != Some(current.thickness)
+                    && actual != current.thickness
+                {
                     return Err(format!(
                         "Variant {}: actual thickness changed in Material details. Cancel family edits and reselect the family to review the accepted thickness before editing again.",
                         index + 1
@@ -113,6 +142,23 @@ impl FamilyDraft {
     }
 }
 impl DesignerApp {
+    pub(super) fn open_family_variant(&mut self, project: &Project, id: &str, nominal: Length) {
+        if let Some(family) = project.plywood_families.iter().find(|f| f.id == id) {
+            let mut draft = FamilyDraft::new(family.clone(), project);
+            draft.variants.push(VariantDraft {
+                material: String::new(),
+                nominal: nominal.to_string(),
+                actual: String::new(),
+                baseline: None,
+                actual_edited: false,
+                created: None,
+                allowance: String::new(),
+            });
+            self.catalog.family = Some(draft);
+            self.catalog.material_details = true;
+        }
+    }
+
     // Run after the ordinary Session proposal/review path, never on mere submission.
     pub(super) fn finish_family_acceptance(&mut self) {
         if self.pending.is_some() {
@@ -214,8 +260,7 @@ impl DesignerApp {
             }
             ui.push_id(&draft.family.id, |ui| {
                 ui.label("Illustrative color (#RRGGBB, blank for default)");
-                let r = ui.text_edit_singleline(&mut draft.color);
-                self.remember("catalog.family.appearance", &r);
+                self.appearance_input(ui, "catalog.family.appearance", &mut draft.color);
                 ui.label("Family name");
                 let r = ui.add(egui::TextEdit::singleline(&mut draft.family.name).desired_width(620.));
                 self.remember("catalog.family.name", &r);
@@ -230,7 +275,7 @@ impl DesignerApp {
                         ui.set_min_width(ui.available_width());
                         ui.label(format!("Variant {} · physical sheet material", index + 1));
                         let old = row.material.clone();
-                        let name = project.material(&row.material).map_or("Choose a sheet material", |m| m.name.as_str());
+                        let name = row.created.as_ref().map_or_else(|| project.material(&row.material).map_or("Choose a sheet material", |m| m.name.as_str()), |_| "New sheet material (draft)");
                         let picker = egui::ComboBox::from_id_salt("material").width(ui.available_width().min(600.)).height(200.).truncate().selected_text(name).show_ui(ui, |ui| {
                             self.widget_rects.insert(format!("catalog.variant.{index}.options"), input_fields::scroll_viewport(ui));
                             for m in project.materials.iter().filter(|m| m.kind == MaterialKind::Sheet) {
@@ -243,10 +288,42 @@ impl DesignerApp {
                         self.remember(format!("catalog.variant.{index}.material"), &picker.response);
                         picker.response.on_hover_text(name);
                         if old != row.material {
+                            row.created = None;
                             let thickness = project.material(&row.material).unwrap().thickness;
                             row.actual = thickness.to_string();
                             row.baseline = Some(thickness);
                             row.actual_edited = false;
+                        }
+                        let create = ui.add_enabled(row.created.is_none(), egui::Button::new("Create sheet material…"));
+                        self.remember(format!("catalog.variant.{index}.create"), &create);
+                        if create.clicked() {
+                            let id = new_id("sheet");
+                            row.material = id.clone();
+                            row.created = Some(Material { id, name: String::new(), kind: MaterialKind::Sheet,
+                                nominal: String::new(), thickness: Length::ZERO, rough_thickness: Length::ZERO,
+                                grain: Grain::AlongLength, purchase_allowance_percent: 0., appearance: None });
+                            row.allowance = "0".into();
+                            row.actual_edited = true;
+                        }
+                        if let Some(material) = row.created.as_mut() {
+                            ui.label("New physical sheet name");
+                            let r = ui.text_edit_singleline(&mut material.name);
+                            self.remember(format!("catalog.variant.{index}.name"), &r);
+                            let key = format!("catalog.variant.{index}.grain");
+                            let r = egui::ComboBox::from_id_salt(&key).selected_text(match material.grain { Grain::Any => "Any grain direction", Grain::AlongLength => "Grain along length" }).show_ui(ui, |ui| {
+                                self.widget_rects.insert(format!("{key}.options"), input_fields::scroll_viewport(ui));
+                                for (value, suffix, label) in [(Grain::Any, "any", "Any grain direction"), (Grain::AlongLength, "along_length", "Grain along length")] {
+                                    let r = ui.selectable_value(&mut material.grain, value, label);
+                                    self.remember(format!("{key}.option.{suffix}"), &r);
+                                }
+                            });
+                            self.remember(key, &r.response);
+                            ui.horizontal(|ui| {
+                                ui.label("Purchase allowance %");
+                                let r = ui.text_edit_singleline(&mut row.allowance);
+                                self.remember(format!("catalog.variant.{index}.allowance"), &r);
+                            });
+                            ui.small("Creates a separate sheet identity. Configure offers and prices separately in Stock & offcuts.");
                         }
                         ui.horizontal(|ui| {
                             ui.label("Nominal thickness");
@@ -262,7 +339,7 @@ impl DesignerApp {
                 }
                 if let Some(index) = remove { draft.variants.remove(index); }
                 if self.button(ui, "catalog.variant.add", "+ Thickness variant") {
-                    draft.variants.push(VariantDraft { material: String::new(), nominal: String::new(), actual: String::new(), baseline: None, actual_edited: false });
+                    draft.variants.push(VariantDraft { material: String::new(), nominal: String::new(), actual: String::new(), baseline: None, actual_edited: false, created: None, allowance: String::new() });
                 }
             });
             self.catalog.family = Some(draft);
@@ -326,6 +403,8 @@ mod tests {
                 actual: "23/32".into(),
                 baseline: Some(l("3/4")),
                 actual_edited: true,
+                created: None,
+                allowance: String::new(),
             },
             VariantDraft {
                 material: "ply34".into(),
@@ -333,6 +412,8 @@ mod tests {
                 actual: "15/32".into(),
                 baseline: Some(l("3/4")),
                 actual_edited: true,
+                created: None,
+                allowance: String::new(),
             },
         ];
         assert!(

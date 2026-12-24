@@ -2799,3 +2799,205 @@ is incomplete); its prior walnut, mixed, selected, shelves and family captures
 are retained. A separate `--ends-only` run completed the remaining applied-panel
 and missing-variant steps and reported PASS. Inspected its applied-panel capture.
 These are not claimed as two uninterrupted exit-zero full native audit runs.
+
+## Issue #59 — project/type plywood defaults and new sheet drafts (2026-12-24)
+
+The initial captures below are retained historical evidence. Coordinator review
+rejected their dense defaults layout; the contextual-layout verification below
+supersedes those defaults and owner-summary inspections.
+
+Native eframe/Glow actual-input audit: `examples/project_material_settings_audit.rs`.
+Built with `cargo build --locked --example project_material_settings_audit` and ran
+under `env -u WAYLAND_DISPLAY xvfb-run -a -s '-screen 0 WIDTHxHEIGHT x24'`
+(with the actual screen arguments `1000x700x24` and `1600x1000x24`). Display
+access required sandbox escalation after `XOpenDisplayFailed`; no display failure
+is counted as a UI pass. Native screenshots are retained outside `.factory-out`:
+
+- `output/ui/project-material-settings/final/{1000,1600}/`: unseeded standard
+  project, Materials defaults, open family RGB picker, fresh sheet draft,
+  accepted sheet, cancelled thin-sheet draft, open hardwood picker.
+- `output/ui/project-material-settings/owners/1000/`: fourteen logical two-module
+  bookcases, inline **12 affected / 2 custom**, cancellation and routine Apply.
+- `output/ui/project-material-settings/partial/1600/`: partial imported back pin,
+  inline **13 affected / 2 custom**, cancellation and routine Apply.
+- `output/ui/project-material-settings/1000/`: retained first-run evidence;
+  the audit incorrectly requested legacy `poplar` in a standard project that uses
+  `walnut34`. Corrected the audit fixture; no production failure was suppressed.
+
+Inspected defaults, owner summaries, creation fields and open picker screenshots.
+Compact rows keep family/effective/source labels together; footer summaries,
+Apply/Cancel and Done fit at minimum size. The scrolling form keeps new material
+name, grain, allowance and exact nominal/actual inputs reachable. The opaque RGB
+picker fits both screens and avoids offering an alpha channel that cannot be saved
+in #RRGGBB. Existing materials/stocks and revisions remain unchanged while browsing
+and cancelling. The native audit asserts new-sheet identity, exact 23/32-inch
+(18.25625 mm) thickness, unchanged existing materials/stocks, and complete equality
+of saved/reloaded Project bytes with accepted state. The thinner draft creates
+nothing. Screenshot capture is observational, not an acceptance operation.
+
+The seven locked tests send actual egui inputs at both sizes through Session.
+They additionally cover role inheritance/provenance, independent accepted changes
+while sparse drafts are open, physical-work review/cancel/history, exact variant /
+missing-offer / price repair navigation, unknown nominal requirements, actual SV
+picker input with Apply/Cancel, edging metadata preservation without an inactive
+control, invalid/removable drafts and switching back to existing material.
+The final focused command ran all seven plus `plywood_catalog_editor`,
+`wood_appearance`, `cabinet_type_plywood`, `cabinet_type_plywood_reporting`,
+`cabinet_type_plywood_edges`, `cabinet_plywood_overrides`,
+`plywood_buying_diagnostics`, `plywood_buying_scopes`, `catalog_cleanup`, and
+`automatic_project_save_ui`: **52 tests passed** (`/tmp/issue59-focused-final.log`).
+
+Repaint/cache audit: `DefaultsDraft.preview` is retained until a draft field changes
+or `Session::preview_is_current` rejects its Session identity/revision. Apply builds
+from the current accepted Project plus sparse fields, never from a stale full draft.
+Family/type provenance uses the same `plywood_default_selection` as construction.
+Buying diagnostics run in `report_jobs::execute`, after captured report calculation;
+settings only reads `cached_reports(true)`, keyed by Session/revision. Catalog repair
+acceptance changes that key. No settings repaint directly calls the cutting optimizer
+or `plywood_buying_diagnostics`. The candidate used to draw all rows is cloned once
+per repaint, then refreshed only on a changed field.
+
+### Contextual defaults correction and final verification
+
+The final native eframe/Glow runs use
+`output/ui/project-material-settings/contextual-final/`: `1000/` and `1600/`
+contain the five-row landing screen, selected Bookcases part editor, settled
+family/hardwood RGB popups, unseeded new-sheet draft, accepted sheet and cancelled
+thin draft. `owners-1000/owner-summary.png` shows **12 affected / 2 custom**;
+`partial-1600/owner-summary.png` shows **13 affected / 2 custom**. All four
+walkthroughs exited 0. The native example waits 24 frames between actions so
+popup animation settles before capture. Initial sandbox display access failed
+with XOpenDisplayFailed; the authorized Xvfb runs supplied the native evidence.
+
+Inspected the actual final captures at both sizes. All five general choices are
+visible together, with bounded names, effective values and source labels. One
+Part choices action selects only its scope and scrolls toward that editor; the
+remaining part rows are reachable by ordinary scrolling at minimum size.
+Diagnostics follow the choices. The footer shows only nonzero impact categories,
+green Apply, Cancel and Done without clipping. Open RGB popups fit on-screen,
+and the footer distinguishes buffered family/color edits from immediate details.
+Creation retains separate measured material identity, exact nominal/actual facts,
+and existing materials/stocks. Native Apply/save/reload and thin-draft cancellation
+assertions passed. Tests separately exercise actual picker color changes and
+physical-work review/history, including cancellation.
+
+On final production source, the seven locked tests and all ten retained regression
+targets passed: **52 tests**, log `/tmp/issue59-contextual-regressions.log`.
+The first layout iteration failed the visibility/unknown-nominal text checks;
+moving effective/source labels into the compact row fixed the cause. The accepted
+locked tests were not edited. Cached preview/report-worker behavior described
+above is retained: part-editor navigation does not invalidate the change preview,
+and accepted Session identity/revision changes do.
+
+Final-source `make test-headless` passed (514 passed, 8 existing ignored protocol
+helpers; `/tmp/issue59-contextual-headless.log`). `make build` passed with the
+optimized release executable (`/tmp/issue59-contextual-build.log`). These ran
+sequentially after focused tests and native audits. `cargo fmt --all -- --check`
+and `git diff --check` also passed. The runner owns the complete all-feature suite
+and independent review; those are not claimed as implementation-step evidence.
+
+Additional all-target/all-feature Clippy check passed with warnings denied
+(`/tmp/issue59-contextual-clippy.log`). It first identified a collapsible price-repair
+condition; that behavior-preserving cleanup and the native harness's equivalent
+conditional cleanup were applied. All seven locked tests then passed again
+(`/tmp/issue59-final-acceptance.log`), followed sequentially by successful
+`make test-headless` and `make build` on the final source
+(`/tmp/issue59-final-headless.log`, `/tmp/issue59-final-build.log`).
+
+### Resumed adjudication: accepted baseline and Construction navigation
+
+The approved nonlocked `usability_cleanup_ui` updates follow the compact Materials
+heading/general choices and the Construction fallback route. Only the superseded
+heading/location expectations and selector scrolling changed; geometry, calculated
+parts, accepted-project equality, persistence, Undo and background-delete assertions
+remain. The three factory-locked files were not edited.
+
+`FamilyDraft::candidate` now reads existing material thickness from the accepted
+Project, not earlier variant-row mutations. The original same-material conflict
+unit test passed (`/tmp/issue59-accepted-baseline.log`), and all three
+`plywood_catalog_accepted_edits` tests retain external-edit rejection and baseline
+refresh protection. The first updated usability run exposed duplicate
+`settings.profile` widget IDs on Construction (120 passed, one failed). The fallback
+editor now reuses the method selected above the recipe fields. This was a concrete
+production defect, not a flaky failure. Both affected navigation tests then passed.
+
+Final-source focused command:
+
+```sh
+cargo test --locked --all-features --test project_material_settings --test plywood_catalog_editor --test wood_appearance --test cabinet_type_plywood --test cabinet_type_plywood_reporting --test cabinet_type_plywood_edges --test cabinet_plywood_overrides --test plywood_buying_diagnostics --test plywood_buying_scopes --test catalog_cleanup --test automatic_project_save_ui --test plywood_catalog_accepted_edits --test usability_cleanup_ui
+```
+
+All **176 tests passed**, including seven locked acceptance tests and all 121
+usability tests (`/tmp/issue59-resumed-focused.log`). `make test-headless` passed
+with **514 passed, 8 existing ignored helpers** (`/tmp/issue59-resumed-headless.log`).
+
+Fresh native eframe/Glow Construction captures are in
+`output/ui/project-material-settings/resumed-construction/{1000,1600}/`:
+`construction.png`, `construction-methods.png`, and `construction-fallback.png`.
+Built `cargo build --locked --example project_material_settings_audit`, then ran
+`env -u WAYLAND_DISPLAY xvfb-run -a -s '-screen 0 WIDTHxHEIGHTx24' target/debug/examples/project_material_settings_audit WIDTH HEIGHT OUTPUT construction`
+at 1000×700 and 1600×1000. Both exited 0 and asserted accepted Project equality
+after method browsing. The sandboxed first launch failed with XOpenDisplayFailed;
+authorized display access supplied the actual captures. Inspected the single method
+selector, its open popup, and selected-method fallback dropdown: controls fit,
+remaining fallback rows scroll, and Done remains reachable. Logs:
+`/tmp/issue59-native-construction-1000.log` and
+`/tmp/issue59-native-construction-1600.log`.
+
+The earlier `contextual-final` Materials/defaults, picker, owner-summary and
+new-sheet captures remain applicable because those rendered paths did not change.
+Reinspected retained defaults at both sizes, the minimum-size open picker and sheet
+creation form, optional part choices, and the 12/2 summary during this continuation;
+these are retained captures, not newly executed creation walkthroughs.
+
+Sequential final-source `make build` passed with the optimized release executable
+(`/tmp/issue59-resumed-build.log`). `cargo fmt --all -- --check` and
+`git diff --check` passed. No complete all-feature suite, Clippy run or independent
+review is claimed for this continuation; those remain the factory runner's gates.
+
+### CI continuation: autosave clock replacement
+
+The five CI failures in run `51599301197` timed out waiting for the first held
+publication. The scheduler retained `last_tick` from its original elapsed clock
+when `set_autosave_clock` installed a zero-based test clock after opening the
+editor. Startup crossing one second therefore prevented the injected 1000 ms
+tick from dispatching. This explains the machine-speed dependency; it was not
+fixed by rerunning until green or increasing a timeout.
+
+Before the fix, all five saving targets passed at ordinary local speed
+(`/tmp/issue59-saving-before.log`). Constraining the unchanged Close test to CPU 0
+alongside three busy processes reproduced the exact CI timeout on both attempts
+(`/tmp/issue59-saving-constrained-before.log`). A new actual-input regression
+models the prior clock reaching 30 seconds before replacement and failed with
+the same dispatch timeout (`/tmp/issue59-clock-red.log`). Its companion verifies
+held ownership, no duplicate publication, actionable failure and explicit retry.
+
+Clock replacement now rebases only the scheduler tick into the new time domain;
+it retains in-flight jobs, destination reservations and failures. Both new tests
+pass at both viewport sizes, with the periodic-save test covering both native
+hosts (`/tmp/issue59-clock-green.log`). No existing or factory-locked tests changed.
+
+No rendered behavior changed in this continuation. Reinspected the retained
+`contextual-final/{1000,1600}/defaults.png`, minimum-size `open-color-picker.png`,
+`new-sheet-draft.png`, `bookcase-parts.png`, `owners-1000/owner-summary.png` and
+`partial-1600/owner-summary.png`. These remain prior native captures, not new
+native runs: five general choices fit, the RGB popup is onscreen, the creation
+form has reachable Apply/Cancel, and summaries show 12/2 and 13/2 respectively.
+
+After the fix, each of the five exact CI failures passed **twice** with the same
+CPU-0/three-busy-process constraint: 10 successes, zero failures
+(`/tmp/issue59-saving-constrained-after.log`). Then the combined focused command
+passed **195 tests** (`/tmp/issue59-ci-focused.log`):
+
+```sh
+cargo test --locked --all-features --test autosave_clock_replacement --test close_project_gate --test editor_named_creation --test quit_after_save_as --test quit_safe_saving --test save_as_destination_feedback --test project_material_settings --test plywood_catalog_editor --test wood_appearance --test cabinet_type_plywood --test cabinet_type_plywood_reporting --test cabinet_type_plywood_edges --test cabinet_plywood_overrides --test plywood_buying_diagnostics --test plywood_buying_scopes --test catalog_cleanup --test automatic_project_save_ui --test plywood_catalog_accepted_edits --test usability_cleanup_ui
+```
+
+Sequential final-source `make test-headless` passed **514 tests**, with eight
+existing ignored helpers (`/tmp/issue59-ci-headless.log`). `cargo fmt --all --
+--check` and `git diff --check` passed. No complete all-feature suite or independent
+review is claimed for this continuation; those remain factory gates.
+
+Sequential final-source `make build` passed with the optimized release executable
+(`/tmp/issue59-ci-build.log`). The continuation changed no layout, schema, Session
+identity/revision guard, existing test, or protected factory file.

@@ -33,6 +33,7 @@ pub(super) struct ReportCache {
     pub cuts: CutPlan,
     pub cut_index: crate::build_packet::CutIndex,
     pub estimate: Estimate,
+    pub plywood: Vec<crate::application::PlywoodBuyingDiagnostic>,
 }
 impl DesignerApp {
     pub(super) fn scope_kind(&self) -> &'static str {
@@ -176,6 +177,7 @@ impl DesignerApp {
                     key,
                     source,
                     result,
+                    plywood,
                 } => {
                     let whole = key.scope_kind == "project"
                         && key.purchase_basis == crate::application::PurchaseBasis::WholeProject;
@@ -226,6 +228,7 @@ impl DesignerApp {
                             );
                             let report = Rc::new(ReportCache {
                                 key: cache_key,
+                                plywood,
                                 project,
                                 design,
                                 cut_index: crate::build_packet::CutIndex::new(&cuts),

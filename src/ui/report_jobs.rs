@@ -60,6 +60,7 @@ pub(super) enum ResultItem {
         key: ReportKey,
         source: ReportSource,
         result: Result<Arc<ReportCalculations>, String>,
+        plywood: Vec<crate::application::PlywoodBuyingDiagnostic>,
     },
     Exported {
         generation: u64,
@@ -432,7 +433,7 @@ fn worker(weak: Weak<Inner>) {
             Ok(result) => state.results.push_back(result),
             Err(_) => {
                 if let Some((generation, key, source)) = calc_failure {
-                    state.results.push_back(ResultItem::Calculated { generation, key, source, result: Err("Report worker stopped unexpectedly; retry the request.".into()) });
+                    state.results.push_back(ResultItem::Calculated { generation, key, source, plywood: vec![], result: Err("Report worker stopped unexpectedly; retry the request.".into()) });
                 } else if let Some((generation, identity, project_name, scope_name)) =
                     export_failure
                 {
@@ -469,7 +470,13 @@ fn execute(job: Job) -> ResultItem {
                 control.checkpoint()?;
                 Ok(calculations)
             });
+            let plywood = if result.is_ok() {
+                source.plywood_buying_diagnostics().unwrap_or_default()
+            } else {
+                vec![]
+            };
             ResultItem::Calculated {
+                plywood,
                 generation,
                 key,
                 source,

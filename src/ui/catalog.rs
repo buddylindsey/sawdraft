@@ -5,14 +5,16 @@ pub(super) struct CatalogUi {
     hardware_query: String,
     pub material_details: bool,
     pub material_colors: BTreeMap<String, (Option<PlywoodAppearance>, String)>,
+    pub plywood: super::plywood_selection::DefaultsDraft,
+    pub stock_material: Option<String>,
     pub family: Option<super::plywood_catalog::FamilyDraft>,
     pub hardware_products: bool,
     pub stock_offers: bool,
     pub material_selected: Option<String>,
     pub profile_selected: Option<String>,
     hardware_selected: Option<String>,
-    stock_selected: Option<String>,
-    stock_query: String,
+    pub stock_selected: Option<String>,
+    pub stock_query: String,
     reveal: Option<String>,
     editing: Option<String>,
     pub removal: Option<Removal>,
@@ -233,8 +235,24 @@ impl DesignerApp {
     }
     pub(super) fn project_stock(&mut self, ui: &mut egui::Ui, project: &mut Project) {
         self.catalog_search(ui, false);
+        if let Some(material) = self
+            .catalog
+            .stock_material
+            .as_ref()
+            .and_then(|id| project.material(id))
+        {
+            ui.label(format!("Offers for {}", material.name));
+            if self.button(ui, "stock.show_all", "Show all stock & offers") {
+                self.catalog.stock_material = None;
+            }
+        }
         if self.button(ui, "stock.add", "+ Stock / offcut")
-            && let Some(m) = project.materials.first()
+            && let Some(m) = self
+                .catalog
+                .stock_material
+                .as_ref()
+                .and_then(|id| project.material(id))
+                .or_else(|| project.materials.first())
         {
             let id = new_id("stock");
             project.stocks.push(Stock {
@@ -259,6 +277,12 @@ impl DesignerApp {
         let entries: Vec<_> = project
             .stocks
             .iter()
+            .filter(|s| {
+                self.catalog
+                    .stock_material
+                    .as_ref()
+                    .is_none_or(|id| &s.material_id == id)
+            })
             .filter(|s| {
                 self.catalog.editing.as_deref() == Some(&s.id)
                     || matches(
