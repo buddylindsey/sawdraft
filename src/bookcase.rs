@@ -1,5 +1,6 @@
 //! Bookcase intent over ordinary, independently built cabinet boxes.
 //! BuiltInGroup owns the envelope/members; shelves remain real Section records.
+use crate::construction::MaterialRole;
 use crate::{measure::Length, model::*};
 use std::collections::BTreeSet;
 const Z: Length = Length::ZERO;
@@ -235,18 +236,18 @@ pub fn normalize(p: &mut Project, old: Option<&Project>) -> Result<(), String> {
         let ids = group(&next, &id).unwrap().2.columns[0].modules.clone();
         for cid in ids {
             let c = next.cabinet(&cid).unwrap().2;
-            let profile = next
-                .profile(c)
+            let construction = next
+                .construction(c)
                 .ok_or("Bookcase construction profile is missing")?;
-            let ft = next
-                .material(&profile.frame_material)
+            let ft = construction
+                .material(MaterialRole::Frame)
                 .ok_or("Bookcase frame material is missing")?
                 .thickness;
-            let bt = next
-                .material(&profile.back_material)
+            let bt = construction
+                .material(MaterialRole::Back)
                 .ok_or("Bookcase back material is missing")?
                 .thickness;
-            let max_depth = c.depth - ft - profile.back_setback - bt;
+            let max_depth = c.depth - ft - construction.profile().back_setback - bt;
             if max_depth <= Z {
                 return Err("Bookcase depth leaves no usable shelf depth".into());
             }
@@ -265,8 +266,8 @@ pub fn normalize(p: &mut Project, old: Option<&Project>) -> Result<(), String> {
     for run in next.rooms.iter().flat_map(|r| &r.runs) {
         for c in run.cabinets.iter().filter(|c| is_member(run, &c.id)) {
             let t = next
-                .profile(c)
-                .and_then(|profile| next.material(&profile.case_material))
+                .construction(c)
+                .and_then(|construction| construction.material(MaterialRole::Case))
                 .ok_or("Missing bookcase case material")?
                 .thickness;
             let shelves = &c.sections[0].shelves;
@@ -312,22 +313,22 @@ fn finish(previous: &Project, mut next: Project) -> Result<Project, String> {
     Ok(next)
 }
 fn box_limit(p: &Project, c: &Cabinet) -> Result<Length, String> {
-    let profile = p
-        .profile(c)
+    let construction = p
+        .construction(c)
         .ok_or("Bookcase needs a construction profile")?;
-    let material = p
-        .material(&profile.case_material)
+    let material = construction
+        .material(MaterialRole::Case)
         .ok_or("Bookcase case material is missing")?;
     let trim = if material.kind == MaterialKind::Sheet {
         p.cutting.trim
     } else {
         p.cutting.lumber_trim
     };
-    let ft = p
-        .material(&profile.frame_material)
+    let ft = construction
+        .material(MaterialRole::Frame)
         .ok_or("Bookcase frame material missing")?
         .thickness;
-    let raw_depth = c.depth - ft + profile.edge_allowance.max(Z) * 2;
+    let raw_depth = c.depth - ft + construction.profile().edge_allowance.max(Z) * 2;
     let length = p
         .stocks
         .iter()
@@ -338,7 +339,7 @@ fn box_limit(p: &Project, c: &Cabinet) -> Result<Length, String> {
         })
         .map(|s| {
             (s.length - trim * 2).min(p.cutting.max_panel_length)
-                - profile.edge_allowance.max(Z) * 2
+                - construction.profile().edge_allowance.max(Z) * 2
         })
         .max()
         .ok_or("Add compatible stock wide enough for the bookcase sides before splitting")?;
@@ -609,9 +610,9 @@ fn distribute(p: &Project, id: &str, keys: &[String], kind: ShelfKind) -> Result
     let mut at = 0;
     for (index, cid) in modules.iter().enumerate() {
         let c = run.cabinets.iter().find(|c| &c.id == cid).unwrap();
-        let profile = p.profile(c).ok_or("Missing profile")?;
-        let t = p
-            .material(&profile.case_material)
+        let construction = p.construction(c).ok_or("Missing profile")?;
+        let t = construction
+            .material(MaterialRole::Case)
             .ok_or("Missing case material")?
             .thickness;
         let h = c.height
@@ -627,9 +628,12 @@ fn distribute(p: &Project, id: &str, keys: &[String], kind: ShelfKind) -> Result
             return Err("The requested shelves do not fit these boxes".into());
         }
         let depth = c.depth
-            - p.material(&profile.frame_material).unwrap().thickness
-            - profile.back_setback
-            - p.material(&profile.back_material).unwrap().thickness;
+            - construction
+                .material(MaterialRole::Frame)
+                .unwrap()
+                .thickness
+            - construction.profile().back_setback
+            - construction.material(MaterialRole::Back).unwrap().thickness;
         let values = (0..count)
             .map(|i| Shelf {
                 id: keys[at + i].clone(),
@@ -671,7 +675,9 @@ pub fn edit_shelf(
         };
         let h = c.height - crate::placement::base_height(run, c);
         let t = p
-            .material(&p.profile(c).unwrap().case_material)
+            .construction(c)
+            .unwrap()
+            .material(MaterialRole::Case)
             .unwrap()
             .thickness;
         if elevation >= bottom + t && elevation + t <= bottom + h - t {

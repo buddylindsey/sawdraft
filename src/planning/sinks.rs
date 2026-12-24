@@ -1,5 +1,6 @@
 //! Sink placement defaults; stored centers remain the authoritative editable dimensions.
 use super::*;
+use crate::construction::MaterialRole;
 
 fn center(width: Length, i: usize, count: usize) -> Length {
     width * (2 * i + 1) as i64 / (2 * count) as i64
@@ -79,17 +80,17 @@ pub fn propose_sink_size(project: &Project, input: &Cabinet) -> Result<SinkSizeP
     }) {
         return Err("Enter manufacturer minimum and bowl width, front-to-back and depth before requesting a sink proposal.".into());
     }
-    let Some(profile) = project.profile(&cabinet) else {
+    let Some(construction) = project.construction(&cabinet) else {
         return Err("Choose a construction method before sizing the sink cabinet.".into());
     };
     let before = cabinet.clone();
-    let back_t = project
-        .material(&profile.back_material)
+    let back_t = construction
+        .material(MaterialRole::Back)
         .map_or(l("1/4"), |m| m.thickness);
-    let frame_t = project
-        .material(&profile.frame_material)
+    let frame_t = construction
+        .material(MaterialRole::Frame)
         .map_or(l("3/4"), |m| m.thickness);
-    let inner_back = profile.back_setback + back_t;
+    let inner_back = construction.profile().back_setback + back_t;
     let centered_y = cabinet.sinks.len() == 1 && cabinet.sinks[0].center_y == cabinet.depth / 2;
     cabinet.width = cabinet
         .width

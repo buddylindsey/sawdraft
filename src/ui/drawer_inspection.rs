@@ -1,4 +1,5 @@
 use super::*;
+use crate::construction::MaterialRole;
 
 impl DesignerApp {
     pub(super) fn drawer_rail_editor(
@@ -82,7 +83,20 @@ impl DesignerApp {
             .unwrap_or(0)
             + 1;
         let cabinet_name = cabinet.name.clone();
-        let profile = project.profile(cabinet).cloned();
+        let construction = project.construction(cabinet);
+        let profile = construction.map(|v| v.profile().clone());
+        let drawer_materials = construction.map(|v| {
+            (
+                v.material_id(MaterialRole::Drawer).to_owned(),
+                v.material_id(MaterialRole::DrawerBottom).to_owned(),
+            )
+        });
+        let side_t = construction
+            .and_then(|v| v.material(MaterialRole::Drawer))
+            .map_or(Length::ZERO, |m| m.thickness);
+        let bottom_t = construction
+            .and_then(|v| v.material(MaterialRole::DrawerBottom))
+            .map_or(Length::ZERO, |m| m.thickness);
         let selected_slide = front.slide_id.clone();
         let selected_pull = front.pull_id.clone();
         let opening = self
@@ -191,14 +205,6 @@ impl DesignerApp {
                 o.drawer_inside_width,
                 o.drawer_box_height,
             ) {
-                let side_t = project
-                    .material(&profile.drawer_material)
-                    .map(|m| m.thickness)
-                    .unwrap_or(Length::ZERO);
-                let bottom_t = project
-                    .material(&profile.drawer_bottom_material)
-                    .map(|m| m.thickness)
-                    .unwrap_or(Length::ZERO);
                 let depth = front.drawer_depth.unwrap_or(slide.drawer_length);
                 ui.label(format!(
                     "Assembled box outside: {} W × {} H × {} D",
@@ -291,9 +297,10 @@ impl DesignerApp {
                 true,
             );
         }
-        if let Some(profile) = profile.as_ref() {
+        if let (Some(profile), Some((side, bottom))) = (profile.as_ref(), drawer_materials.as_ref())
+        {
             ui.small(format!("Box sides and ends use {}; bottom uses {}. Groove depth {} and bottom recess {} are profile-driven. Supported machining is restricted to the embedded verified slide template; custom slide dimensions may remain provisional.",
-                profile.drawer_material, profile.drawer_bottom_material, profile.drawer_groove_depth, profile.drawer_bottom_recess));
+                side, bottom, profile.drawer_groove_depth, profile.drawer_bottom_recess));
         }
         ui.horizontal_wrapped(|ui| {
             if self.button(ui, "drawer.equalize", "Equalize drawer fronts")

@@ -1,5 +1,6 @@
 //! Transient checks against the finalized candidate, never persisted approval fingerprints.
 use super::*;
+use crate::construction::MaterialRole;
 
 #[derive(Clone, Copy, Debug)]
 pub enum SinkCheck {
@@ -94,9 +95,9 @@ struct MaterialBasis<'a> {
 
 fn interior_basis<'a>(project: &'a Project, cabinet_id: &str) -> Option<InteriorBasis<'a>> {
     let (room, run, c) = project.cabinet(cabinet_id)?;
-    let profile = project.profile(c);
-    let material = |id: &str| {
-        project.material(id).map(|m| MaterialBasis {
+    let construction = project.construction(c);
+    let material = |m: Option<&'a Material>| {
+        m.map(|m| MaterialBasis {
             id: &m.id,
             kind: m.kind,
             thickness: m.thickness,
@@ -160,33 +161,36 @@ fn interior_basis<'a>(project: &'a Project, cabinet_id: &str) -> Option<Interior
                     .collect(),
             })
             .collect(),
-        profile: profile.map(|p| InteriorProfile {
-            recipe: p.recipe,
-            materials: [
-                &p.case_material,
-                &p.back_material,
-                &p.frame_material,
-                &p.drawer_material,
-                &p.drawer_bottom_material,
-                &p.drawer_panel_material,
-                &p.door_panel_material,
-            ],
-            drawer_bottom: [p.drawer_bottom_recess, p.drawer_groove_depth],
-            insets: [p.case_inset_left, p.case_inset_right],
-            frame_widths: [p.frame_width, p.front_frame_width],
-            back_setback: p.back_setback,
-            case_rabbet_depth: p.case_rabbet_depth,
-            back_groove_depth: p.back_groove_depth,
+        profile: construction.map(|v| {
+            let p = v.profile();
+            InteriorProfile {
+                recipe: p.recipe,
+                materials: [
+                    v.material_id(MaterialRole::Case),
+                    v.material_id(MaterialRole::Back),
+                    v.material_id(MaterialRole::Frame),
+                    v.material_id(MaterialRole::Drawer),
+                    v.material_id(MaterialRole::DrawerBottom),
+                    v.material_id(MaterialRole::DrawerPanel),
+                    v.material_id(MaterialRole::DoorPanel),
+                ],
+                drawer_bottom: [p.drawer_bottom_recess, p.drawer_groove_depth],
+                insets: [p.case_inset_left, p.case_inset_right],
+                frame_widths: [p.frame_width, p.front_frame_width],
+                back_setback: p.back_setback,
+                case_rabbet_depth: p.case_rabbet_depth,
+                back_groove_depth: p.back_groove_depth,
+            }
         }),
-        materials: profile.map(|p| {
+        materials: construction.map(|v| {
             [
-                material(&p.case_material),
-                material(&p.back_material),
-                material(&p.frame_material),
-                material(&p.drawer_material),
-                material(&p.drawer_bottom_material),
-                material(&p.drawer_panel_material),
-                material(&p.door_panel_material),
+                material(v.material(MaterialRole::Case)),
+                material(v.material(MaterialRole::Back)),
+                material(v.material(MaterialRole::Frame)),
+                material(v.material(MaterialRole::Drawer)),
+                material(v.material(MaterialRole::DrawerBottom)),
+                material(v.material(MaterialRole::DrawerPanel)),
+                material(v.material(MaterialRole::DoorPanel)),
             ]
         }),
     })

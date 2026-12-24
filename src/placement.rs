@@ -1,5 +1,6 @@
 //! One elevation-coordinate contract for drawing, collisions and local bounds.
 //! A body rectangle starts at the front-side edge of row 0 and rear-side edge of row 1.
+use crate::construction::MaterialRole;
 use crate::{measure::Length, model::*};
 const Z: Length = Length::ZERO;
 
@@ -241,8 +242,8 @@ pub fn panel_thickness(p: &Project, c: &Cabinet, s: Surface) -> Length {
         .as_deref()
         .and_then(|id| p.material(id))
         .or_else(|| {
-            p.profile(c)
-                .and_then(|profile| p.material(&profile.case_material))
+            p.construction(c)
+                .and_then(|v| v.material(MaterialRole::Case))
         })
         .map(|m| m.thickness)
         .unwrap_or(Z)
@@ -318,8 +319,8 @@ pub fn body_origin(p: &Project, r: &Run, c: &Cabinet) -> [Length; 2] {
 pub fn envelope(p: &Project, r: &Run, c: &Cabinet) -> Zone {
     let [x, y] = body_origin(p, r, c);
     let front = p
-        .profile(c)
-        .and_then(|profile| p.material(&profile.frame_material))
+        .construction(c)
+        .and_then(|v| v.material(MaterialRole::Frame))
         .map(|m| m.thickness)
         .unwrap_or(Z);
     let left = panel_thickness(p, c, c.surfaces.left);

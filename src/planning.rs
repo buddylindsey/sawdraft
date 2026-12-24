@@ -1,4 +1,5 @@
 //! Practical planning operations over the existing cabinet, front and run model.
+use crate::construction::MaterialRole;
 use crate::{engine, measure::Length, model::*};
 use std::collections::BTreeMap;
 
@@ -252,17 +253,17 @@ pub fn ensure_glass_catalog(p: &mut Project) {
             } else {
                 opening.front_width
             };
-            let Some(profile) = p.profile(c) else {
+            let Some(construction) = p.construction(c) else {
                 continue;
             };
-            let frame_thickness = p
-                .material(&profile.frame_material)
+            let frame_thickness = construction
+                .material(MaterialRole::Frame)
                 .map_or(Length::ZERO, |m| m.thickness);
             let id = glass_insert_id(
                 &front.id,
                 width,
                 opening.front_height,
-                profile,
+                construction.profile(),
                 frame_thickness,
             );
             if p.hardware_item(&id).is_some() {
@@ -287,9 +288,10 @@ pub fn drawer_fronts(count: usize) -> Vec<Front> {
 }
 /// Conservative planning suggestion, rounded up to three inches, not a product installation rule.
 pub fn sink_cabinet_width(p: &Project, c: &Cabinet) -> Length {
-    let profile = p.profile(c);
-    let side = profile
-        .and_then(|profile| p.material(&profile.case_material))
+    let construction = p.construction(c);
+    let profile = construction.map(|v| v.profile());
+    let side = construction
+        .and_then(|v| v.material(MaterialRole::Case))
         .map_or(l("3/4"), |m| m.thickness);
     let left = side + profile.map_or(Length::ZERO, |p| p.case_inset_left);
     let right = side + profile.map_or(Length::ZERO, |p| p.case_inset_right);

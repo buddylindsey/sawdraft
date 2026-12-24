@@ -2372,10 +2372,8 @@ impl DesignerApp {
                     if let Some(t) = self
                         .session
                         .project()
-                        .profile(&c)
-                        .and_then(|profile| {
-                            self.session.project().material(&profile.drawer_material)
-                        })
+                        .construction(&c)
+                        .and_then(|v| v.material(crate::construction::MaterialRole::Drawer))
                         .map(|m| m.thickness)
                     {
                         ui.label(format!(
