@@ -211,6 +211,9 @@ impl DesignerApp {
                                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
                         )
                         .ui(ui, |ui| {
+                            // Use the compact control density for the Project menu.
+                            appearance::control_spacing(ui.spacing_mut(), false);
+                            ui.set_width(440_f32.min(ctx.content_rect().width() - 64.));
                             self.file_details(ui);
                             ui.separator();
                             if self.button(ui, "new", "New project") {
@@ -228,6 +231,12 @@ impl DesignerApp {
                                 self.submit_active_inputs = true;
                                 ui.close();
                             }
+                            ui.add_sized(
+                                [340., 0.],
+                                egui::Label::new(egui::RichText::new(
+                                    "Autosaved changes remain in the original. To preserve an earlier original, use Save As before experimenting.",
+                                ).small()).wrap().halign(egui::Align::Min),
+                            );
                             if self.welcome_host && self.button(ui, "close", "Close project") {
                                 self.begin_close_transition();
                                 ui.close();
@@ -400,6 +409,9 @@ impl DesignerApp {
                     );
                 }
                 self.autosave_failure_actions(ui);
+                if self.status.starts_with("Now editing ") {
+                    ui.add(egui::Label::new(&self.status).wrap());
+                }
                 if self.status.starts_with("Could not open project:")
                     && self.ownership_conflict.is_none()
                     && self.missing_recent.is_none()

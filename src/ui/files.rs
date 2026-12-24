@@ -65,7 +65,7 @@ impl DesignerApp {
     }
     pub(super) fn publish_transition_copy(&mut self, path: PathBuf) -> bool {
         let result = self.session.save_as(&path);
-        let saved = self.report_save(result);
+        let saved = self.report_save(result, true);
         if saved {
             self.remember_project_file();
         }
@@ -82,16 +82,24 @@ impl DesignerApp {
     }
     pub(super) fn file_details(&mut self, ui: &mut egui::Ui) {
         if let Some(path) = self.file_location() {
-            ui.strong(format!(
-                "File: {}",
-                path.file_name().unwrap_or_default().to_string_lossy()
-            ));
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(format!(
+                        "File: {}",
+                        path.file_name().unwrap_or_default().to_string_lossy()
+                    ))
+                    .strong(),
+                )
+                .wrap()
+                .halign(egui::Align::Min),
+            );
             ui.add(
                 egui::Label::new(format!(
                     "Folder: {}",
                     path.parent().unwrap_or(Path::new(".")).display()
                 ))
-                .wrap(),
+                .wrap()
+                .halign(egui::Align::Min),
             );
             if self.button(ui, "file.copy_path", "Copy file location") {
                 ui.ctx().copy_text(path.display().to_string());
@@ -146,16 +154,25 @@ impl DesignerApp {
             return false;
         }
         let result = self.session.save();
-        self.report_save(result)
+        self.report_save(result, false)
     }
-    fn report_save(&mut self, result: Result<(), String>) -> bool {
+    fn report_save(&mut self, result: Result<(), String>, switched: bool) -> bool {
         let unaccepted_text = !self.dirty_fields.is_empty() || !self.field_errors.is_empty();
         match result {
             Ok(()) => {
                 let path = self.file_location().unwrap();
+                let destination = if switched {
+                    format!(
+                        "Now editing {}\nFolder: {}",
+                        path.file_name().unwrap_or_default().to_string_lossy(),
+                        path.parent().unwrap_or(Path::new(".")).display()
+                    )
+                } else {
+                    format!("Saved to {}", path.display())
+                };
                 self.status = format!(
-                    "Saved to {}{}",
-                    path.display(),
+                    "{}{}",
+                    destination,
                     self.session
                         .save_warning()
                         .map(|w| format!(". Recovery copy kept: {w}"))
