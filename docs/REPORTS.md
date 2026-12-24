@@ -20,6 +20,76 @@ and Estimate values. Whole-project, independent-scope and combined-allocation
 reports therefore retain their distinct meanings without a public unchecked
 combination API. CLI and GUI exports use the same owner.
 
+## Material refresh regression evidence (issue #56)
+
+Material selections, plywood variants, supplier offers and prices use the same
+accepted `Session::apply` boundary (`src/application.rs`). A changed candidate
+increments the project revision and recalculates the accepted Design. Capturing
+another source therefore produces a new revision key and cloned inputs; an older
+source, including one whose calculations are still cold, retains its old inputs.
+`cached_reports` and `poll_report_jobs` in `src/ui/shopping.rs` compare the current
+Session/revision/scope/basis and requested generation before reusing or installing
+results. No material-specific invalidation cache or report-side inheritance is
+needed.
+
+The existing regressions cover this contract in three groups:
+
+- **Accepted inputs and scoped results:** In `tests/report_sources.rs`,
+  `captured_report_inputs_and_cuts_stay_bound_to_the_accepted_geometry_and_materials`
+  independently reconciles old/new cuts and retained scoped inputs.
+  `tests/project_plywood_defaults.rs` checks accepted general/role selection with
+  exact material IDs and dimensions. In `tests/material_specific_requirements.rs`,
+  `resolved_large_blanks_separate_wood_and_thickness_and_round_shared_offers`
+  requires separate birch, walnut and walnut-thin sheets and a 46000-cent total;
+  `offcuts_entered_after_a_material_change_survive_design_undo_and_redo` checks
+  current walnut cuts after an accepted selection change, and
+  `independent_cabinet_and_wall_demand_use_shared_offers_and_scope_local_confirmations`
+  checks scope-local demand. `tests/plywood_buying_scopes.rs` covers retained old
+  missing-variant diagnostics and repaired whole-project/cabinet results.
+- **Variants, offers and prices:** In `tests/plywood_buying_diagnostics.rs`,
+  `linked_owner_diagnostics_keep_component_ids_and_survive_variant_repair`
+  compares repaired and retained old-source diagnostics.
+  `zero_price_repairs_cost_without_rewriting_captured_unknown_source` checks
+  different old/new keys, one required/purchased sheet, explicit zero price and a
+  complete 7800-cent total, then evaluates the old cold source and retains its
+  unknown price/incomplete total. Supplier-offer acceptance/history is covered by
+  `tests/physical_stock_history.rs`; the GUI price-edit path is covered by
+  `tests/internal/ux_shopping.rs::materials_prices_dialog_edits_existing_offers_without_opening_construction_properties`.
+  Offer edits use the same revision/snapshot guard; the delayed-result regression
+  below exercises a generic accepted edit, not a separate offer-specific race.
+- **Late results and lazy reads:** In `src/ui/report_job_tests.rs`,
+  `replacement_session_and_edit_cannot_install_old_calculation` blocks the worker
+  deterministically and rejects its old result after an accepted edit or Session
+  replacement. `completed_obsolete_scope_retires_request_and_can_be_requested_again`
+  covers scope changes; `blocked_calculation_coalesces_and_frames_and_guide_navigation_continue`
+  checks one submission across repeated frames, responsive guide access, cache
+  identity and warm export reuse. `src/ui/report_jobs.rs` tests bounded queue
+  replacement while preserving an accepted export. In `tests/report_sources.rs`,
+  `guide_inputs_are_lightweight_and_scoped_sources_always_start_from_the_whole_snapshot`
+  checks lazy reads and shared calculations. Read-only browsing preserves accepted
+  state in `tests/plywood_catalog_editor.rs::cancel_and_repeated_browsing_preserve_accepted_profile_project_and_disk`
+  and `tests/internal/repeat_use_ui.rs::repeat_audit_navigation_preview_details_and_settings_never_mutate_source`.
+
+This is existing-coverage verification, as authorized by issue #56's coordinator
+acceptance note. No production behavior or tests changed. Focused verification on
+2026-12-24 ran the seven integration targets named below (42 tests), the
+`--lib report_job` filter (10 tests), the GUI price-edit and read-only navigation
+tests (one each), formatting, Clippy with warnings denied, and the four Python
+tool tests. All passed. Commands:
+
+```sh
+cargo test --locked --all-features --test report_sources --test plywood_buying_diagnostics --test plywood_buying_scopes --test material_specific_requirements --test project_plywood_defaults --test plywood_catalog_editor --test physical_stock_history
+cargo test --locked --all-features --lib report_job
+cargo test --locked --all-features --lib materials_prices_dialog_edits_existing_offers_without_opening_construction_properties
+cargo test --locked --all-features --test usability_cleanup_ui repeat_audit_navigation_preview_details_and_settings_never_mutate_source
+make check-format lint
+python3 -m unittest discover -s tools/tests
+```
+
+The factory runner owns the full repository checks after this implementation
+phase. Native screenshots were not taken: this change only records evidence and
+does not change UI controls, layout, artwork or document rendering.
+
 ## Packet paths and recovery
 
 An export renders every CSV and PDF, including scope context and provenance, into
