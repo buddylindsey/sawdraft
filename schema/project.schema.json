@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SawDraft v18 project",
+  "title": "SawDraft v19 project",
   "$ref": "#/$defs/Project",
   "$defs": {
     "Length": {
@@ -732,7 +732,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 18
+          "const": 19
         },
         "id": {
           "type": "string"
@@ -831,6 +831,12 @@
         },
         "top_box_height": {
           "$ref": "#/$defs/Length"
+        },
+        "plywood_families": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlywoodFamily"
+          }
         }
       },
       "required": [
@@ -3256,6 +3262,68 @@
         "drawer_front_height"
       ],
       "additionalProperties": false
+    },
+    "PlywoodFamily": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "variants"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlywoodVariant"
+          }
+        },
+        "appearance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlywoodAppearance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PlywoodVariant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nominal_thickness",
+        "material_id"
+      ],
+      "properties": {
+        "nominal_thickness": {
+          "$ref": "#/$defs/Length"
+        },
+        "material_id": {
+          "type": "string"
+        }
+      }
+    },
+    "PlywoodAppearance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "color"
+      ],
+      "properties": {
+        "color": {
+          "type": "string"
+        }
+      }
     }
   }
 }

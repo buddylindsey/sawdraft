@@ -259,6 +259,7 @@ pub fn adopt(p: &Project, cabinet_id: &str) -> Result<Project, String> {
         source_platform: None,
         profiles: template.profiles,
         materials: template.materials,
+        plywood_families: vec![],
         stocks: template.stocks,
         hardware: template.hardware,
         hardwood_purchasing: template.hardwood_purchasing,
@@ -269,13 +270,16 @@ pub fn adopt(p: &Project, cabinet_id: &str) -> Result<Project, String> {
         h.id == BLUM_F || h.id == SIDE_MOUNT || h.id == PULL_BOLT || h.id.starts_with("slide-")
     });
     let mut next = p.clone();
+    let mut occupied_ids = crate::persistence::validated_project_ids(p)?;
     let mut remap = BTreeMap::new();
     macro_rules! merge {
         ($field:ident,$prefix:expr) => {{
             for incoming in &doc.$field {
-                if let Some(old) = next.$field.iter().find(|v| v.id == incoming.id)
-                    && old != incoming
-                {
+                if let Some(old) = next.$field.iter().find(|v| v.id == incoming.id) {
+                    if old != incoming {
+                        remap.insert(incoming.id.clone(), new_id($prefix));
+                    }
+                } else if occupied_ids.contains(&incoming.id) {
                     remap.insert(incoming.id.clone(), new_id($prefix));
                 }
             }
@@ -285,6 +289,7 @@ pub fn adopt(p: &Project, cabinet_id: &str) -> Result<Project, String> {
             }
             for item in &doc.$field {
                 if !next.$field.iter().any(|v| v.id == item.id) {
+                    occupied_ids.insert(item.id.clone());
                     next.$field.push(item.clone());
                 }
             }

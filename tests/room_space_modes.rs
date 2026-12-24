@@ -47,7 +47,7 @@ fn all_walls_are_independent_including_old_files_with_either_placement_flag() {
         }
         let loaded = persistence::parse_project(&value.to_string()).unwrap();
         assert_eq!(loaded.rooms, p.rooms);
-        assert_eq!(loaded.format_version, 18);
+        assert_eq!(loaded.format_version, 19);
         let saved = serde_json::to_string(&loaded).unwrap();
         assert!(!saved.contains("room_positioned"));
         assert_eq!(persistence::parse_project(&saved).unwrap(), loaded);

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SawDraft v9 cabinet",
+  "title": "SawDraft v10 cabinet",
   "$ref": "#/$defs/CabinetDocument",
   "$defs": {
     "Length": {
@@ -2376,7 +2376,7 @@
           "const": "cabinet-designer-cabinet"
         },
         "format_version": {
-          "const": 9
+          "const": 10
         },
         "cabinet": {
           "$ref": "#/$defs/Cabinet"
@@ -2429,6 +2429,12 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/OperatingClearance"
+          }
+        },
+        "plywood_families": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlywoodFamily"
           }
         }
       },
@@ -3174,6 +3180,68 @@
         "hole_spacing",
         "bolt_hardware_id"
       ]
+    },
+    "PlywoodFamily": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "variants"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlywoodVariant"
+          }
+        },
+        "appearance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlywoodAppearance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "PlywoodVariant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nominal_thickness",
+        "material_id"
+      ],
+      "properties": {
+        "nominal_thickness": {
+          "$ref": "#/$defs/Length"
+        },
+        "material_id": {
+          "type": "string"
+        }
+      }
+    },
+    "PlywoodAppearance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "color"
+      ],
+      "properties": {
+        "color": {
+          "type": "string"
+        }
+      }
     }
   }
 }
