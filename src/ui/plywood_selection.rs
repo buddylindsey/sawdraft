@@ -69,11 +69,24 @@ impl DesignerApp {
         key: &str,
         value: &mut Option<String>,
         project: &Project,
-    ) {
-        let name = value
-            .as_ref()
-            .and_then(|id| project.plywood_families.iter().find(|f| &f.id == id))
-            .map_or("Inherit", |f| f.name.as_str());
+    ) -> bool {
+        self.plywood_family_picker_display(ui, key, value, project, None)
+    }
+    pub(super) fn plywood_family_picker_display(
+        &mut self,
+        ui: &mut egui::Ui,
+        key: &str,
+        value: &mut Option<String>,
+        project: &Project,
+        display: Option<&str>,
+    ) -> bool {
+        let mut chosen = false;
+        let name = display.unwrap_or_else(|| {
+            value
+                .as_ref()
+                .and_then(|id| project.plywood_families.iter().find(|f| &f.id == id))
+                .map_or("Inherit", |f| f.name.as_str())
+        });
         let r = egui::ComboBox::from_id_salt(key)
             .width(210.)
             .height(220.)
@@ -82,15 +95,21 @@ impl DesignerApp {
             .show_ui(ui, |ui| {
                 self.widget_rects
                     .insert(format!("{key}.options"), input_fields::scroll_viewport(ui));
-                let r = ui.selectable_value(value, None, "Inherit");
+                let r = ui.selectable_label(display.is_none() && value.is_none(), "Inherit");
+                if r.clicked() {
+                    *value = None;
+                }
+                chosen |= r.clicked();
                 self.remember(format!("{key}.option.inherit"), &r);
                 for family in &project.plywood_families {
                     let r = ui.selectable_value(value, Some(family.id.clone()), &family.name);
+                    chosen |= r.clicked();
                     self.remember(format!("{key}.option.{}", family.id), &r);
                 }
             });
         self.remember(key, &r.response);
         r.response.on_hover_text(name);
+        chosen
     }
     pub(super) fn plywood_defaults_editor(&mut self, ui: &mut egui::Ui, project: &Project) {
         ui.heading("Plywood");
@@ -142,7 +161,7 @@ impl DesignerApp {
             }
         }
         ui.separator();
-        self.plywood_repairs(ui, project);
+        self.plywood_repairs(ui, project, false);
     }
     #[allow(clippy::too_many_arguments)]
     fn plywood_choice_row(
@@ -246,12 +265,28 @@ impl DesignerApp {
             }
         }
     }
-    fn plywood_repairs(&mut self, ui: &mut egui::Ui, project: &Project) {
+    pub(super) fn plywood_repairs(&mut self, ui: &mut egui::Ui, project: &Project, details: bool) {
         let Ok(report) = self.cached_reports(true) else {
             ui.small("Preparing material setup checks…");
             return;
         };
+        let owner = details.then(|| {
+            self.cabinet_id.as_deref().and_then(|id| {
+                project
+                    .cabinet(id)
+                    .and_then(|(_, _, c)| project.construction(c))
+                    .map(|view| view.owner().root().id.as_str())
+            })
+        });
         for diagnostic in &report.plywood {
+            if let Some(owner) = owner
+                && !diagnostic
+                    .affected
+                    .iter()
+                    .any(|part| Some(part.owner_id.as_str()) == owner)
+            {
+                continue;
+            }
             match &diagnostic.problem {
                 PlywoodBuyingProblem::MissingVariant {
                     family_id,
@@ -268,6 +303,8 @@ impl DesignerApp {
                             ),
                         ) {
                             self.open_family_variant(project, family_id, *nominal);
+                            self.project_setup_open = true;
+                            self.project_setup_tab = 0;
                         }
                     } else {
                         ui.label("Nominal requirement is unknown. Choose another family or correct the construction material's nominal specification.");
@@ -276,9 +313,14 @@ impl DesignerApp {
                             &format!("plywood.repair.choose.{}", role_key(*role)),
                             "Choose another plywood selection",
                         ) {
-                            self.catalog.material_details = false;
-                            self.catalog.plywood.parts = Some(None);
-                            self.catalog.plywood.reveal_parts = true;
+                            if details {
+                                self.cabinet_plywood_draft.open = true;
+                                self.cabinet_plywood_draft.parts = true;
+                            } else {
+                                self.catalog.material_details = false;
+                                self.catalog.plywood.parts = Some(None);
+                                self.catalog.plywood.reveal_parts = true;
+                            }
                         }
                     }
                 }
@@ -317,6 +359,7 @@ impl DesignerApp {
         }
     }
     fn open_plywood_stock(&mut self, material: String, stock: Option<String>) {
+        self.project_setup_open = true;
         self.catalog.stock_material = Some(material);
         self.catalog.stock_selected = stock;
         self.catalog.stock_query.clear();

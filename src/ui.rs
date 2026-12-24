@@ -7,6 +7,7 @@ mod appliance_insert;
 mod autosave;
 mod base_editor;
 mod bookcase_editor;
+mod cabinet_plywood;
 mod cabinet_settings;
 mod catalog;
 mod clearance_editor;
@@ -159,6 +160,7 @@ pub struct DesignerApp {
     project_setup_open: bool,
     hardware_focus: Option<String>,
     catalog: catalog::CatalogUi,
+    cabinet_plywood_draft: cabinet_plywood::CabinetPlywoodDraft,
     project_setup_tab: usize,
     shopping_review_open: bool,
     detailed_output: bool,
@@ -307,6 +309,7 @@ impl DesignerApp {
             project_setup_open: false,
             hardware_focus: None,
             catalog: catalog::CatalogUi::default(),
+            cabinet_plywood_draft: Default::default(),
             project_setup_tab: 0,
             shopping_review_open: false,
             detailed_output: false,

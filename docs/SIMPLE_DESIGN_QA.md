@@ -3001,3 +3001,231 @@ review is claimed for this continuation; those remain factory gates.
 Sequential final-source `make build` passed with the optimized release executable
 (`/tmp/issue59-ci-build.log`). The continuation changed no layout, schema, Session
 identity/revision guard, existing test, or protected factory file.
+
+## Issue #60 — cabinet Details plywood (2026-12-24)
+
+Continued the preserved implementation and the coordinator-adjudicated locked
+input tests. Details now uses EffectiveConstruction for family/material and
+per-role provenance, ConstructionOwner::root for the target, and the existing
+Session whole/role preview operations. Sparse pending choices rebase on the
+current session/revision; whole replacement/reset clears exceptions, while role
+edits retain partial inheritance. General replacement and role Inherit are
+explicit selections even when their displayed value was already selected (this
+also clears imported direct material pins). Validation is shown before Apply.
+Existing started-work review remains the acceptance boundary.
+
+The shared selector uses the compact appearance spacing inside a stable Details
+UI scope. This keeps the existing bookcase height controls usable; an earlier
+full-density insertion and an intermediate relocation changed the scroll geometry
+and failed the retained bookcase input test. A temporary diagnostic copy recorded
+the clipped height control; it was removed after fixing the layout. Existing and
+locked test files were not weakened or edited. Repairs now filter cached whole-
+project diagnostics by the selected logical owner, excluding supporting bases and
+other cabinets. Report calculation still runs only through cached_reports(true)
+and the existing background report jobs, not synchronously in Details repaint.
+
+### Actual-input verification
+
+The final combined command passed **50 tests**, including all five locked tests
+and two added edge checks. Log: `/tmp/issue60-regressions-verified.log`.
+
+```sh
+cargo test --locked --all-features --test cabinet_material_details --test cabinet_material_details_edges --test cabinet_plywood_overrides --test cabinet_plywood_edges --test project_material_settings --test plywood_catalog_editor --test plywood_buying_diagnostics --test plywood_buying_scopes --test bookcase_ui --test automatic_project_save_ui
+```
+
+Coverage includes absent optional fields; browsing/Cancel and saved-state equality;
+general and back-only choices; distinct drawer sides/bottoms and door/drawer panels;
+whole reset and imported pins; regenerated modules and supporting-base independence;
+stale drafts preserving accepted catalog edits; started-work review, Cancel and
+Undo/Redo; exact missing nominal observation through Select All/Copy; usable variant,
+offer and price repair navigation; and unknown nominal alternatives. Added tests
+exercise explicit Inherit on a direct imported pin and unrelated-owner diagnostic
+exclusion. Session/application regressions retain physical dimensions and history.
+
+The first focused invocation reused a pre-existing compiled library without the
+Details control strings despite their presence in source. A forced source rebuild
+compiled the implementation and passed the five locked tests. Later failures were
+reproducible layout regressions described above, not ignored flaky tests.
+
+### Native evidence
+
+Built `cargo build --locked --example cabinet_material_details_audit` and ran the
+example in isolated Xvfb displays with `WAYLAND_DISPLAY` unset and
+`LIBGL_ALWAYS_SOFTWARE=1`. Sandbox display connection failed; approved display
+access enabled the actual native renderer. The example supplies pointer and Tab
+keyboard events and checks accepted Project equality during browsing/cancellation,
+back-only acceptance, whole replacement/reset and unchanged supporting-base data.
+
+Inspected these retained captures (all outside `.factory-out`):
+
+- `output/ui/issue60/final/{1000,1600}/choices/`: collapsed Details, long-name back
+  dropdown/draft, back/general accepted state, buffered reset and accepted reset.
+  Both native runs exited 0. Full-name dropdowns remain readable; selected names
+  truncate with hover text, per-role source stays legible, and cabinet actions
+  remain fixed. General Apply/Cancel fit at 1000×700; the expanded role list uses
+  the existing deliberate Details scrolling to reach its remaining roles/actions.
+- `output/ui/issue60/final/1000/{variant,offer,price}/repair-editor.png`: existing
+  Materials family editor and filtered stock editor. Family Apply/Cancel and Done
+  fit the minimum window; absent offers retain the usable + Stock/offcut action.
+  All three native scenarios exited 0 and navigation preserved accepted state.
+- `output/ui/issue60/final/1600/variant/repair-editor.png` and
+  `output/ui/issue60/final-remaining/1600/offer/repair-editor.png`: same wide-window
+  repair destinations, both exit 0. The first multi-scenario process received
+  SIGTERM during the wide offer capture; the separate completed run is retained
+  alongside that interrupted log, not substituted silently.
+- `output/ui/issue60/targets/{1000,1600}/price/repair-target.png`: exact selected
+  stock's purchase-unit dropdown and unchecked Price entered state. Both scenarios
+  exited 0, with no record or price created by navigation. Blank price remains
+  unknown. Variant captures in this first targets run overscrolled because the
+  audit driver sent wheel input on successive animation frames; the driver now
+  waits for native scrolling to settle before another click.
+
+The native walkthrough checks layout and selected edit/repair flows; the complete
+regeneration, imported-pin, stale-repair and physical-work assertions above are
+actual-input integration tests, not claims of additional native screenshots.
+No printed-document layout changed in this ticket.
+
+The corrected native driver captured
+`output/ui/issue60/settled/{1000,1600}/variant/repair-target.png`; both runs exited
+0. Inspected the exact 3/4-inch missing variant, blank actual-thickness field and
+existing-sheet/create-sheet choices, with family Apply/Cancel visible at both
+sizes. This correction changes only the audit's input timing, not the UI.
+
+`make test-headless` passed **514 tests**, with eight existing ignored helpers
+(`/tmp/issue60-headless-verified.log`). An earlier attempt found the new native
+example missing its `required-features = ["gui"]` declaration; adding that normal
+Cargo example declaration fixed headless compilation. `make check-format` and
+`git diff --check` passed. The full all-feature suite, full lint and independent
+review remain factory gates; this implementation step does not claim those runs.
+
+Final-source `make build` passed with the optimized release executable in 1m09s
+(`/tmp/issue60-build-verified.log`). The prior release invocation received SIGTERM
+without a compiler diagnostic; no success was claimed for it. The completed build
+ran separately from tests. Final `make check-format` and `git diff --check` passed
+(`/tmp/issue60-format-final.log`). No commit, push, issue update or PR was made.
+
+
+### Issue #60 continuation: choice origin and final verification
+
+The preserved correction exposes the winning cabinet choice and its origin from
+`EffectiveConstruction::cabinet_selection`; the existing resolver consumes the
+same result. No persisted schema or second inheritance algorithm was added.
+Whole plywood displays only the logical root's general selection. Role pickers
+show explicit root/member role choices, including display-only Custom material
+pins; roles following a general choice show Inherit alongside their effective
+material/source. The collapsed summary explicitly identifies Boxes / shelves.
+
+The five unlocked edge tests now cover direct root material pins, winning member
+family/material pins, general walnut plus Case oak, root general masking obsolete
+member pins, intended-role reset, and draft reset/Cancel restoration. Browsing
+and Cancel leave accepted state unchanged. The five locked tests were preserved.
+
+On continuation, the complete focused/regression command above passed **53 tests**
+(`/tmp/issue60-resumed-regressions.log`). This includes all five locked tests and
+all five edge tests. No test failed during this resumed run.
+
+Reviewed the retained final-origin native captures under
+`output/ui/issue60/origin/{1000,1600}/{mixed,pin-root,pin-member,pin-family}/`.
+All eight scenario logs end with PASS (the minimum mixed run is in
+`/tmp/issue60-origin-1000-mixed-authorized.log`; the other seven use
+`/tmp/issue60-origin-{width}-{scenario}.log`). Thus the interrupted worker had
+completed these native runs before termination; they did not require rerunning.
+This continuation inspected mixed-role, imported-pin, family dropdown and reset
+captures at both sizes, rather than claiming new captures. Whole walnut remains
+distinct from Case oak; inherited backs show Inherit/effective walnut. Root and
+member direct pins show Custom: Catalog sheet. The long family name is readable
+in its popup and truncated with hover in the bounded picker. Role controls scroll
+inside Details, while Close and Duplicate/Delete remain fixed. Reset previews
+show inherited values without accepting changes. Existing native repair and
+ordinary editing evidence is retained in the preceding section.
+
+
+Final-source continuation checks completed sequentially: `make test-headless`
+passed 514 tests with eight existing ignored helpers
+(`/tmp/issue60-resumed-headless.log`), then `make build` passed
+(`/tmp/issue60-resumed-build.log`). `make check-format` and `git diff --check`
+also passed. No production source changed during these runs. The full all-feature
+suite, lint and independent review remain the runner's gates. No locked test,
+protected factory file, commit, branch or remote state was changed.
+
+### Issue #60 continuation: inspector layout regressions
+
+Reproduced all three gates-5 failures on the preserved source: the reopened drawer
+rail choice was missing, opening Drawer sizes did not reveal its first field at
+1000×700, and Replace cabinet layout was clipped on selection. Baseline evidence:
+`/tmp/issue60-reproduce-usability.log` (119 passed, two failed); the exact
+`elevation_interaction` rail test also failed before editing.
+
+Moved the ordinary plywood editor after dimensions, layout replacement and drawer
+sizes, before deeper optional settings. Bookcase/full-height/component editors
+also retain their basic controls first. The summary combines Boxes / shelves and
+the material name on one bounded line; source and editing semantics are unchanged.
+No existing widget identities, disclosure behavior, Session operations or locked
+tests were changed. The existing regressions exercise the placement correction.
+
+An intermediate move to the end of all controls passed both existing regression
+targets but hid the unknown-nominal explanation required by the locked repair test.
+Compaction alone retained the rail/disclosure regressions. Measured the actual
+minimum viewport (378 pixels high) and found upper dimensions already fill it.
+The final placement therefore keeps a short unknown-nominal warning above basics,
+using the same cached background buying diagnostic and logical-owner filter;
+the full explanation and working repair action remain in materials. This is not
+an inheritance calculation or a new synchronous report job. Temporary diagnostic
+test copies were removed; original assertions remain intact.
+
+Final product-source verification passed 134 tests in
+`/tmp/issue60-layout-final-focused.log`:
+
+```sh
+cargo test --locked --all-features --test cabinet_material_details --test cabinet_material_details_edges --test elevation_interaction --test usability_cleanup_ui --no-fail-fast
+```
+
+All five locked tests, five edge tests, three elevation tests and 121 usability
+tests passed. The retained eight-target command from the preceding section
+(excluding the two material Details targets already run) passed another 43 tests
+in `/tmp/issue60-layout-retained.log`. No intermittent failure was discarded;
+failures during development were the reproduced clipping regressions and the
+specific intermediate-placement limitations described above.
+
+The native audit now also opens ordinary Drawer sizes, chooses Full width,
+reopens the menu, returns to Auto and checks that only that rail choice and the
+expected revision changed. The first version of this new audit incorrectly
+expected whole-Project equality after two intentional accepted edits; it failed
+because the revision advanced. Its corrected checks validate each transition
+and then preserve exact equality throughout material browsing/Cancel. Original
+failure logs are retained in `output/ui/issue60/layout/initial-drawer-audit/`.
+
+Refreshed actual native eframe/Glow captures at **1000×700** and **1600×1000**:
+`output/ui/issue60/layout/{1000,1600}/{drawers,choices,mixed,pin-member,unknown,variant}/`.
+All 12 scenario runs exited 0 and printed PASS. Built with
+`cargo build --locked --example cabinet_material_details_audit`, then ran with
+`env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 WIDTHxHEIGHTx24' target/debug/examples/cabinet_material_details_audit WIDTH HEIGHT OUTPUT [MODE]`.
+The choices scenario omits MODE. Logs are `/tmp/issue60-layout-native-{width}-{scenario}.log`.
+Initial sandbox XOpenDisplayFailed required display access; all successful runs
+used isolated Xvfb displays. No production renderer was replaced by test painting.
+
+Inspected native drawer basics/disclosure/reopened rails and material editing,
+mixed whole/role choices, direct imported member pins, unknown-nominal warnings
+and exact missing-variant inputs at both sizes. Basic name/dimensions and Replace
+cabinet layout are prominent; the disclosure brings its first controls into view.
+Material editing scrolls deliberately, with visible Apply/Cancel in the whole
+editor and fixed Close/Duplicate/Delete actions. Long names truncate in bounded
+selectors and remain complete in the popup. Whole walnut stays distinct from
+Case oak; Back follows general walnut via Inherit. The imported member back shows
+Custom: Catalog sheet without browsing changes. Unknown nominal is visible on
+selection; its repair action opens role choices without accepting edits. The
+variant route opens an exact 3/4-inch nominal draft with blank actual thickness,
+existing/create-sheet choices, and visible family Apply/Cancel at both sizes.
+Native material choices include Tab input, back-only/general/reset acceptance,
+Cancel and supporting-base equality checks. Existing native offer/price evidence
+remains above; final actual-input tests reverified those routes too.
+
+`make check-format` and `git diff --check` passed after the final audit edits.
+
+Final-source `make test-headless` passed **514 tests**, with eight existing ignored
+helpers (`/tmp/issue60-layout-headless.log`). It ran after native audits completed;
+release compilation followed sequentially in the same target directory.
+`make build` passed on final source (`/tmp/issue60-layout-build.log`). All required
+implementation checks are complete. Full lint/all-feature factory gates and
+independent review remain the runner's responsibility. No commit, push, branch,
+protected factory path or locked acceptance test was changed.
