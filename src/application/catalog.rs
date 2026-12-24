@@ -88,3 +88,92 @@ impl Session {
         Ok(preview)
     }
 }
+
+fn physical_stock(stock: &Stock) -> bool {
+    stock.existing || stock.kind == StockKind::Offcut
+}
+
+pub(super) fn physical_stock_ids(project: &Project) -> impl Iterator<Item = String> + '_ {
+    project
+        .stocks
+        .iter()
+        .filter(|s| physical_stock(s))
+        .map(|s| s.id.clone())
+}
+
+/// Catalog labels and purchasing metadata may change, but cannot reinterpret wood
+/// already in the shop. A stock-editor correction can select a distinct material ID.
+pub(super) fn validate_physical_materials(
+    current: &Project,
+    candidate: &Project,
+) -> Result<(), String> {
+    for stock in current.stocks.iter().filter(|s| physical_stock(s)) {
+        let before = current.material(&stock.material_id);
+        let after = candidate.material(&stock.material_id);
+        let compatible = before.zip(after).is_some_and(|(a, b)| {
+            a.kind == b.kind
+                && a.thickness == b.thickness
+                && a.grain == b.grain
+                && (a.kind == MaterialKind::Sheet
+                    || a.rough_thickness.max(a.thickness) == b.rough_thickness.max(b.thickness))
+        });
+        if !compatible {
+            return Err(format!(
+                "Keep the physical material definition for owned stock/offcut '{}'. Different wood, thickness or grain needs a distinct material identity; correct the stock entry explicitly if needed.",
+                stock.name
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Design history never rolls back shop facts. Supplier offers still follow the
+/// design snapshot; physical inventory, its corrections and dependencies survive.
+pub(super) fn preserve_physical_facts(
+    current: &Project,
+    candidate: &mut Project,
+    physical_stock_ids: &BTreeSet<String>,
+) -> Result<(), String> {
+    for stock in current
+        .stocks
+        .iter()
+        .filter(|s| physical_stock_ids.contains(&s.id))
+    {
+        if candidate.material(&stock.material_id).is_none()
+            && let Some(material) = current.material(&stock.material_id)
+        {
+            candidate.materials.push(material.clone());
+        }
+    }
+    validate_physical_materials(current, candidate)?;
+    // A correction can clear the owned flag or change the stock kind. Historical
+    // physical entries must still use that current correction, even when it is
+    // no longer physical inventory.
+    candidate.stocks.retain_mut(|entry| {
+        if !physical_stock_ids.contains(&entry.id) {
+            return true;
+        }
+        if let Some(stock) = current.stocks.iter().find(|s| s.id == entry.id) {
+            *entry = stock.clone();
+            true
+        } else {
+            false
+        }
+    });
+    for stock in current
+        .stocks
+        .iter()
+        .filter(|s| physical_stock_ids.contains(&s.id))
+    {
+        if let Some(entry) = candidate.stocks.iter_mut().find(|s| s.id == stock.id) {
+            *entry = stock.clone();
+        } else {
+            candidate.stocks.push(stock.clone());
+        }
+    }
+    candidate.progress = current.progress.clone();
+    candidate.build_history = current.build_history.clone();
+    candidate.material_records = current.material_records.clone();
+    candidate.workshop_handoff = current.workshop_handoff.clone();
+    persistence::validate_references(candidate)
+}
