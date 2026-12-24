@@ -68,7 +68,7 @@ pub fn parse_project(input: &str) -> Result<Project, String> {
             }
         }
     }
-    project.format_version = 22;
+    project.format_version = 23;
     crate::planning::ensure_glass_catalog(&mut project);
     crate::bookcase::normalize(&mut project, None)?;
     validate_references(&project)?;
@@ -106,7 +106,7 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
             .entry(material.id.clone())
             .or_default();
     }
-    doc.format_version = 12;
+    doc.format_version = 13;
     let mut wrapper = crate::defaults::empty_project();
     wrapper.profiles = doc.profiles.clone();
     wrapper.materials = doc.materials.clone();
@@ -152,9 +152,10 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             | Some(20)
             | Some(21)
             | Some(22)
-    ) || (cabinet && version.is_some_and(|v| v > 12))
+            | Some(23)
+    ) || (cabinet && version.is_some_and(|v| v > 13))
     {
-        return Err("Unsupported format_version. This application reads project versions 1 through 22 and cabinet versions 1 through 12; keep the original file and use a compatible application.".into());
+        return Err("Unsupported format_version. This application reads project versions 1 through 23 and cabinet versions 1 through 13; keep the original file and use a compatible application.".into());
     }
     static V9_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V6_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -163,6 +164,8 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     static V15_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V14_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V13_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V22_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V12_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V12_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V8_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V11_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -318,6 +321,14 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
         (true, Some(11)) => (
             &V11_CABINET,
             include_str!("../schema/cabinet-v11.schema.json"),
+        ),
+        (false, Some(22)) => (
+            &V22_PROJECT,
+            include_str!("../schema/project-v22.schema.json"),
+        ),
+        (true, Some(12)) => (
+            &V12_CABINET,
+            include_str!("../schema/cabinet-v12.schema.json"),
         ),
         (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
         (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),
@@ -1355,7 +1366,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     );
     Ok(CabinetDocument {
         format: "cabinet-designer-cabinet".into(),
-        format_version: 12,
+        format_version: 13,
         hardwood_purchasing: p.materials.iter().filter(|m|m.kind==MaterialKind::Hardwood).map(|m|{let offer=p.hardwood_purchasing.get(&m.id).or_else(||p.bulk_hardwood(&m.id)).cloned().unwrap_or(HardwoodPurchasing{mode:HardwoodMode::MeasuredBoards,..Default::default()});(m.id.clone(),offer)}).collect(),
         operating_clearances: p
             .operating_clearances

@@ -330,6 +330,11 @@ pub fn new_project() -> Project {
     let mut panel = p.material("ply14").unwrap().clone();
     panel.id = "walnut-ply14".into();
     panel.name = "1/4 walnut plywood · floating front panels".into();
+    // Explicit illustrative metadata on new built-ins only; never infer from names.
+    walnut.appearance = Some(PlywoodAppearance {
+        color: "#76543B".into(),
+    });
+    panel.appearance = walnut.appearance.clone();
     p.materials
         .retain(|m| matches!(m.id.as_str(), "ply14" | "edging"));
     p.materials.extend([case, bottom, walnut, panel]);

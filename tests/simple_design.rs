@@ -229,7 +229,7 @@ fn v3_migration_preserves_physical_facts_inherited_ceiling_and_handoff_basis() {
     value["format_version"] = 3.into();
     support::pre_v5(&mut value);
     let loaded = persistence::parse_project(&value.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 22);
+    assert_eq!(loaded.format_version, 23);
     assert_eq!(
         loaded.rooms[0].runs[0].effective_ceiling(loaded.rooms[0].ceiling),
         inch(101)

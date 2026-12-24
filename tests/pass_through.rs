@@ -83,7 +83,7 @@ fn passage_reserves_its_floor_opening_but_keeps_space_above_the_header_and_rejec
         persistence::cabinet_document(&p, &id)
             .unwrap()
             .format_version,
-        12
+        13
     );
 }
 #[test]
@@ -154,7 +154,7 @@ fn pass_through_has_no_handle_and_v7_roundtrips_without_reinterpreting_v6_doors(
     assert!(persistence::parse_project(&value.to_string()).is_err());
     value["rooms"][0]["obstacles"][0]["kind"] = "door".into();
     let loaded = persistence::parse_project(&value.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 22);
+    assert_eq!(loaded.format_version, 23);
     assert_eq!(loaded.rooms[0].obstacles[0].kind, ObstacleKind::Door);
     assert_eq!(loaded.rooms[0].obstacles[0].id, p.rooms[0].obstacles[0].id);
     value["format_version"] = 7.into();

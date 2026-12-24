@@ -801,7 +801,7 @@ impl DesignerApp {
             self.appearance_initialized = true;
             appearance::install_fonts(ctx);
             if let Ok(image) = image::load_from_memory(include_bytes!("../assets/walnut.png")) {
-                let rgba = image.to_rgba8();
+                let rgba = image.grayscale().brighten(100).to_rgba8();
                 let color = egui::ColorImage::from_rgba_unmultiplied(
                     [rgba.width() as usize, rgba.height() as usize],
                     rgba.as_raw(),
@@ -2119,6 +2119,22 @@ impl DesignerApp {
                     ui.label("Material name / species");
                     let r=ui.text_edit_singleline(&mut m.name);self.remember(format!("material.{}.name",m.id),&r);
                     ui.small(&m.nominal);
+                    let key = format!("material.{}.appearance", m.id);
+                    let entry = self.catalog.material_colors.entry(m.id.clone()).or_insert_with(|| (m.appearance.clone(), m.appearance.as_ref().map_or(String::new(), |a| a.color.clone())));
+                    if entry.0 != m.appearance { *entry = (m.appearance.clone(), m.appearance.as_ref().map_or(String::new(), |a| a.color.clone())); }
+                    ui.label("Illustrative color (#RRGGBB, blank for default)");
+                    let r = ui.text_edit_singleline(&mut entry.1);
+                    let color = entry.1.trim().to_owned();
+                    self.remember(&key, &r);
+                    ui.horizontal(|ui| {
+                        if self.button(ui, &format!("{key}.apply"), "Apply color") {
+                            m.appearance = (!color.is_empty()).then_some(PlywoodAppearance { color });
+                            self.catalog.material_colors.remove(&m.id);
+                        }
+                        if self.button(ui, &format!("{key}.cancel"), "Cancel color edits") {
+                            self.catalog.material_colors.remove(&m.id);
+                        }
+                    });
                     if m.kind == MaterialKind::Hardwood {
                         let mut offer=effective_offers[&m.id].clone();
                         let before=offer.clone();

@@ -96,3 +96,46 @@ pub(super) fn control_spacing(spacing: &mut egui::style::Spacing, design: bool) 
         Vec2::new(if design { 14. } else { 10. }, if design { 9. } else { 6. });
     spacing.interact_size = Vec2::new(40., if design { 36. } else { 18. });
 }
+
+/// Safe illustrative wood color, independent of names and production readiness.
+pub(super) const WOOD: Color32 = Color32::from_rgb(118, 84, 59);
+fn wood_color(value: &PlywoodAppearance) -> Option<Color32> {
+    let hex = value.color.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.is_ascii() {
+        return None;
+    }
+    let rgb = u32::from_str_radix(hex, 16).ok()?;
+    Some(Color32::from_rgb(
+        (rgb >> 16) as u8,
+        (rgb >> 8) as u8,
+        rgb as u8,
+    ))
+}
+pub(super) fn material_wood(project: &Project, id: &str) -> Color32 {
+    project
+        .material(id)
+        .and_then(|m| m.appearance.as_ref())
+        .and_then(wood_color)
+        .unwrap_or(WOOD)
+}
+pub(super) fn role_wood(
+    project: &Project,
+    cabinet: &Cabinet,
+    role: crate::construction::MaterialRole,
+) -> Color32 {
+    let Some(effective) = project.construction(cabinet) else {
+        return WOOD;
+    };
+    effective
+        .material(role)
+        .and_then(|m| m.appearance.as_ref())
+        .and_then(wood_color)
+        .or_else(|| {
+            effective
+                .family_id(role)
+                .and_then(|id| project.plywood_families.iter().find(|f| f.id == id))
+                .and_then(|f| f.appearance.as_ref())
+                .and_then(wood_color)
+        })
+        .unwrap_or(WOOD)
+}
