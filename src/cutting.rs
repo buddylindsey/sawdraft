@@ -120,6 +120,18 @@ fn compatible(m: &Material, s: &Stock, p: &Part, use_offcuts: bool) -> bool {
             s.kind != StockKind::Sheet && m.rough_thickness.max(m.thickness) >= p.thickness
         })
 }
+/// Catalog compatibility only: exhausted supply and blank fit are separate failures.
+/// Uses the same material/thickness/offcut policy as the optimizer.
+pub(crate) fn missing_sheet_offer(project: &Project, part: &Part) -> bool {
+    project.material(&part.material_id).is_some_and(|material| {
+        material.kind == MaterialKind::Sheet
+            && !project
+                .stocks
+                .iter()
+                .any(|stock| compatible(material, stock, part, project.cutting.use_offcuts))
+    })
+}
+
 fn cut(plan: &mut StockPlan, axis: CutAxis, pos: Length, panel: &Offcut, kerf: Length, note: &str) {
     let (start, end) = match axis {
         CutAxis::Rip => (panel.y, panel.y + panel.length),

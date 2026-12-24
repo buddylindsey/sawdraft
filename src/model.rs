@@ -1178,8 +1178,19 @@ pub enum Severity {
     Provisional,
     Warning,
 }
+/// Captured construction requirement, derived with the part's actual profile.
+#[derive(Clone, Debug)]
+pub struct UnresolvedPlywoodRequirement {
+    pub family_id: String,
+    pub role: crate::construction::MaterialRole,
+    pub nominal_thickness: Option<Length>,
+}
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Design {
+    #[serde(skip)]
+    pub scope_ownership: Option<crate::scope_ownership::ScopeOwnership>,
+    #[serde(skip)]
+    pub unresolved_plywood: BTreeMap<String, Vec<UnresolvedPlywoodRequirement>>,
     pub parts: Vec<Part>,
     pub hardware: Vec<HardwareUse>,
     pub issues: Vec<Issue>,

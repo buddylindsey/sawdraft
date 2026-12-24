@@ -99,6 +99,7 @@ struct PartGeometry {
     length_resolved: bool,
     volume_resolved: bool,
     illustrative_thickness: Length,
+    unresolved_roles: Vec<MaterialRole>,
 }
 impl PartGeometry {
     fn new(
@@ -132,26 +133,38 @@ impl PartGeometry {
                 "edge-band" => (&[Case, Back], &[Case, Back], &[Case, Back]),
                 _ => (&[], &[], &[]),
             };
+        // Keep buying dependencies beside the authoritative geometry dependencies.
+        let material_role = match role {
+            "case-back" => Back,
+            "drawer-side" | "drawer-box-end" => Drawer,
+            "drawer-bottom" => DrawerBottom,
+            "front-panel" if key.contains("/door-") => DoorPanel,
+            "front-panel" => DrawerPanel,
+            _ => Case,
+        };
+        let mut unresolved_roles: Vec<_> = width
+            .iter()
+            .chain(length)
+            .chain(position)
+            .copied()
+            .chain((view.material_id(material_role) == mat).then_some(material_role))
+            .filter(|role| view.family_id(*role).is_some() && view.material(*role).is_none())
+            .collect();
+        unresolved_roles.sort();
+        unresolved_roles.dedup();
         let width_resolved = view.geometry_resolved(width);
         let length_resolved = view.geometry_resolved(length);
         let illustrative_thickness = material.map(|m| m.thickness).unwrap_or_else(|| {
             // A general family can be unresolved for several different nominal
             // roles at once; its ID alone cannot identify the reference thickness.
-            let role = match role {
-                "case-back" => Back,
-                "drawer-side" | "drawer-box-end" => Drawer,
-                "drawer-bottom" => DrawerBottom,
-                "front-panel" if key.contains("/door-") => DoorPanel,
-                "front-panel" => DrawerPanel,
-                _ => Case,
-            };
-            if view.material_id(role) == mat {
-                view.planning_thickness(role)
+            if view.material_id(material_role) == mat {
+                view.planning_thickness(material_role)
             } else {
                 Z
             }
         });
         Self {
+            unresolved_roles,
             width_resolved,
             length_resolved,
             volume_resolved: material.is_some()
@@ -163,6 +176,32 @@ impl PartGeometry {
     }
 }
 impl Builder<'_> {
+    fn machining_requirement(
+        &mut self,
+        i: usize,
+        view: EffectiveConstruction<'_>,
+        role: MaterialRole,
+    ) {
+        if let Some(family_id) = view.family_id(role)
+            && view.material(role).is_none()
+        {
+            let requirements = self
+                .d
+                .unresolved_plywood
+                .entry(self.d.parts[i].id.clone())
+                .or_default();
+            if !requirements
+                .iter()
+                .any(|r| r.role == role && r.family_id == family_id)
+            {
+                requirements.push(UnresolvedPlywoodRequirement {
+                    family_id: family_id.into(),
+                    role,
+                    nominal_thickness: view.nominal_thickness(role),
+                });
+            }
+        }
+    }
     fn issue(&mut self, severity: Severity, id: &str, field: &str, message: impl Into<String>) {
         self.d.issues.push(Issue {
             severity,
@@ -224,6 +263,23 @@ impl Builder<'_> {
         let ready = valid && p.verified && !p.source.trim().is_empty();
         let allowance = p.edge_allowance.max(Z);
         let i = self.d.parts.len();
+        let requirements: Vec<_> = geometry
+            .unresolved_roles
+            .iter()
+            .map(|&role| UnresolvedPlywoodRequirement {
+                family_id: construction
+                    .family_id(role)
+                    .expect("unresolved family requirement")
+                    .into(),
+                role,
+                nominal_thickness: construction.nominal_thickness(role),
+            })
+            .collect();
+        if !requirements.is_empty() {
+            self.d
+                .unresolved_plywood
+                .insert(crate::bookcase::part_id(run, c, key), requirements);
+        }
         self.geometry.push(geometry);
         self.d.parts.push(Part{
             id:crate::bookcase::part_id(run,c,key),cabinet_id:c.id.clone(),run_id:run.id.clone(),room_id:room.id.clone(),
@@ -689,6 +745,7 @@ impl Builder<'_> {
                 [Axis::Y, Axis::Z],
                 1,
             );
+            self.machining_requirement(i, construction, MaterialRole::Back);
             self.mach(
                 i,
                 "groove",
@@ -730,6 +787,7 @@ impl Builder<'_> {
             [Axis::X, Axis::Y],
             2,
         );
+        self.machining_requirement(i, construction, MaterialRole::Back);
         self.mach(
             i,
             "groove",
@@ -760,6 +818,7 @@ impl Builder<'_> {
                 [Axis::X, Axis::Y],
                 3,
             );
+            self.machining_requirement(i, construction, MaterialRole::Back);
             self.mach(
                 i,
                 "groove",
@@ -861,6 +920,7 @@ impl Builder<'_> {
                 );
                 self.mach(i,"pocket_holes","ends",Z,Z,t,bl,Z,"Glue and pocket screw brace ends; rear braces accept installation fastening into studs.");
                 if name == "top-back" {
+                    self.machining_requirement(i, construction, MaterialRole::Back);
                     self.mach(i,"groove","underside",Z,back_y,bw,bt,g,"Back top edge engages this coordinated underside groove; stop at the same top groove plane as the side grooves.");
                 }
             }
@@ -1699,6 +1759,15 @@ impl Builder<'_> {
                 [Axis::X, Axis::Z],
                 6,
             );
+            self.machining_requirement(
+                i,
+                construction,
+                if drawer {
+                    MaterialRole::DrawerPanel
+                } else {
+                    MaterialRole::DoorPanel
+                },
+            );
             self.mach(i,"groove","inner_edge",Z,Z,groove,h,ten,"Centered groove accepts rail tenons and panel tongue; groove width follows actual panel tongue.");
         }
         for (name, dz) in [("bottom", Z), ("top", h - rail_width)] {
@@ -1716,6 +1785,15 @@ impl Builder<'_> {
                 [origin[0] + f - ten, origin[1], origin[2] + dz],
                 [Axis::Z, Axis::X],
                 6,
+            );
+            self.machining_requirement(
+                i,
+                construction,
+                if drawer {
+                    MaterialRole::DrawerPanel
+                } else {
+                    MaterialRole::DoorPanel
+                },
             );
             self.mach(
                 i,
@@ -1907,6 +1985,7 @@ impl Builder<'_> {
                 [Axis::Z, Axis::Y],
                 5,
             );
+            self.machining_requirement(i, construction, MaterialRole::DrawerBottom);
             self.mach(i,"groove","inside",p.drawer_bottom_recess,Z,bt,dl,groove,"Bottom groove lower edge equals manufacturer bottom recess, not nominal rounded 1/2 inch.");
         }
         for (name, y) in [("back", back_y), ("front", front_y - dt)] {
@@ -1928,6 +2007,7 @@ impl Builder<'_> {
             if approved_recipe(p) {
                 self.d.parts[i].notes.push("Butt ends between full-length sides; glue the corner joints and pin with brad nails. No locking rabbets or dovetails.".into());
             }
+            self.machining_requirement(i, construction, MaterialRole::DrawerBottom);
             self.mach(i,"groove","inside",Z,p.drawer_bottom_recess,iw,bt,groove,"Butt joints between full-length sides: end length equals inside width; do not subtract side thickness a second time.");
             if name == "back" && machining_supported {
                 for (side, nx) in [("left", Z), ("right", iw - slide.notch_width)] {
@@ -2504,7 +2584,7 @@ impl Builder<'_> {
             if span.inches() / run.platform.support_spacing.inches() > 1000. {
                 self.issue(
                     Severity::Error,
-                    &run.id,
+                    &first.id,
                     "platform.support_spacing",
                     "Platform would require more than1000 supports; increase support spacing.",
                 );
@@ -2515,7 +2595,7 @@ impl Builder<'_> {
                 let blocking = depth <= case.known() * 2;
                 self.issue(
                     if blocking { Severity::Error } else { Severity::Provisional },
-                    &run.id,
+                    &first.id,
                     "platform.setback",
                     "Platform setback must leave room for two resolved rails and positive cross supports; unresolved thickness is illustrative only.",
                 );
@@ -2669,7 +2749,13 @@ impl Builder<'_> {
         source.platform_spans = None;
         source.cabinets = vec![synthetic];
         let start = self.d.parts.len();
+        let issue_start = self.d.issues.len();
         self.platform(room, &source, span.row);
+        for issue in &mut self.d.issues[issue_start..] {
+            if issue.entity_id == source.cabinets[0].id {
+                issue.entity_id = span.id.clone();
+            }
+        }
         let members: Vec<_> = span
             .members
             .iter()
