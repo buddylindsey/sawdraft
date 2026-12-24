@@ -999,6 +999,7 @@ impl Session {
         {
             return Err("Select the destination room and run before importing a cabinet".into());
         }
+        let mut occupied_ids = persistence::validated_project_ids(&p)?;
         let mut remap = BTreeMap::new();
         macro_rules! merge {
             ($field:ident,$prefix:expr) => {
@@ -1007,6 +1008,8 @@ impl Session {
                         if existing != incoming {
                             remap.insert(incoming.id.clone(), new_id($prefix));
                         }
+                    } else if occupied_ids.contains(&incoming.id) {
+                        remap.insert(incoming.id.clone(), new_id($prefix));
                     }
                 }
                 if !remap.is_empty() {
@@ -1015,6 +1018,7 @@ impl Session {
                 }
                 for item in &doc.$field {
                     if !p.$field.iter().any(|x| x.id == item.id) {
+                        occupied_ids.insert(item.id.clone());
                         p.$field.push(item.clone());
                     }
                 }
@@ -1034,6 +1038,7 @@ impl Session {
             remap.clear();
         }
         merge!(materials, "material");
+        merge!(plywood_families, "plywood-family");
         merge!(hardware, "hardware");
         merge!(stocks, "stock");
         merge!(profiles, "profile");

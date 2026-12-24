@@ -4,8 +4,8 @@
 
 SawDraft uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 18.
-- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 9.
+- A whole-house document has format "cabinet-designer" and format_version 19.
+- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 10.
 
 SawDraft was previously named Cabinet Designer. The existing format identifiers,
 `.cabinet.json` files and unsaved-project recovery location are retained for
@@ -472,3 +472,27 @@ surrounding design; multi-box drafts also key every placement/configuration inpu
 They store a prepared Design and validation result. Acceptance retains ordinary
 Session validation; changing inputs, source revision or reopened Session invalidates
 the cache. These caches never persist to project JSON.
+
+## Optional plywood family catalog (project v19 / cabinet v10)
+
+`plywood_families` is an optional array on both document kinds; absence means an
+empty catalog. Each family has a stable `id`, a `name`, and `variants`, an array of
+`{ "nominal_thickness": "3/4", "material_id": "ply34" }` entries. Optional
+`appearance: { "color": "#76543B" }` retains presentation metadata without applying
+it to drawings. Color is an opaque string, not a material or species identifier.
+Family appearance metadata is excluded from fabrication fingerprints; physical
+variant mappings remain included. Color-only edits do not stale workshop handoffs.
+
+Nominal keys use exact Length semantics: 3/4 in, 0.75 in and 19.05 mm are the same
+key and cannot appear twice in one family. Keys must be positive and reference
+existing sheet materials. The physical material may measure 23/32 in for a nominal
+3/4 in requirement. Family IDs follow the existing unique entity identity rules.
+Empty or partial variant lists are allowed; no missing variant, supplier, price,
+nominal size or species is inferred. Free-form material nominal labels are untouched.
+
+This catalog does not select materials or change construction fallback behavior.
+Session candidate validation protects references and catalog edits participate in
+Cancel/Apply/Undo/Redo. Portable cabinets carry the catalog alongside physical
+materials; imports reuse equal definitions and remap conflicting material and family
+IDs together. Project v18 and cabinet v9 schemas are frozen; older input validates
+against its original schema before upgrading with an empty family catalog.

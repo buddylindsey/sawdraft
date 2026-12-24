@@ -94,7 +94,7 @@ fn v14_stays_frozen_and_migrates_without_changing_existing_sink_fronts() {
     let mut v = serde_json::to_value(&p).unwrap();
     v["format_version"] = 14.into();
     let loaded = persistence::parse_project(&v.to_string()).unwrap();
-    assert_eq!(loaded.format_version, 18);
+    assert_eq!(loaded.format_version, 19);
     assert_eq!(loaded.rooms, p.rooms);
     let tv = appliances::preset(ApplianceKind::Television, &p.rooms[0].runs[0], 0, n(48));
     v["rooms"][0]["runs"][0]["appliance_openings"] = serde_json::json!([tv]);
@@ -188,7 +188,7 @@ fn v15_migrates_unchanged_and_only_v16_accepts_mirror_kind() {
     v["format_version"] = 15.into();
     let loaded = persistence::parse_project(&v.to_string()).unwrap();
     assert_eq!(loaded.rooms, p.rooms);
-    assert_eq!(loaded.format_version, 18);
+    assert_eq!(loaded.format_version, 19);
     v["rooms"][0]["runs"][0]["appliance_openings"][0]["kind"] = "mirror".into();
     assert!(persistence::parse_project(&v.to_string()).is_err());
     v["format_version"] = 16.into();

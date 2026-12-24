@@ -68,7 +68,7 @@ pub fn parse_project(input: &str) -> Result<Project, String> {
             }
         }
     }
-    project.format_version = 18;
+    project.format_version = 19;
     crate::planning::ensure_glass_catalog(&mut project);
     crate::bookcase::normalize(&mut project, None)?;
     validate_references(&project)?;
@@ -106,10 +106,11 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
             .entry(material.id.clone())
             .or_default();
     }
-    doc.format_version = 9;
+    doc.format_version = 10;
     let mut wrapper = crate::defaults::empty_project();
     wrapper.profiles = doc.profiles.clone();
     wrapper.materials = doc.materials.clone();
+    wrapper.plywood_families = doc.plywood_families.clone();
     wrapper.stocks = doc.stocks.clone();
     wrapper.hardware = doc.hardware.clone();
     wrapper.hardwood_purchasing = doc.hardwood_purchasing.clone();
@@ -147,9 +148,10 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             | Some(16)
             | Some(17)
             | Some(18)
-    ) || (cabinet && version.is_some_and(|v| v > 9))
+            | Some(19)
+    ) || (cabinet && version.is_some_and(|v| v > 10))
     {
-        return Err("Unsupported format_version. This application reads project versions 1 through 18 and cabinet versions 1 through 9; keep the original file and use a compatible application.".into());
+        return Err("Unsupported format_version. This application reads project versions 1 through 19 and cabinet versions 1 through 10; keep the original file and use a compatible application.".into());
     }
     static V9_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V6_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -163,6 +165,8 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     static V11_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V10_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V7_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V18_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V9_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V2_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -279,6 +283,14 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             &V8_CABINET,
             include_str!("../schema/cabinet-v8.schema.json"),
         ),
+        (false, Some(18)) => (
+            &V18_PROJECT,
+            include_str!("../schema/project-v18.schema.json"),
+        ),
+        (true, Some(9)) => (
+            &V9_CABINET,
+            include_str!("../schema/cabinet-v9.schema.json"),
+        ),
         (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
         (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),
     };
@@ -298,6 +310,11 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     }
 }
 pub fn validate_references(p: &Project) -> Result<(), String> {
+    validated_project_ids(p).map(|_| ())
+}
+
+/// The same global identity namespace enforced by project validation.
+pub(crate) fn validated_project_ids(p: &Project) -> Result<BTreeSet<String>, String> {
     crate::upper_layout::validate_square_stacks(p)?;
     crate::bookcase::validate(p)?;
     crate::full_height::validate(p)?;
@@ -324,6 +341,30 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
             || !(0.0..=1000.0).contains(&m.purchase_allowance_percent)
         {
             return Err(format!("{}: invalid material purchase allowance", m.id));
+        }
+    }
+    for family in &p.plywood_families {
+        add(&family.id)?;
+        let mut nominal_keys = BTreeSet::new();
+        for variant in &family.variants {
+            if variant.nominal_thickness <= crate::measure::Length::ZERO {
+                return Err(format!("{}: nominal thickness must be positive", family.id));
+            }
+            if !nominal_keys.insert(variant.nominal_thickness) {
+                return Err(format!(
+                    "{}: duplicate nominal thickness {}",
+                    family.id, variant.nominal_thickness
+                ));
+            }
+            if !p
+                .material(&variant.material_id)
+                .is_some_and(|m| m.kind == MaterialKind::Sheet)
+            {
+                return Err(format!(
+                    "{}: plywood variant requires an existing sheet material: {}",
+                    family.id, variant.material_id
+                ));
+            }
         }
     }
     for h in &p.hardware {
@@ -593,7 +634,7 @@ pub fn validate_references(p: &Project) -> Result<(), String> {
         add(&record.id)?;
     }
     validate_project_facts(p)?;
-    Ok(())
+    Ok(ids)
 }
 /// Structural historical facts survive incompatible design/catalog edits.
 /// Compatibility with a *current* requirement is enforced by the recording operation.
@@ -1226,7 +1267,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     );
     Ok(CabinetDocument {
         format: "cabinet-designer-cabinet".into(),
-        format_version: 9,
+        format_version: 10,
         hardwood_purchasing: p.materials.iter().filter(|m|m.kind==MaterialKind::Hardwood).map(|m|{let offer=p.hardwood_purchasing.get(&m.id).or_else(||p.bulk_hardwood(&m.id)).cloned().unwrap_or(HardwoodPurchasing{mode:HardwoodMode::MeasuredBoards,..Default::default()});(m.id.clone(),offer)}).collect(),
         operating_clearances: p
             .operating_clearances
@@ -1239,6 +1280,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
         source_platform: Some(source_platform),
         profiles: p.profiles.clone(),
         materials: p.materials.clone(),
+        plywood_families: p.plywood_families.clone(),
         stocks: p.stocks.clone(),
         hardware: p.hardware.clone(),
     })

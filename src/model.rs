@@ -206,6 +206,8 @@ pub struct Project {
     pub rooms: Vec<Room>,
     pub profiles: Vec<ConstructionProfile>,
     pub materials: Vec<Material>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plywood_families: Vec<PlywoodFamily>,
     pub stocks: Vec<Stock>,
     pub hardware: Vec<Hardware>,
     pub cutting: CuttingSettings,
@@ -546,6 +548,9 @@ fn is_default_countertop_color(value: &[u8; 3]) -> bool {
 /// Skipped defaults retain the pre-v5 serialization order for legacy evidence.
 pub(crate) fn fabrication_source(p: &Project) -> Project {
     let mut p = p.clone();
+    for family in &mut p.plywood_families {
+        family.appearance = None;
+    }
     for run in p.rooms.iter_mut().flat_map(|r| &mut r.runs) {
         run.countertop_color = default_countertop_color();
         run.countertop_visible = true;
@@ -721,6 +726,30 @@ impl DrawerRailDefault {
     fn is_full_width(&self) -> bool {
         *self == Self::FullWidth
     }
+}
+
+/// Optional catalog grouping. Nominal keys are requirements, not measured thicknesses.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PlywoodFamily {
+    pub id: String,
+    pub name: String,
+    pub variants: Vec<PlywoodVariant>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<PlywoodAppearance>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PlywoodVariant {
+    pub nominal_thickness: Length,
+    pub material_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PlywoodAppearance {
+    pub color: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -1031,6 +1060,8 @@ pub struct CabinetDocument {
     pub source_platform: Option<Platform>,
     pub profiles: Vec<ConstructionProfile>,
     pub materials: Vec<Material>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plywood_families: Vec<PlywoodFamily>,
     pub stocks: Vec<Stock>,
     pub hardware: Vec<Hardware>,
 }
