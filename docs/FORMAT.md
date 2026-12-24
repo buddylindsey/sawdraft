@@ -4,8 +4,8 @@
 
 SawDraft uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 21.
-- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 11.
+- A whole-house document has format "cabinet-designer" and format_version 22.
+- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 12.
 
 SawDraft was previously named Cabinet Designer. The existing format identifiers,
 `.cabinet.json` files and unsaved-project recovery location are retained for
@@ -93,7 +93,7 @@ Changing dimensions/profiles after physical work has started shows which cut/ass
 
 Save/Ctrl+S deliberately writes the editable project. Save As writes an alternative file. Atomic replacement and five previous-save backup copies protect the last saved state. Byte-identical saves do not rotate this history. Save follows existing file symlinks and preserves the link; the Session then uses the physical target path. The primary-file replacement is atomic; rotating multiple older backup files is not a single atomic transaction. A separate recovery file records unsaved work. Recovery detection compares parsed project contents, including physical history, ignoring only the root project edit revision; a revision number alone cannot suppress differing work. Session observes the exact checkpoint, so successful save/discard can retire it while changed or unrelated data is preserved. Restore loads the exact snapshot as unsaved work, without design-edit preparation or a schema change.
 
-Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 18. Unknown newer versions are rejected.
+Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 22. Unknown newer versions are rejected.
 
 Keep native project files in addition to shop reports. Reports carry source project/revision identifiers so old printed cutting plans remain identifiable.
 
@@ -566,3 +566,30 @@ multi-box assemblies once; partial exceptions can be both affected and exception
 Reset removes selections without pinning inherited values. Project v20 is frozen
 and rejects type selections; older files migrate to v21 without adding selections
 or changing physical-work records.
+
+
+## Individual cabinet plywood selections (project v22 / cabinet v12)
+
+The current project/cabinet schemas accept the optional sparse cabinet field
+`plywood_general_id` (a family ID). Absent fields preserve existing inheritance;
+reset omits the field again. `plywood_context` remains the per-role selection map.
+Resolution is owner role, owner general, legacy member context, type role/general,
+project role/general, then the component's construction assignment. Each component
+retains its own profile and nominal thickness requirements. Hardwood frames and
+edge treatment remain independent.
+
+`Session::preview_replace_cabinet_plywood` replaces the whole selection: it clears
+role pins and sets general, or clears both for Use default. The role operation
+changes only the named role; role Use default follows general/inheritance. Explicit
+choices equal to their parents remain explicit. Both operations target the logical
+construction root and clear corresponding obsolete member pins. Generated modules
+inherit root choices without copied pins; supporting bases remain independent.
+Explicit platform spans retain their profile, geometry and IDs while using owner
+choices. Preview/apply and design history retain physical-work facts under ADR 0001.
+
+Project v21 and cabinet v11 are frozen byte-for-byte in their versioned schemas.
+Inputs validate against their original version before migration to v22/v12; those
+older contracts reject `plywood_general_id`. Migration leaves absent general and
+role selections absent. General selections are valid only on logical construction
+roots, including standalone cabinets, never on non-root bookcase or full-height
+modules. Portable member role context remains valid for compatibility.

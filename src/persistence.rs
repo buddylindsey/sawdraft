@@ -68,7 +68,7 @@ pub fn parse_project(input: &str) -> Result<Project, String> {
             }
         }
     }
-    project.format_version = 21;
+    project.format_version = 22;
     crate::planning::ensure_glass_catalog(&mut project);
     crate::bookcase::normalize(&mut project, None)?;
     validate_references(&project)?;
@@ -106,7 +106,7 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
             .entry(material.id.clone())
             .or_default();
     }
-    doc.format_version = 11;
+    doc.format_version = 12;
     let mut wrapper = crate::defaults::empty_project();
     wrapper.profiles = doc.profiles.clone();
     wrapper.materials = doc.materials.clone();
@@ -151,9 +151,10 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             | Some(19)
             | Some(20)
             | Some(21)
-    ) || (cabinet && version.is_some_and(|v| v > 11))
+            | Some(22)
+    ) || (cabinet && version.is_some_and(|v| v > 12))
     {
-        return Err("Unsupported format_version. This application reads project versions 1 through 21 and cabinet versions 1 through 11; keep the original file and use a compatible application.".into());
+        return Err("Unsupported format_version. This application reads project versions 1 through 22 and cabinet versions 1 through 12; keep the original file and use a compatible application.".into());
     }
     static V9_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V6_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -172,6 +173,8 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     static V19_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V10_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V20_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V21_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V11_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V2_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -308,6 +311,14 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             &V20_PROJECT,
             include_str!("../schema/project-v20.schema.json"),
         ),
+        (false, Some(21)) => (
+            &V21_PROJECT,
+            include_str!("../schema/project-v21.schema.json"),
+        ),
+        (true, Some(11)) => (
+            &V11_CABINET,
+            include_str!("../schema/cabinet-v11.schema.json"),
+        ),
         (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
         (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),
     };
@@ -383,6 +394,19 @@ pub(crate) fn validated_project_ids(p: &Project) -> Result<BTreeSet<String>, Str
         .flat_map(|r| &r.runs)
         .flat_map(|r| &r.cabinets)
     {
+        if let Some(id) = &c.plywood_general_id {
+            if p.construction(c)
+                .is_some_and(|view| view.owner().root().id != c.id)
+            {
+                return Err(format!(
+                    "{}: general plywood selection must be stored on the construction root",
+                    c.id
+                ));
+            }
+            if !p.plywood_families.iter().any(|f| &f.id == id) {
+                return Err(format!("{}: unknown plywood family: {id}", c.id));
+            }
+        }
         for (role, choice) in &c.plywood_context {
             if *role == crate::construction::MaterialRole::Frame {
                 return Err("Portable plywood context cannot select hardwood frames".into());
@@ -1277,14 +1301,15 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
             base.enabled = false;
             base
         });
-    let context = p
-        .construction(c)
-        .ok_or("Missing construction profile")?
-        .portable_context();
+    let construction = p.construction(c).ok_or("Missing construction profile")?;
+    let context = construction.portable_context();
+    let owner = construction.owner().root();
     let mut c = c.clone();
     if p.plywood_defaults.is_some()
         || !p.plywood_type_defaults.is_empty()
         || !c.plywood_context.is_empty()
+        || !owner.plywood_context.is_empty()
+        || owner.plywood_general_id.is_some()
     {
         c.plywood_context = context;
     }
@@ -1330,7 +1355,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     );
     Ok(CabinetDocument {
         format: "cabinet-designer-cabinet".into(),
-        format_version: 11,
+        format_version: 12,
         hardwood_purchasing: p.materials.iter().filter(|m|m.kind==MaterialKind::Hardwood).map(|m|{let offer=p.hardwood_purchasing.get(&m.id).or_else(||p.bulk_hardwood(&m.id)).cloned().unwrap_or(HardwoodPurchasing{mode:HardwoodMode::MeasuredBoards,..Default::default()});(m.id.clone(),offer)}).collect(),
         operating_clearances: p
             .operating_clearances

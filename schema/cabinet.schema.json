@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SawDraft v11 cabinet",
+  "title": "SawDraft v12 cabinet",
   "$ref": "#/$defs/CabinetDocument",
   "$defs": {
     "Length": {
@@ -1274,6 +1274,10 @@
         "top_box_height": {
           "$ref": "#/$defs/Length"
         },
+        "plywood_general_id": {
+          "type": "string",
+          "description": "Optional general plywood family for the logical cabinet owner; role choices take precedence."
+        },
         "plywood_context": {
           "type": "object",
           "additionalProperties": false,
@@ -2410,7 +2414,7 @@
           "const": "cabinet-designer-cabinet"
         },
         "format_version": {
-          "const": 11
+          "const": 12
         },
         "cabinet": {
           "$ref": "#/$defs/Cabinet"

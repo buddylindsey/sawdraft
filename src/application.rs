@@ -151,6 +151,86 @@ impl Session {
     pub fn preview_project(&self, project: Project) -> ChangePreview {
         self.preview_project_with_sink_checks(project, &[])
     }
+    /// Replace the whole logical cabinet selection, clearing all role exceptions.
+    /// None rejoins inheritance for every plywood role.
+    pub fn preview_replace_cabinet_plywood(
+        &self,
+        id: &str,
+        family: Option<&str>,
+    ) -> Result<ChangePreview, String> {
+        self.preview_cabinet_plywood_selection(id, None, family)
+    }
+
+    /// Change just one role; None removes that role so it follows general/inheritance.
+    pub fn preview_cabinet_plywood_role(
+        &self,
+        id: &str,
+        role: crate::construction::MaterialRole,
+        family: Option<&str>,
+    ) -> Result<ChangePreview, String> {
+        if role == crate::construction::MaterialRole::Frame {
+            return Err("Plywood choices cannot select hardwood frames".into());
+        }
+        self.preview_cabinet_plywood_selection(id, Some(role), family)
+    }
+
+    fn preview_cabinet_plywood_selection(
+        &self,
+        id: &str,
+        role: Option<crate::construction::MaterialRole>,
+        family: Option<&str>,
+    ) -> Result<ChangePreview, String> {
+        if let Some(id) = family
+            && !self.project.plywood_families.iter().any(|f| f.id == id)
+        {
+            return Err(format!("Unknown plywood family: {id}"));
+        }
+        let cabinet = self.project.cabinet(id).ok_or("Select a cabinet")?.2;
+        let owner_id = self
+            .project
+            .construction(cabinet)
+            .ok_or("Missing construction profile")?
+            .owner()
+            .root()
+            .id
+            .clone();
+        let members: Vec<_> = cabinets(&self.project)
+            .into_iter()
+            .filter(|c| {
+                self.project
+                    .construction(c)
+                    .is_some_and(|view| view.owner().root().id == owner_id)
+            })
+            .map(|c| c.id.clone())
+            .collect();
+        let mut next = self.project.clone();
+        // Remove obsolete member pins too, so a later reset cannot revive them.
+        for member in members {
+            let c = next
+                .cabinet_mut(&member)
+                .expect("existing construction member");
+            if let Some(role) = role {
+                c.plywood_context.remove(&role);
+            } else {
+                c.plywood_context.clear();
+                c.plywood_general_id = None;
+            }
+        }
+        let owner = next
+            .cabinet_mut(&owner_id)
+            .expect("existing construction owner");
+        if let Some(role) = role {
+            if let Some(family) = family {
+                owner
+                    .plywood_context
+                    .insert(role, PlywoodChoice::FamilyId(family.into()));
+            }
+        } else {
+            owner.plywood_general_id = family.map(str::to_owned);
+        }
+        Ok(self.preview_project(next))
+    }
+
     /// Explicit purchase comparison; ordinary edits never run the cut optimizer.
     pub fn preview_purchase_comparison(&self, project: Project) -> ChangePreview {
         let mut preview = self.preview_project(project);
@@ -1071,7 +1151,10 @@ impl Session {
                     .get(&role)
                     .cloned()
                     .unwrap_or_else(|| {
-                        PlywoodChoice::MaterialId(construction.fallback_id(role).into())
+                        doc.cabinet.plywood_general_id.as_ref().map_or_else(
+                            || PlywoodChoice::MaterialId(construction.fallback_id(role).into()),
+                            |id| PlywoodChoice::FamilyId(id.clone()),
+                        )
                     });
                 (role, choice)
             })

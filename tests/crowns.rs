@@ -268,7 +268,7 @@ fn old_contracts_migrate_without_crown_and_new_contract_roundtrips_strictly() {
     let mut old = serde_json::to_value(&original).unwrap();
     old["format_version"] = 8.into();
     let parsed = persistence::parse_project(&old.to_string()).unwrap();
-    assert_eq!(parsed.format_version, 21);
+    assert_eq!(parsed.format_version, 22);
     assert_eq!(parsed.rooms, original.rooms);
     let p = crown::configure(
         &original,
@@ -281,7 +281,7 @@ fn old_contracts_migrate_without_crown_and_new_contract_roundtrips_strictly() {
         p
     );
     let doc = persistence::cabinet_document(&p, "upper").unwrap();
-    assert_eq!(doc.format_version, 11);
+    assert_eq!(doc.format_version, 12);
     assert_eq!(
         persistence::parse_cabinet(&serde_json::to_string(&doc).unwrap())
             .unwrap()
@@ -537,7 +537,7 @@ fn portable_crown_import_has_a_fresh_owner_and_preserves_the_case_and_top_fit() 
     let mut value = serde_json::to_value(&old_doc).unwrap();
     value["format_version"] = 5.into();
     let upgraded = persistence::parse_cabinet(&value.to_string()).unwrap();
-    assert_eq!(upgraded.format_version, 11);
+    assert_eq!(upgraded.format_version, 12);
     assert_eq!(upgraded.cabinet, old_doc.cabinet);
     let mut floor = fixture();
     floor.rooms[0].runs[0].cabinets.clear();
