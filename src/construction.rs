@@ -100,6 +100,59 @@ impl<'a> EffectiveConstruction<'a> {
     pub fn owner(self) -> ConstructionOwner<'a> {
         self.owner
     }
+    /// Effective portable enablement; physical face intent stays local.
+    pub(crate) fn finish_enabled(self) -> bool {
+        [self.cabinet, self.owner.root()]
+            .into_iter()
+            .find_map(|c| c.finish_panels.as_ref()?.enabled)
+            .unwrap_or_else(|| {
+                self.project
+                    .finish_panels
+                    .as_ref()
+                    .is_some_and(|s| s.enabled)
+            })
+    }
+
+    pub(crate) fn finish_trim(self) -> Length {
+        [self.cabinet, self.owner.root()]
+            .into_iter()
+            .find_map(|c| c.finish_panels.as_ref()?.trim_allowance)
+            .or_else(|| {
+                self.project
+                    .finish_panels
+                    .as_ref()
+                    .map(|s| s.trim_allowance)
+            })
+            .unwrap_or(Length::inch(1, 8))
+            .max(Length::ZERO)
+    }
+
+    pub(crate) fn finish_sides(self) -> [bool; 2] {
+        if !self.finish_enabled() {
+            return [false; 2];
+        }
+        self.cabinet.finish_panels.as_ref().map_or([false; 2], |s| {
+            [
+                s.faces.left == FinishFaceMode::Cover,
+                s.faces.right == FinishFaceMode::Cover,
+            ]
+        })
+    }
+
+    /// Only actual thickness establishes an installed outward extension.
+    pub(crate) fn finish_extensions(self) -> [Length; 2] {
+        let t = self.thickness(MaterialRole::Finish).known();
+        let sides = self.finish_sides();
+        let insets = [self.profile.case_inset_left, self.profile.case_inset_right];
+        std::array::from_fn(|i| {
+            if sides[i] {
+                (t - insets[i]).max(Length::ZERO)
+            } else {
+                Length::ZERO
+            }
+        })
+    }
+
     pub fn fallback_id(self, role: MaterialRole) -> &'a str {
         match role {
             MaterialRole::Case => &self.profile.case_material,

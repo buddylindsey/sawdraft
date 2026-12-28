@@ -97,6 +97,97 @@ fn closed_fit_does_not_verify_operation_and_geometry_changes_stale_evidence() {
     );
 }
 #[test]
+fn inherited_finish_geometry_changes_stale_confirmed_clearance_through_session() {
+    use sawdraft::application::Session;
+
+    for disable in [false, true] {
+        let (mut p, id, _) = fixture();
+        p.profiles[0].case_inset_right = Length::ZERO;
+        let c = p.cabinet_mut(&id).unwrap();
+        c.offset = l("12");
+        c.surfaces.right = Surface::Unfinished;
+        c.finish_panels = Some(CabinetFinishPanels {
+            faces: FinishPanelFaces {
+                right: FinishFaceMode::Cover,
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        let mut measured = p.material("ply14").unwrap().clone();
+        measured.id = "measured-finish".into();
+        measured.thickness = l("3/16");
+        measured.rough_thickness = l("3/16");
+        p.materials.push(measured);
+        p.finish_panels = Some(FinishPanelSettings {
+            enabled: true,
+            material: PlywoodChoice::MaterialId("ply14".into()),
+            trim_allowance: l("1/8"),
+        });
+        let mut session = Session::new(p);
+        let stile_id = format!("{id}/frame-right");
+        session.record_part_quantities(&stile_id, 1, 0).unwrap();
+        let work = session.project().progress[&stile_id].clone();
+        let mut record = reserve(&id, ClearanceSide::Right, "2");
+        record.verified_input_basis =
+            Some(clearance::verification_basis(session.project(), &record));
+        let mut confirmed = session.project().clone();
+        confirmed.operating_clearances.push(record.clone());
+        session.apply(session.preview_project(confirmed)).unwrap();
+        assert!(
+            clearance::issues(session.project())
+                .iter()
+                .all(|i| { i.entity_id != id || !i.message.contains("inputs changed") })
+        );
+        let captured = session.report_source();
+        let before = session.project().clone();
+        assert_eq!(
+            clearance::installed_interval(&before, before.cabinet(&id).unwrap().2).1,
+            l("42 1/4")
+        );
+
+        // Only inherited project intent changes: both materials already exist,
+        // and cabinet, site and recorded clearance inputs remain identical.
+        let mut next = before.clone();
+        let finish = next.finish_panels.as_mut().unwrap();
+        if disable {
+            finish.enabled = false;
+        } else {
+            finish.material = PlywoodChoice::MaterialId("measured-finish".into());
+        }
+        let preview = session.preview_project(next);
+        assert_eq!(session.project(), &before, "preview must be read only");
+        assert!(
+            preview.blocking_errors().is_empty(),
+            "{:?}",
+            preview.blocking_errors()
+        );
+        assert!(clearance::geometry_issues(preview.project()).is_empty());
+        assert!(preview.impacts().iter().any(|i| i.part_id == stile_id));
+        session.apply(preview).unwrap();
+        let after = session.project();
+        assert_eq!(
+            clearance::installed_interval(after, after.cabinet(&id).unwrap().2).1,
+            l(if disable { "42" } else { "42 3/16" })
+        );
+        assert!(
+            clearance::issues(after).iter().any(|i| {
+                i.entity_id == id
+                    && i.severity == Severity::Provisional
+                    && i.message.contains("inputs changed")
+            }),
+            "inherited finish geometry must invalidate confirmed operating evidence"
+        );
+        assert_eq!(after.operating_clearances, vec![record]);
+        assert_eq!(after.progress[&stile_id], work);
+        assert!(after.build_history.iter().any(|h| {
+            h.part_id == stile_id
+                && Some(&h.before) == work.original.as_ref()
+                && h.cut_quantity == Some(1)
+        }));
+        assert_eq!(captured.project(), &before);
+    }
+}
+#[test]
 fn reserve_blocks_neighbor_and_room_obstacle() {
     let (mut p, id, run) = fixture();
     let mut c = Cabinet::preset(CabinetKind::Base, "Neighbor");
