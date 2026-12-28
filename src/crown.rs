@@ -328,7 +328,7 @@ pub fn issues(p: &Project, requirements: &[CrownRequirement]) -> Vec<Issue> {
                 }
                 let zone = crate::placement::local_to_room(
                     other_run,
-                    &crate::placement::envelope(p, other_run, other),
+                    &crate::placement::cabinet_envelope(p, other_run, other),
                 );
                 if intersect_zones(&world, &zone) {
                     issues.push(Issue {

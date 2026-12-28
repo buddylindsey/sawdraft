@@ -343,7 +343,7 @@ pub(crate) fn side_overhangs(p: &Project, c: &Cabinet) -> [Length; 2] {
 }
 
 /// Complete closed cabinet/front/end/back-panel envelope, before run rotation.
-pub fn envelope(p: &Project, r: &Run, c: &Cabinet) -> Zone {
+pub(crate) fn cabinet_envelope(p: &Project, r: &Run, c: &Cabinet) -> Zone {
     let [x, y] = body_origin(p, r, c);
     let front = p
         .construction(c)
@@ -367,4 +367,73 @@ pub fn envelope(p: &Project, r: &Run, c: &Cabinet) -> Zone {
         depth: c.depth + front + back,
         height,
     }
+}
+
+/// Finished base volume, separate from the cabinet body above the toe space.
+/// Only selected supported finish faces extend the existing structural base.
+pub(crate) fn finished_base_envelope(p: &Project, r: &Run, c: &Cabinet) -> Option<Zone> {
+    p.construction(c)?
+        .finish_base_faces()
+        .into_iter()
+        .any(|v| v)
+        .then(|| base_envelope(p, r, c))
+        .flatten()
+}
+
+pub(crate) fn base_envelope(p: &Project, r: &Run, c: &Cabinet) -> Option<Zone> {
+    let base = effective_platform(r, c).filter(|base| base.enabled)?;
+    let view = p.construction(c)?;
+    let faces = view.finish_base_faces();
+    let span = r
+        .platform_spans
+        .as_ref()
+        .and_then(|spans| spans.iter().find(|s| s.members.contains(&c.id)));
+    let (offset, width, depth) = span.map_or((c.offset, c.width, c.depth), |s| {
+        (s.offset, s.width, s.depth)
+    });
+    let t = view.thickness(MaterialRole::Finish).known();
+    let left = if faces[1] { t } else { Z };
+    let right = if faces[2] { t } else { Z };
+    // Explicit platform parts retain rear-origin Y coordinates relative to their
+    // cabinet owner, even when the span depth differs. Match the installed part
+    // transform (including the mirrored owner's existing back-panel offset).
+    let [owner_x, owner_y] = body_origin(p, r, c);
+    let delta = offset - c.offset;
+    let x = if c.row == 1 {
+        owner_x + c.width - delta - width - right
+    } else {
+        owner_x + delta - left
+    };
+    let y = if c.row == 1 {
+        owner_y
+    } else {
+        owner_y + c.depth - depth + base.setback
+    };
+    Some(Zone {
+        name: format!("{} finished kick base", c.name),
+        x,
+        y,
+        z: Z,
+        width: width + left + right,
+        depth: depth - base.setback,
+        height: base.height,
+    })
+}
+
+pub(crate) fn installed_zones(p: &Project, r: &Run, c: &Cabinet) -> Vec<Zone> {
+    let mut zones = vec![cabinet_envelope(p, r, c)];
+    zones.extend(finished_base_envelope(p, r, c));
+    zones
+}
+
+/// Overall installed horizontal extent for dimensions and wall bounds. Collision
+/// callers use the separate installed volumes, preserving the recessed toe space.
+pub fn envelope(p: &Project, r: &Run, c: &Cabinet) -> Zone {
+    let mut body = cabinet_envelope(p, r, c);
+    if let Some(base) = finished_base_envelope(p, r, c) {
+        let end = (body.x + body.width).max(base.x + base.width);
+        body.x = body.x.min(base.x);
+        body.width = end - body.x;
+    }
+    body
 }

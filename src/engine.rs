@@ -105,7 +105,7 @@ struct PartGeometry {
 pub(crate) fn own_stock_role(role: &str, key: &str) -> MaterialRole {
     use MaterialRole::*;
     match role {
-        "finish-panel" => Finish,
+        "finish-panel" | "kick-finish-panel" => Finish,
         "case-back" => Back,
         "drawer-side" | "drawer-box-end" => Drawer,
         "drawer-bottom" => DrawerBottom,
@@ -127,6 +127,7 @@ impl PartGeometry {
         let (width, length, position): (&[MaterialRole], &[MaterialRole], &[MaterialRole]) =
             match role {
                 "finish-panel" => (&[Frame], &[], &[Finish]),
+                "kick-finish-panel" => (&[], &[Finish], &[Finish]),
                 "case-side" => (&[Frame], &[], &[Case]),
                 "case-bottom" | "case-top" => (&[Case], &[Frame], &[Case]),
                 "case-back" => (&[Case], &[Case], &[Case]),
@@ -142,6 +143,12 @@ impl PartGeometry {
                 "drawer-bottom" => (&[Drawer], &[Drawer], &[Drawer]),
                 "sink-support" if key.ends_with("support-front") => (&[Case], &[], &[Case, Frame]),
                 "sink-support" => (&[Case], &[], &[Case, Back]),
+                "platform" if view.finish_base_faces()[0] && key.contains("/cross-") => {
+                    (&[], &[Case, Finish], &[Case, Finish])
+                }
+                "platform" if view.finish_base_faces()[0] && key.ends_with("-front") => {
+                    (&[], &[], &[Case, Finish])
+                }
                 "platform" if key.contains("/cross-") => (&[], &[Case], &[Case]),
                 "platform" => (&[], &[], &[Case]),
                 "front-spacer" => (&[], &[], &[DrawerPanel, Frame]),
@@ -269,7 +276,7 @@ impl Builder<'_> {
             );
         }
         let ready = valid && p.verified && !p.source.trim().is_empty();
-        let allowance = if role == "finish-panel" {
+        let allowance = if matches!(role, "finish-panel" | "kick-finish-panel") {
             construction.finish_trim()
         } else {
             p.edge_allowance.max(Z)
@@ -2634,7 +2641,9 @@ impl Builder<'_> {
             let t = construction.planning_thickness(MaterialRole::Case);
             let end = group.last().unwrap();
             let span = end.offset + end.width - first.offset;
-            let depth = first.depth - run.platform.setback;
+            let [front, left, right] = construction.finish_base_faces();
+            let finish_t = construction.planning_thickness(MaterialRole::Finish);
+            let depth = first.depth - run.platform.setback - if front { finish_t } else { Z };
             let ph = run.platform.height;
             if span.inches() / run.platform.support_spacing.inches() > 1000. {
                 self.issue(
@@ -2647,12 +2656,19 @@ impl Builder<'_> {
             }
             let case = construction.thickness(MaterialRole::Case);
             if depth <= t * 2 || !case.resolved() {
-                let blocking = depth <= case.known() * 2;
+                let known_depth = first.depth
+                    - run.platform.setback
+                    - if front {
+                        construction.thickness(MaterialRole::Finish).known()
+                    } else {
+                        Z
+                    };
+                let blocking = known_depth <= case.known() * 2;
                 self.issue(
                     if blocking { Severity::Error } else { Severity::Provisional },
                     &first.id,
-                    "platform.setback",
-                    "Platform setback must leave room for two resolved rails and positive cross supports; unresolved thickness is illustrative only.",
+                    if front || left || right { "finish_base" } else { "platform.setback" },
+                    "Platform setback and front finish covering must leave depth for two resolved rails and positive cross supports; unresolved thickness is illustrative only.",
                 );
                 if blocking {
                     continue;
@@ -2698,6 +2714,42 @@ impl Builder<'_> {
                 }
                 x = (x + run.platform.support_spacing).min(span - t);
                 support += 1;
+            }
+            let lt = if left { finish_t } else { Z };
+            let rt = if right { finish_t } else { Z };
+            for (selected, face, length, origin, axes) in [
+                (
+                    front,
+                    "front",
+                    span + lt + rt,
+                    [-lt, depth, -ph],
+                    [Axis::Z, Axis::X],
+                ),
+                (left, "left", depth, [-lt, Z, -ph], [Axis::Z, Axis::Y]),
+                (right, "right", depth, [span, Z, -ph], [Axis::Z, Axis::Y]),
+            ] {
+                if !selected {
+                    continue;
+                }
+                let i = self.part(
+                    room,
+                    run,
+                    first,
+                    construction,
+                    &format!("platform/{}/finish-{face}", first.id),
+                    &format!("kick finish {face}"),
+                    "kick-finish-panel",
+                    construction.material_id(MaterialRole::Finish),
+                    ph,
+                    length,
+                    origin,
+                    axes,
+                    1,
+                );
+                let part = &mut self.d.parts[i];
+                part.grain = Grain::AlongLength;
+                part.allow_rotation = false;
+                part.notes.push("Trim to fitted size before installation. Front covering caps selected side-return ends at the structural front plane.".into());
             }
             let ids: Vec<String> = group.iter().map(|c| c.id.clone()).collect();
             for part in &mut self.d.parts[platform_start..] {
@@ -2787,7 +2839,20 @@ impl Builder<'_> {
         let mut synthetic = Cabinet::preset(CabinetKind::Base, "Independent cabinet kick plate");
         synthetic.id = span.part_prefix.clone();
         // The span owns construction/geometry; the actual cabinet owns portable
-        // selections. Copy only captured choices, retaining live project inheritance.
+        // selections. Resolve finish context on the physical owner before adapting
+        // to the synthetic span ID; this derived context is never persisted.
+        if let Some(view) = owner.and_then(|c| self.p.construction(c)) {
+            let mut settings = owner
+                .and_then(|c| c.finish_panels.clone())
+                .unwrap_or_default();
+            settings.enabled = Some(view.finish_enabled());
+            settings.trim_allowance = Some(view.finish_trim());
+            settings.material = Some(match view.family_id(MaterialRole::Finish) {
+                Some(id) => PlywoodChoice::FamilyId(id.into()),
+                None => PlywoodChoice::MaterialId(view.material_id(MaterialRole::Finish).into()),
+            });
+            synthetic.finish_panels = Some(settings);
+        }
         let owner = owner
             .and_then(|c| self.p.construction(c))
             .map(|v| v.owner().root());
@@ -2887,8 +2952,10 @@ impl Builder<'_> {
         }
         for run in &room.runs {
             for c in &run.cabinets {
-                let envelope = crate::placement::envelope(self.p, run, c);
-                let zone = crate::placement::local_to_room(run, &envelope);
+                let zones: Vec<_> = crate::placement::installed_zones(self.p, run, c)
+                    .iter()
+                    .map(|z| crate::placement::local_to_room(run, z))
+                    .collect();
                 if !crate::placement::cabinet_within_run(self.p, run, c) {
                     self.issue(
                         Severity::Error,
@@ -2912,11 +2979,15 @@ impl Builder<'_> {
                         depth: obstacle.depth + cl * 2,
                         height: obstacle.height + cl * 2,
                     };
-                    if zone_intersects(&zone, &other) {
+                    if zones.iter().any(|zone| zone_intersects(zone, &other)) {
                         self.issue(
                             Severity::Error,
                             &c.id,
-                            "obstacles",
+                            if crate::placement::finished_base_envelope(self.p, run, c).is_some() {
+                                "finish_base"
+                            } else {
+                                "obstacles"
+                            },
                             format!("Installed envelope interferes with {}.", obstacle.name),
                         );
                         self.block_cabinet(&c.id);
