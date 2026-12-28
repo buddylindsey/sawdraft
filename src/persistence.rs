@@ -408,6 +408,12 @@ pub(crate) fn validated_project_ids(p: &Project) -> Result<BTreeSet<String>, Str
         {
             return Err("Plywood defaults cannot select hardwood frame material".into());
         }
+        if defaults
+            .roles
+            .contains_key(&crate::construction::MaterialRole::Finish)
+        {
+            return Err("Finish material must be selected through finish_panels".into());
+        }
         for id in defaults.general.iter().chain(defaults.roles.values()) {
             if !p.plywood_families.iter().any(|f| &f.id == id) {
                 return Err(format!("Unknown plywood family: {id}"));
@@ -444,6 +450,9 @@ pub(crate) fn validated_project_ids(p: &Project) -> Result<BTreeSet<String>, Str
         for (role, choice) in &c.plywood_context {
             if *role == crate::construction::MaterialRole::Frame {
                 return Err("Portable plywood context cannot select hardwood frames".into());
+            }
+            if *role == crate::construction::MaterialRole::Finish {
+                return Err("Finish material must be selected through finish_panels".into());
             }
             let valid = match choice {
                 PlywoodChoice::FamilyId(id) => p.plywood_families.iter().any(|f| &f.id == id),

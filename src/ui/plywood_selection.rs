@@ -46,6 +46,7 @@ pub(super) fn role_key(role: MaterialRole) -> &'static str {
         MaterialRole::DrawerBottom => "drawer_bottom",
         MaterialRole::DrawerPanel => "drawer_panel",
         MaterialRole::DoorPanel => "door_panel",
+        MaterialRole::Finish => "finish",
     }
 }
 impl DesignerApp {

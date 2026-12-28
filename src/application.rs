@@ -178,6 +178,9 @@ impl Session {
         if role == crate::construction::MaterialRole::Frame {
             return Err("Plywood choices cannot select hardwood frames".into());
         }
+        if role == crate::construction::MaterialRole::Finish {
+            return Err("Finish material must be selected through finish_panels".into());
+        }
         self.preview_cabinet_plywood_selection(id, Some(role), family)
     }
 
