@@ -240,7 +240,7 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
                     &c.id,
                     &c.name,
                     c.row,
-                    vec![crate::placement::envelope(p, r, c)],
+                    crate::placement::installed_zones(p, r, c),
                 )
             })
             .collect::<Vec<_>>();
@@ -363,6 +363,51 @@ pub fn conflicts(p: &Project, run_id: &str) -> Vec<Issue> {
                     &c.id,
                     format!("{} overlaps {}", c.name, obstacle.name),
                 ));
+            }
+        }
+    }
+    let finish_issue = |id: &str, message: String| {
+        let mut error = issue(id, message);
+        error.field = "finish_base".into();
+        error
+    };
+    for c in &r.cabinets {
+        let Some(base) = crate::placement::finished_base_envelope(p, r, c) else {
+            continue;
+        };
+        if base.x < r.filler_left
+            || base.x + base.width > r.length - r.filler_right - r.fitting_allowance
+        {
+            errors.push(finish_issue(
+                &c.id,
+                "Finished kick covering extends beyond the usable run bounds.".into(),
+            ));
+        }
+        for other in r.cabinets.iter().filter(|other| other.id != c.id) {
+            if std::iter::once(crate::placement::cabinet_envelope(p, r, other))
+                .chain(crate::placement::base_envelope(p, r, other))
+                .any(|zone| {
+                    intersects(base.x, base.x + base.width, zone.x, zone.x + zone.width)
+                        && intersects(base.y, base.y + base.depth, zone.y, zone.y + zone.depth)
+                        && intersects(base.z, base.z + base.height, zone.z, zone.z + zone.height)
+                })
+            {
+                errors.push(finish_issue(
+                    &c.id,
+                    format!("Finished kick covering overlaps {}.", other.name),
+                ));
+            }
+        }
+        for opening in &r.appliance_openings {
+            if crate::clearance::appliance_zones(p, r, opening)
+                .iter()
+                .any(|zone| {
+                    intersects(base.x, base.x + base.width, zone.x, zone.x + zone.width)
+                        && intersects(base.y, base.y + base.depth, zone.y, zone.y + zone.depth)
+                        && intersects(base.z, base.z + base.height, zone.z, zone.z + zone.height)
+                })
+            {
+                errors.push(finish_issue(&c.id, "Finished kick covering overlaps an appliance opening, enclosure or clearance zone.".into()));
             }
         }
     }

@@ -285,6 +285,15 @@ impl Session {
             operation_errors.push(error);
         }
         let design = calculate_safely(&project);
+        // Fitted base failures must reject the accepted candidate, not merely
+        // annotate a design after the user's change has already been applied.
+        operation_errors.extend(
+            design
+                .issues
+                .iter()
+                .filter(|i| i.severity == Severity::Error && i.field == "finish_base")
+                .map(|i| i.message.clone()),
+        );
         let mut impacts = vec![];
         for (id, record) in &self.project.progress {
             if record.state == BuildState::Planned {

@@ -3415,3 +3415,14 @@ captures, not new screenshots of this follow-up.
 
 Final-source `make build` passed (optimized release), after headless tests
 completed; log: `/tmp/issue61-removal-build.log`.
+
+
+## Issue 81 — independent kick coverings (2026-12-28)
+
+Exported the accepted Session fixture with front and both returns through `export::export_all`, using `cargo run --locked --example issue81_evidence`. The temporary example source is retained at `output/issue-81/issue81_evidence.rs`; exported packet: `output/issue-81/pdf/report-revision-1-8e059c231ef742b8817240600106c3b2/`.
+
+Rendered and visually inspected workshop page 3, cut-map page 1 and paper-label page 2 with Poppler (`pdftoppm -scale-to 1400 -png -singlefile`, selecting each page). Captures: `output/issue-81/{workshop,cut-maps,part-labels}.png`. The workshop shows separate front/return aliases, raw dimensions and final dimensions, plus the shortened structural supports. The cut-map key and paper labels retain matching aliases and raw stock dimensions; narrow strips use the map's adjacent key. No document layout or native controls changed. No new native screenshots were taken. Poppler printed font-cache write warnings but successfully produced readable images, which were inspected.
+
+Focused Session tests cover finished recess, actual thickness, front-over-return corners, impossible depth, wall bounds, separate owners/scopes, combined buying/cutting, missing finish variants, owner overrides, low-base versus upper collision, cancel, undo/redo and saved physical history. Full factory gates remain the runner's responsibility.
+
+Issue 81 review follow-up: base collision bounds now use the same cabinet-owner rear-origin transform as generated platform parts. Session regressions independently check a 24-inch owner with a 23-inch span (finished run Y=5..24), and a mirrored span with a 2-inch row gap plus an existing 3/4-inch back panel (Y=2 3/4..21 3/4). Low obstacles at both occupied ends reject atomically; obstacles outside the real bounds apply without changing parts. Both regressions failed against the prior envelope and pass with the correction. Ran `cargo test --locked --all-features --test placement_sizing --test room_space_modes --test finish_kick_edges --test finish_kick_fitting` (23 passed), `cargo test --locked --all-features --test kick_plate --test island_matching` (5 passed), and `cargo fmt --all -- --check` (passed). This follow-up changes collision coordinates, not native controls or document layout; the earlier PDF evidence above is retained, not regenerated.

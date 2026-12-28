@@ -6,6 +6,14 @@ This is the authority for new DIY 2026 profiles. A construction profile is a ver
 
 Cabinet coordinates are X right, Y rear-to-front, Z bottom-to-top; rear plane is Y=0. Depth ends at face-frame front; doors/fronts project. Base, sink and tall height includes independent platform; upper height is carcass height and `mount_height` its bottom elevation. New case material is nominal 3/4 plywood configured as 23/32-inch planning thickness: measure each sheet and use actual thickness for joints, grooves and slide fit. Raw stock remains nominal/rough for buying; optional `finished_thickness` records planned finish thickness (9.35 mm for a 3/4-inch frame, 1/4-inch centered panel and 3 mm drawer-front gap). Planing volume uses finished thickness, while raw buying uses raw stock thickness. Raw blanks add edge allowance on all edges; finished dimensions are separate. Front arrays run top-to-bottom; section width is clear frame opening; visible front height, clear opening and drawer-box height differ. Height-aware front sizing accounts for rails and allows per-front overrides.
 
+## Fitted independent kick coverings
+
+Explicit front/left/right coverings follow [issue #81](https://github.com/buddylindsey/sawdraft/issues/81) and parent #76 decisions 5–7. They are nonstructural finish parts for each independent base, using the owner's resolved finish stock actual thickness; rear fabrication and automatic activation are outside this slice. These are fitting rules, not a fastening or load-capacity specification.
+
+With rear Y=0, base depth B, setback S, front skin T and structural rail thickness C, the structural front is D=B−S−T (or B−S without a front skin). The skin occupies Y=[D,D+T], preserving the finished setback S. Cross supports span D−2C, which must be positive. Selected returns span Y=[0,D]; the front caps their ends and spans the base width plus selected return thicknesses. Thus B=24¼, S=4, T=¼ and C=¾ produce D=20 and 18½-inch supports. Cabinet box geometry is unchanged. Resolve missing finish variants before cutting; nominal thickness alone is not fit evidence.
+
+Finish blanks add the effective trim allowance once on each edge, with grain along the installed horizontal span. Stable base/face identities preserve started-work review when those dimensions or materials change. Installed base volumes constrain fit only at base height; raw blank allowances do not consume installation space.
+
 ## Approved DIY 2026 recipe
 
 ### Base and sink cases

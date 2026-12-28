@@ -139,6 +139,17 @@ impl<'a> EffectiveConstruction<'a> {
         })
     }
 
+    /// Explicit independent-base faces; rear fabrication is not supported yet.
+    pub(crate) fn finish_base_faces(self) -> [bool; 3] {
+        if !self.finish_enabled() {
+            return [false; 3];
+        }
+        self.cabinet.finish_panels.as_ref().map_or([false; 3], |s| {
+            [s.base_faces.front, s.base_faces.left, s.base_faces.right]
+                .map(|mode| mode == FinishFaceMode::Cover)
+        })
+    }
+
     /// Only actual thickness establishes an installed outward extension.
     pub(crate) fn finish_extensions(self) -> [Length; 2] {
         let t = self.thickness(MaterialRole::Finish).known();
