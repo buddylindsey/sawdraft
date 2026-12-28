@@ -250,10 +250,26 @@ pub fn panel_thickness(p: &Project, c: &Cabinet, s: Surface) -> Length {
 /// Rear of the front floor-level row. Overhead appliances do not establish the
 /// back-to-back spacing datum; appliance openings already include rear clearance.
 pub fn island_rear_plane(p: &Project, r: &Run) -> Length {
+    rear_plane(p, r, true)
+}
+
+/// Structural spacing datum, independent of existing or proposed finish skins.
+pub fn structural_island_rear_plane(p: &Project, r: &Run) -> Length {
+    rear_plane(p, r, false)
+}
+
+fn rear_plane(p: &Project, r: &Run, include_skins: bool) -> Length {
     r.cabinets
         .iter()
         .filter(|c| c.row == 0 && c.kind != CabinetKind::Upper)
-        .map(|c| c.depth + panel_thickness(p, c, c.surfaces.back))
+        .map(|c| {
+            c.depth
+                + if include_skins {
+                    panel_thickness(p, c, c.surfaces.back)
+                } else {
+                    Z
+                }
+        })
         .chain(
             r.appliance_openings
                 .iter()

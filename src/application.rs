@@ -8,8 +8,10 @@ pub(crate) use selection::renew_cabinet;
 mod preparation;
 use preparation::prepare_candidate;
 pub(crate) use preparation::prepare_geometry;
+mod finish_coverage;
 mod plywood_buying;
 mod reports;
+pub use finish_coverage::{FinishCoverageFace, FinishCoverageSuggestion, FinishCoverageTarget};
 pub use plywood_buying::{
     PlywoodBuyingAffectedPart, PlywoodBuyingDiagnostic, PlywoodBuyingProblem,
 };
