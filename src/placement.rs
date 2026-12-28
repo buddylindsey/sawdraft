@@ -330,6 +330,18 @@ pub fn body_origin(p: &Project, r: &Run, c: &Cabinet) -> [Length; 2] {
         panel_thickness(p, c, c.surfaces.back),
     )
 }
+/// Installed side growth beyond the nominal frame, in cabinet-facing coordinates.
+pub(crate) fn side_overhangs(p: &Project, c: &Cabinet) -> [Length; 2] {
+    let extensions = p
+        .construction(c)
+        .map(|v| v.finish_extensions())
+        .unwrap_or([Z; 2]);
+    [
+        panel_thickness(p, c, c.surfaces.left).max(extensions[0]),
+        panel_thickness(p, c, c.surfaces.right).max(extensions[1]),
+    ]
+}
+
 /// Complete closed cabinet/front/end/back-panel envelope, before run rotation.
 pub fn envelope(p: &Project, r: &Run, c: &Cabinet) -> Zone {
     let [x, y] = body_origin(p, r, c);
@@ -338,8 +350,7 @@ pub fn envelope(p: &Project, r: &Run, c: &Cabinet) -> Zone {
         .and_then(|v| v.material(MaterialRole::Frame))
         .map(|m| m.thickness)
         .unwrap_or(Z);
-    let left = panel_thickness(p, c, c.surfaces.left);
-    let right = panel_thickness(p, c, c.surfaces.right);
+    let [left, right] = side_overhangs(p, c);
     let back = panel_thickness(p, c, c.surfaces.back);
     let (z, height) = if c.kind == CabinetKind::Upper {
         (c.mount_height, c.height)

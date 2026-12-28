@@ -105,6 +105,7 @@ struct PartGeometry {
 pub(crate) fn own_stock_role(role: &str, key: &str) -> MaterialRole {
     use MaterialRole::*;
     match role {
+        "finish-panel" => Finish,
         "case-back" => Back,
         "drawer-side" | "drawer-box-end" => Drawer,
         "drawer-bottom" => DrawerBottom,
@@ -125,6 +126,7 @@ impl PartGeometry {
         use MaterialRole::*;
         let (width, length, position): (&[MaterialRole], &[MaterialRole], &[MaterialRole]) =
             match role {
+                "finish-panel" => (&[Frame], &[], &[Finish]),
                 "case-side" => (&[Frame], &[], &[Case]),
                 "case-bottom" | "case-top" => (&[Case], &[Frame], &[Case]),
                 "case-back" => (&[Case], &[Case], &[Case]),
@@ -267,7 +269,11 @@ impl Builder<'_> {
             );
         }
         let ready = valid && p.verified && !p.source.trim().is_empty();
-        let allowance = p.edge_allowance.max(Z);
+        let allowance = if role == "finish-panel" {
+            construction.finish_trim()
+        } else {
+            p.edge_allowance.max(Z)
+        };
         let i = self.d.parts.len();
         let requirements: Vec<_> = geometry
             .unresolved_roles
@@ -509,13 +515,13 @@ impl Builder<'_> {
             }
             let extent = cs
                 .iter()
-                .map(|c| c.offset + c.width + self.panel_t(c, c.surfaces.right))
+                .map(|c| c.offset + c.width + crate::placement::side_overhangs(self.p, c)[1])
                 .max()
                 .unwrap_or(Z)
                 + run.filler_right;
             let left = cs
                 .iter()
-                .map(|c| c.offset - self.panel_t(c, c.surfaces.left))
+                .map(|c| c.offset - crate::placement::side_overhangs(self.p, c)[0])
                 .min()
                 .unwrap_or(Z);
             let mut fit_invalid = false;
@@ -531,10 +537,12 @@ impl Builder<'_> {
             }
             for (i, c) in cs.iter().enumerate() {
                 for other in cs.iter().skip(i + 1) {
-                    let a = c.offset - self.panel_t(c, c.surfaces.left);
-                    let ar = c.offset + c.width + self.panel_t(c, c.surfaces.right);
-                    let x = other.offset - self.panel_t(other, other.surfaces.left);
-                    let xr = other.offset + other.width + self.panel_t(other, other.surfaces.right);
+                    let a = c.offset - crate::placement::side_overhangs(self.p, c)[0];
+                    let ar = c.offset + c.width + crate::placement::side_overhangs(self.p, c)[1];
+                    let x = other.offset - crate::placement::side_overhangs(self.p, other)[0];
+                    let xr = other.offset
+                        + other.width
+                        + crate::placement::side_overhangs(self.p, other)[1];
                     let (z, h) = self.elevation_height(run, c);
                     let (oz, oh) = self.elevation_height(run, other);
                     if intersects(a, ar, x, xr) && intersects(z, z + h, oz, oz + oh) {
@@ -947,8 +955,12 @@ impl Builder<'_> {
             3,
         );
         self.d.parts[back].notes.push("Back groove coordinates are measured from each part's rear/bottom reference edges; dry-fit and square before attaching final brace.".into());
-        // Two full-height stiles; rails fit between them.
-        for (side, x) in [("left", Z), ("right", w - f)] {
+        let extensions = construction.finish_extensions();
+        // Inner edges and rail spans retain the nominal frame datums.
+        for (side, x, extension) in [
+            ("left", -extensions[0], extensions[0]),
+            ("right", w - f, extensions[1]),
+        ] {
             let i = self.part(
                 room,
                 run,
@@ -958,7 +970,7 @@ impl Builder<'_> {
                 &format!("{side} face-frame stile"),
                 "frame-stile",
                 construction.material_id(MaterialRole::Frame),
-                f,
+                f + extension,
                 h,
                 [x, d, Z],
                 [Axis::X, Axis::Z],
@@ -976,7 +988,7 @@ impl Builder<'_> {
             if let Some(a) = &apron {
                 let notch = ((a.opening_width - (w - f * 2)) / 2).max(Z);
                 if notch > Z {
-                    self.mach(i,"notch","front",if side == "left" {f-notch} else {Z},h-a.opening_height,notch,a.opening_height,ft,"Remove upper inner stile edge for the centered verified apron opening; preserve the outer stile.");
+                    self.mach(i,"notch","front",if side == "left" {f+extension-notch} else {Z},h-a.opening_height,notch,a.opening_height,ft,"Remove upper inner stile edge for the centered verified apron opening; preserve the outer stile.");
                 }
             }
         }
@@ -1150,6 +1162,43 @@ impl Builder<'_> {
                     self.mach(i,"pocket_holes","underside",Z,Z,t,d-inner_back,Z,"Tall pantry reference includes a fixed middle panel; fasten to side/partition, check door/hinge positions.");
                 }
             }
+        }
+        for ((side, surface, x), covered) in [
+            (
+                "left",
+                c.surfaces.left,
+                il - construction.planning_thickness(MaterialRole::Finish),
+            ),
+            ("right", c.surfaces.right, w - ir),
+        ]
+        .into_iter()
+        .zip(construction.finish_sides())
+        {
+            if !covered {
+                continue;
+            }
+            if matches!(surface, Surface::PlainPanel | Surface::DecorativePanel) {
+                self.issue(Severity::Error, &c.id, "finish_panels",
+                    format!("Replace the existing {side} applied panel treatment explicitly before adding a finish covering."));
+                continue;
+            }
+            let i = self.part(
+                room,
+                run,
+                c,
+                construction,
+                &format!("finish-{side}"),
+                &format!("cabinet finish {side}"),
+                "finish-panel",
+                construction.material_id(MaterialRole::Finish),
+                d,
+                h,
+                [x, Z, Z],
+                [Axis::Y, Axis::Z],
+                8,
+            );
+            self.d.parts[i].grain = Grain::AlongLength;
+            self.d.parts[i].allow_rotation = false;
         }
         for (key, surface, x, axes, pw, pl) in [
             (
@@ -2796,13 +2845,13 @@ impl Builder<'_> {
                 "left",
                 *first,
                 run.filler_left,
-                -run.filler_left - self.panel_t(first, first.surfaces.left),
+                -run.filler_left - crate::placement::side_overhangs(self.p, first)[0],
             ),
             (
                 "right",
                 *last,
                 run.filler_right,
-                last.width + self.panel_t(last, last.surfaces.right),
+                last.width + crate::placement::side_overhangs(self.p, last)[1],
             ),
         ] {
             if width <= Z {

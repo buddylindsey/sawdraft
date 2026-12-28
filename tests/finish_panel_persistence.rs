@@ -180,12 +180,26 @@ fn owned_roundtrip_retains_modes_exact_lengths_override_and_physical_facts() {
     record_work(&mut s);
     let before = s.project().clone();
     let old_design = design(&s);
-    accept(&mut s, rich_value(&before, true));
+    accept(&mut s, rich_value(&before, false));
     assert_eq!(
         design(&s),
         old_design,
-        "storage slice must not start fabrication"
+        "disabled finish intent must not start fabrication"
     );
+    accept(&mut s, rich_value(&before, true));
+    let enabled_design = s.design();
+    for (owner, material, thickness) in [
+        ("a", "finish-sheet", Length::inch(30, 127)),
+        ("b", "exception-sheet", Length::inch(7, 32)),
+    ] {
+        let right = enabled_design
+            .parts
+            .iter()
+            .find(|part| part.id == format!("{owner}/finish-right"))
+            .expect("enabled explicit right Cover must produce its fitted panel");
+        assert_eq!(right.material_id, material);
+        assert_eq!(right.thickness, thickness);
+    }
     assert_eq!(facts(s.project()), facts(&before));
     assert_eq!(intent(s.project(), "a"), faces());
     let expected_exception =

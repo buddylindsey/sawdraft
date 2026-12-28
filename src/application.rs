@@ -1224,6 +1224,17 @@ impl Session {
         }
         p.operating_clearances
             .extend(doc.operating_clearances.clone());
+        // Choose the new cabinet's initial position from installed surfaces.
+        // Existing cabinets stay put, including their nominal width/offset.
+        let target_run = crate::layout::run(&p, run_id).unwrap().1;
+        doc.cabinet.offset = target_run
+            .cabinets
+            .iter()
+            .filter(|c| c.row == doc.cabinet.row && c.mount_height == doc.cabinet.mount_height)
+            .map(|c| c.offset + c.width + crate::placement::side_overhangs(&p, c)[1])
+            .max()
+            .unwrap_or(target_run.filler_left)
+            + crate::placement::side_overhangs(&p, &doc.cabinet)[0];
         let run = p
             .rooms
             .iter_mut()
@@ -1257,13 +1268,6 @@ impl Session {
         }
         doc.cabinet.stack_group = None;
         doc.cabinet.stack_order = 0;
-        doc.cabinet.offset = run
-            .cabinets
-            .iter()
-            .filter(|c| c.row == doc.cabinet.row && c.mount_height == doc.cabinet.mount_height)
-            .map(|c| c.offset + c.width)
-            .max()
-            .unwrap_or(run.filler_left);
         run.cabinets.push(doc.cabinet);
         persistence::validate_references(&p)?;
         let mut preview = self.preview_project(p);
