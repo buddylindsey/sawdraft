@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SawDraft v23 project",
+  "title": "SawDraft v24 project",
   "$ref": "#/$defs/Project",
   "$defs": {
     "Length": {
@@ -732,7 +732,7 @@
           "const": "cabinet-designer"
         },
         "format_version": {
-          "const": 23
+          "const": 24
         },
         "id": {
           "type": "string"
@@ -865,6 +865,9 @@
               "$ref": "#/$defs/PlywoodDefaults"
             }
           }
+        },
+        "finish_panels": {
+          "$ref": "#/$defs/FinishPanelSettings"
         }
       },
       "required": [
@@ -1354,6 +1357,9 @@
               "$ref": "#/$defs/PlywoodChoice"
             }
           }
+        },
+        "finish_panels": {
+          "$ref": "#/$defs/CabinetFinishPanels"
         }
       },
       "required": [
@@ -2470,7 +2476,7 @@
           "const": "cabinet-designer-cabinet"
         },
         "format_version": {
-          "const": 13
+          "const": 14
         },
         "cabinet": {
           "$ref": "#/$defs/Cabinet"
@@ -3444,6 +3450,88 @@
           }
         }
       ]
+    },
+    "FinishFaceMode": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "cover",
+        "leave_uncovered"
+      ]
+    },
+    "FinishPanelFaces": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "left": {
+          "$ref": "#/$defs/FinishFaceMode"
+        },
+        "right": {
+          "$ref": "#/$defs/FinishFaceMode"
+        },
+        "back": {
+          "$ref": "#/$defs/FinishFaceMode"
+        }
+      }
+    },
+    "FinishBaseFaces": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "front": {
+          "$ref": "#/$defs/FinishFaceMode"
+        },
+        "left": {
+          "$ref": "#/$defs/FinishFaceMode"
+        },
+        "right": {
+          "$ref": "#/$defs/FinishFaceMode"
+        },
+        "back": {
+          "$ref": "#/$defs/FinishFaceMode"
+        }
+      }
+    },
+    "FinishPanelSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "material": {
+          "$ref": "#/$defs/PlywoodChoice"
+        },
+        "trim_allowance": {
+          "$ref": "#/$defs/Length"
+        }
+      },
+      "required": [
+        "enabled",
+        "material",
+        "trim_allowance"
+      ]
+    },
+    "CabinetFinishPanels": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "faces": {
+          "$ref": "#/$defs/FinishPanelFaces"
+        },
+        "base_faces": {
+          "$ref": "#/$defs/FinishBaseFaces"
+        },
+        "material": {
+          "$ref": "#/$defs/PlywoodChoice"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "trim_allowance": {
+          "$ref": "#/$defs/Length"
+        }
+      }
     }
   }
 }
