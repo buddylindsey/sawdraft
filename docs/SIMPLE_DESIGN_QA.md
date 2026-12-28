@@ -3426,3 +3426,173 @@ Rendered and visually inspected workshop page 3, cut-map page 1 and paper-label 
 Focused Session tests cover finished recess, actual thickness, front-over-return corners, impossible depth, wall bounds, separate owners/scopes, combined buying/cutting, missing finish variants, owner overrides, low-base versus upper collision, cancel, undo/redo and saved physical history. Full factory gates remain the runner's responsibility.
 
 Issue 81 review follow-up: base collision bounds now use the same cabinet-owner rear-origin transform as generated platform parts. Session regressions independently check a 24-inch owner with a 23-inch span (finished run Y=5..24), and a mirrored span with a 2-inch row gap plus an existing 3/4-inch back panel (Y=2 3/4..21 3/4). Low obstacles at both occupied ends reject atomically; obstacles outside the real bounds apply without changing parts. Both regressions failed against the prior envelope and pass with the correction. Ran `cargo test --locked --all-features --test placement_sizing --test room_space_modes --test finish_kick_edges --test finish_kick_fitting` (23 passed), `cargo test --locked --all-features --test kick_plate --test island_matching` (5 passed), and `cargo fmt --all -- --check` (passed). This follow-up changes collision coordinates, not native controls or document layout; the earlier PDF evidence above is retained, not regenerated.
+
+## Issue #82 — finish materials in existing settings (2026-12-28)
+
+Implemented project finish family selection in Materials and logical-cabinet finish
+exceptions in Details, using the existing buffered Apply/Cancel transaction. The
+compact summary uses EffectiveConstruction for effective material and provenance;
+Use default finish clears material exceptions, including captured member pins,
+without clearing face intent or editing independent supporting cabinets. Existing
+finish_material_problems queries supply dormant-coverage repairs through the same
+family, sheet-offer and price editors. No document layout changed.
+
+Focused verification passed (32 tests total, including actual-input UI suites):
+
+- `cargo test --locked --all-features --test finish_material_settings_edges --test finish_material_settings --test finish_material_browsing`
+- `cargo test --locked --all-features --test project_material_settings --test cabinet_material_details --test variant_buying_offers --test finish_material_resolution --test finish_material_edges`
+
+These cover buffered project walnut selection, a 6 mm cabinet exception, material-only
+reset with face intent retained, exact 7/32-inch resolution, save/reopen, history,
+independent Case/hardwood choices, missing nominal-quarter variants, offer/price
+repairs, repeated opening and mutation-free Cancel/Done. The browsing test observes
+the existing scheduler submission count and an uninitialized held report source.
+The added edge tests cover a nondefault trim allowance and clearing captured
+logical-member material pins without changing face intent or the support cabinet.
+
+Native checks were executed with eframe/Glow under Xvfb at **1000×700** and
+**1600×1000**, using `examples/finish_material_settings_audit.rs`. All four modes
+(`normal`, `variant`, `offer`, `price`) completed at both sizes. Build/run pattern:
+
+```sh
+cargo build --locked --all-features --example finish_material_settings_audit
+# Run for (W,H) = (1000,700) and (1600,1000); MODE is normal/variant/offer/price.
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' \
+  "$CARGO_TARGET_DIR/debug/examples/finish_material_settings_audit" \
+  W H output/ui/issue-82/WxH/MODE MODE
+```
+
+Screenshots were inspected, including these paths under each size directory:
+
+| State | Screenshot within `output/ui/issue-82/{1000x700,1600x1000}/` |
+| --- | --- |
+| Long project family dropdown and buffered effective/source labels | `normal/project-options.png`, `normal/project-draft.png` |
+| Long cabinet dropdown, Custom exception and inherited Project summary | `normal/details-options.png`, `normal/details-accepted.png`, `normal/details-default.png` |
+| Existing variant repair and nominal 1/4 versus actual 7/32 | `variant/repair-options.png`, `variant/repair-variant.png` |
+| Scoped existing stock editor; keyboard-entered 48×96 offer | `offer/repair-offer.png` |
+| Existing exact-offer price editor; checked known-zero amount | `price/repair-price.png`, `price/repair-price-known-zero.png` |
+
+At the smaller size, Details and setup bodies deliberately scroll; fixed cabinet
+Duplicate/Delete and project Apply/Cancel/Done remain reachable. Long labels are
+bounded, and family controls retain full-name hover text. Native scripts exercised
+pointer input, Tab navigation, reopening, Cancel and Apply. Offer mode asserts the
+accepted material, 48×96 dimensions and unknown price; price mode asserts accepted
+`Some(0)`. Native browsing assertions observe no new scheduled report jobs after
+warming setup checks. Inspection of the added repaint path confirms it calls
+`finish_material_problems`, not `calculations` or a synchronous optimizer. No
+sampling-profiler trace was collected; scheduling assertions are deterministic,
+not timing evidence. Save/reopen/history assertions are in the Rust input tests,
+not claimed as native scripted file-dialog coverage.
+
+Development failures were deterministic and corrected: the missing-variant route
+originally left its new row too low for usable popup access, so repair now reveals
+that row. The native audit driver initially treated stock footer actions as part
+of the scroll viewport and sent click/type/commit together; its corrected driver
+excludes fixed footer actions and sends click, type, then Tab on separate frames,
+matching the existing input harness. These were fixed before the final native
+passes. Initial sandbox display access returned XOpenDisplayFailed; the authorized
+native runs used the available escalated display access.
+
+Additional completed checks:
+
+- `cargo fmt --all -- --check`
+- `cargo clippy --locked --all-features --lib --example finish_material_settings_audit --test finish_material_settings_edges -- -D warnings`
+- `cargo check --locked --no-default-features --examples`
+- `git diff --check`
+
+The unchanged factory runner owns full-suite, full lint and release-build gates.
+No PDF rendering was run because this change does not alter document layout.
+
+### Issue #82 retry verification — 2026-12-28
+
+The factory's `bookcase_ui` regression was reproduced deterministically: a mouse
+press after moving from the contextual Add action to the bookcase height selector
+was interpreted as a background content drag. The taller finish summary allowed
+that drag to move Fill to ceiling above the viewport. Inspector background drag
+scrolling now applies to touch input; mouse wheel and scrollbar scrolling remain
+available. The unchanged bookcase input test passes, including Custom → Fill,
+ceiling edits, shelf selection and destination navigation. A compact-summary
+experiment did not fix the cause and was reverted before final verification.
+
+Project finish labels and setup diagnostics now share the domain finish resolver
+without a placeholder cabinet. Project-default repairs work with zero cabinets
+and when every cabinet has an exception. A missing built-in product reveals the
+existing finish chooser instead of attempting to open a nonexistent family.
+Added actual-input edge tests exercise these cases at both documented sizes.
+
+Final focused checks passed (38 tests):
+
+- `cargo test --locked --all-features --test bookcase_ui --test finish_material_settings --test finish_material_browsing --test project_material_settings --test cabinet_material_details --test variant_buying_offers --test finish_material_resolution --test finish_material_edges`
+- `cargo test --locked --all-features --test finish_material_settings_edges`
+- `cargo fmt --all -- --check`
+- `cargo clippy --locked --all-features --lib --example finish_material_settings_audit --test finish_material_settings_edges -- -D warnings`
+- `cargo check --locked --no-default-features --examples`
+- `git diff --check`
+
+Rebuilt `finish_material_settings_audit` and reran all four native modes at both
+1000×700 and 1600×1000 using the Xvfb command above with display access. Outputs
+replace the corresponding `output/ui/issue-82/{size}/{mode}` PNGs. Inspected the
+project draft/options and cabinet accepted/default screens, plus variant,
+offer and known-zero price editors at both sizes. Labels remain bounded, controls
+and fixed footer actions are reachable, and the scripted state/scheduler assertions
+pass. The sandbox-only attempt returned XOpenDisplayFailed; the subsequent native
+runs used approved display access. No PDF layout changed and no PDF rendering or
+sampling-profiler trace is claimed. The factory owns full-suite verification.
+
+### Issue #82 final retry — inspector scroll regression (2026-12-28)
+
+Reproduced the factory's `ui_workflow` failure before changing code. The beginner
+workflow opened detailed cabinet inspection after scrolling Design Details; both
+surfaces reused the same scroll position despite different headers and field
+layouts. Diagnostic observation showed Width at y=170–192 while the viewport
+started at y=217, so the pointer could not focus it. This was deterministic,
+not an intermittent test. Removed the temporary diagnostic logging after tracing
+the cause. Detailed inspection now has its own scroll identity, preserving the
+Design Details position independently.
+
+Passed 66 focused tests with:
+
+```sh
+cargo test --locked --all-features --test ui_workflow --test bookcase_ui --test finish_material_settings --test finish_material_browsing --test finish_material_settings_edges --test project_material_settings --test cabinet_material_details --test variant_buying_offers --test finish_material_resolution --test finish_material_edges
+```
+
+Also passed `cargo fmt --all -- --check`,
+`cargo clippy --locked --all-features --lib --example finish_material_settings_audit --test finish_material_settings_edges -- -D warnings`,
+`cargo check --locked --no-default-features --examples`, and `git diff --check`.
+The locked tests were unchanged.
+
+Rebuilt `finish_material_settings_audit` and extended its normal mode to open
+View all sides & parts after using the finish controls, capture `inspection-top`,
+and return without changing accepted state. Reran normal mode under Xvfb at both
+1000×700 and 1600×1000. Inspected `normal/project-draft.png`,
+`normal/details-options.png`, and `normal/inspection-top.png` under each
+`output/ui/issue-82/{size}` directory. Width is visible in inspection at both
+sizes, long finish names are bounded, and the controls/footer remain usable
+through scrolling. Each `normal/retry-audit.log` records the completed native
+script and state assertions. The initial sandbox display attempt returned
+XOpenDisplayFailed; native runs completed with approved display access.
+The earlier repair-mode screenshots remain available; this retry reran normal
+mode only. No PDF layout changed, and no PDF render or sampling-profiler trace
+was collected. Full-suite checks remain the factory runner's responsibility.
+
+### Issue #82 review-3 — Session-owned finish selection (2026-12-28)
+
+Moved logical-owner/member finish-material override/reset into
+`Session::preview_cabinet_finish_material`; the sparse buffered cabinet draft now
+calls that operation. No presentation changed. Retained the native evidence above
+and existing `output/ui/issue-82/{1000x700,1600x1000}` screenshots; this retry did
+not rerun native capture or PDF rendering.
+
+Added direct-operation tests for physical-member-selected set/reset, exact trim,
+face/base-face modes, enablement, unchanged supporting cabinets and unrelated
+cabinet fields, read-only previews, sparse reset and missing-target rejection.
+Passed 30 focused tests with:
+
+```sh
+cargo test --locked --all-features --test cabinet_finish_material_operations --test finish_material_settings --test finish_material_browsing --test finish_material_settings_edges
+cargo test --locked --all-features --test cabinet_plywood_overrides --test cabinet_plywood_edges --test finish_material_resolution --test finish_material_edges
+```
+
+Also passed `cargo clippy --locked --all-features --lib --test cabinet_finish_material_operations --test finish_material_settings_edges -- -D warnings`,
+`cargo fmt --all -- --check`, and `git diff --check`. Locked test files remain
+unchanged. The factory runner owns full gates.

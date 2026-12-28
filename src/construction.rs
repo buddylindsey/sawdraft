@@ -35,6 +35,33 @@ pub(crate) enum PlywoodSelection<'a> {
     Material(&'a str),
 }
 
+/// Shared finish selection evidence, independent of any cabinet or profile.
+#[derive(Clone, Copy)]
+pub struct EffectiveFinishMaterial<'a> {
+    project: &'a Project,
+    selection: PlywoodSelection<'a>,
+    pub source: PlywoodSource,
+}
+impl<'a> EffectiveFinishMaterial<'a> {
+    pub fn family_id(self) -> Option<&'a str> {
+        match self.selection {
+            PlywoodSelection::Family(id) => Some(id),
+            PlywoodSelection::Material(_) => None,
+        }
+    }
+    pub fn material_id(self) -> &'a str {
+        match self.selection {
+            PlywoodSelection::Family(id) => {
+                family_variant_material_id(self.project, id, Some(Length::inch(1, 4))).unwrap_or(id)
+            }
+            PlywoodSelection::Material(id) => id,
+        }
+    }
+    pub fn material(self) -> Option<&'a Material> {
+        self.project.material(self.material_id())
+    }
+}
+
 /// Origin of the winning cabinet choice, distinct from its effective material.
 #[derive(Clone, Copy)]
 pub(crate) enum CabinetSelectionOrigin {
@@ -256,33 +283,28 @@ impl<'a> EffectiveConstruction<'a> {
         None
     }
 
+    pub fn finish_material(self) -> EffectiveFinishMaterial<'a> {
+        // Portable member pins precede logical-owner pins.
+        let local = [self.cabinet, self.owner.root()]
+            .into_iter()
+            .find_map(|c| c.finish_panels.as_ref()?.material.as_ref());
+        match local {
+            Some(choice) => EffectiveFinishMaterial {
+                project: self.project,
+                selection: match choice {
+                    PlywoodChoice::FamilyId(id) => PlywoodSelection::Family(id),
+                    PlywoodChoice::MaterialId(id) => PlywoodSelection::Material(id),
+                },
+                source: PlywoodSource::Cabinet,
+            },
+            None => self.project.finish_material(),
+        }
+    }
+
     fn selection(self, role: MaterialRole) -> (PlywoodSelection<'a>, PlywoodSource) {
         if role == MaterialRole::Finish {
-            // Portable member context precedes logical-owner context, matching
-            // cabinet export. Physical face choices remain local to the member.
-            let local = [self.cabinet, self.owner.root()]
-                .into_iter()
-                .find_map(|c| c.finish_panels.as_ref()?.material.as_ref());
-            let selected = local
-                .map(|choice| (choice, PlywoodSource::Cabinet))
-                .or_else(|| {
-                    self.project
-                        .finish_panels
-                        .as_ref()
-                        .map(|settings| (&settings.material, PlywoodSource::Project))
-                });
-            return match selected {
-                Some((PlywoodChoice::FamilyId(id), source)) => {
-                    (PlywoodSelection::Family(id), source)
-                }
-                Some((PlywoodChoice::MaterialId(id), source)) => {
-                    (PlywoodSelection::Material(id), source)
-                }
-                None => (
-                    PlywoodSelection::Material(self.fallback_id(role)),
-                    PlywoodSource::Construction,
-                ),
-            };
+            let finish = self.finish_material();
+            return (finish.selection, finish.source);
         }
         if let Some((choice, _)) = self.cabinet_selection(role) {
             return (choice, PlywoodSource::Cabinet);
@@ -413,6 +435,26 @@ pub(crate) fn plywood_default_selection(
 }
 
 impl Project {
+    /// Project finish setup is meaningful even with no cabinets or profiles.
+    pub fn finish_material(&self) -> EffectiveFinishMaterial<'_> {
+        let (selection, source) = match self.finish_panels.as_ref().map(|s| &s.material) {
+            Some(PlywoodChoice::FamilyId(id)) => {
+                (PlywoodSelection::Family(id), PlywoodSource::Project)
+            }
+            Some(PlywoodChoice::MaterialId(id)) => {
+                (PlywoodSelection::Material(id), PlywoodSource::Project)
+            }
+            None => (
+                PlywoodSelection::Material("walnut-ply14"),
+                PlywoodSource::Construction,
+            ),
+        };
+        EffectiveFinishMaterial {
+            project: self,
+            selection,
+            source,
+        }
+    }
     pub fn construction<'a>(&'a self, cabinet: &'a Cabinet) -> Option<EffectiveConstruction<'a>> {
         let profile = self.profile(cabinet)?;
         let owner = if let Some((_, _, group, root)) = crate::bookcase::group(self, &cabinet.id) {
