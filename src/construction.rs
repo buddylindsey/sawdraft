@@ -166,6 +166,15 @@ impl<'a> EffectiveConstruction<'a> {
         })
     }
 
+    pub(crate) fn finish_back(self) -> bool {
+        self.finish_enabled()
+            && self
+                .cabinet
+                .finish_panels
+                .as_ref()
+                .is_some_and(|s| s.faces.back == FinishFaceMode::Cover)
+    }
+
     /// Explicit independent-base faces; rear fabrication is not supported yet.
     pub(crate) fn finish_base_faces(self) -> [bool; 3] {
         if !self.finish_enabled() {

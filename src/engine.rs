@@ -126,6 +126,13 @@ impl PartGeometry {
         use MaterialRole::*;
         let (width, length, position): (&[MaterialRole], &[MaterialRole], &[MaterialRole]) =
             match role {
+                "finish-panel" if key == "finish-back" => {
+                    if view.finish_sides().into_iter().any(|covered| covered) {
+                        (&[Finish], &[], &[Finish])
+                    } else {
+                        (&[], &[], &[Finish])
+                    }
+                }
                 "finish-panel" => (&[Frame], &[], &[Finish]),
                 "kick-finish-panel" => (&[], &[Finish], &[Finish]),
                 "case-side" => (&[Frame], &[], &[Case]),
@@ -1170,6 +1177,8 @@ impl Builder<'_> {
                 }
             }
         }
+        let finish_back = construction.finish_back();
+        let finish_thickness = construction.thickness(MaterialRole::Finish).known();
         for ((side, surface, x), covered) in [
             (
                 "left",
@@ -1202,6 +1211,39 @@ impl Builder<'_> {
                 h,
                 [x, Z, Z],
                 [Axis::Y, Axis::Z],
+                8,
+            );
+            self.d.parts[i].grain = Grain::AlongLength;
+            self.d.parts[i].allow_rotation = false;
+        }
+        if finish_back
+            && matches!(
+                c.surfaces.back,
+                Surface::PlainPanel | Surface::DecorativePanel
+            )
+        {
+            self.issue(Severity::Error, &c.id, "finish_panels",
+                "Replace the existing back applied panel treatment explicitly before adding a finish covering.");
+        } else if finish_back {
+            let sides = construction.finish_sides();
+            // The back spans the rear case faces plus selected side skins.
+            // Missing actual stock keeps these illustrative extents provisional.
+            let side_extent = construction.planning_thickness(MaterialRole::Finish);
+            let [left_t, right_t] = std::array::from_fn(|i| if sides[i] { side_extent } else { Z });
+            let back_width = cw + left_t + right_t;
+            let i = self.part(
+                room,
+                run,
+                c,
+                construction,
+                "finish-back",
+                "cabinet finish back",
+                "finish-panel",
+                construction.material_id(MaterialRole::Finish),
+                back_width,
+                h,
+                [il - left_t, -finish_thickness, Z],
+                [Axis::X, Axis::Z],
                 8,
             );
             self.d.parts[i].grain = Grain::AlongLength;
