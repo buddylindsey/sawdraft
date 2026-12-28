@@ -11,6 +11,8 @@ pub(super) struct CabinetPlywoodDraft {
     validation: Option<String>,
     pub(super) open: bool,
     pub(super) parts: bool,
+    pub(super) reveal_finish: bool,
+    finish: Option<Option<PlywoodChoice>>,
     whole: Option<Option<String>>,
     roles: BTreeMap<MaterialRole, Option<String>>,
     preview: Option<ChangePreview>,
@@ -29,6 +31,13 @@ impl CabinetPlywoodDraft {
             let scratch = Session::new(candidate);
             candidate = scratch
                 .preview_cabinet_plywood_role(&self.owner, *role, value.as_deref())?
+                .project()
+                .clone();
+        }
+        if let Some(choice) = &self.finish {
+            let scratch = Session::new(candidate);
+            candidate = scratch
+                .preview_cabinet_finish_material(&self.owner, choice.clone())?
                 .project()
                 .clone();
         }
@@ -114,6 +123,17 @@ impl DesignerApp {
             .as_ref()
             .map_or(project as &Project, |p| p.project());
         self.cabinet_plywood_labels(ui, candidate, &id, None);
+        if let Some(view) = candidate
+            .cabinet(&id)
+            .and_then(|(_, _, c)| candidate.construction(c))
+        {
+            self.finish_selection_labels(
+                ui,
+                "details.plywood.finish",
+                candidate,
+                view.finish_material(),
+            );
+        }
         ui.horizontal_wrapped(|ui| {
             if self.button(ui, "details.plywood.customize", "Customize") {
                 draft.open = true;
@@ -139,6 +159,44 @@ impl DesignerApp {
             if self.plywood_family_picker(ui, "details.plywood.general", &mut general, candidate) {
                 draft.whole = Some(general);
                 draft.roles.clear();
+                draft.preview = None;
+            }
+            let heading = ui.label("Finish coverings (nominal 1/4 inch)");
+            if draft.reveal_finish {
+                heading.scroll_to_me(Some(egui::Align::Min));
+                draft.reveal_finish = false;
+            }
+            let candidate = draft
+                .preview
+                .as_ref()
+                .map_or(project as &Project, |p| p.project());
+            let choice = candidate
+                .cabinet(&draft.owner)
+                .and_then(|(_, _, c)| c.finish_panels.as_ref())
+                .and_then(|s| s.material.as_ref());
+            let mut value = match choice {
+                Some(PlywoodChoice::FamilyId(id)) => Some(id.clone()),
+                _ => None,
+            };
+            let display = match choice {
+                Some(PlywoodChoice::MaterialId(id)) => Some(format!(
+                    "Custom: {}",
+                    candidate.material(id).map_or(id.as_str(), |m| &m.name)
+                )),
+                _ => None,
+            };
+            if self.plywood_family_picker_display(
+                ui,
+                "details.plywood.finish",
+                &mut value,
+                candidate,
+                display.as_deref(),
+            ) {
+                draft.finish = Some(value.map(PlywoodChoice::FamilyId));
+                draft.preview = None;
+            }
+            if self.button(ui, "details.plywood.finish.reset", "Use default finish") {
+                draft.finish = Some(None);
                 draft.preview = None;
             }
             if self.button(

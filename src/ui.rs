@@ -1170,7 +1170,20 @@ impl DesignerApp {
                             .show_inside(ui, |ui| self.simple_cabinet_actions(ui, &mut draft));
                     }
                     egui::ScrollArea::vertical()
-                        .id_salt(("properties_scroll", &self.selected))
+                        // Detailed inspection has a different header and field layout.
+                        // Keep its scroll position independent of Design Details.
+                        .id_salt((
+                            "properties_scroll",
+                            &self.selected,
+                            self.detail_return.is_some(),
+                        ))
+                        // Mouse clicks in a growing inspector must not become
+                        // background drags. Keep drag scrolling for touch input;
+                        // mouse users retain the wheel and scrollbar.
+                        .scroll_source(egui::scroll_area::ScrollSource {
+                            drag: ctx.input(|input| input.any_touches()),
+                            ..Default::default()
+                        })
                         .show(ui, |ui| {
                             if self.destination == Destination::Design
                                 && self.detail_return.is_none()
@@ -2470,6 +2483,10 @@ impl DesignerApp {
     /// Test/audit observation for pending report or export work.
     pub fn report_work_pending(&self) -> bool {
         self.report_jobs.is_busy()
+    }
+    /// Number of report/export jobs submitted to the existing scheduler.
+    pub fn report_job_submissions(&self) -> u64 {
+        self.report_jobs.submissions()
     }
     /// Test/audit observation of user-visible job feedback.
     pub fn report_status(&self) -> &str {

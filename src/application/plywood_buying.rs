@@ -52,42 +52,13 @@ impl ReportSource {
         let view = project
             .construction(cabinet)
             .ok_or("Missing construction profile")?;
-        let role = MaterialRole::Finish;
-        let Some(material) = view.material(role) else {
-            return Ok(vec![PlywoodBuyingProblem::MissingVariant {
-                family_id: view
-                    .family_id(role)
-                    .unwrap_or(view.material_id(role))
-                    .into(),
-                role,
-                nominal_thickness: view.nominal_thickness(role),
-            }]);
-        };
-        let offers: Vec<_> = project
-            .stocks
-            .iter()
-            .filter(|stock| {
-                crate::cutting::compatible_material_stock(
-                    material,
-                    stock,
-                    material.thickness,
-                    project.cutting.use_offcuts,
-                )
-            })
-            .collect();
-        if offers.is_empty() {
-            return Ok(vec![PlywoodBuyingProblem::MissingSheetOffer {
-                material_id: material.id.clone(),
-                thickness: material.thickness,
-            }]);
-        }
-        Ok(offers
-            .into_iter()
-            .filter(|stock| stock.price_cents.is_none())
-            .map(|stock| PlywoodBuyingProblem::PriceNeeded {
-                stock_id: stock.id.clone(),
-            })
-            .collect())
+        Ok(finish_material_problems(project, view.finish_material()))
+    }
+
+    /// Project-default setup remains actionable with no inheriting cabinets.
+    pub fn project_finish_material_problems(&self) -> Vec<PlywoodBuyingProblem> {
+        let project = self.source_project();
+        finish_material_problems(project, project.finish_material())
     }
 
     /// May initialize the captured lazy cut/estimate calculation. Call from report
@@ -205,4 +176,42 @@ impl ReportSource {
             })
             .collect())
     }
+}
+
+fn finish_material_problems(
+    project: &crate::model::Project,
+    view: crate::construction::EffectiveFinishMaterial<'_>,
+) -> Vec<PlywoodBuyingProblem> {
+    let Some(material) = view.material() else {
+        return vec![PlywoodBuyingProblem::MissingVariant {
+            family_id: view.family_id().unwrap_or(view.material_id()).into(),
+            role: MaterialRole::Finish,
+            nominal_thickness: Some(Length::inch(1, 4)),
+        }];
+    };
+    let offers: Vec<_> = project
+        .stocks
+        .iter()
+        .filter(|stock| {
+            crate::cutting::compatible_material_stock(
+                material,
+                stock,
+                material.thickness,
+                project.cutting.use_offcuts,
+            )
+        })
+        .collect();
+    if offers.is_empty() {
+        return vec![PlywoodBuyingProblem::MissingSheetOffer {
+            material_id: material.id.clone(),
+            thickness: material.thickness,
+        }];
+    }
+    offers
+        .into_iter()
+        .filter(|stock| stock.price_cents.is_none())
+        .map(|stock| PlywoodBuyingProblem::PriceNeeded {
+            stock_id: stock.id.clone(),
+        })
+        .collect()
 }

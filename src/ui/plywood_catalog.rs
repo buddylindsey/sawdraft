@@ -8,6 +8,7 @@ pub(super) struct FamilyDraft {
     variants: Vec<VariantDraft>,
     error: Option<String>,
     submitted: Option<Project>,
+    reveal_variant: bool,
 }
 struct VariantDraft {
     material: String,
@@ -44,6 +45,7 @@ impl FamilyDraft {
             variants,
             error: None,
             submitted: None,
+            reveal_variant: false,
         }
     }
     fn candidate(&self, project: &Project) -> Result<Project, String> {
@@ -154,6 +156,7 @@ impl DesignerApp {
                 created: None,
                 allowance: String::new(),
             });
+            draft.reveal_variant = true;
             self.catalog.family = Some(draft);
             self.catalog.material_details = true;
         }
@@ -273,7 +276,11 @@ impl DesignerApp {
                     }
                     ui.push_id(index, |ui| ui.group(|ui| {
                         ui.set_min_width(ui.available_width());
-                        ui.label(format!("Variant {} · physical sheet material", index + 1));
+                        let heading = ui.label(format!("Variant {} · physical sheet material", index + 1));
+                        if draft.reveal_variant && index + 1 == draft.family.variants.len() + 1 {
+                            heading.scroll_to_me(Some(egui::Align::Min));
+                            draft.reveal_variant = false;
+                        }
                         let old = row.material.clone();
                         let name = row.created.as_ref().map_or_else(|| project.material(&row.material).map_or("Choose a sheet material", |m| m.name.as_str()), |_| "New sheet material (draft)");
                         let picker = egui::ComboBox::from_id_salt("material").width(ui.available_width().min(600.)).height(200.).truncate().selected_text(name).show_ui(ui, |ui| {

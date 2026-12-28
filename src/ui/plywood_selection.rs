@@ -8,6 +8,8 @@ pub(super) struct DefaultsDraft {
     preview: Option<crate::application::ChangePreview>,
     parts: Option<Option<PlywoodCabinetType>>,
     reveal_parts: bool,
+    finish: Option<PlywoodChoice>,
+    reveal_finish: bool,
     fields: BTreeMap<(Option<PlywoodCabinetType>, Option<MaterialRole>), Option<String>>,
 }
 impl DefaultsDraft {
@@ -31,6 +33,16 @@ impl DefaultsDraft {
                 }
             }
         }
+        if let Some(choice) = &self.finish {
+            candidate
+                .finish_panels
+                .get_or_insert_with(|| FinishPanelSettings {
+                    enabled: false,
+                    material: choice.clone(),
+                    trim_allowance: Length::inch(1, 8),
+                })
+                .material = choice.clone();
+        }
         candidate
             .plywood_type_defaults
             .retain(|_, d| d.general.is_some() || !d.roles.is_empty());
@@ -50,6 +62,35 @@ pub(super) fn role_key(role: MaterialRole) -> &'static str {
     }
 }
 impl DesignerApp {
+    pub(super) fn finish_selection_labels(
+        &mut self,
+        ui: &mut egui::Ui,
+        key: &str,
+        project: &Project,
+        view: crate::construction::EffectiveFinishMaterial<'_>,
+    ) {
+        let name = view
+            .family_id()
+            .and_then(|id| project.plywood_families.iter().find(|f| f.id == id))
+            .map(|f| f.name.as_str())
+            .or_else(|| {
+                project
+                    .material(view.material_id())
+                    .map(|m| m.name.as_str())
+            })
+            .unwrap_or("Unresolved finish material");
+        let source = match view.source {
+            crate::construction::PlywoodSource::Cabinet => "custom",
+            crate::construction::PlywoodSource::Project => "project",
+            _ => "construction",
+        };
+        let r = ui
+            .add(egui::Label::new(format!("Finish: {name}")).truncate())
+            .on_hover_text(name);
+        self.remember(format!("{key}.effective"), &r);
+        let r = ui.small(format!("From {source}"));
+        self.remember(format!("{key}.source"), &r);
+    }
     pub(super) fn appearance_input(&mut self, ui: &mut egui::Ui, key: &str, text: &mut String) {
         ui.horizontal(|ui| {
             let rgb =
@@ -81,6 +122,17 @@ impl DesignerApp {
         project: &Project,
         display: Option<&str>,
     ) -> bool {
+        self.plywood_family_picker_options(ui, key, value, project, display, true)
+    }
+    fn plywood_family_picker_options(
+        &mut self,
+        ui: &mut egui::Ui,
+        key: &str,
+        value: &mut Option<String>,
+        project: &Project,
+        display: Option<&str>,
+        allow_inherit: bool,
+    ) -> bool {
         let mut chosen = false;
         let name = display.unwrap_or_else(|| {
             value
@@ -96,14 +148,27 @@ impl DesignerApp {
             .show_ui(ui, |ui| {
                 self.widget_rects
                     .insert(format!("{key}.options"), input_fields::scroll_viewport(ui));
-                let r = ui.selectable_label(display.is_none() && value.is_none(), "Inherit");
-                if r.clicked() {
-                    *value = None;
+                if allow_inherit {
+                    let r = ui.selectable_label(display.is_none() && value.is_none(), "Inherit");
+                    if r.clicked() {
+                        *value = None;
+                    }
+                    chosen |= r.clicked();
+                    self.remember(format!("{key}.option.inherit"), &r);
                 }
-                chosen |= r.clicked();
-                self.remember(format!("{key}.option.inherit"), &r);
                 for family in &project.plywood_families {
-                    let r = ui.selectable_value(value, Some(family.id.clone()), &family.name);
+                    let r = ui
+                        .add(
+                            egui::Button::selectable(
+                                value.as_deref() == Some(family.id.as_str()),
+                                &family.name,
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(&family.name);
+                    if r.clicked() {
+                        *value = Some(family.id.clone());
+                    }
                     chosen |= r.clicked();
                     self.remember(format!("{key}.option.{}", family.id), &r);
                 }
@@ -163,6 +228,52 @@ impl DesignerApp {
         }
         ui.separator();
         self.plywood_repairs(ui, project, false);
+        ui.separator();
+        let heading = ui.label("Finish coverings (nominal 1/4 inch)");
+        if self.catalog.plywood.reveal_finish {
+            heading.scroll_to_me(Some(egui::Align::Min));
+            self.catalog.plywood.reveal_finish = false;
+        }
+        let mut value = candidate
+            .finish_panels
+            .as_ref()
+            .and_then(|s| match &s.material {
+                PlywoodChoice::FamilyId(id) => Some(id.clone()),
+                _ => None,
+            });
+        let display = candidate
+            .finish_panels
+            .as_ref()
+            .and_then(|s| match &s.material {
+                PlywoodChoice::MaterialId(id) => Some(format!(
+                    "Custom: {}",
+                    candidate.material(id).map_or(id.as_str(), |m| &m.name)
+                )),
+                _ => None,
+            });
+        let display = display.or_else(|| {
+            value
+                .is_none()
+                .then(|| "Default walnut (nominal 1/4 inch)".to_owned())
+        });
+        if self.plywood_family_picker_options(
+            ui,
+            "plywood.project.finish",
+            &mut value,
+            project,
+            display.as_deref(),
+            false,
+        ) {
+            self.catalog.plywood.finish = value.map(PlywoodChoice::FamilyId);
+            self.catalog.plywood.preview = None;
+            candidate = self.catalog.plywood.candidate(project);
+        }
+        self.finish_selection_labels(
+            ui,
+            "plywood.project.finish",
+            &candidate,
+            candidate.finish_material(),
+        );
     }
     #[allow(clippy::too_many_arguments)]
     fn plywood_choice_row(
@@ -220,7 +331,7 @@ impl DesignerApp {
         });
     }
     pub(super) fn plywood_defaults_actions(&mut self, ui: &mut egui::Ui, project: &mut Project) {
-        if !self.catalog.plywood.fields.is_empty() {
+        if !self.catalog.plywood.fields.is_empty() || self.catalog.plywood.finish.is_some() {
             let preview = self
                 .catalog
                 .plywood
@@ -261,40 +372,87 @@ impl DesignerApp {
                     self.catalog.plywood = Default::default();
                 }
             });
-            if !self.catalog.plywood.fields.is_empty() {
+            if !self.catalog.plywood.fields.is_empty() || self.catalog.plywood.finish.is_some() {
                 self.catalog.plywood.preview = Some(preview);
             }
         }
     }
     pub(super) fn plywood_repairs(&mut self, ui: &mut egui::Ui, project: &Project, details: bool) {
-        let Ok(report) = self.cached_reports(true) else {
-            ui.small("Preparing material setup checks…");
-            return;
-        };
-        let owner = details.then(|| {
-            self.cabinet_id.as_deref().and_then(|id| {
-                project
-                    .cabinet(id)
-                    .and_then(|(_, _, c)| project.construction(c))
-                    .map(|view| view.owner().root().id.as_str())
+        let owner = details
+            .then(|| {
+                self.cabinet_id.as_deref().and_then(|id| {
+                    project
+                        .cabinet(id)
+                        .and_then(|(_, _, c)| project.construction(c))
+                        .map(|view| view.owner().root().id.clone())
+                })
             })
-        });
-        for diagnostic in &report.plywood {
-            if let Some(owner) = owner
-                && !diagnostic
-                    .affected
-                    .iter()
-                    .any(|part| Some(part.owner_id.as_str()) == owner)
+            .flatten();
+        let mut problems = std::collections::BTreeSet::new();
+        if let Ok(report) = self.cached_reports(true) {
+            for diagnostic in &report.plywood {
+                if !details
+                    || diagnostic
+                        .affected
+                        .iter()
+                        .any(|part| Some(&part.owner_id) == owner.as_ref())
+                {
+                    problems.insert(diagnostic.problem.clone());
+                }
+            }
+        } else {
+            ui.small("Preparing material setup checks…");
+        }
+        // Finish setup remains actionable while coverage is dormant. This query
+        // only resolves catalog/stock evidence; it never initializes calculations.
+        let source = self.session.report_source();
+        if !details {
+            problems.extend(source.project_finish_material_problems());
+        }
+        for cabinet in project
+            .rooms
+            .iter()
+            .flat_map(|r| &r.runs)
+            .flat_map(|r| &r.cabinets)
+        {
+            if details
+                && project.construction(cabinet).map(|v| &v.owner().root().id) != owner.as_ref()
             {
                 continue;
             }
-            match &diagnostic.problem {
+            if let Ok(finish) = source.finish_material_problems(&cabinet.id) {
+                problems.extend(finish);
+            }
+        }
+        for problem in &problems {
+            match problem {
                 PlywoodBuyingProblem::MissingVariant {
                     family_id,
                     role,
                     nominal_thickness,
                 } => {
                     if let Some(nominal) = nominal_thickness {
+                        if *role == MaterialRole::Finish
+                            && !project.plywood_families.iter().any(|f| &f.id == family_id)
+                        {
+                            ui.label(
+                                "Finish material is missing. Choose an available finish family.",
+                            );
+                            if self.button(
+                                ui,
+                                "plywood.repair.choose.finish",
+                                "Choose finish material",
+                            ) {
+                                if details {
+                                    self.cabinet_plywood_draft.open = true;
+                                    self.cabinet_plywood_draft.reveal_finish = true;
+                                } else {
+                                    self.catalog.material_details = false;
+                                    self.catalog.plywood.reveal_finish = true;
+                                }
+                            }
+                            continue;
+                        }
                         if self.button(
                             ui,
                             &format!("plywood.repair.variant.{family_id}.{}", role_key(*role)),

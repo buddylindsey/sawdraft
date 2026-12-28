@@ -186,6 +186,48 @@ impl Session {
         self.preview_cabinet_plywood_selection(id, Some(role), family)
     }
 
+    /// Set/reset only the logical cabinet's finish material, even when a physical
+    /// member is selected. Clear captured member material pins so they cannot
+    /// mask the owner choice or revive after reset; retain all coverage intent.
+    pub fn preview_cabinet_finish_material(
+        &self,
+        id: &str,
+        choice: Option<PlywoodChoice>,
+    ) -> Result<ChangePreview, String> {
+        let cabinet = self.project.cabinet(id).ok_or("Select a cabinet")?.2;
+        let owner_id = self
+            .project
+            .construction(cabinet)
+            .ok_or("Missing construction profile")?
+            .owner()
+            .root()
+            .id
+            .clone();
+        let mut next = self.project.clone();
+        for member in cabinets(&self.project).into_iter().filter(|c| {
+            self.project
+                .construction(c)
+                .is_some_and(|view| view.owner().root().id == owner_id)
+        }) {
+            if let Some(settings) = next
+                .cabinet_mut(&member.id)
+                .and_then(|c| c.finish_panels.as_mut())
+            {
+                settings.material = None;
+            }
+        }
+        let owner = next
+            .cabinet_mut(&owner_id)
+            .expect("existing construction owner");
+        if choice.is_some() || owner.finish_panels.is_some() {
+            owner
+                .finish_panels
+                .get_or_insert_with(Default::default)
+                .material = choice;
+        }
+        Ok(self.preview_project(next))
+    }
+
     fn preview_cabinet_plywood_selection(
         &self,
         id: &str,
