@@ -36,6 +36,60 @@ pub struct PlywoodBuyingDiagnostic {
 }
 
 impl ReportSource {
+    /// Captured finish-selection setup, even while fabrication is disabled.
+    /// This does not imply demand, create affected-part rows, or initialize cuts.
+    pub fn finish_material_problems(
+        &self,
+        cabinet_id: &str,
+    ) -> Result<Vec<PlywoodBuyingProblem>, String> {
+        let project = self.source_project();
+        let members =
+            crate::purchasing::scope_members(project, &self.scope().kind, &self.scope().id)?;
+        if !members.contains(cabinet_id) {
+            return Err(format!("Cabinet is outside the report scope: {cabinet_id}"));
+        }
+        let cabinet = project.cabinet(cabinet_id).ok_or("Select a cabinet")?.2;
+        let view = project
+            .construction(cabinet)
+            .ok_or("Missing construction profile")?;
+        let role = MaterialRole::Finish;
+        let Some(material) = view.material(role) else {
+            return Ok(vec![PlywoodBuyingProblem::MissingVariant {
+                family_id: view
+                    .family_id(role)
+                    .unwrap_or(view.material_id(role))
+                    .into(),
+                role,
+                nominal_thickness: view.nominal_thickness(role),
+            }]);
+        };
+        let offers: Vec<_> = project
+            .stocks
+            .iter()
+            .filter(|stock| {
+                crate::cutting::compatible_material_stock(
+                    material,
+                    stock,
+                    material.thickness,
+                    project.cutting.use_offcuts,
+                )
+            })
+            .collect();
+        if offers.is_empty() {
+            return Ok(vec![PlywoodBuyingProblem::MissingSheetOffer {
+                material_id: material.id.clone(),
+                thickness: material.thickness,
+            }]);
+        }
+        Ok(offers
+            .into_iter()
+            .filter(|stock| stock.price_cents.is_none())
+            .map(|stock| PlywoodBuyingProblem::PriceNeeded {
+                stock_id: stock.id.clone(),
+            })
+            .collect())
+    }
+
     /// May initialize the captured lazy cut/estimate calculation. Call from report
     /// preparation/background work, not a UI repaint. Combined scopes retain the
     /// whole project's placements and only filter their affected contributors.

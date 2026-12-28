@@ -15,6 +15,9 @@ pub enum MaterialRole {
     DrawerBottom,
     DrawerPanel,
     DoorPanel,
+    /// Independent exposed finish selection; never a construction-profile assignment.
+    #[serde(skip)]
+    Finish,
 }
 
 /// The level supplying the selected plywood, even when its variant is unresolved.
@@ -106,6 +109,7 @@ impl<'a> EffectiveConstruction<'a> {
             MaterialRole::DrawerBottom => &self.profile.drawer_bottom_material,
             MaterialRole::DrawerPanel => &self.profile.drawer_panel_material,
             MaterialRole::DoorPanel => &self.profile.door_panel_material,
+            MaterialRole::Finish => "walnut-ply14",
         }
     }
     pub const PLYWOOD_ROLES: [MaterialRole; 6] = [
@@ -120,6 +124,9 @@ impl<'a> EffectiveConstruction<'a> {
     /// Explicit recipes own their requirements; legacy assignments carry exact nominal metadata.
     /// Product names and measured thickness never supply a missing nominal requirement.
     pub fn nominal_thickness(self, role: MaterialRole) -> Option<Length> {
+        if role == MaterialRole::Finish {
+            return Some(l("1/4"));
+        }
         if self.profile.recipe == ConstructionRecipe::Legacy {
             return self
                 .project
@@ -131,7 +138,10 @@ impl<'a> EffectiveConstruction<'a> {
         }
         Some(match role {
             MaterialRole::Case | MaterialRole::Frame | MaterialRole::Drawer => l("3/4"),
-            MaterialRole::Back | MaterialRole::DoorPanel | MaterialRole::DrawerPanel => l("1/4"),
+            MaterialRole::Back
+            | MaterialRole::DoorPanel
+            | MaterialRole::DrawerPanel
+            | MaterialRole::Finish => l("1/4"),
             MaterialRole::DrawerBottom => l("1/2"),
         })
     }
@@ -158,7 +168,7 @@ impl<'a> EffectiveConstruction<'a> {
         self,
         role: MaterialRole,
     ) -> Option<(PlywoodSelection<'a>, CabinetSelectionOrigin)> {
-        if role == MaterialRole::Frame {
+        if matches!(role, MaterialRole::Frame | MaterialRole::Finish) {
             return None;
         }
         use CabinetSelectionOrigin::*;
@@ -183,6 +193,33 @@ impl<'a> EffectiveConstruction<'a> {
     }
 
     fn selection(self, role: MaterialRole) -> (PlywoodSelection<'a>, PlywoodSource) {
+        if role == MaterialRole::Finish {
+            // Portable member context precedes logical-owner context, matching
+            // cabinet export. Physical face choices remain local to the member.
+            let local = [self.cabinet, self.owner.root()]
+                .into_iter()
+                .find_map(|c| c.finish_panels.as_ref()?.material.as_ref());
+            let selected = local
+                .map(|choice| (choice, PlywoodSource::Cabinet))
+                .or_else(|| {
+                    self.project
+                        .finish_panels
+                        .as_ref()
+                        .map(|settings| (&settings.material, PlywoodSource::Project))
+                });
+            return match selected {
+                Some((PlywoodChoice::FamilyId(id), source)) => {
+                    (PlywoodSelection::Family(id), source)
+                }
+                Some((PlywoodChoice::MaterialId(id), source)) => {
+                    (PlywoodSelection::Material(id), source)
+                }
+                None => (
+                    PlywoodSelection::Material(self.fallback_id(role)),
+                    PlywoodSource::Construction,
+                ),
+            };
+        }
         if let Some((choice, _)) = self.cabinet_selection(role) {
             return (choice, PlywoodSource::Cabinet);
         }
@@ -208,16 +245,7 @@ impl<'a> EffectiveConstruction<'a> {
     }
 
     fn family_material_id(self, role: MaterialRole, id: &'a str) -> &'a str {
-        self.project
-            .plywood_families
-            .iter()
-            .find(|f| f.id == id)
-            .and_then(|f| {
-                f.variants
-                    .iter()
-                    .find(|v| Some(v.nominal_thickness) == self.nominal_thickness(role))
-            })
-            .map_or(id, |v| v.material_id.as_str())
+        family_variant_material_id(self.project, id, self.nominal_thickness(role)).unwrap_or(id)
     }
 
     pub(crate) fn inherited_material_id(self, role: MaterialRole) -> &'a str {
@@ -278,6 +306,23 @@ impl<'a> EffectiveConstruction<'a> {
         self.project.material(self.material_id(role))
     }
 }
+
+/// Match the exact nominal requirement, independently of a product's actual thickness.
+fn family_variant_material_id<'a>(
+    project: &'a Project,
+    id: &str,
+    nominal: Option<Length>,
+) -> Option<&'a str> {
+    project
+        .plywood_families
+        .iter()
+        .find(|f| f.id == id)?
+        .variants
+        .iter()
+        .find(|v| Some(v.nominal_thickness) == nominal)
+        .map(|v| v.material_id.as_str())
+}
+
 /// Shared project/type family precedence for construction and settings provenance.
 pub(crate) fn plywood_default_selection(
     project: &Project,
