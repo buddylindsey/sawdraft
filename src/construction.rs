@@ -154,41 +154,68 @@ impl<'a> EffectiveConstruction<'a> {
             .max(Length::ZERO)
     }
 
-    pub(crate) fn finish_sides(self) -> [bool; 2] {
+    fn finish_faces<const N: usize>(
+        self,
+        modes: [FinishFaceMode; N],
+        target: crate::finish_coverage::FinishCoverageTarget,
+        indices: [usize; N],
+    ) -> [bool; N] {
         if !self.finish_enabled() {
-            return [false; 2];
+            return [false; N];
         }
-        self.cabinet.finish_panels.as_ref().map_or([false; 2], |s| {
-            [
-                s.faces.left == FinishFaceMode::Cover,
-                s.faces.right == FinishFaceMode::Cover,
-            ]
+        let auto = if modes.contains(&FinishFaceMode::Auto) {
+            crate::finish_coverage::recommended(self.project, self.cabinet, target)
+        } else {
+            [false; 4]
+        };
+        std::array::from_fn(|i| match modes[i] {
+            FinishFaceMode::Cover => true,
+            FinishFaceMode::LeaveUncovered => false,
+            FinishFaceMode::Auto => auto[indices[i]],
         })
+    }
+
+    pub(crate) fn finish_sides(self) -> [bool; 2] {
+        let faces = self
+            .cabinet
+            .finish_panels
+            .as_ref()
+            .map(|s| s.faces.clone())
+            .unwrap_or_default();
+        self.finish_faces(
+            [faces.left, faces.right],
+            crate::finish_coverage::FinishCoverageTarget::Cabinet,
+            [1, 2],
+        )
     }
 
     pub(crate) fn finish_back(self) -> bool {
-        self.finish_enabled()
-            && self
-                .cabinet
-                .finish_panels
-                .as_ref()
-                .is_some_and(|s| s.faces.back == FinishFaceMode::Cover)
+        let mode = self
+            .cabinet
+            .finish_panels
+            .as_ref()
+            .map(|s| s.faces.back)
+            .unwrap_or_default();
+        self.finish_faces(
+            [mode],
+            crate::finish_coverage::FinishCoverageTarget::Cabinet,
+            [3],
+        )[0]
     }
 
-    /// Explicit independent-base faces, ordered front, left, right, back.
+    /// Independent-base faces, ordered front, left, right, back.
     pub(crate) fn finish_base_faces(self) -> [bool; 4] {
-        if !self.finish_enabled() {
-            return [false; 4];
-        }
-        self.cabinet.finish_panels.as_ref().map_or([false; 4], |s| {
-            [
-                s.base_faces.front,
-                s.base_faces.left,
-                s.base_faces.right,
-                s.base_faces.back,
-            ]
-            .map(|mode| mode == FinishFaceMode::Cover)
-        })
+        let faces = self
+            .cabinet
+            .finish_panels
+            .as_ref()
+            .map(|s| s.base_faces.clone())
+            .unwrap_or_default();
+        self.finish_faces(
+            [faces.front, faces.left, faces.right, faces.back],
+            crate::finish_coverage::FinishCoverageTarget::Kick,
+            [0, 1, 2, 3],
+        )
     }
 
     /// Only actual thickness establishes an installed outward extension.

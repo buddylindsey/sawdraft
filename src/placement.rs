@@ -74,7 +74,7 @@ pub fn obstacle_face_candidates(p: &Project, obstacle: &Obstacle) -> Vec<WallFac
         .flat_map(|run| {
             let body = &body;
             (0..=u8::from(run.kind == RunKind::Island)).filter_map(move |row| {
-                let zone = project_obstacle_in_run(p, run, row, body)?;
+                let zone = project_obstacle_projection(p, run, row, body, true)?;
                 (zone.x >= Z
                     && zone.x + zone.width <= run.length
                     && zone.z >= Z
@@ -138,6 +138,16 @@ pub fn project_obstacle_in_run(
     row: u8,
     obstacle: &Obstacle,
 ) -> Option<Zone> {
+    project_obstacle_projection(p, run, row, obstacle, false)
+}
+
+fn project_obstacle_projection(
+    p: &Project,
+    run: &Run,
+    row: u8,
+    obstacle: &Obstacle,
+    ownership: bool,
+) -> Option<Zone> {
     if row > 1 || (row == 1 && run.kind != RunKind::Island) {
         return None;
     }
@@ -154,14 +164,45 @@ pub fn project_obstacle_in_run(
             height: obstacle.height + cl * 2,
         },
     );
-    let [_, origin] = row_origin(p, run, row, Z, Z, Z);
-    // The broad projection must contain every installed front/back/panel envelope.
-    // Callers narrow this to the actual candidate's vertical/depth band.
+    // Auto needs ownership to resolve exposure. Attribute legacy records using
+    // existing panels/fronts, excluding the new skins to avoid that dependency cycle.
+    let origin = if ownership {
+        if row == 0 {
+            Z
+        } else {
+            rear_plane(p, run, |p, c| panel_thickness(p, c, c.surfaces.back)) + run.row_gap
+        }
+    } else {
+        row_origin(p, run, row, Z, Z, Z)[1]
+    };
+    // Collision projection contains installed front/back/panel envelopes;
+    // attribution retains legacy depths without Auto skins. Callers narrow the projection
+    // to the actual candidate's vertical/depth band.
     let envelopes = run
         .cabinets
         .iter()
         .filter(|c| c.row == row)
-        .map(|c| envelope(p, run, c))
+        .map(|c| {
+            if ownership {
+                let front = p
+                    .construction(c)
+                    .and_then(|v| v.material(MaterialRole::Frame))
+                    .map(|m| m.thickness)
+                    .unwrap_or(Z);
+                let back = panel_thickness(p, c, c.surfaces.back);
+                Zone {
+                    name: c.name.clone(),
+                    x: c.offset,
+                    y: if row == 0 { origin - front } else { origin },
+                    z: c.mount_height,
+                    width: c.width,
+                    depth: c.depth + front + back,
+                    height: c.height,
+                }
+            } else {
+                envelope(p, run, c)
+            }
+        })
         .collect::<Vec<_>>();
     let start = envelopes
         .iter()
@@ -260,26 +301,19 @@ fn back_overhang(p: &Project, c: &Cabinet) -> Length {
 /// Rear of the front floor-level row. Overhead appliances do not establish the
 /// back-to-back spacing datum; appliance openings already include rear clearance.
 pub fn island_rear_plane(p: &Project, r: &Run) -> Length {
-    rear_plane(p, r, true)
+    rear_plane(p, r, back_overhang)
 }
 
 /// Structural spacing datum, independent of existing or proposed finish skins.
 pub fn structural_island_rear_plane(p: &Project, r: &Run) -> Length {
-    rear_plane(p, r, false)
+    rear_plane(p, r, |_, _| Z)
 }
 
-fn rear_plane(p: &Project, r: &Run, include_skins: bool) -> Length {
+fn rear_plane(p: &Project, r: &Run, back: impl Fn(&Project, &Cabinet) -> Length) -> Length {
     r.cabinets
         .iter()
         .filter(|c| c.row == 0 && c.kind != CabinetKind::Upper)
-        .map(|c| {
-            c.depth
-                + if include_skins {
-                    back_overhang(p, c)
-                } else {
-                    Z
-                }
-        })
+        .map(|c| c.depth + back(p, c))
         .chain(
             r.appliance_openings
                 .iter()

@@ -17,9 +17,17 @@ fn project() -> Project {
     c.surfaces.right = Surface::Unfinished;
     c.sections[0].fronts = vec![Front::new(FrontKind::Open)];
     c.finish_panels = Some(CabinetFinishPanels {
+        // This fixture isolates explicit kick faces; Auto is exercised in #86.
+        faces: FinishPanelFaces {
+            left: FinishFaceMode::LeaveUncovered,
+            right: FinishFaceMode::LeaveUncovered,
+            back: FinishFaceMode::LeaveUncovered,
+        },
         base_faces: FinishBaseFaces {
             front: FinishFaceMode::Cover,
-            ..Default::default()
+            left: FinishFaceMode::LeaveUncovered,
+            right: FinishFaceMode::LeaveUncovered,
+            back: FinishFaceMode::LeaveUncovered,
         },
         ..Default::default()
     });
@@ -104,7 +112,10 @@ fn return_collides_with_uncovered_neighbor_base_but_not_an_upper() {
         let mut other = p.cabinet("owner").unwrap().2.clone();
         other.id = "neighbor".into();
         other.offset = n("42");
-        other.finish_panels = None;
+        other.finish_panels = Some(CabinetFinishPanels {
+            enabled: Some(false),
+            ..Default::default()
+        });
         if upper {
             other.kind = CabinetKind::Upper;
             other.mount_height = n("50");

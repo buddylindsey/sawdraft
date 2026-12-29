@@ -302,9 +302,12 @@ fn member_export_import_pins_context_and_remaps_conflicting_direct_stock() {
 fn count_shrink_regrow_undo_and_owned_reopen_preserve_intent_and_history() {
     let mut p = fixture();
     p.rooms[0].runs[0].cabinets.clear();
+    // Establish the assembly away from the wall edge before opting into finish.
+    p.finish_panels.as_mut().unwrap().enabled = false;
     let gap = layout::gaps(&p, "wall", 0, Length::ZERO, n("35"))[0].clone();
     let (mut p, root) = full_height::add(&p, &gap, &full_height::Options::default()).unwrap();
     p = layout::move_or_reorder_item(&p, &root, n("12")).unwrap();
+    p.finish_panels.as_mut().unwrap().enabled = true;
     let ids = full_height::group(&p, &root).unwrap().2.columns[0]
         .modules
         .clone();

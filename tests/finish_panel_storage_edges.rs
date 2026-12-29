@@ -102,6 +102,16 @@ fn absent_project_intent_stays_disabled_through_enabled_destination_and_reexport
             material: PlywoodChoice::MaterialId("ply34".into()),
             trim_allowance: Length::inch(1, 8),
         });
+        // This unrelated existing cabinet starts at the wall boundary. Preserve
+        // the storage test's uncovered base ends when enabling the destination.
+        target.cabinet_mut("a").unwrap().finish_panels = Some(CabinetFinishPanels {
+            base_faces: FinishBaseFaces {
+                left: FinishFaceMode::LeaveUncovered,
+                right: FinishFaceMode::LeaveUncovered,
+                ..Default::default()
+            },
+            ..Default::default()
+        });
         let mut target = Session::new(target);
         let settings = target.project().finish_panels.clone();
         let unrelated = target.project().cabinet("a").unwrap().2.clone();

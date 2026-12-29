@@ -1275,17 +1275,16 @@ impl Session {
         }
         p.operating_clearances
             .extend(doc.operating_clearances.clone());
-        // Choose the new cabinet's initial position from installed surfaces.
-        // Existing cabinets stay put, including their nominal width/offset.
+        // Begin at nominal contact so both facing Auto choices see the incoming
+        // body before reserving finish growth. Existing nominal geometry stays put.
         let target_run = crate::layout::run(&p, run_id).unwrap().1;
         doc.cabinet.offset = target_run
             .cabinets
             .iter()
             .filter(|c| c.row == doc.cabinet.row && c.mount_height == doc.cabinet.mount_height)
-            .map(|c| c.offset + c.width + crate::placement::side_overhangs(&p, c)[1])
+            .map(|c| c.offset + c.width)
             .max()
-            .unwrap_or(target_run.filler_left)
-            + crate::placement::side_overhangs(&p, &doc.cabinet)[0];
+            .unwrap_or(target_run.filler_left);
         let run = p
             .rooms
             .iter_mut()
@@ -1319,7 +1318,36 @@ impl Session {
         }
         doc.cabinet.stack_group = None;
         doc.cabinet.stack_order = 0;
+        let imported_id = doc.cabinet.id.clone();
         run.cabinets.push(doc.cabinet);
+        // A required skin can separate the structural faces and expose another
+        // Auto skin. Re-evaluate both sides at the resulting proposed offset,
+        // retaining explicit/legacy allowances, until placement is stable.
+        let mut visited = Vec::new();
+        loop {
+            let incoming = p.cabinet(&imported_id).unwrap().2;
+            if visited.contains(&incoming.offset) {
+                return Err("Finish allowances do not settle at the append position".into());
+            }
+            visited.push(incoming.offset);
+            let target_run = crate::layout::run(&p, run_id).unwrap().1;
+            let end = target_run
+                .cabinets
+                .iter()
+                .filter(|c| {
+                    c.id != imported_id
+                        && c.row == incoming.row
+                        && c.mount_height == incoming.mount_height
+                })
+                .map(|c| c.offset + c.width + crate::placement::side_overhangs(&p, c)[1])
+                .max()
+                .unwrap_or(target_run.filler_left);
+            let offset = end + crate::placement::side_overhangs(&p, incoming)[0];
+            if offset == incoming.offset {
+                break;
+            }
+            p.cabinet_mut(&imported_id).unwrap().offset = offset;
+        }
         persistence::validate_references(&p)?;
         let mut preview = self.preview_project(p);
         if let Some(note) = source_note {
