@@ -5,10 +5,16 @@ use std::path::Path;
 pub(super) fn open_project_dialog() -> rfd::FileDialog {
     rfd::FileDialog::new()
         .set_title("Open SawDraft project")
-        .add_filter("SawDraft project", &["json"])
+        .add_filter("SawDraft project", &["cabinet", "json"])
 }
 
 pub(super) fn project_filename(name: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    let name = [".cabinet.json", ".cabinet", ".json"]
+        .into_iter()
+        .find(|suffix| lower.ends_with(suffix))
+        .map(|suffix| &name[..name.len() - suffix.len()])
+        .unwrap_or(name);
     let cleaned: String = name
         .chars()
         .take(120)
@@ -29,7 +35,7 @@ pub(super) fn project_filename(name: &str) -> String {
                 .is_some_and(|s| s.len() == 1 && matches!(s.as_bytes()[0], b'1'..=b'9'))
         });
     format!(
-        "{}{}.cabinet.json",
+        "{}{}.cabinet",
         if reserved { "SawDraft-" } else { "" },
         stem
     )
@@ -90,17 +96,22 @@ impl DesignerApp {
                     ))
                     .strong(),
                 )
-                .wrap()
+                .truncate()
                 .halign(egui::Align::Min),
-            );
+            )
+            .on_hover_text(path.display().to_string());
+            let folder = path.parent().unwrap_or(Path::new("."));
             ui.add(
                 egui::Label::new(format!(
-                    "Folder: {}",
-                    path.parent().unwrap_or(Path::new(".")).display()
+                    "In {}",
+                    folder
+                        .file_name()
+                        .unwrap_or(folder.as_os_str())
+                        .to_string_lossy()
                 ))
-                .wrap()
-                .halign(egui::Align::Min),
-            );
+                .truncate(),
+            )
+            .on_hover_text(folder.display().to_string());
             if self.button(ui, "file.copy_path", "Copy file location") {
                 ui.ctx().copy_text(path.display().to_string());
             }
@@ -112,9 +123,11 @@ impl DesignerApp {
     fn save_dialog(&self) -> rfd::FileDialog {
         let mut dialog = rfd::FileDialog::new()
             .set_title("Save SawDraft project")
-            .add_filter("SawDraft project", &["json"]);
+            .add_filter("SawDraft project", &["cabinet"]);
         if let Some(path) = self.file_location() {
-            dialog = dialog.set_file_name(path.file_name().unwrap_or_default().to_string_lossy());
+            dialog = dialog.set_file_name(project_filename(
+                &path.file_name().unwrap_or_default().to_string_lossy(),
+            ));
             if let Some(parent) = path.parent() {
                 dialog = dialog.set_directory(parent);
             }
@@ -318,7 +331,7 @@ impl DesignerApp {
             let choice = self
                 .save_dialog()
                 .set_title("Save separate project copy")
-                .set_file_name("Project copy.cabinet.json")
+                .set_file_name("Project copy.cabinet")
                 .save_file();
             if let Some(destination) = choice {
                 self.ownership_conflict = None;
@@ -336,7 +349,7 @@ mod tests {
         use crate::{defaults, persistence};
         let dir = std::env::temp_dir().join(crate::model::new_id("file-open"));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("House.cabinet.json");
+        let path = dir.join("House.cabinet");
         let saved = defaults::empty_project();
         persistence::save_project(&saved, &path).unwrap();
         let mut app = DesignerApp::new(saved.clone(), Some(path.clone()));
@@ -391,13 +404,21 @@ mod tests {
     fn suggestions_are_portable_file_names() {
         assert_eq!(
             project_filename("Library cabinets"),
-            "Library cabinets.cabinet.json"
+            "Library cabinets.cabinet"
         );
         assert_eq!(
             project_filename("Kitchen / sink: west"),
-            "Kitchen - sink- west.cabinet.json"
+            "Kitchen - sink- west.cabinet"
         );
-        assert_eq!(project_filename("... "), "House.cabinet.json");
-        assert_eq!(project_filename("CON"), "SawDraft-CON.cabinet.json");
+        assert_eq!(project_filename("... "), "House.cabinet");
+        assert_eq!(project_filename("CON"), "SawDraft-CON.cabinet");
+        for name in [
+            "House.cabinet.json",
+            "House.cabinet",
+            "House.json",
+            "House.CABINET.JSON",
+        ] {
+            assert_eq!(project_filename(name), "House.cabinet");
+        }
     }
 }

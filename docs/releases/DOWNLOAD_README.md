@@ -17,7 +17,11 @@ online contributor guide for the dependency families.
 Use `./sawdraft --demo` on Linux or `sawdraft.exe --demo` from a Windows terminal
 to open the sample house. Feature examples are in `examples/`; for instance,
 `./sawdraft --project examples/crown-styles.cabinet.json` on Linux.
-Projects save as `.cabinet.json` files. Example measurements and prices are
+Projects save as `.cabinet` files; existing `.cabinet.json` projects still open.
+On Windows, choose **Open with → Choose another app** for a `.cabinet` file,
+select the extracted `sawdraft.exe`, and choose it as the default if desired.
+Keep the executable in that location. The portable ZIP does not register itself.
+ Example measurements and prices are
 illustrative; replace them with your actual measurements and quotes.
 
 ## Documentation and help

@@ -1550,7 +1550,7 @@ fn named_new_preserves_outgoing_legacy_recovery_without_opening_it() {
     assert_eq!(std::fs::read(&checkpoint).unwrap(), checkpoint_bytes);
     assert_eq!(
         a.session.path.as_ref(),
-        Some(&destination.file("New design.cabinet.json"))
+        Some(&destination.file("New design.cabinet"))
     );
     assert!(a.session.project().rooms[0].runs.is_empty());
     std::fs::remove_file(path).unwrap();
@@ -4572,10 +4572,44 @@ fn create_named(ctx: &egui::Context, a: &mut DesignerApp, size: Vec2, folder: &s
     click(ctx, a, size, "new.create");
     assert_eq!(
         a.session.path.as_ref(),
-        Some(&folder.join("New design.cabinet.json"))
+        Some(&folder.join("New design.cabinet"))
     );
     assert_eq!(
         sawdraft::persistence::load_project(a.session.path.as_ref().unwrap()).unwrap(),
         *a.session.project()
     );
+}
+
+#[test]
+fn microwave_upper_can_be_added_and_its_opening_edited_without_losing_the_divider() {
+    for size in [Vec2::new(1000., 700.), Vec2::new(1600., 1000.)] {
+        let ctx = egui::Context::default();
+        let mut a = app();
+        click(&ctx, &mut a, size, "design.add");
+        click(&ctx, &mut a, size, "insert.band.upper");
+        click(&ctx, &mut a, size, "insert.choice.MicrowaveUpper");
+        edit(&ctx, &mut a, size, "insert.cabinet_depth", "22");
+        edit(&ctx, &mut a, size, "insert.open_compartment", "18");
+        click(&ctx, &mut a, size, "insert.add");
+        let c = a.session.project().rooms[0].runs[0].cabinets[0].clone();
+        let f = a.session.project().profile(&c).unwrap().frame_width;
+        assert_eq!(c.kind, CabinetKind::Upper);
+        assert_eq!(c.depth, l("22"));
+        assert_eq!(c.sections[0].shelves[0].depth, l("20"));
+        assert_eq!(c.sections[0].shelves[0].elevation, f + l("18"));
+        assert_eq!(c.sections[0].fronts[0].kind, FrontKind::DoorPair);
+        assert_eq!(c.sections[0].fronts[1].kind, FrontKind::Open);
+        edit(&ctx, &mut a, size, "cabinet.open_compartment", "19");
+        let updated = a.session.project().cabinet(&c.id).unwrap().2;
+        assert_eq!(updated.sections[0].shelves[0].elevation, f + l("19"));
+        assert_eq!(
+            updated.sections[0].shelves[0].id,
+            c.sections[0].shelves[0].id
+        );
+        click(&ctx, &mut a, size, "undo");
+        assert_eq!(
+            a.session.project().cabinet(&c.id).unwrap().2.sections[0].fronts[1].opening_height,
+            Some(l("18"))
+        );
+    }
 }

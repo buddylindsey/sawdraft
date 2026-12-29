@@ -17,7 +17,7 @@ fn successful_folder_survives_restart_and_preserves_other_preferences() {
     }
     let dir = Scratch::new();
     // Existing app-local recent metadata is an unrelated preference that New must retain.
-    let keep = dir.file("Keep.cabinet.json");
+    let keep = dir.file("Keep.cabinet");
     drop(Session::create_owned("Keep history", &keep).unwrap());
     let history = persistence::unsaved_project_path().with_file_name("recent-projects.json");
     std::fs::create_dir_all(history.parent().unwrap()).unwrap();
@@ -40,7 +40,7 @@ fn successful_folder_survives_restart_and_preserves_other_preferences() {
         &mut app,
         "Kitchen",
         &default_folder(),
-        "Kitchen.cabinet.json",
+        "Kitchen.cabinet",
     );
     drop(app);
     suggestion_after_restart(&default_folder());
@@ -52,7 +52,7 @@ fn successful_folder_survives_restart_and_preserves_other_preferences() {
         &mut app,
         "Bath",
         &bath_folder,
-        "Bath.cabinet.json",
+        "Bath.cabinet",
     );
     drop(app);
     reload(&path, "Bath");

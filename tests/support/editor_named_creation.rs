@@ -46,7 +46,7 @@ pub fn activated(
     folder: &Path,
     name: &str,
 ) {
-    let target = folder.join(format!("{name}.cabinet.json"));
+    let target = folder.join(format!("{name}.cabinet"));
     until(
         ctx,
         app,

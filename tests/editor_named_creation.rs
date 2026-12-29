@@ -38,7 +38,7 @@ fn new_from_editor_saves_active_width_before_owned_named_activation() {
     app.set_new_folder_picker(Box::new(move |_| Some(chosen.clone())));
     edit(&ctx, &mut app, "new.name", "Kitchen alternate");
     click(&ctx, &mut app, "new.browse");
-    assert!(!folder.join("Kitchen alternate.cabinet.json").exists());
+    assert!(!folder.join("Kitchen alternate.cabinet").exists());
     click(&ctx, &mut app, "new.create");
     activated(&ctx, &mut app, &source, &folder, "Kitchen alternate");
     saved_width(&source, 42);
@@ -49,7 +49,7 @@ fn new_from_editor_saves_active_width_before_owned_named_activation() {
     assert_eq!(saved, expected);
     assert_eq!(paths().iter().filter(|p| *p == &source).count(), 1);
     // A clean editor must also keep its named binding until the next New succeeds.
-    let first = folder.join("Kitchen alternate.cabinet.json");
+    let first = folder.join("Kitchen alternate.cabinet");
     let first_bytes = std::fs::read(&first).unwrap();
     let first_identity = app.editor().unwrap().session.instance_id();
     request_new(&ctx, &mut app);
@@ -83,7 +83,7 @@ fn new_cancel_validation_and_collisions_preserve_editor_history_and_preferences(
         let history = std::fs::read(history()).unwrap();
         let folder = dir.file("Candidate");
         std::fs::create_dir(&folder).unwrap();
-        let target = folder.join("Kitchen alternate.cabinet.json");
+        let target = folder.join("Kitchen alternate.cabinet");
         let owner = if mode == "owned" {
             Some(Session::create_owned("Other owner", &target).unwrap())
         } else {
@@ -238,7 +238,7 @@ fn new_waits_for_latest_outgoing_save_and_retries_without_duplicate_transition()
                 Some(intent.clone())
             );
             assert_eq!(gate.count(), 1);
-            assert!(!dir.file("Kitchen alternate.cabinet.json").exists());
+            assert!(!dir.file("Kitchen alternate.cabinet").exists());
             owned(&source);
         }
         gate.finish(Ok(()));
@@ -256,7 +256,7 @@ fn new_waits_for_latest_outgoing_save_and_retries_without_duplicate_transition()
                 },
             );
             assert_eq!(app.editor().unwrap().session.project(), &accepted);
-            assert!(!dir.file("Kitchen alternate.cabinet.json").exists());
+            assert!(!dir.file("Kitchen alternate.cabinet").exists());
             owned(&source);
             settle(&ctx, &mut app);
             assert_eq!(gate.count(), 2, "no implicit retry loop");
@@ -274,7 +274,7 @@ fn new_waits_for_latest_outgoing_save_and_retries_without_duplicate_transition()
         assert_eq!(gate.count(), if fail { 3 } else { 2 });
         assert_eq!(
             primary_files(&dir.0),
-            vec![dir.file("Kitchen alternate.cabinet.json"), source]
+            vec![dir.file("Kitchen alternate.cabinet"), source]
         );
     }
 }

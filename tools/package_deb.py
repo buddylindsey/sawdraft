@@ -16,6 +16,7 @@ DESKTOP_DEPENDS = (
     "libxcb-render0", "libxcb-shape0", "libxcb-xfixes0", "libxcursor1",
     "libxi6", "libxrandr2", "libxkbcommon0", "libxkbcommon-x11-0",
     "libwayland-client0", "libwayland-cursor0", "libwayland-egl1",
+    "shared-mime-info", "desktop-file-utils",
 )
 
 
@@ -50,7 +51,7 @@ def main():
         control = package / "DEBIAN"
         doc = package / "usr/share/doc/sawdraft"
         for path in (control, doc, package / "usr/bin", package / "usr/share/applications",
-                     package / "usr/share/icons/hicolor/scalable/apps", doc / "licenses"):
+                     package / "usr/share/icons/hicolor/scalable/apps", package / "usr/share/mime/packages", doc / "licenses"):
             path.mkdir(parents=True, exist_ok=True)
         shutil.copy2(args.binary, package / "usr/bin/sawdraft")
         (package / "usr/bin/sawdraft").chmod(0o755)
@@ -58,6 +59,8 @@ def main():
                      package / "usr/share/applications/io.github.buddylindsey.sawdraft.desktop")
         shutil.copy2(root / "packaging/debian/io.github.buddylindsey.sawdraft.svg",
                      package / "usr/share/icons/hicolor/scalable/apps/io.github.buddylindsey.sawdraft.svg")
+        shutil.copy2(root / "packaging/debian/io.github.buddylindsey.sawdraft.xml",
+                     package / "usr/share/mime/packages/io.github.buddylindsey.sawdraft.xml")
         shutil.copy2(root / "LICENSE", doc / "copyright")
         shutil.copy2(root / "assets/fonts/LICENSE.txt", doc / "licenses/LiberationSans-LICENSE.txt")
         shutil.copy2(root / "docs/releases/DEBIAN_README.md", doc / "README.md")

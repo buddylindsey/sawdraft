@@ -12,6 +12,17 @@ fn scaled(value: Length, target: Length, previous: Length) -> Length {
 pub fn resize_uppers(project: &mut Project, run_id: &str) -> Result<(), String> {
     let mut next = project.clone();
     crate::planning::sync_stacks(&mut next, None)?;
+    let fixed_compartments: BTreeMap<_, _> = next
+        .rooms
+        .iter()
+        .flat_map(|r| &r.runs)
+        .flat_map(|r| &r.cabinets)
+        .filter_map(|c| {
+            let profile = next.profile(c)?;
+            let (_, divider) = crate::planning::lower_open_compartment(c, profile.frame_width)?;
+            Some((c.id.clone(), c.sections[0].shelves[divider].id.clone()))
+        })
+        .collect();
     let (ceiling, run) = next
         .rooms
         .iter_mut()
@@ -122,7 +133,9 @@ pub fn resize_uppers(project: &mut Project, run_id: &str) -> Result<(), String> 
             }
             for section in &mut c.sections {
                 for shelf in &mut section.shelves {
-                    shelf.elevation = scaled(shelf.elevation, height, previous);
+                    if fixed_compartments.get(&c.id) != Some(&shelf.id) {
+                        shelf.elevation = scaled(shelf.elevation, height, previous);
+                    }
                 }
             }
             c.height = height;

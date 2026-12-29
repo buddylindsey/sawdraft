@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-sawdraft-project">
+    <comment>SawDraft project</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.cabinet"/>
+    <glob pattern="*.cabinet.json"/>
+    <icon name="io.github.buddylindsey.sawdraft"/>
+  </mime-type>
+</mime-info>

@@ -20,7 +20,7 @@ fn run() -> Result<(), String> {
     };
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "SawDraft\n  sawdraft [--demo] [--project HOUSE.cabinet.json]\n  sawdraft --generate-demo HOUSE.cabinet.json\n  sawdraft --validate HOUSE.cabinet.json\n  sawdraft --export HOUSE.cabinet.json OUTPUT_FOLDER\n  sawdraft --export-cabinet HOUSE.cabinet.json CABINET_ID OUTPUT.cabinet.json\n  sawdraft --schema [cabinet]\n  sawdraft --demo --snapshot PREVIEW.png [--view front|back|left|right|top|bottom|section|part|plan|elevation|cutting|costs]\n\nNo account or network service is required. Missing sink specifications and prices remain explicit, not assumed."
+            "SawDraft\n  sawdraft [HOUSE.cabinet] [--demo] [--project HOUSE.cabinet]\n  sawdraft --generate-demo HOUSE.cabinet\n  sawdraft --validate HOUSE.cabinet\n  sawdraft --export HOUSE.cabinet OUTPUT_FOLDER\n  sawdraft --export-cabinet HOUSE.cabinet CABINET_ID OUTPUT.cabinet\n  sawdraft --schema [cabinet]\n  sawdraft --demo --snapshot PREVIEW.png [--view front|back|left|right|top|bottom|section|part|plan|elevation|cutting|costs]\n\nNo account or network service is required. Missing sink specifications and prices remain explicit, not assumed."
         );
         return Ok(());
     }
@@ -81,7 +81,7 @@ fn run() -> Result<(), String> {
         println!("Saved reusable cabinet: {out}");
         return Ok(());
     }
-    let path = value("--project").map(PathBuf::from);
+    let path = startup_project_path(&args);
     let project = if let Some(path) = &path {
         Some(persistence::load_project(path)?)
     } else if args.iter().any(|a| a == "--demo") {
@@ -191,5 +191,36 @@ impl eframe::App for SnapshotApp {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
         }
         ctx.request_repaint();
+    }
+}
+
+fn startup_project_path(args: &[String]) -> Option<PathBuf> {
+    args.iter()
+        .position(|a| a == "--project")
+        .and_then(|i| args.get(i + 1))
+        .or_else(|| args.first().filter(|a| !a.starts_with('-')))
+        .map(PathBuf::from)
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::*;
+    #[test]
+    fn desktop_paths_and_explicit_projects_keep_spaces_and_legacy_extensions() {
+        for filename in ["/tmp/My house.cabinet", "/tmp/Old house.cabinet.json"] {
+            assert_eq!(
+                startup_project_path(&[filename.into()]),
+                Some(PathBuf::from(filename))
+            );
+            assert_eq!(
+                startup_project_path(&["--project".into(), filename.into()]),
+                Some(PathBuf::from(filename))
+            );
+        }
+        assert_eq!(
+            startup_project_path(&["--snapshot".into(), "preview.png".into()]),
+            None
+        );
+        assert_eq!(startup_project_path(&[]), None);
     }
 }

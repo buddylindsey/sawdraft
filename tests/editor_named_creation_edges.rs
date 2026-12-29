@@ -53,7 +53,7 @@ fn named_new_keeps_old_save_as_worker_and_window_dependencies() {
         let dir = Scratch::new();
         let original = dir.file("original.json");
         let copy = dir.file("copy.json");
-        let target = dir.file("Kitchen alternate.cabinet.json");
+        let target = dir.file("Kitchen alternate.cabinet");
         fixture(&original);
         let mut ui = Ui::new(&original, direct);
         let gate = Gate::install(&mut ui);
@@ -149,7 +149,7 @@ fn standalone_untitled_new_names_outgoing_separately_and_cancel_preserves_it() {
     assert_eq!(ui.editor().session.instance_id(), identity);
     owned(&rescued);
     ui.click("new.create");
-    let target = dir.file("Kitchen alternate.cabinet.json");
+    let target = dir.file("Kitchen alternate.cabinet");
     assert_eq!(ui.editor().session.path.as_ref(), Some(&target));
     assert!(ui.editor().session.project().rooms[0].runs.is_empty());
     assert!(!ui.editor().session.can_undo());
@@ -176,7 +176,7 @@ fn new_rechecks_saved_state_after_form_and_copy_rescue_cancels_intent() {
     assert_eq!(gate.started(&mut ui), accepted);
     assert_eq!(ui.editor().pending_transition(), Some(intent));
     assert!(!ui.editor().widget_rects.contains_key("new.create"));
-    assert!(!dir.file("Kitchen alternate.cabinet.json").exists());
+    assert!(!dir.file("Kitchen alternate.cabinet").exists());
     gate.finish(Err("injected failure after form".into()));
     ui.until("shared rescue available", |u, _| {
         u.editor().widget_rects.contains_key("autosave.save_copy")
@@ -192,12 +192,12 @@ fn new_rechecks_saved_state_after_form_and_copy_rescue_cancels_intent() {
     assert_eq!(persistence::load_project(&rescued).unwrap(), accepted);
     assert_eq!(pending::width(ui.editor()), Length::whole(42));
     owned(&rescued);
-    assert!(!dir.file("Kitchen alternate.cabinet.json").exists());
+    assert!(!dir.file("Kitchen alternate.cabinet").exists());
     new(&mut ui);
     form(&mut ui, &dir.0);
     ui.click("new.create");
     assert_eq!(
         ui.editor().session.path.as_ref(),
-        Some(&dir.file("Kitchen alternate.cabinet.json"))
+        Some(&dir.file("Kitchen alternate.cabinet"))
     );
 }

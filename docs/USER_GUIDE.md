@@ -39,8 +39,9 @@ Use **+ Wall**, or its adjacent arrow → **Add island**, above the elevation to
 **Room settings** opens the room editor directly. Its **Walls & islands in this room** list shows the complete room organization; click an item to open its elevation, or add another wall/island there. Use **Room → New room** to add another room. Set room width, depth and default ceiling above that list. Enter the selected **Wall length** or **Island length** and **Ceiling height** above the elevation. A local 8-foot ceiling leaves other walls unchanged. Walls remain independent elevations; this does not automatically connect corners.
 
 New walls start at the room width and inherit its default ceiling. In the selected
-wall's settings, **Use room depth** switches its length to the side-wall measurement;
-**Use room width** copies the other measurement. You can enter any measured wall
+wall's settings, **Set this wall’s length from the room** offers **Room width**
+and **Room depth**, each with its measurement. Clicking either copies that length
+into this wall once; it does not link walls or change the room. You can enter any measured wall
 length. These are starting sizes: changing a room does not resize existing walls.
 Islands keep their own independent dimensions.
 
@@ -498,3 +499,39 @@ fit. Their artwork adds no automatic cabinet or countertop purchases.
 Add dialogs now reuse unchanged previews. Cutting optimization and purchasing
 calculations run through Cut list/Shopping or an explicit purchase comparison instead
 of every Add-dialog redraw. Design geometry and acceptance checks remain active.
+
+
+### Project files and compact navigation
+
+New projects and Save As suggestions use `.cabinet`. Contents remain readable
+JSON. Existing `.cabinet.json` and `.json` project files still open; autosave
+continues using their existing path. Use Save As to make a `.cabinet` copy.
+The Project menu and recent-project list show short names and the containing
+folder. Hover to see the full path, or use Copy file location.
+
+The Debian package registers the project file type and SawDraft's Open With
+handler. It preserves existing desktop default-app choices. The Windows portable
+ZIP uses the normal Open With chooser; select the extracted `sawdraft.exe`.
+Both `sawdraft "House.cabinet"` and `sawdraft --project "House.cabinet"` open a file.
+
+### Upper with microwave opening
+
+Choose Add cabinet → Upper area → Upper with microwave opening. This is a real
+upper cabinet with doors above an open lower compartment, a fixed divider above
+that compartment, and the ordinary cabinet bottom below it. It does not add a
+separate appliance that overlaps the cabinet.
+
+Set the cabinet width, height, depth and Clear opening height before adding it.
+The starting 20-inch depth and 17-inch opening are editable planning examples,
+not a microwave manufacturer's installation specification. In Details, Lower
+open compartment changes the aperture and its divider together. The height is
+the clear opening through the face frame, not the distance from the plywood
+floor. Changing total height leaves this opening fixed and changes the doors
+above; automatic upper sizing also preserves the aligned divider.
+
+Confirm that your microwave allows this installation, and provide its required
+ventilation, trim-kit, electrical and support details before building. The app
+does not verify those appliance requirements or add electrical/vent cutouts.
+The standard cabinet parts, divider and doors appear in Plans and Shopping.
+Advanced Custom layout edits can turn this into another arrangement; the compact
+opening editor is available only while the doors/opening/divider remain aligned.

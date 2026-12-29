@@ -406,3 +406,14 @@ editor buffers offer edits; its footer must say so only while that editor is
 visible. Saw settings retains its ordinary immediate-edit wording and space.
 Done or window close discards the offer draft. Existing stock-removal guards
 remain in force, and removing an offer must not leave hidden input errors.
+
+
+## Compact project navigation and microwave upper
+
+Project menu/recent rows use short names and the containing folder. Long filename
+labels truncate; recent rows wrap to retain their identifying details. Full paths
+remain available on hover and through Copy file location.
+Room-dimension shortcuts explicitly describe a one-time change to this wall's
+length. The microwave-upper tile shows doors above a dark open compartment.
+Elevation and plans draw actual cabinet panels, face framing and the divider;
+no appliance illustration implies a verified microwave fit.

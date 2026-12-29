@@ -292,8 +292,8 @@ impl DesktopApp {
         if copy
             && let Some(destination) = rfd::FileDialog::new()
                 .set_title("Save separate project copy")
-                .add_filter("SawDraft project", &["json"])
-                .set_file_name("Project copy.cabinet.json")
+                .add_filter("SawDraft project", &["cabinet"])
+                .set_file_name("Project copy.cabinet")
                 .save_file()
         {
             self.ownership_conflict = None;

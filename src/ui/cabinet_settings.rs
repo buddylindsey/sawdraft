@@ -1,6 +1,30 @@
 //! Shared cabinet settings without a second size/action editor.
 use super::*;
 impl DesignerApp {
+    pub(super) fn lower_open_compartment_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Project,
+        cabinet: &mut Cabinet,
+        key: &str,
+    ) {
+        let Some(profile) = project.profile(cabinet) else {
+            return;
+        };
+        let Some((original, _)) =
+            crate::planning::lower_open_compartment(cabinet, profile.frame_width)
+        else {
+            return;
+        };
+        ui.strong("Lower open compartment");
+        let mut height = original;
+        self.length(ui, key, "Clear opening height", &mut height);
+        if height != original {
+            crate::planning::set_lower_open_compartment(cabinet, profile.frame_width, height);
+        }
+        ui.small("Doors above; fixed divider above the opening. Check your microwave's approved cabinet installation, ventilation and support requirements before building.");
+    }
+
     pub(super) fn cabinet_fitting(&mut self, ui: &mut egui::Ui, cab: &mut Cabinet, island: bool) {
         let fitting = self.editor_disclosure(ui, "Fitting & locks", "Fitting & locks", false).show(ui, |ui| {
                     self.length(ui,"cabinet.scribe_left","Left scribe allowance",&mut cab.scribe_left);

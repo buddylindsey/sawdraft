@@ -375,6 +375,7 @@ impl DesignerApp {
         });
         let mut cabinet = cabinet.clone();
         let original_width = cabinet.width;
+        let original_depth = cabinet.depth;
         let mut restore_auto_height = false;
         let square_stack = cabinet.stack_group.as_ref().is_some_and(|group| {
             project
@@ -451,6 +452,13 @@ impl DesignerApp {
                     ));
                 }
                 self.length(ui, "cabinet.depth", "Depth", &mut cabinet.depth);
+                if let Some(profile) = project.profile(&cabinet)
+                    && let Some((_, divider)) =
+                        crate::planning::lower_open_compartment(&cabinet, profile.frame_width)
+                {
+                    cabinet.sections[0].shelves[divider].depth =
+                        cabinet.sections[0].shelves[divider].depth + cabinet.depth - original_depth;
+                }
                 if cabinet.kind == CabinetKind::Upper {
                     let before = cabinet.mount_height;
                     let mut requested_mount = before;
@@ -470,6 +478,7 @@ impl DesignerApp {
             });
         });
         ui.add_space(10.);
+        self.lower_open_compartment_controls(ui, project, &mut cabinet, "cabinet.open_compartment");
         if let Some(link) = &mut cabinet.above_appliance {
             self.length(
                 ui,

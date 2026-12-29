@@ -30,7 +30,7 @@ fn new_publication_failure_retains_fields_and_owner_then_retries_once() {
     let prefs = std::fs::read(persistence::app_preferences_path()).unwrap();
     let folder = dir.file("New folder");
     std::fs::create_dir(&folder).unwrap();
-    let target = folder.join("Kitchen alternate.cabinet.json");
+    let target = folder.join("Kitchen alternate.cabinet");
     let ctx = egui::Context::default();
     let mut app = open(&ctx, &source);
     let editor = app.editor_mut().unwrap();

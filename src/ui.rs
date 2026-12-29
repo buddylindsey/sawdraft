@@ -1814,10 +1814,11 @@ impl DesignerApp {
                 &mut run.length,
             );
             if !island {
+                ui.small("Set this wall's length from the room:");
                 ui.horizontal_wrapped(|ui| {
                     for (key, label, value) in [
-                        ("width", "Use room width", room_width),
-                        ("depth", "Use room depth", room_depth),
+                        ("width", "Room width", room_width),
+                        ("depth", "Room depth", room_depth),
                     ] {
                         if self.button(
                             ui,
@@ -1830,9 +1831,7 @@ impl DesignerApp {
                         }
                     }
                 });
-                ui.small(
-                    "Starting sizes from Room settings. Each wall stays independently editable.",
-                );
+                ui.small("Copies the measurement once. Other walls do not change.");
             }
             let fitting=self.editor_disclosure(ui, "Width & fitting space", "Width & fitting space", true).show(ui,|ui| {
             self.length(ui, "run.filler_left", "Left filler", &mut run.filler_left);
@@ -2585,7 +2584,7 @@ impl DesignerApp {
                 preview=self.button(ui,"advanced.preview","Validate & preview changes");
                 if let Some(id)=self.cabinet_id.clone()
                     && self.button(ui,"advanced.export_cabinet","Export selected reusable cabinet JSON")
-                        && let Some(path)=rfd::FileDialog::new().set_file_name("Cabinet.cabinet.json").save_file(){
+                        && let Some(path)=rfd::FileDialog::new().set_file_name("Cabinet.cabinet").save_file(){
                             self.export_cabinet(&id, &path);
                         }
             });

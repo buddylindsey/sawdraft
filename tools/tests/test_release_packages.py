@@ -66,11 +66,26 @@ class ReleasePackages(unittest.TestCase):
         self.assertEqual(binary.stat().st_mode & 0o777, 0o755)
         self.assertEqual((extracted / "usr/share/applications").stat().st_mode & 0o777, 0o755)
         for filename in ("usr/share/applications/io.github.buddylindsey.sawdraft.desktop",
+                         "usr/share/mime/packages/io.github.buddylindsey.sawdraft.xml",
                          "usr/share/icons/hicolor/scalable/apps/io.github.buddylindsey.sawdraft.svg",
                          "usr/share/doc/sawdraft/examples/crown-styles.cabinet.json",
                          "usr/share/doc/sawdraft/copyright",
                          "usr/share/doc/sawdraft/licenses/LiberationSans-LICENSE.txt"):
             self.assertTrue((extracted / filename).is_file(), filename)
+        desktop = (extracted / "usr/share/applications/io.github.buddylindsey.sawdraft.desktop").read_text()
+        self.assertIn("Exec=sawdraft --project %f\n", desktop)
+        self.assertIn("TryExec=sawdraft\n", desktop)
+        self.assertIn("MimeType=application/x-sawdraft-project;", desktop)
+        self.assertIn("shared-mime-info", self.field(deb, "Depends"))
+        if shutil.which("update-mime-database") and shutil.which("gio"):
+            mime = extracted / "usr/share/mime"
+            subprocess.run(["update-mime-database", str(mime)], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            for name in ("My house.cabinet", "Old house.cabinet.json"):
+                sample = self.work / name
+                sample.write_text('{"name":"House"}')
+                info = subprocess.check_output(["gio", "info", "-a", "standard::content-type", str(sample)],
+                    env=dict(self.env, XDG_DATA_HOME=str(extracted / "usr/share")), text=True)
+                self.assertIn("application/x-sawdraft-project", info)
         for line in (extracted / "DEBIAN/md5sums").read_text().splitlines():
             digest, filename = line.split("  ", 1)
             self.assertEqual(hashlib.md5((extracted / filename).read_bytes()).hexdigest(), digest)

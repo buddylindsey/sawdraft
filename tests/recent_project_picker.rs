@@ -559,13 +559,7 @@ fn empty_and_twelve_long_recents_keep_controls_scrolling_and_keyboard_usable() {
     click(&ctx, &mut app, "new.cancel");
     let dir = Scratch::new();
     let start = now();
-    let created = welcome::create(
-        &ctx,
-        &mut app,
-        "New kitchen",
-        &dir.0,
-        "New kitchen.cabinet.json",
-    );
+    let created = welcome::create(&ctx, &mut app, "New kitchen", &dir.0, "New kitchen.cabinet");
     let creation_rows = snapshot();
     assert_eq!(creation_rows.len(), 1);
     assert_eq!(creation_rows[0].0, created);

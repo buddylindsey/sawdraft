@@ -26,9 +26,9 @@ fn first_use_documents_suggestion_creates_kitchen_and_reloads_owned_file() {
         "first suggestion must use platform Documents/SawDraft Projects: {text}"
     );
     edit(&ctx, &mut app, "new.name", "Kitchen");
-    assert!(!folder.join("Kitchen.cabinet.json").exists());
+    assert!(!folder.join("Kitchen.cabinet").exists());
     click(&ctx, &mut app, "new.create");
-    let path = folder.join("Kitchen.cabinet.json");
+    let path = folder.join("Kitchen.cabinet");
     created(&app, "Kitchen", &path);
     assert!(!app.widget_rects.contains_key("welcome.new"));
     drop(app); // Release ownership before independent reload.
@@ -49,7 +49,7 @@ fn invalid_name_keeps_form_and_successful_folder_until_corrected() {
         &mut app,
         "Kitchen",
         &previous,
-        "Kitchen.cabinet.json",
+        "Kitchen.cabinet",
     );
     drop(app);
     for invalid in ["", "   "] {
@@ -85,7 +85,7 @@ fn invalid_name_keeps_form_and_successful_folder_until_corrected() {
         click(&ctx, &mut app, "new.create");
         // Independently specified existing project_filename convention, not a copy
         // of the implementation's returned path or a new filename algorithm.
-        let path = attempt.file("Kitchen - sink- west.cabinet.json");
+        let path = attempt.file("Kitchen - sink- west.cabinet");
         created(&app, "Kitchen / sink: west", &path);
         drop(app);
         reload(&path, "Kitchen / sink: west");
@@ -97,10 +97,10 @@ fn invalid_name_keeps_form_and_successful_folder_until_corrected() {
             &mut app,
             "Reset",
             &previous,
-            "Reset.cabinet.json",
+            "Reset.cabinet",
         );
         drop(app);
-        std::fs::remove_file(previous.join("Reset.cabinet.json")).unwrap();
+        std::fs::remove_file(previous.join("Reset.cabinet")).unwrap();
     }
 }
 
@@ -118,7 +118,7 @@ fn collision_and_write_failure_retain_values_and_history_then_allow_retry() {
         &mut app,
         "Kitchen",
         &previous,
-        "Kitchen.cabinet.json",
+        "Kitchen.cabinet",
     );
     drop(app);
     for mode in ["collision", "owned collision", "write failure"] {
@@ -128,7 +128,7 @@ fn collision_and_write_failure_retain_values_and_history_then_allow_retry() {
         } else {
             attempt.0.clone()
         };
-        let path = folder.join("Bath.cabinet.json");
+        let path = folder.join("Bath.cabinet");
         let original = b"Preserve somebody else's destination bytes\n";
         let owner = if mode == "owned collision" {
             Some(Session::create_owned("Existing Bath", &path).unwrap())
@@ -195,9 +195,9 @@ fn collision_and_write_failure_retain_values_and_history_then_allow_retry() {
         }
         click(&ctx, &mut app, "new.create");
         let (name, filename) = if mode == "write failure" {
-            ("Bath", "Bath.cabinet.json")
+            ("Bath", "Bath.cabinet")
         } else {
-            ("Bath retry", "Bath retry.cabinet.json")
+            ("Bath retry", "Bath retry.cabinet")
         };
         let retry = folder.join(filename);
         created(&app, name, &retry);
@@ -214,10 +214,10 @@ fn collision_and_write_failure_retain_values_and_history_then_allow_retry() {
             &mut reset,
             "Reset",
             &previous,
-            "Reset.cabinet.json",
+            "Reset.cabinet",
         );
         drop(reset);
-        std::fs::remove_file(previous.join("Reset.cabinet.json")).unwrap();
+        std::fs::remove_file(previous.join("Reset.cabinet")).unwrap();
     }
 }
 

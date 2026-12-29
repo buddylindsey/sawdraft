@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 
 pub use crate::upper_layout::square_top_height;
 mod fronts;
+mod open_upper;
+pub use open_upper::{lower_open_compartment, microwave_upper, set_lower_open_compartment};
 mod shelves;
 mod sinks;
 pub use fronts::{BASE_FRONT_LAYOUTS, BaseFrontLayout, duplicate_cabinet_name};

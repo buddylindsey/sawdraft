@@ -261,7 +261,10 @@ pub fn primary_files(dir: &Path) -> Vec<PathBuf> {
         let path = entry.unwrap().path();
         if path.is_dir() {
             files.extend(primary_files(&path));
-        } else if path.extension().is_some_and(|ext| ext == "json") {
+        } else if path
+            .extension()
+            .is_some_and(|ext| ext == "json" || ext == "cabinet")
+        {
             files.push(path);
         }
     }

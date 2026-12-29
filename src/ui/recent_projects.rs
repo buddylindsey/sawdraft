@@ -174,9 +174,12 @@ pub(super) fn recent_project_row(ui: &mut egui::Ui, entry: &RecentProject) -> eg
     let response = ui.add_sized(
         [ui.available_width(), 0.],
         egui::Button::new(format!(
-            "{}\n{}\n{filename} · Last opened {when}",
+            "{}\n{filename} · {}\nLast opened {when}",
             entry.name,
-            folder.display(),
+            folder
+                .file_name()
+                .unwrap_or(folder.as_os_str())
+                .to_string_lossy(),
         ))
         .wrap(),
     );
@@ -299,7 +302,7 @@ impl DesignerApp {
             ui.small("Projects you open or save will appear here.");
             return;
         }
-        ui.set_width(440_f32.min(ui.ctx().content_rect().width() - 64.));
+        ui.set_width(380_f32.min(ui.ctx().content_rect().width() - 64.));
         egui::ScrollArea::vertical()
             .id_salt("recent_projects")
             .scroll_source(egui::scroll_area::ScrollSource {

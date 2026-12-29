@@ -3415,3 +3415,66 @@ captures, not new screenshots of this follow-up.
 
 Final-source `make build` passed (optimized release), after headless tests
 completed; log: `/tmp/issue61-removal-build.log`.
+
+
+## 2026-12-27 — Project files, room shortcuts and microwave upper
+
+User decisions: the new upper has doors above an open microwave compartment.
+New project filenames use `.cabinet`; existing `.cabinet.json` and `.json`
+projects remain readable and retain their current autosave destinations.
+
+- Project menus show a filename and containing folder, with the full path on
+  hover or Copy file location. Recent rows retain project name, filename,
+  containing folder and last-opened time in a bounded, wrapping row.
+- Wall shortcuts explicitly copy the room width/depth once into this wall's
+  length. They do not link separate walls.
+- Add cabinet → Upper area → Upper with microwave opening uses the existing
+  Upper/Section/Open/FixedShelf model. The editable lower opening moves its
+  existing divider; changing cabinet height or automatic ceiling sizing preserves
+  the aperture. Plans and purchases derive the actual divider and doors.
+- The 20-inch depth and 17-inch aperture are editable planning examples, not
+  verified appliance clearances. The height is the face-frame aperture. Microwave
+  installation approval, ventilation, support and electrical details remain
+  product/site decisions; no appliance cutouts or verified fit are inferred.
+
+Regression evidence: `tests/microwave_upper.rs` independently checks a 30 × 36
+upper with 1½-inch framing: 27 × 17 lower aperture, 14½-inch upper aperture,
+divider underside at 18½ inches. A 19-inch aperture moves that divider to 20½
+inches without replacing its identity. Tests cover invalid edits, undo/redo,
+JSON round-trip, ambiguous custom layouts and a ceiling change through Session.
+`tests/usability_cleanup_ui.rs` exercises insertion, depth/opening edits and undo
+through actual egui input at 1000 × 700 and 1600 × 1000.
+
+`examples/everyday_usability_audit.rs` captures the native eframe/Glow application
+at both sizes and exports the same project's PDF. It exercises the Project menu,
+wall settings, selected microwave cabinet and insertion dialog. Local evidence is
+retained in the conversation's `artifacts/usability-dec27/` directory. Printed
+wall elevation, carcass/divider and door/frame sheets were visually inspected.
+The drawings show two doors and a real fixed divider with dimensioned cut parts.
+
+Packaging checks build/extract a real Debian package from a small ELF fixture and
+verify launcher metadata, MIME XML, dependencies and both extension detections in
+an isolated MIME database. This does not install a system-wide association.
+Windows positional launch is covered by Rust argument tests; native Windows
+Open With and OS file-picker dialogs were not exercised on this Linux machine.
+
+During verification, old creation fixtures still expected `.cabinet.json`, and
+a primary-file test helper counted only `.json`. Expectations now use the new
+suffix and the helper counts both formats; ownership, backup, save/retry and
+collision assertions remain intact. Native inspection also caught multiline
+recent rows losing details under truncation; bounded wrapping preserves them.
+
+Validation completed: formatting and strict all-target/all-feature Clippy; full
+all-feature suite (four targets initially reported old filename expectations,
+all reported failures corrected and successfully rerun); complete headless suite;
+optimized release build; four release-package Python tests; native captures and
+PDF export at both documented sizes. The final native Project menu retains all
+recent-file details without displaying the full directory chain; the small
+insertion dialog keeps Add/Cancel and all primary measurements visible.
+
+Reproduce native captures after `cargo build --locked --example everyday_usability_audit`:
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' target/debug/examples/everyday_usability_audit 1000 700 /tmp/sawdraft-audit-1000
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' target/debug/examples/everyday_usability_audit 1600 1000 /tmp/sawdraft-audit-1600
+```

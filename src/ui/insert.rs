@@ -11,6 +11,7 @@ pub(super) enum InsertChoice {
     Doors,
     Sink,
     Upper,
+    MicrowaveUpper,
     Tall,
     FullHeight,
     Range,
@@ -43,6 +44,7 @@ impl InsertChoice {
             Self::Doors => "Doors-only cabinet",
             Self::Sink => "Sink cabinet",
             Self::Upper => "Upper cabinet",
+            Self::MicrowaveUpper => "Upper with microwave opening",
             Self::Tall => "Tall cabinet",
             Self::FullHeight => "Full-height drawers + doors",
             Self::Range => "Range / stove",
@@ -419,7 +421,7 @@ impl DesignerApp {
                         });
                         let choices: &[InsertChoice]=match (draft.category,draft.target.z==Length::ZERO) {
                             (0,true)=>&[InsertChoice::ThreeDrawers,InsertChoice::TwoDrawers,InsertChoice::OneDrawer,InsertChoice::DrawerDoors,InsertChoice::Doors,InsertChoice::Sink,InsertChoice::Tall,InsertChoice::FullHeight],
-                            (0,false)=>&[InsertChoice::Upper,InsertChoice::StackedUpperWood,InsertChoice::StackedUpperGlass],
+                            (0,false)=>&[InsertChoice::Upper,InsertChoice::MicrowaveUpper,InsertChoice::StackedUpperWood,InsertChoice::StackedUpperGlass],
                             (1,true)=>&[InsertChoice::Range,InsertChoice::Dishwasher,InsertChoice::Washer,InsertChoice::Dryer,InsertChoice::Refrigerator,InsertChoice::Freezer,InsertChoice::IceMachine,InsertChoice::WineCooler,InsertChoice::UndercounterFridge,InsertChoice::UndercounterAppliance,InsertChoice::Cooktop,InsertChoice::WallOven,InsertChoice::CustomAppliance],
                             (1,false)=>&[InsertChoice::RangeHood,InsertChoice::Microwave,InsertChoice::CustomAppliance],
                             _=>&[InsertChoice::Bookcase,InsertChoice::Reserved],
@@ -1133,11 +1135,25 @@ impl DesignerApp {
                     let r = ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(230.));
                     self.remember("insert.name", &r);
                 });
-                ui.label(format!(
-                    "Height {} · depth {}",
-                    self.dimension(c.height),
-                    self.dimension(c.depth)
-                ));
+                if draft.choice == Some(InsertChoice::MicrowaveUpper) {
+                    self.length(ui, "insert.cabinet_height", "Cabinet height", &mut c.height);
+                    let previous_depth = c.depth;
+                    self.length(ui, "insert.cabinet_depth", "Cabinet depth", &mut c.depth);
+                    if let Some(profile) = project.profile(c)
+                        && let Some((_, divider)) =
+                            crate::planning::lower_open_compartment(c, profile.frame_width)
+                    {
+                        c.sections[0].shelves[divider].depth =
+                            c.sections[0].shelves[divider].depth + c.depth - previous_depth;
+                    }
+                    self.lower_open_compartment_controls(ui, project, c, "insert.open_compartment");
+                } else {
+                    ui.label(format!(
+                        "Height {} · depth {}",
+                        self.dimension(c.height),
+                        self.dimension(c.depth)
+                    ));
+                }
                 let before = (**c).clone();
                 self.length(ui, "insert.width", "Cabinet width", &mut c.width);
                 self.length(
@@ -1262,11 +1278,13 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
             | InsertChoice::Doors
             | InsertChoice::Sink
             | InsertChoice::Upper
+            | InsertChoice::MicrowaveUpper
             | InsertChoice::Tall
     ) {
         let kind = match choice {
             InsertChoice::Sink => CabinetKind::Sink,
             InsertChoice::Upper
+            | InsertChoice::MicrowaveUpper
             | InsertChoice::StackedUpperWood
             | InsertChoice::StackedUpperGlass => CabinetKind::Upper,
             InsertChoice::Tall => CabinetKind::Tall,
@@ -1302,6 +1320,13 @@ fn make_item(p: &Project, gap: &Gap, choice: InsertChoice) -> GapItem {
             });
         } else if kind != CabinetKind::Tall {
             c.height = run.base_cabinet_height();
+        }
+        if choice == InsertChoice::MicrowaveUpper {
+            let frame = p
+                .profile(&c)
+                .map(|profile| profile.frame_width)
+                .unwrap_or(l("1 1/2"));
+            crate::planning::microwave_upper(&mut c, frame);
         }
         use crate::planning::BaseFrontLayout as Layout;
         let layout = match choice {
@@ -1463,6 +1488,7 @@ fn choice_tile(ui: &mut egui::Ui, choice: InsertChoice, selected: bool) -> egui:
         choice,
         InsertChoice::Doors
             | InsertChoice::Upper
+            | InsertChoice::MicrowaveUpper
             | InsertChoice::Tall
             | InsertChoice::Sink
             | InsertChoice::StackedUpperWood
@@ -1486,6 +1512,17 @@ fn choice_tile(ui: &mut egui::Ui, choice: InsertChoice, selected: bool) -> egui:
         p.line_segment(
             [Pos2::new(icon.left(), y), Pos2::new(icon.right(), y)],
             Stroke::new(1.3, appearance::INK),
+        );
+    }
+    if choice == InsertChoice::MicrowaveUpper {
+        let lower = Rect::from_min_max(icon.min + Vec2::new(3., 24.), icon.max - Vec2::splat(3.));
+        p.rect_filled(lower, 1., Color32::from_rgb(76, 57, 43));
+        p.line_segment(
+            [
+                Pos2::new(icon.left(), lower.top() - 2.),
+                Pos2::new(icon.right(), lower.top() - 2.),
+            ],
+            Stroke::new(2., appearance::INK),
         );
     }
     if choice == InsertChoice::StackedUpperGlass {

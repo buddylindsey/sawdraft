@@ -213,7 +213,7 @@ impl DesignerApp {
                         .ui(ui, |ui| {
                             // Use the compact control density for the Project menu.
                             appearance::control_spacing(ui.spacing_mut(), false);
-                            ui.set_width(440_f32.min(ctx.content_rect().width() - 64.));
+                            ui.set_width(380_f32.min(ctx.content_rect().width() - 64.));
                             self.file_details(ui);
                             ui.separator();
                             if self.button(ui, "new", "New project") {

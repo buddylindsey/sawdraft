@@ -31,7 +31,7 @@ fn cancelling_folder_choice_and_form_keeps_welcome_and_last_successful_folder() 
         &mut app,
         "Kitchen",
         &previous,
-        "Kitchen.cabinet.json",
+        "Kitchen.cabinet",
     );
     drop(app);
     let kitchen_bytes = std::fs::read(&kitchen).unwrap();
@@ -91,7 +91,7 @@ fn cancelling_folder_choice_and_form_keeps_welcome_and_last_successful_folder() 
     edit(&ctx, &mut app, "new.name", "Bath");
     click(&ctx, &mut app, "new.browse");
     click(&ctx, &mut app, "new.create");
-    let bath = candidate.join("Bath.cabinet.json");
+    let bath = candidate.join("Bath.cabinet");
     created(&app, "Bath", &bath);
     drop(app);
     reload(&bath, "Bath");
