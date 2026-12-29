@@ -247,6 +247,16 @@ pub fn panel_thickness(p: &Project, c: &Cabinet, s: Surface) -> Length {
         .map(|v| v.thickness(MaterialRole::Case).known())
         .unwrap_or(Z)
 }
+/// Installed rear extension shared by row spacing, body placement and fit.
+fn back_overhang(p: &Project, c: &Cabinet) -> Length {
+    panel_thickness(p, c, c.surfaces.back).max(
+        p.construction(c)
+            .filter(|view| view.finish_back())
+            .map(|view| view.thickness(MaterialRole::Finish).known())
+            .unwrap_or(Z),
+    )
+}
+
 /// Rear of the front floor-level row. Overhead appliances do not establish the
 /// back-to-back spacing datum; appliance openings already include rear clearance.
 pub fn island_rear_plane(p: &Project, r: &Run) -> Length {
@@ -265,7 +275,7 @@ fn rear_plane(p: &Project, r: &Run, include_skins: bool) -> Length {
         .map(|c| {
             c.depth
                 + if include_skins {
-                    panel_thickness(p, c, c.surfaces.back)
+                    back_overhang(p, c)
                 } else {
                     Z
                 }
@@ -321,14 +331,7 @@ pub fn row_origin(
     [r.length - offset - width, rear_plane + r.row_gap + back]
 }
 pub fn body_origin(p: &Project, r: &Run, c: &Cabinet) -> [Length; 2] {
-    row_origin(
-        p,
-        r,
-        c.row,
-        c.offset,
-        c.width,
-        panel_thickness(p, c, c.surfaces.back),
-    )
+    row_origin(p, r, c.row, c.offset, c.width, back_overhang(p, c))
 }
 /// Installed side growth beyond the nominal frame, in cabinet-facing coordinates.
 pub(crate) fn side_overhangs(p: &Project, c: &Cabinet) -> [Length; 2] {
@@ -351,7 +354,7 @@ pub(crate) fn cabinet_envelope(p: &Project, r: &Run, c: &Cabinet) -> Zone {
         .map(|m| m.thickness)
         .unwrap_or(Z);
     let [left, right] = side_overhangs(p, c);
-    let back = panel_thickness(p, c, c.surfaces.back);
+    let back = back_overhang(p, c);
     let (z, height) = if c.kind == CabinetKind::Upper {
         (c.mount_height, c.height)
     } else {

@@ -228,11 +228,16 @@ pub(super) fn prepare_candidate(previous: &Project, mut project: Project) -> Pre
     }
     for c in cabinets(&project) {
         if let Some(view) = project.construction(c) {
-            for ((side, surface), covered) in
-                [("left", c.surfaces.left), ("right", c.surfaces.right)]
-                    .into_iter()
-                    .zip(view.finish_sides())
-            {
+            for ((side, surface), covered) in [
+                ("left", c.surfaces.left),
+                ("right", c.surfaces.right),
+                ("back", c.surfaces.back),
+            ]
+            .into_iter()
+            .zip({
+                let [left, right] = view.finish_sides();
+                [left, right, view.finish_back()]
+            }) {
                 if covered && matches!(surface, Surface::PlainPanel | Surface::DecorativePanel) {
                     operation_errors.push(format!("{}: replace the existing {side} applied panel treatment explicitly before adding a finish covering.", c.name));
                 }
