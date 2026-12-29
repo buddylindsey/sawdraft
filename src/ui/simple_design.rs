@@ -201,6 +201,9 @@ impl DesignerApp {
                 self.select(self.room_id.clone());
                 self.show_details = Some(true);
             }
+            if self.button(ui, "finish.review.open", "Review exposed surfaces") {
+                self.open_finish_review();
+            }
         });
         if self.clean_elevation_preview() {
             return;

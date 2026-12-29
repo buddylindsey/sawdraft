@@ -3772,3 +3772,108 @@ zero-inset `design.png`, and rendered PDF `page-5.png`; the production rendering
 is unchanged in this retry. Native execution and PDF generation were reused
 from the preceding attempt, not repeated. The full factory gates remain for the
 runner.
+
+## Issue #90 — Review exposed surfaces (2026-12-29)
+
+Added a single buffered coverage review on the existing Session preview/apply
+boundary. One candidate combines project enablement and explicitly selected
+physical-face replacements. Rows show existing treatment, effective proposal,
+Auto explanation, material and physical owner; fitted dimensions come from the
+accepted and prepared-candidate placement envelopes. Existing validation and
+started-part history remain authoritative. A stale review cannot accept or
+rebase selected replacements. No PDF layout changed.
+
+Actually run:
+
+- `cargo test --locked --all-features --test finish_coverage_review --test finish_coverage_review_edges`:
+  all four locked actual-input cases and three additional edge cases passed.
+  These cover plain/decorative legacy Cancel/reopen, cut substrate/trim/stile
+  history, one atomic acceptance/undo, independently calculated 30 + 1/4 + 1/4 =
+  30 1/2-inch fitted width, unchanged boxes/openings, insufficient wall fit,
+  fixed actions, long owners, autosave, invalid/local-disabled replacements and
+  stale-review rejection. The locked cases exercise both 1000×700 and 1600×1000.
+- `cargo test --locked --all-features --test finish_legacy_replacement --test finish_legacy_replacement_edges --test finish_coverage_edges --test finish_auto_refresh --test finish_side_fitting --test finish_back_fitting --test finish_panel_persistence`:
+  all 28 existing regressions passed.
+- `cargo test --locked --all-features --test preview_contract --test automatic_save_review`:
+  eight existing tests passed; the existing isolated recovery subprocess entry
+  remains marked ignored by its original harness (no test changes).
+- `cargo test --locked --no-default-features --test finish_coverage_review_edges`:
+  both application-operation cases passed without GUI features.
+- `cargo clippy --locked --all-features --lib --example issue90_finish_coverage_review_audit --test finish_coverage_review --test finish_coverage_review_edges -- -D warnings`,
+  `cargo fmt --all --check`, and `git diff --check` passed.
+- `cargo build --locked --all-features --example issue90_finish_coverage_review_audit`
+  passed. The real eframe/Glow audit used pointer clicks, wheel input and native
+  viewport screenshot events, with a controlled autosave clock. All six native
+  runs passed: `legacy`, `long`, `blocked`, each at 1000×700 and 1600×1000.
+  It checks accepted state and saved JSON after Cancel/Apply and repeat browsing.
+
+Native command pattern actually used, once for each size/scenario combination:
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' \
+  "$CARGO_TARGET_DIR/debug/examples/issue90_finish_coverage_review_audit" \
+  1000 700 "$PWD/output/ui/issue-90/1000x700" legacy
+```
+
+Use `1600 1000`, matching output directory and `long`/`blocked` for the other
+five runs. Sandbox execution could not open the X display; the authorized native
+runs used the same command outside the sandbox. During audit development,
+repeat runs initially reopened the previous saved fixture and a strict inset
+containment check rejected edge-aligned controls/large regions. The audit now
+starts from its named fixture and uses appropriate visible-region scrolling;
+these deterministic audit defects were corrected before the six final runs.
+
+Twenty-six native PNGs are retained under `output/ui/issue-90/`. Visually
+inspected the initial legacy review, accepted Design, long-owner rows, all three
+started-part consequences, and blocked wall/started-work states at both sizes.
+Full owner names wrap inside the review; Apply/Cancel remain fixed below the
+scroll viewport. Green Apply is enabled after a valid explicit replacement and
+disabled for insufficient wall fit. The narrow accepted elevation reads
+30 1/2 inches; original box locations and opening geometry are unchanged.
+
+Representative inspected evidence:
+
+- [1000×700 replacement/history](../output/ui/issue-90/1000x700/legacy/replacement-impacts.png)
+  and [1600×1000 replacement/history](../output/ui/issue-90/1600x1000/legacy/replacement-impacts.png).
+- [1000×700 long owners](../output/ui/issue-90/1000x700/long/last-owner.png)
+  and [1600×1000 long owners](../output/ui/issue-90/1600x1000/long/last-owner.png).
+- [1000×700 blocked fit and started work](../output/ui/issue-90/1000x700/blocked/started-work.png)
+  and [1600×1000 blocked wall](../output/ui/issue-90/1600x1000/blocked/wall-fit.png).
+- [1000×700 accepted elevation](../output/ui/issue-90/1000x700/legacy/accepted.png).
+
+No full factory gate, physical fabrication, Windows test or PDF rendering is
+claimed by this implementation pass; the runner owns the full repository gates.
+
+Issue #90 retry 3: reproduced the reported `usability_cleanup_ui` failure as
+four deterministic narrow-window regressions. The separate review-entry toolbar
+row reduced the inspector viewport, displacing front headings/disclosure targets
+and causing appliance-editor pointer clicks to fall through to the canvas. Moved
+Review exposed surfaces into the existing Room/Wall navigation row. All 121
+`cargo test --locked --all-features --test usability_cleanup_ui` cases now pass,
+including those four failures, without changes to their tests.
+
+Resolved the coordinator's row-text observation: display the physical material's
+name and nominal specification plus readable Auto / Cover / Leave uncovered.
+Unresolved material rows direct the user to Project settings → Materials. Added
+an actual-input regression covering all three labels, a resolved sheet and a valid
+family missing its quarter-inch variant; Cancel retains the project in each case.
+`cargo test --locked --all-features --test finish_coverage_review --test finish_coverage_review_edges`
+passed the four locked tests and original three edge checks; after adding the
+text regression, reran `--test finish_coverage_review_edges` with all four passing.
+The same 28 finish regressions, eight preview/autosave regressions, headless
+two operation checks and focused Clippy command listed above passed in this retry.
+
+Rebuilt and refreshed all six native audits and their 26 PNGs at the same paths.
+The first narrow native run exposed an audit synchronization race: its fixed
+twelve-frame delay checked disk revision 4 while the autosave worker was writing
+accepted revision 5. The audit now polls actual GUI frames for matching saved
+state under its existing bounded stall guard. This preserves the autosave check
+and does not alter product saving. All six subsequent scenario/size runs passed.
+The initial sandbox Xvfb attempt failed with `XOpenDisplayFailed`; the authorized
+native runs used the same command outside the sandbox.
+
+Inspected refreshed narrow initial/replacement/accepted screens, wide initial
+review, long-owner rows at both sizes, narrow blocked started-work and wide
+blocked wall-fit screens. Full names/material names wrap clearly, footer actions
+stay fixed, blocked Apply stays disabled, and the accepted narrow screen retains
+one Room/Wall navigation row and reads 30 1/2 inches. No PDF output changed.
