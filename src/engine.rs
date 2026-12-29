@@ -150,10 +150,16 @@ impl PartGeometry {
                 "drawer-bottom" => (&[Drawer], &[Drawer], &[Drawer]),
                 "sink-support" if key.ends_with("support-front") => (&[Case], &[], &[Case, Frame]),
                 "sink-support" => (&[Case], &[], &[Case, Back]),
-                "platform" if view.finish_base_faces()[0] && key.contains("/cross-") => {
+                "platform"
+                    if (view.finish_base_faces()[0] || view.finish_base_faces()[3])
+                        && key.contains("/cross-") =>
+                {
                     (&[], &[Case, Finish], &[Case, Finish])
                 }
-                "platform" if view.finish_base_faces()[0] && key.ends_with("-front") => {
+                "platform"
+                    if (view.finish_base_faces()[0] && key.ends_with("-front"))
+                        || (view.finish_base_faces()[3] && key.ends_with("-rear")) =>
+                {
                     (&[], &[], &[Case, Finish])
                 }
                 "platform" if key.contains("/cross-") => (&[], &[Case], &[Case]),
@@ -2683,9 +2689,13 @@ impl Builder<'_> {
             let t = construction.planning_thickness(MaterialRole::Case);
             let end = group.last().unwrap();
             let span = end.offset + end.width - first.offset;
-            let [front, left, right] = construction.finish_base_faces();
+            let [front, left, right, back] = construction.finish_base_faces();
             let finish_t = construction.planning_thickness(MaterialRole::Finish);
-            let depth = first.depth - run.platform.setback - if front { finish_t } else { Z };
+            // Fixed finished outer planes: rear=0, front=depth-setback.
+            // Caps enclose the side interval without changing the saved recess.
+            let rear = if back { finish_t } else { Z };
+            let front_plane = first.depth - run.platform.setback - if front { finish_t } else { Z };
+            let depth = front_plane - rear;
             let ph = run.platform.height;
             if span.inches() / run.platform.support_spacing.inches() > 1000. {
                 self.issue(
@@ -2704,19 +2714,24 @@ impl Builder<'_> {
                         construction.thickness(MaterialRole::Finish).known()
                     } else {
                         Z
+                    }
+                    - if back {
+                        construction.thickness(MaterialRole::Finish).known()
+                    } else {
+                        Z
                     };
                 let blocking = known_depth <= case.known() * 2;
                 self.issue(
                     if blocking { Severity::Error } else { Severity::Provisional },
                     &first.id,
-                    if front || left || right { "finish_base" } else { "platform.setback" },
-                    "Platform setback and front finish covering must leave depth for two resolved rails and positive cross supports; unresolved thickness is illustrative only.",
+                    if front || left || right || back { "finish_base" } else { "platform.setback" },
+                    "Platform setback and front/back finish coverings must leave depth for two resolved rails and positive cross supports; unresolved thickness is illustrative only.",
                 );
                 if blocking {
                     continue;
                 }
             }
-            for (name, y) in [("rear", Z), ("front", depth - t)] {
+            for (name, y) in [("rear", rear), ("front", front_plane - t)] {
                 self.part(
                     room,
                     run,
@@ -2747,7 +2762,7 @@ impl Builder<'_> {
                     construction.material_id(MaterialRole::Case),
                     ph,
                     depth - t * 2,
-                    [x, t, -ph],
+                    [x, rear + t, -ph],
                     [Axis::Z, Axis::Y],
                     0,
                 );
@@ -2764,11 +2779,18 @@ impl Builder<'_> {
                     front,
                     "front",
                     span + lt + rt,
-                    [-lt, depth, -ph],
+                    [-lt, front_plane, -ph],
                     [Axis::Z, Axis::X],
                 ),
-                (left, "left", depth, [-lt, Z, -ph], [Axis::Z, Axis::Y]),
-                (right, "right", depth, [span, Z, -ph], [Axis::Z, Axis::Y]),
+                (
+                    back,
+                    "back",
+                    span + lt + rt,
+                    [-lt, Z, -ph],
+                    [Axis::Z, Axis::X],
+                ),
+                (left, "left", depth, [-lt, rear, -ph], [Axis::Z, Axis::Y]),
+                (right, "right", depth, [span, rear, -ph], [Axis::Z, Axis::Y]),
             ] {
                 if !selected {
                     continue;
@@ -2791,7 +2813,7 @@ impl Builder<'_> {
                 let part = &mut self.d.parts[i];
                 part.grain = Grain::AlongLength;
                 part.allow_rotation = false;
-                part.notes.push("Trim to fitted size before installation. Front covering caps selected side-return ends at the structural front plane.".into());
+                part.notes.push("Trim to fitted size before installation. Selected front and back coverings cap the side-return ends between the fixed finished outer planes.".into());
             }
             let ids: Vec<String> = group.iter().map(|c| c.id.clone()).collect();
             for part in &mut self.d.parts[platform_start..] {

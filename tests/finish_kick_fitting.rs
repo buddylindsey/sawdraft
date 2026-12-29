@@ -573,3 +573,479 @@ fn started_base_and_skin_changes_keep_physical_history_through_undo_and_reopen()
     drop(reopened);
     std::fs::remove_file(path).unwrap();
 }
+
+// #84 fixed finished-plane oracle: R=0, F=20, cabinet front=24.
+fn back_fixture() -> Project {
+    let mut p = fixture();
+    p.cabinet_mut("a").unwrap().depth = n("24");
+    p.rooms[0].runs[0].platform_spans = None;
+    sawdraft::layout::materialize_platforms(&mut p);
+    p
+}
+fn select_caps(p: &mut Project, owner: &str, front: bool, left: bool, right: bool, back: bool) {
+    select(p, owner, front, left, right);
+    p.cabinet_mut(owner)
+        .unwrap()
+        .finish_panels
+        .as_mut()
+        .unwrap()
+        .base_faces
+        .back = if back {
+        FinishFaceMode::Cover
+    } else {
+        FinishFaceMode::LeaveUncovered
+    };
+}
+fn kick_face<'a>(r: &'a ReportSource, owner: &str, face: &str) -> &'a Part {
+    r.design()
+        .parts
+        .iter()
+        .find(|p| {
+            p.cabinet_id == owner
+                && p.role == "kick-finish-panel"
+                && p.name == format!("kick finish {face}")
+        })
+        .expect("selected kick face must emit a distinct physical covering")
+}
+
+#[test]
+fn back_caps_use_fixed_outer_planes_for_every_selected_face_combination() {
+    for material in ["finish-quarter", "finish-measured"] {
+        let t = if material == "finish-quarter" {
+            n("1/4")
+        } else {
+            n("3/16")
+        };
+        for front in [true, false] {
+            for back in [true, false] {
+                for (left, right) in [(true, true), (true, false), (false, true), (false, false)] {
+                    let mut p = back_fixture();
+                    p.finish_panels.as_mut().unwrap().material =
+                        PlywoodChoice::MaterialId(material.into());
+                    let mut s = Session::new(p);
+                    let mut next = s.project().clone();
+                    select_caps(&mut next, "a", front, left, right, back);
+                    accept(&mut s, next);
+                    let r = s.report_source();
+                    assert_eq!(
+                        skins(&r, "a").len(),
+                        usize::from(front)
+                            + usize::from(back)
+                            + usize::from(left)
+                            + usize::from(right),
+                        "every selected kick face, including back, emits once"
+                    );
+                    let start = if back { t } else { Length::ZERO };
+                    let end = n("20") - if front { t } else { Length::ZERO };
+                    let x = if left { -t } else { Length::ZERO };
+                    let width = n("30")
+                        + if left { t } else { Length::ZERO }
+                        + if right { t } else { Length::ZERO };
+                    for (yes, face, y) in [(front, "front", end), (back, "back", Length::ZERO)] {
+                        if yes {
+                            let cap = kick_face(&r, "a", face);
+                            assert_eq!(cap.origin, [x, y, -n("4")]);
+                            assert_eq!(size(cap), [width, t, n("4")]);
+                        }
+                    }
+                    for (yes, face, x) in [(left, "left", -t), (right, "right", n("30"))] {
+                        if yes {
+                            let side = kick_face(&r, "a", face);
+                            assert_eq!(side.origin, [x, start, -n("4")]);
+                            assert_eq!(size(side), [t, end - start, n("4")]);
+                            if front {
+                                assert_eq!(
+                                    side.origin[1] + size(side)[1],
+                                    kick_face(&r, "a", "front").origin[1]
+                                );
+                            }
+                            if back {
+                                let b = kick_face(&r, "a", "back");
+                                assert_eq!(b.origin[1] + size(b)[1], side.origin[1]);
+                            }
+                            if front && back && material == "finish-quarter" {
+                                assert_eq!(size(side)[1], n("19 1/2"));
+                            }
+                        }
+                    }
+                    if front {
+                        let f = kick_face(&r, "a", "front");
+                        assert_eq!(n("24") - f.origin[1] - size(f)[1], n("4"));
+                    }
+                    let panels = skins(&r, "a");
+                    for (i, a) in panels.iter().enumerate() {
+                        for b in panels.iter().skip(i + 1) {
+                            assert!(
+                                !(0..3).all(|axis| a.origin[axis] < b.origin[axis] + size(b)[axis]
+                                    && b.origin[axis] < a.origin[axis] + size(a)[axis]),
+                                "cap and return solids must not intersect"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn back_cap_moves_structure_inward_and_rejects_consumed_support_depth() {
+    let mut s = Session::new(back_fixture());
+    let before = s.report_source();
+    let mut next = s.project().clone();
+    select_caps(&mut next, "a", true, true, true, true);
+    accept(&mut s, next);
+    let r = s.report_source();
+    assert_eq!(
+        rail(&r, "rear rail").origin[1],
+        n("1/4"),
+        "rear rail must clear the inward back cap"
+    );
+    assert_eq!(rail(&r, "front rail").origin[1], n("19"));
+    for old in &before.design().parts {
+        let new = part(&r, &old.id);
+        if old.role != "platform" {
+            assert_eq!(new, old);
+        } else if old.name.contains("cross support") {
+            assert_eq!(new.origin[1], n("1"));
+            assert_eq!(new.finished_length, n("18"));
+        }
+    }
+    assert_eq!(r.design().openings, before.design().openings);
+    assert_eq!(r.design().hardware, before.design().hardware);
+    assert_eq!(
+        r.project().rooms[0].runs[0].platform_spans,
+        before.project().rooms[0].runs[0].platform_spans
+    );
+    assert_eq!(r.project().cabinet("a").unwrap().2.depth, n("24"));
+    let mut p = back_fixture();
+    // F=1 7/8: front alone leaves 1 5/8, both leave 1 3/8 < two 3/4 rails.
+    p.rooms[0].runs[0].platform_spans.as_mut().unwrap()[0].depth = n("5 7/8");
+    select_caps(&mut p, "a", true, false, false, false);
+    let mut s = Session::new(p);
+    assert!(
+        s.preview_project(s.project().clone())
+            .blocking_errors()
+            .is_empty()
+    );
+    let before = s.report_source();
+    let mut next = s.project().clone();
+    select_caps(&mut next, "a", true, false, false, true);
+    let preview = s.preview_project(next);
+    assert!(
+        !preview.blocking_errors().is_empty(),
+        "back cap consuming support depth must block acceptance"
+    );
+    assert!(s.apply(preview).is_err());
+    assert_eq!(s.project(), before.project());
+    assert_eq!(s.report_source().design().parts, before.design().parts);
+
+    // Back alone must activate the finished-base fit volume at base height.
+    // Row 0 reverses local Y: rear=24; row 1 rear=2 (the explicit row gap).
+    for mirrored in [false, true] {
+        for (inside, rear_offset) in [(true, n("1/8")), (false, -n("1/8"))] {
+            let mut p = back_fixture();
+            let run = &mut p.rooms[0].runs[0];
+            run.x = Length::ZERO;
+            run.y = Length::ZERO;
+            if mirrored {
+                run.kind = RunKind::Island;
+                run.row_gap = n("2");
+                run.cabinets[0].row = 1;
+                run.platform_spans = None;
+                sawdraft::layout::materialize_platforms(&mut p);
+            }
+            select_caps(&mut p, "a", false, false, false, true);
+            let mut s = Session::new(p);
+            let unchanged = s.project().clone();
+            accept(&mut s, unchanged);
+            let before = s.report_source();
+            let (_, run, owner) = before.project().cabinet("a").unwrap();
+            let [x, y] = placement::body_origin(before.project(), run, owner);
+            let mut next = s.project().clone();
+            next.rooms[0].obstacles.push(Obstacle {
+                id: "rear-probe".into(),
+                name: "Low rear obstruction".into(),
+                kind: ObstacleKind::Plumbing,
+                wall_face: Some(WallFace {
+                    run_id: run.id.clone(),
+                    row: u8::from(mirrored),
+                }),
+                x: x + n("15"),
+                y: if mirrored {
+                    y + rear_offset
+                } else {
+                    y + n("24") - rear_offset
+                },
+                z: n("1"),
+                width: n("1/32"),
+                depth: n("1/32"),
+                height: n("1"),
+                clearance: Length::ZERO,
+            });
+            let preview = s.preview_project(next);
+            assert_eq!(
+                !preview.blocking_errors().is_empty(),
+                inside,
+                "rear fit must use finished planes, row={mirrored}, inside={inside}: {:?}",
+                preview.blocking_errors()
+            );
+            if inside {
+                assert!(s.apply(preview).is_err());
+                assert_eq!(s.project(), before.project());
+            } else {
+                s.apply(preview).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn independent_back_caps_have_horizontal_raw_blanks_and_shared_scoped_buying() {
+    let mut p = back_fixture();
+    let mut b = p.cabinet("a").unwrap().2.clone();
+    b.id = "b".into();
+    b.offset = n("42 1/2");
+    b.sections[0].id = new_id("section");
+    b.sections[0].fronts = vec![Front::new(FrontKind::Open)];
+    p.rooms[0].runs[0].cabinets.push(b);
+    p.rooms[0].runs[0].platform_spans = None;
+    sawdraft::layout::materialize_platforms(&mut p);
+    p.profiles[0].edge_allowance = n("1/8");
+    p.cutting.kerf = Length::ZERO;
+    p.cutting.trim = Length::ZERO;
+    p.cutting.use_offcuts = false;
+    let mut s = Session::new(p);
+    let mut next = s.project().clone();
+    for owner in ["a", "b"] {
+        select_caps(&mut next, owner, true, true, true, true);
+    }
+    accept(&mut s, next);
+    let r = s.report_source();
+    assert_eq!(
+        [skins(&r, "a"), skins(&r, "b")].concat().len(),
+        8,
+        "two independent bases require eight selected coverings"
+    );
+    let calc = r.calculations().unwrap();
+    let sheets: Vec<_> = calc
+        .cuts
+        .sheets
+        .iter()
+        .filter(|s| s.material_id == "finish-quarter")
+        .collect();
+    assert_eq!(sheets.len(), 1); // Eight 4.25-high rows fit across 48; each span <96.
+    let cuts: Vec<_> = sheets.iter().flat_map(|s| &s.placements).collect();
+    assert_eq!(cuts.len(), 8);
+    let supports: Vec<_> = r
+        .design()
+        .parts
+        .iter()
+        .filter(|p| p.role == "platform" && p.name.contains("cross support"))
+        .collect();
+    assert_eq!(supports.len(), 6);
+    for support in supports {
+        assert_eq!(
+            (support.finished_width, support.finished_length),
+            (n("4"), n("18"))
+        );
+        assert_eq!((support.width, support.length), (n("4 1/4"), n("18 1/4")));
+        let placed: Vec<_> = calc
+            .cuts
+            .sheets
+            .iter()
+            .flat_map(|s| &s.placements)
+            .filter(|c| c.part_id == support.id)
+            .collect();
+        assert_eq!(placed.len(), 1);
+        let cut = placed[0];
+        let dimensions = if cut.rotated {
+            (cut.length, cut.width)
+        } else {
+            (cut.width, cut.length)
+        };
+        assert_eq!(dimensions, (n("4 1/4"), n("18 1/4")));
+    }
+    let mut ids = std::collections::BTreeSet::new();
+    let mut aliases = std::collections::BTreeSet::new();
+    for owner in ["a", "b"] {
+        for face in ["front", "back", "left", "right"] {
+            let p = kick_face(&r, owner, face);
+            assert!(ids.insert(p.id.clone()));
+            let alias = r.aliases().part(&p.id, 1).unwrap();
+            assert!(alias.starts_with(r.aliases().cabinet(owner).unwrap()));
+            assert!(alias.contains(match face {
+                "front" => "TK-FIN-F",
+                "back" => "TK-FIN-B",
+                "left" => "TK-FIN-L",
+                _ => "TK-FIN-R",
+            }));
+            assert!(aliases.insert(alias.to_owned()));
+            assert_eq!(p.quantity, 1);
+            assert!(p.ready && p.shared_with.is_empty());
+            assert_eq!(p.finished_width, n("4"));
+            let span = if face == "front" || face == "back" {
+                n("30 1/2")
+            } else {
+                n("19 1/2")
+            };
+            assert_eq!(p.finished_length, span);
+            assert_eq!((p.width, p.length), (n("4 1/4"), span + n("1/4")));
+            assert_eq!(p.grain, Grain::AlongLength);
+            assert_eq!(
+                p.axes[1],
+                if face == "front" || face == "back" {
+                    Axis::X
+                } else {
+                    Axis::Y
+                }
+            );
+            assert!(!p.allow_rotation);
+            let cut = cuts.iter().find(|c| c.part_id == p.id).unwrap();
+            assert_eq!(
+                (cut.width, cut.length, cut.rotated),
+                (p.width, p.length, false)
+            );
+        }
+        let scoped = r
+            .with_scope("cabinet", owner, owner, PurchaseBasis::IndependentScope)
+            .unwrap();
+        assert_eq!(skins(&scoped, owner).len(), 4);
+        assert!(scoped.design().parts.iter().all(|p| p.cabinet_id == owner));
+        close(
+            scoped
+                .calculations()
+                .unwrap()
+                .estimate
+                .materials
+                .iter()
+                .find(|m| m.material_id == "finish-quarter")
+                .unwrap()
+                .raw_square_feet,
+            2. * (30.75 + 19.75) * 4.25 / 144.,
+        );
+    }
+    close(
+        calc.estimate
+            .materials
+            .iter()
+            .find(|m| m.material_id == "finish-quarter")
+            .unwrap()
+            .raw_square_feet,
+        4. * (30.75 + 19.75) * 4.25 / 144.,
+    );
+    let lines: Vec<_> = calc
+        .estimate
+        .lines
+        .iter()
+        .filter(|l| l.id == "offer-finish-quarter")
+        .collect();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(
+        (lines[0].purchase_quantity, lines[0].purchase_cost_cents),
+        (1, Some(5000))
+    );
+}
+
+#[test]
+fn back_cap_reviews_started_returns_and_structure_and_survives_reopen() {
+    let mut p = back_fixture();
+    select_caps(&mut p, "a", true, true, true, false);
+    let mut s = Session::new(p);
+    let before = s.report_source();
+    let started = [
+        kick_face(&before, "a", "left").clone(),
+        rail(&before, "cross support").clone(),
+    ];
+    for p in &started {
+        s.record_part_quantities(&p.id, 1, 0).unwrap();
+    }
+    let records = s.project().progress.clone();
+    let mut next = s.project().clone();
+    select_caps(&mut next, "a", true, true, true, true);
+    let preview = s.preview_project(next.clone());
+    for old in &started {
+        let impact = preview
+            .impacts()
+            .iter()
+            .find(|i| i.part_id == old.id)
+            .expect("adding back must review each affected started return and support");
+        assert_eq!(impact.before, *old);
+        assert_eq!(impact.state, BuildState::Cut);
+        assert_ne!(impact.after.as_ref().unwrap(), old);
+    }
+    drop(preview);
+    assert_eq!(s.project().progress, records);
+    assert_eq!(s.report_source().design().parts, before.design().parts);
+    accept(&mut s, next);
+    let first = s.report_source();
+    let back = kick_face(&first, "a", "back").clone();
+    let alias = first.aliases().part(&back.id, 1).unwrap().to_owned();
+    let mut next = s.project().clone();
+    select_caps(&mut next, "a", true, true, true, false);
+    accept(&mut s, next);
+    assert_eq!(skins(&s.report_source(), "a").len(), 3);
+    let mut next = s.project().clone();
+    select_caps(&mut next, "a", true, true, true, true);
+    accept(&mut s, next);
+    assert_eq!(skins(&s.report_source(), "a"), skins(&first, "a"));
+    assert_eq!(
+        s.report_source().aliases().part(&back.id, 1),
+        Some(alias.as_str())
+    );
+    s.record_part_quantities(&back.id, 1, 0).unwrap();
+    let back_record = s.project().progress[&back.id].clone();
+    let mut next = s.project().clone();
+    next.finish_panels.as_mut().unwrap().material =
+        PlywoodChoice::MaterialId("finish-measured".into());
+    let preview = s.preview_project(next);
+    let impact = preview
+        .impacts()
+        .iter()
+        .find(|i| i.part_id == back.id)
+        .expect("started back thickness change must be reviewed");
+    assert_eq!(impact.before, back);
+    assert_eq!(impact.after.as_ref().unwrap().thickness, n("3/16"));
+    s.apply(preview).unwrap();
+    let changed = s.report_source();
+    assert_eq!(kick_face(&changed, "a", "left").origin[1], n("3/16"));
+    assert_eq!(
+        kick_face(&changed, "a", "left").finished_length,
+        n("19 5/8")
+    );
+    for i in 0..2 {
+        let mut next = s.project().clone();
+        next.name = format!("Back edit {i}");
+        accept(&mut s, next);
+        assert_eq!(skins(&s.report_source(), "a"), skins(&changed, "a"));
+    }
+    for _ in 0..3 {
+        assert!(s.undo());
+    }
+    assert_eq!(kick_face(&s.report_source(), "a", "back"), &back);
+    for _ in 0..3 {
+        assert!(s.redo());
+    }
+    assert_eq!(s.project().progress[&back.id], back_record);
+    for old in &started {
+        assert_eq!(s.project().progress[&old.id], records[&old.id]);
+    }
+    assert!(s.record_part_quantities(&back.id, 1, 1).is_err());
+    assert!(
+        s.project()
+            .build_history
+            .iter()
+            .any(|h| h.part_id == back.id && h.before == back && h.cut_quantity == Some(1))
+    );
+    let path = std::env::temp_dir().join(format!("kick-back-{}.json", uuid::Uuid::new_v4()));
+    s.save_as(&path).unwrap();
+    drop(s);
+    let reopened = Session::open_owned(&path).unwrap();
+    let r = reopened.report_source();
+    assert_eq!(skins(&r, "a"), skins(&changed, "a"));
+    assert_eq!(r.aliases().part(&back.id, 1), Some(alias.as_str()));
+    assert_eq!(reopened.project().progress[&back.id], back_record);
+    assert_eq!(kick_face(&first, "a", "back"), &back);
+    drop(reopened);
+    std::fs::remove_file(path).unwrap();
+}
