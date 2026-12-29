@@ -37,3 +37,5 @@ pub mod full_height;
 extern crate self as sawdraft;
 
 pub mod scope_ownership;
+
+mod finish_coverage;

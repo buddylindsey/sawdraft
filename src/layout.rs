@@ -111,6 +111,20 @@ fn opening_intervals(
 }
 /// Union occupied intervals at the requested vertical band. Touching edges are legal.
 pub fn gaps(p: &Project, run_id: &str, row: u8, z: Length, height: Length) -> Vec<Gap> {
+    gaps_with_intervals(p, run_id, row, z, height, |c| horizontal(p, c))
+}
+
+// Keep the selected run's occupancy, obstacles and reserves separate from the
+// exposure context: a proposed cabinet affects neighboring skins, but is not
+// itself an obstacle when measuring the interval available to it.
+fn gaps_with_intervals(
+    p: &Project,
+    run_id: &str,
+    row: u8,
+    z: Length,
+    height: Length,
+    interval: impl Fn(&Cabinet) -> (Length, Length),
+) -> Vec<Gap> {
     let Some((room, r)) = run(p, run_id) else {
         return vec![];
     };
@@ -176,7 +190,7 @@ pub fn gaps(p: &Project, run_id: &str, row: u8, z: Length, height: Length) -> Ve
     }));
     spans.extend(r.cabinets.iter().filter(|c| c.row == row).filter_map(|c| {
         let (a, b) = vertical(c);
-        intersects(z, z + height, a, b).then(|| horizontal(p, c))
+        intersects(z, z + height, a, b).then(|| interval(c))
     }));
     spans.sort();
     let mut cursor = lo;
@@ -1311,20 +1325,62 @@ impl GapItem {
         }
     }
 }
+fn insertion_gap(
+    p: &Project,
+    g: &Gap,
+    interval: impl Fn(&Cabinet) -> (Length, Length),
+) -> Result<Gap, String> {
+    gaps_with_intervals(p, &g.run_id, g.row, g.z, g.height, interval)
+        .into_iter()
+        .find(|candidate| intersects(g.start, g.end, candidate.start, candidate.end))
+        .ok_or_else(|| "No space remains in the selected gap after finish allowances".into())
+}
+
 /// Size a complete new cabinet to the selected interval, retaining its construction and identity.
 /// The cabinet body excludes applied side treatments, so both width and offset must change.
 pub fn fit_cabinet_to_gap(p: &Project, g: &Gap, c: &Cabinet) -> Result<Cabinet, String> {
     current_gap(p, g)?;
-    let (left, right) = horizontal(p, c);
-    let left_allowance = c.offset - left;
-    let right_allowance = right - c.offset - c.width;
-    let width = g.end - g.start - left_allowance - right_allowance;
-    if width <= Z {
-        return Err("No positive cabinet width remains after panels and scribes".into());
-    }
+    // Start at structural contact, then resolve allowances against each proposed
+    // position. Scribes/reserves can expose an initially hidden Auto face, so
+    // the final geometry must agree with the allowances used to fit it.
+    // Nominal bounds are only a contact probe, never an accepted fit. Every
+    // iteration below restores explicit treatments, scribes and reserves using
+    // the shared construction resolver with both existing and new bodies present.
+    let structural = insertion_gap(p, g, |neighbor| {
+        (neighbor.offset, neighbor.offset + neighbor.width)
+    })?;
     let mut fitted = c.clone();
-    fitted.offset = g.start + left_allowance;
-    fitted.width = width;
+    fitted.offset = structural.start;
+    fitted.width = structural.end - structural.start;
+    let mut visited = Vec::new();
+    loop {
+        let geometry = (fitted.offset, fitted.width);
+        if visited.contains(&geometry) {
+            return Err(
+                "Finish allowances do not settle in this gap; adjust width or position".into(),
+            );
+        }
+        visited.push(geometry);
+        let mut context = p.clone();
+        run_mut(&mut context, &g.run_id)?
+            .cabinets
+            .push(fitted.clone());
+        add_platform_for_cabinet(&mut context, &fitted.id)?;
+        let available = insertion_gap(p, g, |neighbor| horizontal(&context, neighbor))?;
+        let (left, right) = horizontal(&context, &fitted);
+        let left_allowance = fitted.offset - left;
+        let right_allowance = right - fitted.offset - fitted.width;
+        let width = available.end - available.start - left_allowance - right_allowance;
+        if width <= Z {
+            return Err("No positive cabinet width remains after panels and scribes".into());
+        }
+        let offset = available.start + left_allowance;
+        if geometry == (offset, width) {
+            break;
+        }
+        fitted.offset = offset;
+        fitted.width = width;
+    }
     crate::planning::sync_sink_positions(&mut fitted, c);
     place_in_gap(p, g, &GapItem::cabinet(fitted.clone()))?;
     Ok(fitted)
@@ -1335,24 +1391,25 @@ pub fn place_in_gap(p: &Project, g: &Gap, item: &GapItem) -> Result<Project, Str
     let mut next = p.clone();
     match item {
         GapItem::Cabinet(c) => {
-            let (left, right) = horizontal(p, c);
+            run_mut(&mut next, &r.id)?.cabinets.push((**c).clone());
+            add_platform_for_cabinet(&mut next, &c.id)?;
+            let (left, right) = horizontal(&next, c);
             if c.row != g.row
                 || (c.kind == CabinetKind::Upper && c.mount_height != g.z)
                 || (c.kind != CabinetKind::Upper && (g.z != Z || c.mount_height != Z))
             {
                 return Err("Choose a cabinet for this row and height band".into());
             }
-            if left < g.start || right > g.end {
+            let available = insertion_gap(p, g, |neighbor| horizontal(&next, neighbor))?;
+            if left < available.start || right > available.end {
                 return Err(format!(
                     "Proposed cabinet footprint {} to {} must stay inside selected {} to {} (including panels/scribes). Adjust width or position.",
                     left.display(),
                     right.display(),
-                    g.start.display(),
-                    g.end.display()
+                    available.start.display(),
+                    available.end.display()
                 ));
             }
-            run_mut(&mut next, &r.id)?.cabinets.push((**c).clone());
-            add_platform_for_cabinet(&mut next, &c.id)?;
         }
         GapItem::Opening(o) => {
             if o.row != g.row || o.mount_height != g.z {

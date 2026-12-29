@@ -30,7 +30,8 @@ fn import_positions_new_finished_assembly_without_moving_existing_cabinets() {
             faces: FinishPanelFaces {
                 left: FinishFaceMode::Cover,
                 right: FinishFaceMode::Cover,
-                ..Default::default()
+                // Keep this explicit side-panel count independent of Auto backs.
+                back: FinishFaceMode::LeaveUncovered,
             },
             ..Default::default()
         });
