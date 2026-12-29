@@ -3695,3 +3695,80 @@ Checks actually run: all five locked `finish_buying_requirements` tests;
 rendering/visual inspection and allocation-CSV provenance checks. Full repository
 factory gates remain the runner's responsibility. No Windows or physical
 fabrication check is claimed.
+
+## Issue 89 — fitted finish appearance and Plans (2026-12-29)
+
+Implemented presentation only: accepted frame Parts can extend outside nominal
+cabinet bounds without stretching openings; selected bounds include the fitted
+edges. Each independent base paints its calculated front finish Part with its
+own material. Elevation and Plans width captions use the installed envelope.
+Finish-row inspection explicitly pairs Cut blank / Trim to and fixed grain;
+selecting cabinet finish selects the shared Top companion view. No new cuts,
+fit arithmetic, schema or saved intent is introduced.
+
+Actual native eframe/Glow captures were run on Xvfb, for zero and 1/4 inch case
+insets at 1000x700 and 1600x1000. Reproduction:
+
+```sh
+cargo build --locked --all-features --example issue89_finish_assembly_audit
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' "$CARGO_TARGET_DIR/debug/examples/issue89_finish_assembly_audit" 1000 700 output/ui/issue-89/1000x700/zero 0
+```
+
+Use 1600 1000 for the wide case and `inset 1/4` instead of `zero 0`
+for the inset case. The sandbox's first display attempt failed with
+XOpenDisplayFailed; the same command succeeded with authorized display access.
+The audit uses native pointer/wheel input, captures actual viewport screenshots,
+and asserts accepted project/revision/Parts equality after browsing. Its initial
+comparison of two different Session IDs was corrected to capture the app's own
+Session; no product state mutation was found. Wheel events now wait between
+measurements to avoid screenshot-only scroll overshoot.
+
+Inspected images under `output/ui/issue-89/{1000x700,1600x1000}/{zero,inset}/fixture/`:
+`design.png`, `selected.png`, `preview.png`, `finish-row.png`,
+`finish-placement.png`, `b-kick-rows.png`, `c-kick-rows.png`, and the selected-cap
+and placement captures. Zero-inset upper shows 30 1/2 inch finished width;
+inset upper shows 30 inches, with unchanged inner openings. Red hardwood stays
+separate from blue finish stock; both bases show independent blue fronts only
+in the toe height. Preview hides dimensions/selection. Green selection follows
+the fitted outer edges. Long names remain bounded; full names/materials retain
+the existing hover access. Printer and section/cabinet navigation fit both sizes.
+At narrow size the selected dimensions and placement follow the table in the
+scroll area; final zero-fixture placement captures show both complete diagrams.
+The Top projections show the rear cabinet cap and the two kick caps meeting
+returns, with no exploded gap or added fastening. The grouped alias header and
+cut rows preserve U01-FIN-L/R and B01/B02-TK-FIN-B/F/L/R independently.
+
+The audit exported the same captured source through `export_all`. Rendered and
+visually inspected workshop pages 1, 3, 5, 7 and 11, saved in
+`output/ui/issue-89/pdf/page-{1,3,5,7,11}.png` (Poppler, scale-to 1600).
+Page 5 retains U01-FIN-L/R raw 24 1/4 x 30 1/4 and final 24 x 30;
+pages 7/11 retain separate base aliases, raw caps 4 1/4 x 30 3/4,
+final caps 4 x 30 1/2 and returns 4 x 20 1/4. CSV inspection confirmed
+`parts-all.csv` raw/final dimensions, AlongLength/no rotation, and matching
+`labels.csv` U01-FIN-L. Shopping page reports 60 physical pieces, no held pieces,
+and explicit incomplete costs. Text and page boundaries are readable.
+The existing PDF wrapper still uses “Finish:” and front/right placement tiles;
+its explicit caption/grain/top-companion redesign belongs to #92 per the
+coordinator architecture handoff. No PDF layout redesign is claimed here.
+
+Checks actually run: `cargo test --locked --all-features --test
+finish_assembly_presentation` (5 passed); retained `finish_side_fitting` (5),
+`finish_back_fitting` (4), `finish_kick_fitting` (9), `finish_kick_edges` (6),
+`plans_ui` (2 passed, existing timing audit ignored), `wood_appearance` (4),
+`report_sources` (5); example build; `cargo clippy --locked --all-features --lib
+--example issue89_finish_assembly_audit -- -D warnings`; `cargo fmt --all --check`;
+`git diff --check`; native workflows above and PDF render/inspection.
+Full factory gates remain owned by the runner. No Windows or fabrication test
+is claimed.
+
+Retry 3: registered `issue89_finish_assembly_audit` with Cargo's
+`required-features = ["gui"]`, matching the other native audit examples. Its
+crate-level GUI guard otherwise removed `main` during the headless gate.
+`cargo test --locked --no-default-features --no-run` now compiles all headless
+test targets successfully. Re-ran the five locked presentation tests and the
+seven retained regression targets listed above, format, focused Clippy, and diff
+checks. Reinspected retained narrow zero-inset `finish-placement.png`, wide
+zero-inset `design.png`, and rendered PDF `page-5.png`; the production rendering
+is unchanged in this retry. Native execution and PDF generation were reused
+from the preceding attempt, not repeated. The full factory gates remain for the
+runner.

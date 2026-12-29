@@ -1308,13 +1308,24 @@ pub fn elevation_scene_band(
             let part = design.parts.iter().find(|part| {
                 part.cabinet_id == c.id && part.role == "platform" && part.name.contains("front")
             });
+            let finish = design.parts.iter().find(|part| {
+                part.cabinet_id == c.id
+                    && part.role == "kick-finish-panel"
+                    && part.id.ends_with("/finish-front")
+            });
+            let zone = finish.map(crate::engine::part_zone);
             s.rect(
-                margin + bx,
-                margin + h - base.inches(),
-                bw,
-                base.inches(),
+                margin
+                    + zone
+                        .as_ref()
+                        .map_or(bx, |z| c.offset.inches() + z.x.inches()),
+                margin + h
+                    - base.inches()
+                    - zone.as_ref().map_or(0., |z| (z.z + z.height).inches()),
+                zone.as_ref().map_or(bw, |z| z.width.inches()),
+                zone.as_ref().map_or(base.inches(), |z| z.height.inches()),
                 format!("{} independent kick plate", c.name),
-                part.map(|p| p.id.clone()),
+                finish.or(part).map(|p| p.id.clone()),
                 "#c3b59d",
             );
         }
@@ -1322,7 +1333,18 @@ pub fn elevation_scene_band(
             s.text(x + 1., margin + h + 12., c.name.clone(), 1.4);
         }
         if dimensions {
-            s.hdim(x, margin + h + 4., c.width.inches(), c.width);
+            let envelope = crate::placement::envelope(p, run, c);
+            s.hdim(
+                margin
+                    + if c.row == 0 {
+                        envelope.x.inches()
+                    } else {
+                        (run.length - envelope.x - envelope.width).inches()
+                    },
+                margin + h + 4.,
+                envelope.width.inches(),
+                envelope.width,
+            );
         }
     }
     for crown in design

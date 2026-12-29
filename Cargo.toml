@@ -82,3 +82,7 @@ required-features = ["gui"]
 [[example]]
 name = "issue88_finish_buying_audit"
 required-features = ["gui"]
+
+[[example]]
+name = "issue89_finish_assembly_audit"
+required-features = ["gui"]
