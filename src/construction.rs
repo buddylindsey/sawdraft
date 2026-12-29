@@ -175,14 +175,19 @@ impl<'a> EffectiveConstruction<'a> {
                 .is_some_and(|s| s.faces.back == FinishFaceMode::Cover)
     }
 
-    /// Explicit independent-base faces; rear fabrication is not supported yet.
-    pub(crate) fn finish_base_faces(self) -> [bool; 3] {
+    /// Explicit independent-base faces, ordered front, left, right, back.
+    pub(crate) fn finish_base_faces(self) -> [bool; 4] {
         if !self.finish_enabled() {
-            return [false; 3];
+            return [false; 4];
         }
-        self.cabinet.finish_panels.as_ref().map_or([false; 3], |s| {
-            [s.base_faces.front, s.base_faces.left, s.base_faces.right]
-                .map(|mode| mode == FinishFaceMode::Cover)
+        self.cabinet.finish_panels.as_ref().map_or([false; 4], |s| {
+            [
+                s.base_faces.front,
+                s.base_faces.left,
+                s.base_faces.right,
+                s.base_faces.back,
+            ]
+            .map(|mode| mode == FinishFaceMode::Cover)
         })
     }
 
