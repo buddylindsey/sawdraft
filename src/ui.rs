@@ -175,6 +175,10 @@ pub struct DesignerApp {
     cutting_map: String,
     scope_reports_cache: Option<std::rc::Rc<shopping::ReportCache>>,
     project_reports_cache: Option<std::rc::Rc<shopping::ReportCache>>,
+    warm_report_bases: std::collections::VecDeque<(
+        crate::application::ReportSource,
+        std::rc::Rc<shopping::ReportCache>,
+    )>,
     report_jobs: report_jobs::ReportJobs,
     report_source_cache: Option<crate::application::ReportSource>,
     project_report_source_cache: Option<crate::application::ReportSource>,
@@ -326,6 +330,7 @@ impl DesignerApp {
             cutting_map: String::new(),
             scope_reports_cache: None,
             project_reports_cache: None,
+            warm_report_bases: Default::default(),
             report_jobs: report_jobs::ReportJobs::new(),
             report_source_cache: None,
             project_report_source_cache: None,
@@ -2515,7 +2520,10 @@ impl DesignerApp {
             let mut changed = false;
             let mut apply = false;
             let mut cancel = false;
-            let validation = self.session.validate_change(&preview);
+            let validation = match &mut review {
+                Some(review) => review.display_validation(&self.session, &preview),
+                None => self.session.validate_change(&preview),
+            };
             let window = if review.is_some() {
                 egui::Window::new("Review exposed surfaces")
                     .id(egui::Id::new("finish_coverage_review"))

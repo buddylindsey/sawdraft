@@ -1,8 +1,8 @@
 #![allow(dead_code)]
 #[path = "material_settings_ui.rs"]
-mod input;
+mod material_input;
 pub use eframe::egui::{self, Event, Modifiers, Rect, Vec2};
-pub use input::Harness;
+pub use material_input::Harness;
 pub use sawdraft::{
     construction::{MaterialRole, PlywoodSource},
     defaults,
