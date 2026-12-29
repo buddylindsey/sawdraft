@@ -3948,3 +3948,54 @@ review, long-owner rows at both sizes, narrow blocked started-work and wide
 blocked wall-fit screens. Full names/material names wrap clearly, footer actions
 stay fixed, blocked Apply stays disabled, and the accepted narrow screen retains
 one Room/Wall navigation row and reads 30 1/2 inches. No PDF output changed.
+
+## Issue 92 — matching finish workshop instructions (2026-12-29)
+
+The ordinary workshop wrapper now prints the shared fitted Front/Top assembly
+scenes, with all finish face keys together, plus explicit Cut blank / Trim to
+captions and fixed grain on the physical blank cards. Geometry, aliases, cut
+quantities and buying remain captured-source data; no fastening method is added.
+
+Evidence root (outside the worktree):
+`/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/issue-92`.
+The `final/` directory retains the locked mixed fixture's PDFs/CSVs and rendered
+PNGs. Inspected workshop pages 4/6 (upper rear cap, side blanks and full keys),
+8/9 (quarter-inch base, both caps/returns), 15/16/17 (measured 3/16-inch base and
+cabinet), and 24 (full long supplier names, nominal quarter stock versus actual
+3/16 and 1/4 thickness). `workshop-revision-3-review-NN.png` names the pages;
+`material-review-24.png` is the stock legend. Inspected `monochrome-16.png` too.
+Full keys, separate raw/final captions and dimension strokes are readable, with
+no observed clipping or overlapping dimensions. Small context thumbnails are
+supplementary to the larger shared assembly views. Existing compact stock names
+are intentionally shortened; the full selected stock and thickness stay in the
+material legend. Long cabinet titles retain the packet's existing ellipsis.
+
+Also rendered and inspected `part-labels-revision-3-review-5.png`,
+`cut-maps-revision-3-review-2.png` and
+`machining-reference-revision-3-review-09.png`: B02's seven measured finish keys
+and raw dimensions match the assembly cards, fixed grain and batch rows. Captured,
+repeated and reopened packets are retained in `captured/`, `repeat/`, `reopened/`;
+inspected captured page 15 and repeat/reopened page 16 PNGs. The locked test
+compares semantic CSVs/workshop text and project/progress/cuts/buying snapshots,
+including saved cut progress and a live owner edit after source capture.
+
+Built the existing real eframe audit with
+`cargo build --locked --all-features --example issue89_finish_assembly_audit`.
+Ran it at both sizes using
+`env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' "$CARGO_TARGET_DIR/debug/examples/issue89_finish_assembly_audit" WIDTH HEIGHT "$CARGO_TARGET_DIR/issue-92/native-WIDTHxHEIGHT"`.
+Initial sandbox runs failed with `XOpenDisplayFailed`; the same commands with
+authorized local display access passed at 1000x700 and 1600x1000. Inspected
+`native-1000x700/fixture/{finish-row,finish-placement,b-kick-placement}.png` and
+`native-1600x1000/fixture/{design,finish-row,c-kick-placement}.png`. Native quarter
+stock Front/Top geometry and keys agree with the corresponding printed views;
+the narrow layout scrolls and the wide layout keeps selected rows beside the
+assembly. Measured stock is covered by the locked PDF fixture. The audit checks
+unchanged project/report key/Parts after actual selection/scrolling/Preview input.
+
+Checks actually run: all four locked `finish_workshop_export` tests (final run
+with `SAWDRAFT_KEEP_FINISH_PACKET=1`, `-- --nocapture`); the six retained integration
+suites `finish_assembly_presentation`, `finish_back_fitting`, `finish_kick_fitting`,
+`finish_kick_edges`, `finish_buying_requirements`, `report_sources` (34 tests);
+`cargo test --locked --all-features --lib export::` (59 tests); all passed.
+`cargo fmt --all -- --check` and `git diff --check` passed. Full factory gates
+remain the runner's responsibility; no fabrication or Windows validation claimed.

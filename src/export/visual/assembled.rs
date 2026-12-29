@@ -105,6 +105,18 @@ pub(super) fn view(
 }
 fn friendly(g: &GroupedBuildPart<'_>) -> String {
     match g.part.role.as_str() {
+        "finish-panel" if g.sources.iter().all(|p| !p.id.ends_with("/finish-back")) => {
+            "Cabinet side coverings".into()
+        }
+        "finish-panel" => "Cabinet back covering".into(),
+        "kick-finish-panel"
+            if g.sources
+                .iter()
+                .all(|p| p.id.ends_with("/finish-left") || p.id.ends_with("/finish-right")) =>
+        {
+            "Kick-base side returns".into()
+        }
+        "kick-finish-panel" => "Kick-base front / back coverings".into(),
         "brace" if g.names.iter().all(|s| s.starts_with("top-")) => {
             "Top front & back braces".into()
         }
@@ -119,6 +131,40 @@ fn friendly(g: &GroupedBuildPart<'_>) -> String {
         "front-panel" => "Front panels".into(),
         _ => g.label(),
     }
+}
+
+fn is_finish(p: &Part) -> bool {
+    matches!(p.role.as_str(), "finish-panel" | "kick-finish-panel")
+}
+
+/// Paper typography around the same fitted views used by native Plans. The
+/// complete face keys stay together even when individual blank cards paginate.
+pub(super) fn finish_assembly(writer: &mut pagination::CabinetPages<'_>, chunk: &BuildChunk<'_>) {
+    let panels: Vec<_> = chunk.parts.iter().filter(|p| is_finish(p.part)).collect();
+    if panels.is_empty() {
+        return;
+    }
+    let focus: Vec<_> = panels.iter().map(|p| p.part.id.as_str()).collect();
+    let keys: Vec<_> = panels
+        .iter()
+        .map(|p| format!("{}: {}", p.aliases.join(", "), p.part.name))
+        .collect();
+    let key_height: usize = keys
+        .iter()
+        .map(|s| shop::table_lines(s, 720., 9.).len())
+        .sum();
+    writer.place(chunk_name(chunk.title), 244. + key_height as f64 * 12., |c, top| {
+        bold(c, 36., top - 14., 11., "Finish coverings - fitted assembly");
+        text_at(c, 36., top - 30., 9., "Highlighted coverings meet at their finished edges. Dimensions = assembled size; cut blanks are listed separately.");
+        for (i, view) in [View::Front, View::Top].into_iter().enumerate() {
+            let scene = bp::assembly_preview_scene(chunk, view, &focus);
+            scene_in(c, &scene, [36. + i as f64 * 370., top - 40., 350., 190.]);
+        }
+        let mut y = top - 238.;
+        for key in &keys {
+            y = lines(c, 36., y, 720., 9., key);
+        }
+    });
 }
 pub(super) fn tile(
     c: &mut String,
@@ -135,14 +181,22 @@ pub(super) fn tile(
         "0.90 0.93 0.85 rg {x} {} 350 25 re f\n",
         top - 25.
     ));
-    bold(c, x + 9., top - 17., 11., &friendly(g));
-    text_at(
+    bold(
+        c,
+        x + 9.,
+        top - 17.,
+        11.,
+        &bounded_heading(&friendly(g), 11., 330.),
+    );
+    lines(
         c,
         x + 9.,
         top - 42.,
+        330.,
         10.,
         &format!("Cut {} | {}", g.aliases.len(), materials.name(p)),
     );
+    let top = top - material_extra(g, materials);
     let held = g.sources.iter().any(|p| {
         index.instances(p).iter().any(|(n, s)| {
             *s == CutDisposition::Held
@@ -165,19 +219,23 @@ pub(super) fn tile(
     frame::horizontal(c, px, px + w, py - 14., &measure(p.length));
     frame::vertical(c, px - 15., py, py + h, &measure(p.width), false);
     let focus: Vec<_> = g.sources.iter().map(|p| p.id.as_str()).collect();
-    let (scene, projection) = position_scene(whole, &focus);
-    // Assembly context is derived from the same geometry; full keys below are
-    // retained even where a very thin projected member cannot hold its label.
-    let _ = scene;
-    let parts: Vec<_> = whole.parts.iter().map(|p| p.part).collect();
-    view(
-        c,
-        &parts,
-        &focus,
-        aliases,
-        projection,
-        [x + 220., top - 64., 110., 64.],
-    );
+    let projection = if is_finish(p) {
+        let scene = bp::assembly_preview_scene(whole, View::Front, &focus);
+        scene_in(c, &scene, [x + 210., top - 64., 130., 80.]);
+        View::Front
+    } else {
+        let (_, projection) = position_scene(whole, &focus);
+        let parts: Vec<_> = whole.parts.iter().map(|p| p.part).collect();
+        view(
+            c,
+            &parts,
+            &focus,
+            aliases,
+            projection,
+            [x + 220., top - 64., 110., 64.],
+        );
+        projection
+    };
     text_at(
         c,
         x + 220.,
@@ -187,7 +245,19 @@ pub(super) fn tile(
     );
     let mut y = top - 163.;
     y = lines(c, x + 9., y, 330., 9., &g.aliases.join(", "));
-    if p.width != p.finished_width || p.length != p.finished_length {
+    if is_finish(p) {
+        for caption in [
+            format!("Cut blank {} x {}", measure(p.width), measure(p.length)),
+            format!(
+                "Trim to {} x {}",
+                measure(p.finished_width),
+                measure(p.finished_length)
+            ),
+            crate::workshop::grain_label(p.grain, p.allow_rotation).into(),
+        ] {
+            y = lines(c, x + 9., y - 3., 330., 9., &caption);
+        }
+    } else if p.width != p.finished_width || p.length != p.finished_length {
         y = lines(
             c,
             x + 9.,
@@ -212,12 +282,27 @@ pub(super) fn tile(
         );
     }
 }
-pub(super) fn tile_height(g: &GroupedBuildPart<'_>) -> f64 {
+fn material_extra(g: &GroupedBuildPart<'_>, materials: &MaterialLegend) -> f64 {
+    (shop::table_lines(
+        &format!("Cut {} | {}", g.aliases.len(), materials.name(g.part)),
+        330.,
+        10.,
+    )
+    .len()
+    .saturating_sub(1)) as f64
+        * 13.
+}
+pub(super) fn tile_height(g: &GroupedBuildPart<'_>, materials: &MaterialLegend) -> f64 {
     164. + shop::table_lines(&g.aliases.join(", "), 330., 9.).len() as f64 * 12.
-        + if g.part.thickness != g.part.assembled_thickness()
-            || g.part.width != g.part.finished_width
-            || g.part.length != g.part.finished_length
-        {
+        + material_extra(g, materials)
+        + if is_finish(g.part) {
+            48.
+        } else if g.part.width != g.part.finished_width || g.part.length != g.part.finished_length {
+            24.
+        } else {
+            0.
+        }
+        + if g.part.thickness != g.part.assembled_thickness() {
             24.
         } else {
             0.
