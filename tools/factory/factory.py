@@ -114,7 +114,7 @@ DEFAULTS = {
     "risk": {"high": [], "low": ["docs/**", "*.md"]},
     "prompt": {"extra": ""},
     "pr": {"mode": "auto", "remote": "origin", "wait_for_ci": True, "ci_timeout_min": 60,
-           "ci_start_wait_s": 30, "max_ci_rounds": 2, "revise_attempts": 2},
+           "ci_start_wait_s": 30, "ci_poll_s": 30, "max_ci_rounds": 2, "revise_attempts": 2},
     "env": {},
 }
 
@@ -156,7 +156,18 @@ class SessionLog:
     def events(self) -> list[dict]:
         if not self.path.exists():
             return []
-        return [json.loads(line) for line in self.path.read_text().splitlines() if line.strip()]
+        lines = self.path.read_text().splitlines()
+        events = []
+        for index, line in enumerate(lines):
+            if not line.strip():
+                continue
+            try:
+                events.append(json.loads(line))
+            except json.JSONDecodeError:
+                # status --wait can read while the writer is appending its last event.
+                if index != len(lines) - 1:
+                    raise
+        return events
 
     def last(self, event: str) -> dict | None:
         return next((e for e in reversed(self.events()) if e["event"] == event), None)
@@ -328,7 +339,13 @@ def call_agent(cfg: dict, name: str, prompt: str, cwd: Path, run_dir: Path,
     code, out, secs = run_cmd(argv, cwd, env=env, stdin=stdin,
                               timeout=int(cfg["run"]["agent_timeout_min"]) * 60)
     (run_dir / f"{step}.agent.log").write_text(out)
-    log.add("agent_end", step=step, agent=name, exit=code, secs=round(secs))
+    metadata = {}
+    for key, pattern in (("model", r"^model: (\S+)"), ("session_id", r"^session id: (\S+)"),
+                         ("reported_tokens", r"^tokens used\s*\n([\d,]+)")):
+        found = re.search(pattern, out, re.M)
+        if found:
+            metadata[key] = int(found[1].replace(",", "")) if key == "reported_tokens" else found[1]
+    log.add("agent_end", step=step, agent=name, exit=code, secs=round(secs), **metadata)
     return code
 
 
@@ -678,8 +695,15 @@ def budget(cfg: dict, log: SessionLog, phase: str) -> int:
 
 
 def run_state(log: SessionLog) -> str | None:
-    """'pr' or 'needs_human' if the run ended; 'human_resume', 'reopened' or None if it may continue."""
-    for e in reversed(log.events()):
+    """Publication is not completion: a pushed PR can still be waiting on CI."""
+    events = log.events()
+    for e in reversed(events):
+        if e["event"] == "completed":
+            return "pr"
+        if e["event"] in ("ready_to_publish", "publication_pending", "ci_pending"):
+            return "publishing"
+        if e["event"] == "pr" and any(x["event"] == "ready_to_publish" for x in events):
+            return "publishing"
         if e["event"] in ("pr", "needs_human", "human_resume", "reopened"):
             return e["event"]
     return None
@@ -970,6 +994,12 @@ def run_ticket(repo: Path, cfg: dict, ticket: Ticket, roles: dict) -> int:
     run_dir = repo / ".factory" / "runs" / ticket.id
     log = SessionLog(run_dir)
     state = run_state(log)
+    if state == "publishing":
+        outcome = resume_publication(repo, cfg, ticket, log, run_dir)
+        if outcome is not None:
+            return outcome
+        # Only a confirmed failure of this head's CI reaches implementation again.
+        state = run_state(log)
     if state == "pr":
         hint = factory_cmd("revise", cli_ref(ticket), '--note "what needs to change"')
         print(f"[factory] {ticket.id} already has its PR. To send it back to work:\n  {hint}")
@@ -1298,32 +1328,116 @@ def pr_body(cfg: dict, ticket: Ticket, result: dict, review: dict, gate_results:
 """
 
 
+def json_command(cmd: list[str], repo: Path) -> tuple[object | None, str]:
+    """Transport/schema failures are unavailable evidence, never failing tests."""
+    code, out, _ = run_cmd(cmd, repo, timeout=60)
+    if code:
+        return None, tail(out, 20)
+    try:
+        return json.loads(out), ""
+    except (json.JSONDecodeError, TypeError):
+        return None, "GitHub returned invalid JSON: " + tail(out, 5)
+
+
 def wait_for_ci(repo: Path, cfg: dict, branch: str, sha: str, log: SessionLog) -> tuple[str, str]:
-    """Wait for the PR's GitHub checks. Returns (verdict, log text): verdict is
-    "passed", "failed", "none" (no checks configured) or "timeout"."""
+    """Poll the exact PR head in plain code. Only confirmed red checks mean failed."""
     p = cfg["pr"]
+    deadline = time.monotonic() + int(p["ci_timeout_min"]) * 60
     time.sleep(int(p["ci_start_wait_s"]))
-    for _ in range(3):
-        code, out, _ = run_cmd(["gh", "pr", "checks", branch, "--watch", "--interval", "30"], repo,
-                               timeout=int(p["ci_timeout_min"]) * 60)
-        if "no checks reported" not in out.lower():
-            break
-        time.sleep(int(p["ci_start_wait_s"]))
-    else:
-        return "none", ""
-    if code == 0:
-        return "passed", tail(out, 20)
-    if code == 124:
-        return "timeout", tail(out, 20)
-    runs = json.loads(run_cmd(["gh", "run", "list", "--branch", branch, "--limit", "10", "--json",
-                               "databaseId,conclusion,headSha,url"], repo)[1] or "[]")
-    failed = next((r for r in runs if r.get("conclusion") == "failure" and r.get("headSha") == sha),
-                  next((r for r in runs if r.get("conclusion") == "failure"), None))
-    text = out
-    if failed:
-        text = run_cmd(["gh", "run", "view", str(failed["databaseId"]), "--log-failed"], repo)[1]
-        text = f"CI run: {failed.get('url', '')}\n{text}"
-    return "failed", text
+    last = "No checks have appeared yet."
+    verdict = "timeout"
+    while time.monotonic() < deadline:
+        data, error = json_command(
+            ["gh", "pr", "view", branch, "--json", "headRefOid,statusCheckRollup"], repo)
+        if (not isinstance(data, dict) or not isinstance(data.get("statusCheckRollup"), list)
+                or not isinstance(data.get("headRefOid"), str)):
+            verdict, last = "unavailable", error or "GitHub returned incomplete check metadata."
+        elif data.get("headRefOid") != sha:
+            return "stale", "The PR head changed. Refusing to use checks for another commit."
+        else:
+            verdict = "timeout"
+            checks = data["statusCheckRollup"]
+            states = []
+            for check in checks:
+                if not isinstance(check, dict):
+                    states.append("UNKNOWN")
+                elif check.get("__typename") == "CheckRun":
+                    states.append(check.get("conclusion") if check.get("status") == "COMPLETED" else "PENDING")
+                elif check.get("__typename") == "StatusContext":
+                    states.append(check.get("state"))
+                else:
+                    states.append("UNKNOWN")
+            if any(state in ("FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED") for state in states):
+                text = "Failing checks for " + sha + ": " + json.dumps(checks)
+                runs, _ = json_command(["gh", "run", "list", "--branch", branch, "--commit", sha,
+                                       "--limit", "20", "--json", "databaseId,conclusion,headSha,url"], repo)
+                if isinstance(runs, list):
+                    for run in runs:
+                        if (isinstance(run, dict) and run.get("headSha") == sha
+                                and run.get("conclusion") in ("failure", "timed_out", "action_required")
+                                and isinstance(run.get("databaseId"), int)):
+                            code, out, _ = run_cmd(["gh", "run", "view", str(run["databaseId"]),
+                                                   "--log-failed"], repo, timeout=60)
+                            if code == 0:
+                                text += f"\nCI run: {run.get('url', '')}\n{out}"
+                return "failed", text
+            if states and all(state in ("SUCCESS", "NEUTRAL", "SKIPPED") for state in states):
+                return "passed", "All reported checks passed for " + sha
+            last = "Checks have not all passed for " + sha + ": " + json.dumps(states)
+        time.sleep(min(max(1, int(p["ci_poll_s"])), max(0, deadline - time.monotonic())))
+    return verdict, last
+
+
+def publish_pr(wt: Path, remote: str, branch: str, base: str, title: str,
+               body_file: Path) -> tuple[str, str]:
+    """Idempotent publication: an uncertain lookup never creates a second PR."""
+    code, out, _ = run_cmd(["git", "push", "-u", remote, branch], wt, timeout=120)
+    if code:
+        return "", "Push failed: " + tail(out, 10)
+    prs, error = json_command(["gh", "pr", "list", "--head", branch, "--base", base,
+                               "--state", "open", "--json", "url"], wt)
+    if not isinstance(prs, list) or len(prs) > 1:
+        return "", error or "Could not identify exactly one existing PR or confirm none exists."
+    if prs:
+        url = prs[0].get("url") if isinstance(prs[0], dict) else None
+        if not isinstance(url, str) or not re.fullmatch(r"https://[^\s]+/pull/\d+", url):
+            return "", "GitHub returned an invalid PR URL."
+        code, out, _ = run_cmd(["gh", "pr", "edit", url, "--body-file", str(body_file)], wt, timeout=60)
+        return (url, "") if code == 0 else ("", "PR update failed: " + tail(out, 10))
+    code, out, _ = run_cmd(["gh", "pr", "create", "--head", branch, "--base", base,
+                           "--title", title, "--body-file", str(body_file)], wt, timeout=60)
+    found = re.search(r"https://[^\s]+/pull/\d+", out) if code == 0 else None
+    return (found.group(0), "") if found else ("", "PR creation unconfirmed: " + tail(out, 10))
+
+
+def publication_config(cfg: dict) -> str:
+    return hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()
+
+
+def resume_publication(repo: Path, cfg: dict, ticket: Ticket, log: SessionLog,
+                       run_dir: Path) -> int | None:
+    ready = log.last("ready_to_publish") or {}
+    saved = read_json(run_dir / "publication.json")
+    worktree = log.last("worktree") or {}
+    wt = Path(worktree.get("path", ""))
+    required = {"sha", "branch", "base_sha", "config", "result", "review", "gate_results",
+                "roles", "plan", "locked", "flake_notes"}
+    valid = (isinstance(saved, dict) and required <= saved.keys() and worktree.get("path")
+             and saved.get("sha") == ready.get("sha") and wt.is_dir()
+             and saved.get("config") == publication_config(cfg)
+             and git(["rev-parse", "HEAD"], wt) == saved["sha"]
+             and git(["branch", "--show-current"], wt) == saved["branch"]
+             and snapshot_tree(wt) == git(["rev-parse", "HEAD^{tree}"], wt))
+    if not valid:
+        return needs_human(
+            repo, cfg, ticket, log, run_dir,
+            headline="the reviewed publication checkpoint changed",
+            ask="Restore the reviewed commit/configuration, or resume with direction to review the changes.",
+            what="Publication cannot reuse checks after the worktree, commit or factory configuration changed.")
+    log.add("publication_resume", sha=saved["sha"])
+    return open_pr(repo, cfg, ticket, log, run_dir, wt, saved["branch"], saved["base_sha"],
+                   saved["result"], saved["review"], saved["gate_results"], saved["roles"],
+                   saved["plan"], saved["locked"], saved["flake_notes"])
 
 
 def open_pr(repo: Path, cfg: dict, ticket: Ticket, log: SessionLog, run_dir: Path, wt: Path,
@@ -1352,26 +1466,23 @@ def open_pr(repo: Path, cfg: dict, ticket: Ticket, log: SessionLog, run_dir: Pat
                    log.count("attempt"), roles, sha, plan, locked, flake_notes)
     (run_dir / "PR.md").write_text(body)
 
-    p, url, out = cfg["pr"], "", ""
-    has_remote = run_cmd(["git", "remote", "get-url", p["remote"]], wt)[0] == 0
-    online = p["mode"] in ("auto", "github") and has_remote and shutil.which("gh")
-    if online:
-        code, out, _ = run_cmd(["git", "push", "-u", p["remote"], branch], wt)
-        if code == 0:
-            code, existing, _ = run_cmd(["gh", "pr", "view", branch, "--json", "url"], wt)
-            if code == 0 and "url" in existing:
-                url = json.loads(existing)["url"]
-                run_cmd(["gh", "pr", "edit", url, "--body-file", str(run_dir / "PR.md")], wt)
-            else:
-                base = cfg["run"]["base"] or git(["rev-parse", "--abbrev-ref", "HEAD"], repo)
-                code, out, _ = run_cmd(["gh", "pr", "create", "--head", branch, "--base", base,
-                                        "--title", ticket.title if ticket.id.startswith("issue-")
-                                        else f"{ticket.id}: {ticket.title}",
-                                        "--body-file", str(run_dir / "PR.md")], wt)
-                found = re.search(r"https://\S+/pull/\d+", out) if code == 0 else None
-                url = found.group(0) if found else ""
-        if not url:
-            log.add("pr_push_failed", output=tail(out, 20))
+    # Durable checkpoint is written before any network side effect. Restarting run
+    # retries publication/CI only, provided the reviewed commit and config still match.
+    saved = dict(sha=sha, branch=branch, base_sha=base_sha, config=publication_config(cfg),
+                 result=result, review=review, gate_results=gate_results, roles=roles,
+                 plan=plan, locked=locked, flake_notes=flake_notes or [])
+    temporary = run_dir / "publication.json.tmp"
+    temporary.write_text(json.dumps(saved, indent=2))
+    temporary.replace(run_dir / "publication.json")
+    log.add("ready_to_publish", sha=sha)
+    p, url = cfg["pr"], ""
+    if p["mode"] in ("auto", "github"):
+        base = cfg["run"]["base"] or git(["branch", "--show-current"], repo)
+        url, error = publish_pr(wt, p["remote"], branch, base, ticket.title, run_dir / "PR.md")
+        if error:
+            log.add("publication_pending", sha=sha, detail=error)
+            print(f"[factory] Publication is pending. Retry without agents: factory.py run {cli_ref(ticket)}")
+            return 2
     log.add("pr", branch=branch, sha=sha, risk=risk, url=url or "local", files=len(files),
             round=log.count("pr") + 1)
     q = cfg["queue"]
@@ -1412,8 +1523,12 @@ def open_pr(repo: Path, cfg: dict, ticket: Ticket, log: SessionLog, run_dir: Pat
                            "from you yet.\n\n" + folded("CI log (end)", f"```\n{tail(ci_log, 40)}\n```"))
             github_label(repo, cfg, ticket, q["running_label"], q["review_label"])
             return None
-        ci_line = {"passed": "CI passed.", "none": "This repository has no CI checks on PRs.",
-                   "timeout": "CI was still running when the factory stopped waiting."}[verdict]
+        if verdict != "passed":
+            (run_dir / f"ci-{log.count('ci')}.log").write_text(ci_log)
+            log.add("ci_pending", verdict=verdict, sha=sha, detail=ci_log)
+            print(f"[factory] CI is not verified. Retry without agents: factory.py run {cli_ref(ticket)}")
+            return 2
+        ci_line = "CI passed."
     else:
         ci_line = "" if url else "The PR was not opened on GitHub; the branch and PR text are local."
 
@@ -1436,23 +1551,59 @@ def open_pr(repo: Path, cfg: dict, ticket: Ticket, log: SessionLog, run_dir: Pat
         "Merging the PR closes this issue. To send it back with changes: `"
         + factory_cmd("revise", cli_ref(ticket), '--note "what to change"') + "`",
     ] if line is not None))
+    log.add("completed", sha=sha, url=url or "local")
     print(f"\n[factory] {ticket.id} done: {url or 'branch ' + branch + ' (local, PR body in ' + str(run_dir / 'PR.md') + ')'}")
     return 0
 
 
 # ---------------------------------------------------------------- commands
 
-def cmd_status(repo: Path) -> None:
-    runs = sorted((repo / ".factory" / "runs").glob("*/log.jsonl"))
-    if not runs:
-        print("No runs yet.")
-    for p in runs:
-        log = SessionLog(p.parent)
-        ev = log.events()
-        state = ev[-1]["event"] if ev else "?"
-        pr = log.last("pr")
-        extra = f" {pr['url']} risk={pr['risk']}" if pr else ""
-        print(f"{p.parent.name:14} {state:14} attempts={log.count('attempt')}{extra}")
+def status_snapshot(repo: Path, ticket_id: str) -> dict:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", ticket_id):
+        raise SystemExit("Invalid ticket ID")
+    ticket_id = f"issue-{ticket_id}" if ticket_id.isdigit() else ticket_id
+    log = SessionLog(repo / ".factory" / "runs" / ticket_id)
+    events = log.events()
+    last = events[-1] if events else {}
+    state = run_state(log) or ("running" if events else "not_started")
+    terminal = state in ("pr", "needs_human") or last.get("event") in ("publication_pending", "ci_pending")
+    agents = [e for e in events if e["event"] == "agent_end"]
+    pr = log.last("pr") or {}
+    return dict(ticket=ticket_id, state=state, phase=last.get("event", "not_started"),
+                step=last.get("step") or last.get("name"), terminal=terminal,
+                attempts=log.count("attempt"), agent_runs=len(agents),
+                agent_seconds=sum(e.get("secs", 0) for e in agents),
+                reported_tokens=sum(e.get("reported_tokens", 0) for e in agents),
+                usage_records=sum("reported_tokens" in e for e in agents),
+                pr=pr.get("url"), sha=pr.get("sha"))
+
+
+def cmd_status(repo: Path, ticket_id: str | None = None, as_json: bool = False,
+               wait: bool = False, timeout: float = 3600, interval: float = 5) -> int:
+    if wait and not ticket_id:
+        raise SystemExit("status --wait requires a ticket")
+    ids = [ticket_id] if ticket_id else sorted(p.parent.name for p in (repo / ".factory" / "runs").glob("*/log.jsonl"))
+    deadline = time.monotonic() + max(0, timeout)
+    previous = None
+    while True:
+        rows = [status_snapshot(repo, tid) for tid in ids]
+        if rows != previous:
+            if as_json:
+                print(json.dumps(rows[0] if ticket_id else rows), flush=True)
+            else:
+                for row in rows:
+                    print(f"{row['ticket']:14} {row['state']:14} {row['phase']:20} "
+                          f"attempts={row['attempts']} {row['pr'] or ''}", flush=True)
+                if not rows:
+                    print("No runs yet.", flush=True)
+            previous = rows
+        if not wait:
+            return 0
+        if rows[0]["terminal"]:
+            return 0 if rows[0]["state"] == "pr" else 2
+        if time.monotonic() >= deadline:
+            return 124
+        time.sleep(min(max(1, interval), max(0, deadline - time.monotonic())))
 
 
 def cmd_minutes(repo: Path, ticket_id: str, minutes: float, accepted: bool, note: str) -> None:
@@ -1478,7 +1629,12 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Personal software factory runner")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
-    sub.add_parser("status")
+    st = sub.add_parser("status", help="compact status; optionally wait without an agent")
+    st.add_argument("ticket", nargs="?")
+    st.add_argument("--json", action="store_true")
+    st.add_argument("--wait", action="store_true")
+    st.add_argument("--timeout", type=float, default=3600)
+    st.add_argument("--interval", type=float, default=5)
     r = sub.add_parser("run")
     r.add_argument("ticket")
     n = sub.add_parser("next")
@@ -1505,8 +1661,7 @@ def main() -> int:
 
     repo = Path(git(["rev-parse", "--show-toplevel"], Path.cwd()))
     if a.cmd == "status":
-        cmd_status(repo)
-        return 0
+        return cmd_status(repo, a.ticket, a.json, a.wait, a.timeout, a.interval)
     if a.cmd == "minutes":
         cmd_minutes(repo, a.ticket, a.minutes, a.accepted, a.note)
         return 0

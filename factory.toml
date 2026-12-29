@@ -45,8 +45,8 @@ max_revisions = 1
 # Checks new test files must pass before they are locked. Lint can't run until the
 # implementation compiles; a lint failure in a locked test comes back as a challenge.
 check = ["make check-format"]
-# Re-proving fail-first builds the base commit; reuse the ticket's build cache.
-reproof_env = { CARGO_TARGET_DIR = "{worktree}/target" }
+# Re-proving fail-first builds older source; isolate it from implementation artifacts.
+reproof_env = { CARGO_TARGET_DIR = "{worktree}/target-failfirst" }
 # Intermittent failures. A test that failed earlier in a run and later passed is not
 # trusted: the runner re-runs it `rerun_count` times on the branch, and if it still
 # flickers, on the base commit too. Fails only on the branch -> the change caused it,
@@ -106,10 +106,11 @@ name = "tests"
 cmd = "make test"
 summary = 'test result: \w+\. (?P<passed>\d+) passed; (?P<failed>\d+) failed'
 
-# Runs once after the review passes: the same checks as CI.
+# Complete the CI checks after read-only review. Format/lint/all-feature tests
+# already passed on this candidate in [[gate]]; CI still runs full make verify.
 [final]
-name = "CI verify"
-cmd = "make verify && python3 -m unittest discover -s tools/tests"
+name = "Remaining CI checks"
+cmd = "make test-headless && make build && python3 -m unittest discover -s tools/tests"
 summary = 'test result: \w+\. (?P<passed>\d+) passed; (?P<failed>\d+) failed'
 
 [protect]

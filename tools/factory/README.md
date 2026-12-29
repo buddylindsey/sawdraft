@@ -135,3 +135,63 @@ Copy `tools/factory/` and write a `factory.toml` with at least one `[[gate]]` or
 Add each when a real failure shows you need it: a triage agent (when writing tickets is your bottleneck), a QA agent on the running app (when bugs pass tests), a scope judge before the gates (when reviews keep flagging scope), auto-merge of low risk (when spot checks keep finding nothing), parallel runs, and the architecture loop.
 
 The number to watch is `minutes`: your minutes per accepted change, including writing the ticket, reviewing and fixing.
+
+## Reliable publication and lower-overhead operation
+
+The rationale and acceptance cases for this change are in
+[Factory efficiency proposal](../../docs/FACTORY_EFFICIENCY.md).
+
+After review and local checks pass, the runner commits the candidate and records
+`publication.json` before pushing. A lost connection, malformed GitHub response,
+unconfirmed PR creation, missing/pending checks or CI timeout leaves publication
+pending (exit 2). It does **not** grant another implementation attempt, relabel the
+issue ready, or turn unknown CI into success. Run the same `run <ticket>` command
+again to retry only publication and CI. The commit, tracked/untracked source tree,
+branch and factory configuration must still match; otherwise it stops for review.
+The earlier gates and independent review remain the evidence for that exact commit.
+
+Only a confirmed failing check on the expected PR head enters the existing
+implementation-retry flow. Failure logs from another commit are never substituted.
+No checks appearing before the deadline is pending, not proof that CI is disabled.
+Repositories intentionally without CI can explicitly set `pr.wait_for_ci = false`.
+Use `pr.mode = "local"` for an intentionally local result; `auto` now leaves an
+unconfirmed remote publication pending instead of declaring the local fallback done.
+
+A restart reconciles existing PRs by branch and base before creating one. If a
+create request succeeded remotely but its response was lost, the next run finds
+and updates that PR. Failed PR-body updates also stay pending. Existing pre-change
+completed runs retain their historical status; their logs do not retroactively gain
+a resumable publication checkpoint.
+
+For a long-running ticket, launch `run` once in a background process or job, then
+let ordinary code wait rather than repeatedly asking a model to inspect logs:
+
+```sh
+python3 tools/factory/factory.py status 93 --json
+python3 tools/factory/factory.py status 93 --json --wait --timeout 7200
+```
+
+The wait command emits compact JSON only when status changes. It launches no agent,
+runs no checks and makes no GitHub calls. Exit 0 means completed, 2 means pending
+publication/CI or human attention, and 124 means the watcher timed out; it does not
+kill the running factory. It does not restart a stopped publisher on its own.
+`status` with no arguments still lists all runs. A run can also be interrupted
+before it has a terminal event; the watcher timeout keeps that from waiting forever.
+
+Agent-end events now retain CLI-reported model, session ID and token count when
+present. `reported_tokens` is provider-reported telemetry, **not** a bill, a complete
+cached/input/output breakdown, or a count of coordinator/subagent usage. Missing
+usage stays identifiable through `usage_records`; older logs remain readable.
+
+For SawDraft, local `[[gate]]` checks still run format, lint and all-feature tests.
+After read-only review, `[final]` completes headless tests, release build and Python
+tests. GitHub still runs full `make verify` and Python tests. PR verification runs
+once per PR update, with master pushes and manual runs retained. Feature-branch
+pushes without a PR no longer trigger Verify. The release workflow is unchanged.
+
+The factory reviewer handles both specification and standards in one independent
+invocation; the prompt explicitly forbids nested review agents. This changes the
+factory prompt, not the separately invoked `code-review` skill. Worked numerical
+expectations and literal observed failure substrings are required in test-writer
+prompts. Fail-first builds use a separate `target-failfirst` directory to avoid
+mixing older-source artifacts with implementation builds.

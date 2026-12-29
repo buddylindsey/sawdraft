@@ -24,6 +24,10 @@ Locked files: {locked}
 
 The runner will run your revised tests against the original code (without the implementation) and require them to fail again, then lock them.
 
+Check expected measurements independently of the implementation. Every
+`expected_failure` must be a literal substring of the observed base failure,
+not a description of what you expect to fail.
+
 {extra}
 
 ## Report
