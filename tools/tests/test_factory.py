@@ -261,6 +261,27 @@ class FactoryTest(unittest.TestCase):
         self.log.add('pr', url='old', sha='old')
         self.assertEqual(f.run_state(self.log), 'pr')
 
+    def test_complete_corrupt_log_record_is_not_silently_discarded(self):
+        self.log.path.write_text('{bad json}\n')
+        with self.assertRaises(json.JSONDecodeError):
+            self.log.events()
+
+    def test_missing_publication_checkpoint_stops_without_publishing(self):
+        self.init_git()
+        self.publish()
+        (self.run_dir / 'publication.json').unlink()
+        with patch.object(f, 'publish_pr', side_effect=AssertionError('must not publish')):
+            self.assertEqual(f.resume_publication(self.repo, self.cfg, self.ticket, self.log, self.run_dir), 2)
+        self.assertEqual(f.run_state(self.log), 'needs_human')
+
+    def test_markdown_ticket_keeps_its_identifier_in_the_pr_title(self):
+        self.init_git()
+        self.ticket = f.Ticket('TICKET-076', 'Example', 'Requirement')
+        with patch.object(f, 'publish_pr', return_value=('', 'offline')) as publish:
+            f.open_pr(self.repo, self.cfg, self.ticket, self.log, self.run_dir, self.repo,
+                      'work', self.base, {}, {'verdict': 'pass'}, [], self.cfg['roles'], {}, {})
+        self.assertEqual(publish.call_args.args[4], 'TICKET-076: Example')
+
     def test_usage_is_optional_metadata_and_not_required_for_agent_success(self):
         for output, expected in [('no provider metadata', None),
                 ('model: gpt-example\nsession id: session\ntokens used\n12,345\n', 12345)]:

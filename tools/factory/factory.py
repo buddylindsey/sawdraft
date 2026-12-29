@@ -156,7 +156,8 @@ class SessionLog:
     def events(self) -> list[dict]:
         if not self.path.exists():
             return []
-        lines = self.path.read_text().splitlines()
+        text = self.path.read_text()
+        lines = text.splitlines()
         events = []
         for index, line in enumerate(lines):
             if not line.strip():
@@ -165,7 +166,7 @@ class SessionLog:
                 events.append(json.loads(line))
             except json.JSONDecodeError:
                 # status --wait can read while the writer is appending its last event.
-                if index != len(lines) - 1:
+                if index != len(lines) - 1 or text.endswith("\n"):
                     raise
         return events
 
@@ -1478,7 +1479,8 @@ def open_pr(repo: Path, cfg: dict, ticket: Ticket, log: SessionLog, run_dir: Pat
     p, url = cfg["pr"], ""
     if p["mode"] in ("auto", "github"):
         base = cfg["run"]["base"] or git(["branch", "--show-current"], repo)
-        url, error = publish_pr(wt, p["remote"], branch, base, ticket.title, run_dir / "PR.md")
+        title = ticket.title if ticket.id.startswith("issue-") else f"{ticket.id}: {ticket.title}"
+        url, error = publish_pr(wt, p["remote"], branch, base, title, run_dir / "PR.md")
         if error:
             log.add("publication_pending", sha=sha, detail=error)
             print(f"[factory] Publication is pending. Retry without agents: factory.py run {cli_ref(ticket)}")
