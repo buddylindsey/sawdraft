@@ -7,6 +7,7 @@ mod appliance_insert;
 mod autosave;
 mod base_editor;
 mod bookcase_editor;
+mod cabinet_finish;
 mod cabinet_plywood;
 mod cabinet_settings;
 mod catalog;
@@ -19,6 +20,7 @@ mod desktop;
 mod drawer_inspection;
 mod elevation_view;
 mod files;
+mod finish_review;
 mod full_height_editor;
 mod guide_data;
 mod input_fields;
@@ -161,6 +163,7 @@ pub struct DesignerApp {
     hardware_focus: Option<String>,
     catalog: catalog::CatalogUi,
     cabinet_plywood_draft: cabinet_plywood::CabinetPlywoodDraft,
+    cabinet_finish_draft: cabinet_finish::CabinetFinishDraft,
     project_setup_tab: usize,
     shopping_review_open: bool,
     detailed_output: bool,
@@ -172,6 +175,10 @@ pub struct DesignerApp {
     cutting_map: String,
     scope_reports_cache: Option<std::rc::Rc<shopping::ReportCache>>,
     project_reports_cache: Option<std::rc::Rc<shopping::ReportCache>>,
+    warm_report_bases: std::collections::VecDeque<(
+        crate::application::ReportSource,
+        std::rc::Rc<shopping::ReportCache>,
+    )>,
     report_jobs: report_jobs::ReportJobs,
     report_source_cache: Option<crate::application::ReportSource>,
     project_report_source_cache: Option<crate::application::ReportSource>,
@@ -207,6 +214,7 @@ pub struct DesignerApp {
     show_house: Option<bool>,
     show_details: Option<bool>,
     pending: Option<ChangePreview>,
+    finish_review: Option<finish_review::FinishReview>,
     sink_checks: Vec<crate::application::SinkCheckRequest>,
     pending_actions: std::collections::VecDeque<UiAction>,
     insertion_cache: Option<insert::InsertionCache>,
@@ -310,6 +318,7 @@ impl DesignerApp {
             hardware_focus: None,
             catalog: catalog::CatalogUi::default(),
             cabinet_plywood_draft: Default::default(),
+            cabinet_finish_draft: Default::default(),
             project_setup_tab: 0,
             shopping_review_open: false,
             detailed_output: false,
@@ -321,6 +330,7 @@ impl DesignerApp {
             cutting_map: String::new(),
             scope_reports_cache: None,
             project_reports_cache: None,
+            warm_report_bases: Default::default(),
             report_jobs: report_jobs::ReportJobs::new(),
             report_source_cache: None,
             project_report_source_cache: None,
@@ -356,6 +366,7 @@ impl DesignerApp {
             show_house: None,
             show_details: None,
             pending: None,
+            finish_review: None,
             sink_checks: vec![],
             pending_actions: Default::default(),
             insertion_cache: None,
@@ -537,7 +548,7 @@ impl DesignerApp {
     fn button(&mut self, ui: &mut egui::Ui, key: &str, label: &str) -> bool {
         let primary = matches!(
             key,
-            "save" | "design.add" | "insert.add" | "wall.add" | "plywood.apply"
+            "save" | "design.add" | "insert.add" | "wall.add" | "plywood.apply" | "preview.apply"
         );
         let destructive = key.contains("delete") || key.ends_with("remove");
         let duplicate = matches!(
@@ -610,6 +621,7 @@ impl DesignerApp {
         self.multi.ids.clear();
         self.multi.error = None;
         if self.selected != id {
+            self.cabinet_finish_draft = Default::default();
             self.clear_input_drafts();
             self.width_dialog = None;
             if !id.starts_with("gap:") {
@@ -1170,7 +1182,20 @@ impl DesignerApp {
                             .show_inside(ui, |ui| self.simple_cabinet_actions(ui, &mut draft));
                     }
                     egui::ScrollArea::vertical()
-                        .id_salt(("properties_scroll", &self.selected))
+                        // Detailed inspection has a different header and field layout.
+                        // Keep its scroll position independent of Design Details.
+                        .id_salt((
+                            "properties_scroll",
+                            &self.selected,
+                            self.detail_return.is_some(),
+                        ))
+                        // Mouse clicks in a growing inspector must not become
+                        // background drags. Keep drag scrolling for touch input;
+                        // mouse users retain the wheel and scrollbar.
+                        .scroll_source(egui::scroll_area::ScrollSource {
+                            drag: ctx.input(|input| input.any_touches()),
+                            ..Default::default()
+                        })
                         .show(ui, |ui| {
                             if self.destination == Destination::Design
                                 && self.detail_return.is_none()
@@ -2470,6 +2495,10 @@ impl DesignerApp {
     pub fn report_work_pending(&self) -> bool {
         self.report_jobs.is_busy()
     }
+    /// Number of report/export jobs submitted to the existing scheduler.
+    pub fn report_job_submissions(&self) -> u64 {
+        self.report_jobs.submissions()
+    }
     /// Test/audit observation of user-visible job feedback.
     pub fn report_status(&self) -> &str {
         &self.status
@@ -2485,26 +2514,49 @@ impl DesignerApp {
         })
     }
     fn dialogs(&mut self, ctx: &egui::Context) {
-        if self.pending.is_some() {
+        if let Some(mut preview) = self.pending.take() {
+            let mut review = self.finish_review.take();
+            let mut changed = false;
             let mut apply = false;
             let mut cancel = false;
-            egui::Window::new("Review proposed change").collapsible(false).resizable(true).default_width(710.).show(ctx,|ui|{
-                let preview=self.pending.as_ref().unwrap();
+            let validation = match &mut review {
+                Some(review) => review.display_validation(&self.session, &preview),
+                None => self.session.validate_change(&preview),
+            };
+            let window = if review.is_some() {
+                egui::Window::new("Review exposed surfaces")
+                    .id(egui::Id::new("finish_coverage_review"))
+                    .resizable(false)
+                    .fixed_size(Vec2::new(710., ctx.content_rect().height() - 100.))
+                    .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            } else {
+                egui::Window::new("Review proposed change")
+                    .resizable(true)
+                    .default_width(710.)
+            };
+            window.collapsible(false).show(ctx,|ui|{
                 ui.label("Inspect the consequences before applying this design.");
-                if !self.session.preview_is_current(preview) {
+                if !self.session.preview_is_current(&preview) {
                     ui.colored_label(Color32::RED,"This review is out of date. Cancel and generate a fresh review of the current project.");
                 }
-                egui::ScrollArea::vertical().max_height((ctx.content_rect().height()*0.65).min(500.)).show(ui,|ui|{
+                let height = if review.is_some() { (ui.available_height()-45.).max(160.) } else { (ctx.content_rect().height()*0.65).min(500.) };
+                let scroll = egui::ScrollArea::vertical().id_salt("change_review_body").max_height(height).auto_shrink([false,review.is_none()]).show(ui,|ui|{
+                    if let Some(review) = &mut review {
+                        changed = self.finish_review_rows(ui, review, &preview);
+                    }
                     for summary in preview.summary(){ui.label(summary);}
+                    if review.is_some() {self.finish_review_impacts(ui, &preview);} else {
                     for impact in preview.impacts(){
                         ui.group(|ui|{
                             let(cut,assembled)=self.session.project().progress.get(&impact.part_id).map_or((0,0),|r|r.quantities(impact.before.quantity));
                             ui.strong(format!("{} · recorded {cut} cut / {assembled} assembled",impact.name));
                             let before=&impact.before;ui.label(format!("Before: {} × {} × {} · {}",before.width,before.length,before.thickness,before.material_id));
                             match &impact.after{Some(after)=>{ui.label(format!("After: {} × {} × {} · {}",after.width,after.length,after.thickness,after.material_id));if before.machining!=after.machining{ui.label("Machining changes — inspect the new part drawing before rework.");}},None=>{ui.label("After: removed from this design.");}}
-                            ui.collapsing("Full old/new part details",|ui|{ui.monospace(serde_json::to_string_pretty(&(before,&impact.after)).unwrap_or_default());});
+                            egui::CollapsingHeader::new("Full old/new part details").id_salt((&impact.part_id,"physical_review")).show(ui,|ui|{ui.monospace(serde_json::to_string_pretty(&(before,&impact.after)).unwrap_or_default());});
                         });
                     }
+                    }
+                    let errors = ui.vertical(|ui| {
                     let mut grouped=std::collections::BTreeMap::new();
                     for issue in &preview.design().issues{
                         let rank=match issue.severity{Severity::Error=>0,Severity::Provisional=>1,Severity::Warning=>2};
@@ -2520,13 +2572,35 @@ impl DesignerApp {
                             }
                         });}
                     }
+                    if review.is_some() {
+                        for error in preview.blocking_errors() { ui.colored_label(appearance::RED,error); }
+                        if let Some(error) = review.as_ref().and_then(|r| r.error.as_ref()) {ui.colored_label(appearance::RED,error);}
+                        if let Err(error) = &validation {ui.colored_label(appearance::RED,error);}
+                    }
+                    });
+                    if review.is_some() {self.widget_rects.insert("finish.review.errors".into(), errors.response.rect);}
                 });
-                for error in preview.blocking_errors() { ui.colored_label(Color32::RED,error); }
-                let valid=self.session.validate_change(preview).is_ok();
+                if review.is_some() {self.widget_rects.insert("finish.review.viewport".into(), scroll.inner_rect);} else {
+                    for error in preview.blocking_errors() {ui.colored_label(appearance::RED,error);}
+                }
+                let valid=!changed && review.as_ref().is_none_or(|r| r.error.is_none()) && validation.is_ok();
                 ui.horizontal(|ui|{ui.add_enabled_ui(valid,|ui|{apply=self.button(ui,"preview.apply","Apply proposed change");});cancel=self.button(ui,"preview.cancel","Cancel");});
             });
-            if apply && let Some(p) = self.pending.take() {
-                self.status = match self.session.apply(p) {
+            if changed && let Some(review) = &mut review {
+                match self
+                    .session
+                    .preview_finish_coverage_review(&review.replacements)
+                {
+                    Ok(next) => {
+                        review.error = None;
+                        review.refresh(self.session.project(), &next);
+                        preview = next;
+                    }
+                    Err(error) => review.error = Some(error),
+                }
+            }
+            if apply {
+                self.status = match self.session.apply(preview) {
                     Ok(()) => {
                         self.apply_selection_result();
                         "Applied. Previous physical dimensions remain in build history.".into()
@@ -2535,6 +2609,9 @@ impl DesignerApp {
                 };
                 self.clear_resolved_input_drafts();
                 self.normalize_selection();
+            } else if !cancel {
+                self.pending = Some(preview);
+                self.finish_review = review;
             }
             if cancel {
                 if self.transition.intent.is_some() {

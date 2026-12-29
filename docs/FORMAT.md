@@ -4,8 +4,8 @@
 
 SawDraft uses readable JSON:
 
-- A whole-house document has format "cabinet-designer" and format_version 23.
-- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 13.
+- A whole-house document has format "cabinet-designer" and format_version 24.
+- A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 14.
 
 SawDraft was previously named Cabinet Designer. The existing format identifiers,
 `.cabinet.json` files and unsaved-project recovery location are retained for
@@ -93,7 +93,7 @@ Changing dimensions/profiles after physical work has started shows which cut/ass
 
 Save/Ctrl+S deliberately writes the editable project. Save As writes an alternative file. Atomic replacement and five previous-save backup copies protect the last saved state. Byte-identical saves do not rotate this history. Save follows existing file symlinks and preserves the link; the Session then uses the physical target path. The primary-file replacement is atomic; rotating multiple older backup files is not a single atomic transaction. A separate recovery file records unsaved work. Recovery detection compares parsed project contents, including physical history, ignoring only the root project edit revision; a revision number alone cannot suppress differing work. Session observes the exact checkpoint, so successful save/discard can retire it while changed or unrelated data is preserved. Restore loads the exact snapshot as unsaved work, without design-edit preparation or a schema change.
 
-Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 23. Unknown newer versions are rejected.
+Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 24. Unknown newer versions are rejected.
 
 Keep native project files in addition to shop reports. Reports carry source project/revision identifiers so old printed cutting plans remain identifiable.
 
@@ -606,3 +606,33 @@ the optional metadata. Apply accepts edits, Cancel discards them.
 Appearance is excluded from fabrication evidence and does not affect measurements,
 parts, readiness, work progress, approvals or purchasing history. Fabrication PDF
 elevations retain monochrome drawing geometry. Previous schemas remain frozen.
+
+## Optional finish intent (project v24 / cabinet v14)
+
+Project `finish_panels` optionally stores `enabled`, a `material` PlywoodChoice
+(`{"family_id":"…"}` or `{"material_id":"…"}`), and exact nonnegative
+`trim_allowance`. Cabinet `finish_panels` stores `faces` (left/right/back) and
+`base_faces` (front/left/right/back), each using `auto`, `cover`, or
+`leave_uncovered`; omitted faces default to Auto. An optional cabinet `material`
+is an exception. Optional `enabled` and `trim_allowance` capture portable source
+context and otherwise inherit the project selection. Independent base intent
+belongs to its cabinet, not to rebuilt platform spans.
+
+This version stores intent only: neither enabled nor Auto starts fabrication,
+changes geometry, or replaces legacy Surfaces. Absent intent stays absent and
+preserves embedded materials, profiles and physical history. Loading seeds no
+finish catalog or prices. Unknown families/materials, direct non-sheet materials,
+invalid modes/faces and negative trim are rejected; missing family variants,
+offers and prices remain valid incomplete purchasing setup.
+
+Portable export fills inherited context on the exported clone without pinning the
+source project. Missing material, enablement and trim inherit from the logical
+construction owner before the project; face/base intent remains with the exported
+physical member. Absent source project settings capture explicit disabled
+enablement unless the cabinet or its logical owner carries an explicit value, so
+an enabled destination cannot opt the imported cabinet in. Import remaps catalog references
+through the existing merge and preserves destination defaults and unrelated
+cabinets. Duplication retains intent
+with the new cabinet and independent base without copying physical work.
+Project v23 and cabinet v13 schemas are frozen; original-version validation still
+precedes migration. Supported inputs are project v1–v24 and cabinet v1–v14.

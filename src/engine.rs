@@ -105,6 +105,7 @@ struct PartGeometry {
 pub(crate) fn own_stock_role(role: &str, key: &str) -> MaterialRole {
     use MaterialRole::*;
     match role {
+        "finish-panel" | "kick-finish-panel" => Finish,
         "case-back" => Back,
         "drawer-side" | "drawer-box-end" => Drawer,
         "drawer-bottom" => DrawerBottom,
@@ -125,6 +126,15 @@ impl PartGeometry {
         use MaterialRole::*;
         let (width, length, position): (&[MaterialRole], &[MaterialRole], &[MaterialRole]) =
             match role {
+                "finish-panel" if key == "finish-back" => {
+                    if view.finish_sides().into_iter().any(|covered| covered) {
+                        (&[Finish], &[], &[Finish])
+                    } else {
+                        (&[], &[], &[Finish])
+                    }
+                }
+                "finish-panel" => (&[Frame], &[], &[Finish]),
+                "kick-finish-panel" => (&[], &[Finish], &[Finish]),
                 "case-side" => (&[Frame], &[], &[Case]),
                 "case-bottom" | "case-top" => (&[Case], &[Frame], &[Case]),
                 "case-back" => (&[Case], &[Case], &[Case]),
@@ -140,6 +150,18 @@ impl PartGeometry {
                 "drawer-bottom" => (&[Drawer], &[Drawer], &[Drawer]),
                 "sink-support" if key.ends_with("support-front") => (&[Case], &[], &[Case, Frame]),
                 "sink-support" => (&[Case], &[], &[Case, Back]),
+                "platform"
+                    if (view.finish_base_faces()[0] || view.finish_base_faces()[3])
+                        && key.contains("/cross-") =>
+                {
+                    (&[], &[Case, Finish], &[Case, Finish])
+                }
+                "platform"
+                    if (view.finish_base_faces()[0] && key.ends_with("-front"))
+                        || (view.finish_base_faces()[3] && key.ends_with("-rear")) =>
+                {
+                    (&[], &[], &[Case, Finish])
+                }
                 "platform" if key.contains("/cross-") => (&[], &[Case], &[Case]),
                 "platform" => (&[], &[], &[Case]),
                 "front-spacer" => (&[], &[], &[DrawerPanel, Frame]),
@@ -267,7 +289,11 @@ impl Builder<'_> {
             );
         }
         let ready = valid && p.verified && !p.source.trim().is_empty();
-        let allowance = p.edge_allowance.max(Z);
+        let allowance = if matches!(role, "finish-panel" | "kick-finish-panel") {
+            construction.finish_trim()
+        } else {
+            p.edge_allowance.max(Z)
+        };
         let i = self.d.parts.len();
         let requirements: Vec<_> = geometry
             .unresolved_roles
@@ -509,13 +535,13 @@ impl Builder<'_> {
             }
             let extent = cs
                 .iter()
-                .map(|c| c.offset + c.width + self.panel_t(c, c.surfaces.right))
+                .map(|c| c.offset + c.width + crate::placement::side_overhangs(self.p, c)[1])
                 .max()
                 .unwrap_or(Z)
                 + run.filler_right;
             let left = cs
                 .iter()
-                .map(|c| c.offset - self.panel_t(c, c.surfaces.left))
+                .map(|c| c.offset - crate::placement::side_overhangs(self.p, c)[0])
                 .min()
                 .unwrap_or(Z);
             let mut fit_invalid = false;
@@ -531,10 +557,12 @@ impl Builder<'_> {
             }
             for (i, c) in cs.iter().enumerate() {
                 for other in cs.iter().skip(i + 1) {
-                    let a = c.offset - self.panel_t(c, c.surfaces.left);
-                    let ar = c.offset + c.width + self.panel_t(c, c.surfaces.right);
-                    let x = other.offset - self.panel_t(other, other.surfaces.left);
-                    let xr = other.offset + other.width + self.panel_t(other, other.surfaces.right);
+                    let a = c.offset - crate::placement::side_overhangs(self.p, c)[0];
+                    let ar = c.offset + c.width + crate::placement::side_overhangs(self.p, c)[1];
+                    let x = other.offset - crate::placement::side_overhangs(self.p, other)[0];
+                    let xr = other.offset
+                        + other.width
+                        + crate::placement::side_overhangs(self.p, other)[1];
                     let (z, h) = self.elevation_height(run, c);
                     let (oz, oh) = self.elevation_height(run, other);
                     if intersects(a, ar, x, xr) && intersects(z, z + h, oz, oz + oh) {
@@ -947,8 +975,12 @@ impl Builder<'_> {
             3,
         );
         self.d.parts[back].notes.push("Back groove coordinates are measured from each part's rear/bottom reference edges; dry-fit and square before attaching final brace.".into());
-        // Two full-height stiles; rails fit between them.
-        for (side, x) in [("left", Z), ("right", w - f)] {
+        let extensions = construction.finish_extensions();
+        // Inner edges and rail spans retain the nominal frame datums.
+        for (side, x, extension) in [
+            ("left", -extensions[0], extensions[0]),
+            ("right", w - f, extensions[1]),
+        ] {
             let i = self.part(
                 room,
                 run,
@@ -958,7 +990,7 @@ impl Builder<'_> {
                 &format!("{side} face-frame stile"),
                 "frame-stile",
                 construction.material_id(MaterialRole::Frame),
-                f,
+                f + extension,
                 h,
                 [x, d, Z],
                 [Axis::X, Axis::Z],
@@ -976,7 +1008,7 @@ impl Builder<'_> {
             if let Some(a) = &apron {
                 let notch = ((a.opening_width - (w - f * 2)) / 2).max(Z);
                 if notch > Z {
-                    self.mach(i,"notch","front",if side == "left" {f-notch} else {Z},h-a.opening_height,notch,a.opening_height,ft,"Remove upper inner stile edge for the centered verified apron opening; preserve the outer stile.");
+                    self.mach(i,"notch","front",if side == "left" {f+extension-notch} else {Z},h-a.opening_height,notch,a.opening_height,ft,"Remove upper inner stile edge for the centered verified apron opening; preserve the outer stile.");
                 }
             }
         }
@@ -1150,6 +1182,78 @@ impl Builder<'_> {
                     self.mach(i,"pocket_holes","underside",Z,Z,t,d-inner_back,Z,"Tall pantry reference includes a fixed middle panel; fasten to side/partition, check door/hinge positions.");
                 }
             }
+        }
+        let finish_back = construction.finish_back();
+        let finish_thickness = construction.thickness(MaterialRole::Finish).known();
+        for ((side, surface, x), covered) in [
+            (
+                "left",
+                c.surfaces.left,
+                il - construction.planning_thickness(MaterialRole::Finish),
+            ),
+            ("right", c.surfaces.right, w - ir),
+        ]
+        .into_iter()
+        .zip(construction.finish_sides())
+        {
+            if !covered {
+                continue;
+            }
+            if matches!(surface, Surface::PlainPanel | Surface::DecorativePanel) {
+                self.issue(Severity::Error, &c.id, "finish_panels",
+                    format!("Replace the existing {side} applied panel treatment explicitly before adding a finish covering."));
+                continue;
+            }
+            let i = self.part(
+                room,
+                run,
+                c,
+                construction,
+                &format!("finish-{side}"),
+                &format!("cabinet finish {side}"),
+                "finish-panel",
+                construction.material_id(MaterialRole::Finish),
+                d,
+                h,
+                [x, Z, Z],
+                [Axis::Y, Axis::Z],
+                8,
+            );
+            self.d.parts[i].grain = Grain::AlongLength;
+            self.d.parts[i].allow_rotation = false;
+        }
+        if finish_back
+            && matches!(
+                c.surfaces.back,
+                Surface::PlainPanel | Surface::DecorativePanel
+            )
+        {
+            self.issue(Severity::Error, &c.id, "finish_panels",
+                "Replace the existing back applied panel treatment explicitly before adding a finish covering.");
+        } else if finish_back {
+            let sides = construction.finish_sides();
+            // The back spans the rear case faces plus selected side skins.
+            // Missing actual stock keeps these illustrative extents provisional.
+            let side_extent = construction.planning_thickness(MaterialRole::Finish);
+            let [left_t, right_t] = std::array::from_fn(|i| if sides[i] { side_extent } else { Z });
+            let back_width = cw + left_t + right_t;
+            let i = self.part(
+                room,
+                run,
+                c,
+                construction,
+                "finish-back",
+                "cabinet finish back",
+                "finish-panel",
+                construction.material_id(MaterialRole::Finish),
+                back_width,
+                h,
+                [il - left_t, -finish_thickness, Z],
+                [Axis::X, Axis::Z],
+                8,
+            );
+            self.d.parts[i].grain = Grain::AlongLength;
+            self.d.parts[i].allow_rotation = false;
         }
         for (key, surface, x, axes, pw, pl) in [
             (
@@ -2585,7 +2689,13 @@ impl Builder<'_> {
             let t = construction.planning_thickness(MaterialRole::Case);
             let end = group.last().unwrap();
             let span = end.offset + end.width - first.offset;
-            let depth = first.depth - run.platform.setback;
+            let [front, left, right, back] = construction.finish_base_faces();
+            let finish_t = construction.planning_thickness(MaterialRole::Finish);
+            // Fixed finished outer planes: rear=0, front=depth-setback.
+            // Caps enclose the side interval without changing the saved recess.
+            let rear = if back { finish_t } else { Z };
+            let front_plane = first.depth - run.platform.setback - if front { finish_t } else { Z };
+            let depth = front_plane - rear;
             let ph = run.platform.height;
             if span.inches() / run.platform.support_spacing.inches() > 1000. {
                 self.issue(
@@ -2598,18 +2708,30 @@ impl Builder<'_> {
             }
             let case = construction.thickness(MaterialRole::Case);
             if depth <= t * 2 || !case.resolved() {
-                let blocking = depth <= case.known() * 2;
+                let known_depth = first.depth
+                    - run.platform.setback
+                    - if front {
+                        construction.thickness(MaterialRole::Finish).known()
+                    } else {
+                        Z
+                    }
+                    - if back {
+                        construction.thickness(MaterialRole::Finish).known()
+                    } else {
+                        Z
+                    };
+                let blocking = known_depth <= case.known() * 2;
                 self.issue(
                     if blocking { Severity::Error } else { Severity::Provisional },
                     &first.id,
-                    "platform.setback",
-                    "Platform setback must leave room for two resolved rails and positive cross supports; unresolved thickness is illustrative only.",
+                    if front || left || right || back { "finish_base" } else { "platform.setback" },
+                    "Platform setback and front/back finish coverings must leave depth for two resolved rails and positive cross supports; unresolved thickness is illustrative only.",
                 );
                 if blocking {
                     continue;
                 }
             }
-            for (name, y) in [("rear", Z), ("front", depth - t)] {
+            for (name, y) in [("rear", rear), ("front", front_plane - t)] {
                 self.part(
                     room,
                     run,
@@ -2640,7 +2762,7 @@ impl Builder<'_> {
                     construction.material_id(MaterialRole::Case),
                     ph,
                     depth - t * 2,
-                    [x, t, -ph],
+                    [x, rear + t, -ph],
                     [Axis::Z, Axis::Y],
                     0,
                 );
@@ -2649,6 +2771,49 @@ impl Builder<'_> {
                 }
                 x = (x + run.platform.support_spacing).min(span - t);
                 support += 1;
+            }
+            let lt = if left { finish_t } else { Z };
+            let rt = if right { finish_t } else { Z };
+            for (selected, face, length, origin, axes) in [
+                (
+                    front,
+                    "front",
+                    span + lt + rt,
+                    [-lt, front_plane, -ph],
+                    [Axis::Z, Axis::X],
+                ),
+                (
+                    back,
+                    "back",
+                    span + lt + rt,
+                    [-lt, Z, -ph],
+                    [Axis::Z, Axis::X],
+                ),
+                (left, "left", depth, [-lt, rear, -ph], [Axis::Z, Axis::Y]),
+                (right, "right", depth, [span, rear, -ph], [Axis::Z, Axis::Y]),
+            ] {
+                if !selected {
+                    continue;
+                }
+                let i = self.part(
+                    room,
+                    run,
+                    first,
+                    construction,
+                    &format!("platform/{}/finish-{face}", first.id),
+                    &format!("kick finish {face}"),
+                    "kick-finish-panel",
+                    construction.material_id(MaterialRole::Finish),
+                    ph,
+                    length,
+                    origin,
+                    axes,
+                    1,
+                );
+                let part = &mut self.d.parts[i];
+                part.grain = Grain::AlongLength;
+                part.allow_rotation = false;
+                part.notes.push("Trim to fitted size before installation. Selected front and back coverings cap the side-return ends between the fixed finished outer planes.".into());
             }
             let ids: Vec<String> = group.iter().map(|c| c.id.clone()).collect();
             for part in &mut self.d.parts[platform_start..] {
@@ -2738,7 +2903,20 @@ impl Builder<'_> {
         let mut synthetic = Cabinet::preset(CabinetKind::Base, "Independent cabinet kick plate");
         synthetic.id = span.part_prefix.clone();
         // The span owns construction/geometry; the actual cabinet owns portable
-        // selections. Copy only captured choices, retaining live project inheritance.
+        // selections. Resolve finish context on the physical owner before adapting
+        // to the synthetic span ID; this derived context is never persisted.
+        if let Some(view) = owner.and_then(|c| self.p.construction(c)) {
+            let mut settings = owner
+                .and_then(|c| c.finish_panels.clone())
+                .unwrap_or_default();
+            settings.enabled = Some(view.finish_enabled());
+            settings.trim_allowance = Some(view.finish_trim());
+            settings.material = Some(match view.family_id(MaterialRole::Finish) {
+                Some(id) => PlywoodChoice::FamilyId(id.into()),
+                None => PlywoodChoice::MaterialId(view.material_id(MaterialRole::Finish).into()),
+            });
+            synthetic.finish_panels = Some(settings);
+        }
         let owner = owner
             .and_then(|c| self.p.construction(c))
             .map(|v| v.owner().root());
@@ -2796,13 +2974,13 @@ impl Builder<'_> {
                 "left",
                 *first,
                 run.filler_left,
-                -run.filler_left - self.panel_t(first, first.surfaces.left),
+                -run.filler_left - crate::placement::side_overhangs(self.p, first)[0],
             ),
             (
                 "right",
                 *last,
                 run.filler_right,
-                last.width + self.panel_t(last, last.surfaces.right),
+                last.width + crate::placement::side_overhangs(self.p, last)[1],
             ),
         ] {
             if width <= Z {
@@ -2838,8 +3016,10 @@ impl Builder<'_> {
         }
         for run in &room.runs {
             for c in &run.cabinets {
-                let envelope = crate::placement::envelope(self.p, run, c);
-                let zone = crate::placement::local_to_room(run, &envelope);
+                let zones: Vec<_> = crate::placement::installed_zones(self.p, run, c)
+                    .iter()
+                    .map(|z| crate::placement::local_to_room(run, z))
+                    .collect();
                 if !crate::placement::cabinet_within_run(self.p, run, c) {
                     self.issue(
                         Severity::Error,
@@ -2863,11 +3043,15 @@ impl Builder<'_> {
                         depth: obstacle.depth + cl * 2,
                         height: obstacle.height + cl * 2,
                     };
-                    if zone_intersects(&zone, &other) {
+                    if zones.iter().any(|zone| zone_intersects(zone, &other)) {
                         self.issue(
                             Severity::Error,
                             &c.id,
-                            "obstacles",
+                            if crate::placement::finished_base_envelope(self.p, run, c).is_some() {
+                                "finish_base"
+                            } else {
+                                "obstacles"
+                            },
                             format!("Installed envelope interferes with {}.", obstacle.name),
                         );
                         self.block_cabinet(&c.id);

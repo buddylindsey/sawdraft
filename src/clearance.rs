@@ -18,6 +18,9 @@ pub fn verification_basis(p: &Project, reserve: &OperatingClearance) -> String {
     hash(&(
         &input,
         context,
+        // Project-inherited finish choices can move the reserve boundary
+        // without changing the cabinet or the available material definitions.
+        context.map(|(_, _, c)| installed_interval(p, c)),
         &p.hardware,
         &p.hardware_defaults,
         &p.profiles,
@@ -26,8 +29,8 @@ pub fn verification_basis(p: &Project, reserve: &OperatingClearance) -> String {
 }
 pub fn installed_interval(p: &Project, c: &Cabinet) -> (Length, Length) {
     (
-        c.offset - placement::panel_thickness(p, c, c.surfaces.left) - c.scribe_left,
-        c.offset + c.width + placement::panel_thickness(p, c, c.surfaces.right) + c.scribe_right,
+        c.offset - placement::side_overhangs(p, c)[0] - c.scribe_left,
+        c.offset + c.width + placement::side_overhangs(p, c)[1] + c.scribe_right,
     )
 }
 pub fn reserved_interval(p: &Project, c: &Cabinet) -> (Length, Length) {
@@ -65,7 +68,7 @@ fn world(r: &Run, zone: &Zone) -> Zone {
 }
 
 fn reserve_zone(p: &Project, r: &Run, c: &Cabinet, record: &OperatingClearance) -> Zone {
-    let mut zone = placement::envelope(p, r, c);
+    let mut zone = placement::cabinet_envelope(p, r, c);
     let (a, b) = installed_interval(p, c);
     match record.side {
         ClearanceSide::Left => {
@@ -158,7 +161,7 @@ pub fn geometry_issues(p: &Project) -> Vec<Issue> {
                     if other.id != c.id
                         && zone_overlap(
                             &zone,
-                            &world(other_run, &placement::envelope(p, other_run, other)),
+                            &world(other_run, &placement::cabinet_envelope(p, other_run, other)),
                         )
                     {
                         reasons.push(format!("intersects {}", other.name));

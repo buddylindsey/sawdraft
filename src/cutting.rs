@@ -112,12 +112,21 @@ fn fits(
     }
 }
 fn compatible(m: &Material, s: &Stock, p: &Part, use_offcuts: bool) -> bool {
-    s.material_id == p.material_id
+    compatible_material_stock(m, s, p.thickness, use_offcuts)
+}
+/// Catalog compatibility shared by demand and selection-only setup diagnostics.
+pub(crate) fn compatible_material_stock(
+    m: &Material,
+    s: &Stock,
+    thickness: Length,
+    use_offcuts: bool,
+) -> bool {
+    s.material_id == m.id
         && (s.kind != StockKind::Offcut || use_offcuts)
         && (if m.kind == MaterialKind::Sheet {
-            s.kind != StockKind::Board && m.thickness == p.thickness
+            s.kind != StockKind::Board && m.thickness == thickness
         } else {
-            s.kind != StockKind::Sheet && m.rough_thickness.max(m.thickness) >= p.thickness
+            s.kind != StockKind::Sheet && m.rough_thickness.max(m.thickness) >= thickness
         })
 }
 /// Catalog compatibility only: exhausted supply and blank fit are separate failures.

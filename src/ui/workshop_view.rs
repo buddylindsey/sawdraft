@@ -290,9 +290,15 @@ impl DesignerApp {
                                 }
                             });
                         });
+                        let fitted_width = scoped
+                            .project
+                            .cabinet(&c.id)
+                            .map_or(c.width, |(_, run, _)| {
+                                crate::placement::envelope(&scoped.project, run, c).width
+                            });
                         ui.strong(format!(
-                            "{} wide · {} installed height · {} to face-frame front",
-                            self.dimension(c.width),
+                            "{} finished wide · {} installed height · {} to face-frame front",
+                            self.dimension(fitted_width),
                             self.dimension(c.height),
                             self.dimension(c.depth)
                         ));
@@ -621,11 +627,29 @@ impl DesignerApp {
                 self.open_detail(part.id.clone());
             }
         });
+        let finish = matches!(part.role.as_str(), "finish-panel" | "kick-finish-panel");
+        if finish {
+            ui.strong(format!(
+                "Cut blank {} × {}",
+                shop_measurement(part.width, self.units),
+                shop_measurement(part.length, self.units)
+            ));
+            ui.strong(format!(
+                "Trim to {} × {}",
+                shop_measurement(part.finished_width, self.units),
+                shop_measurement(part.finished_length, self.units)
+            ));
+            ui.label("Grain along length; no rotation");
+        }
         if part.machining.is_empty() {
-            ui.label("No machining specified. Cut to the sizes above.");
+            ui.label(if finish {
+                "No machining specified."
+            } else {
+                "No machining specified. Cut to the sizes above."
+            });
             return;
         }
-        if part.width != part.finished_width || part.length != part.finished_length {
+        if !finish && (part.width != part.finished_width || part.length != part.finished_length) {
             ui.strong(format!(
                 "Trim to {} × {} before machining. References below use finished edges.",
                 shop_measurement(part.finished_width, self.units),
@@ -770,7 +794,12 @@ impl DesignerApp {
         ui.columns(2, |cols| {
             for (col, view) in cols.iter_mut().zip([
                 View::Front,
-                if chunk.title == "Kick plate" {
+                if chunk.title == "Kick plate"
+                    || chunk.parts.iter().any(|p| {
+                        p.part.role == "finish-panel"
+                            && Some(&p.part.id) == self.guide_part_id.as_ref()
+                    })
+                {
                     View::Top
                 } else {
                     View::Right

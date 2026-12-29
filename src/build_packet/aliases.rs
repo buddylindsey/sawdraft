@@ -35,6 +35,13 @@ pub(super) fn part_codes(project: &Project, design: &Design) -> BTreeMap<String,
     for p in &design.parts {
         let tail = p.id.rsplit('/').next().unwrap_or("");
         let simple = match (p.role.as_str(), tail) {
+            ("kick-finish-panel", "finish-front") => "TK-FIN-F",
+            ("kick-finish-panel", "finish-left") => "TK-FIN-L",
+            ("kick-finish-panel", "finish-right") => "TK-FIN-R",
+            ("kick-finish-panel", "finish-back") => "TK-FIN-B",
+            ("finish-panel", "finish-left") => "FIN-L",
+            ("finish-panel", "finish-right") => "FIN-R",
+            ("finish-panel", "finish-back") => "FIN-B",
             ("case-side", "case-left") => "CL",
             ("case-side", "case-right") => "CR",
             ("case-bottom", "case-bottom") => "CB",

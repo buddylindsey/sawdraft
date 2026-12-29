@@ -201,6 +201,9 @@ impl DesignerApp {
                 self.select(self.room_id.clone());
                 self.show_details = Some(true);
             }
+            if self.button(ui, "finish.review.open", "Review exposed surfaces") {
+                self.open_finish_review();
+            }
         });
         if self.clean_elevation_preview() {
             return;
@@ -323,6 +326,7 @@ impl DesignerApp {
         ui.push_id("cabinet_plywood", |ui| {
             appearance::control_spacing(ui.spacing_mut(), false);
             self.cabinet_plywood(ui, project);
+            self.cabinet_finish(ui, project);
         });
     }
 

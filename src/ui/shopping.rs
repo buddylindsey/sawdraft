@@ -92,6 +92,25 @@ impl DesignerApp {
             id.clone(),
             purchase_basis,
         );
+        // Keep recently viewed named bases, including their warm captured source
+        // for export. Switching scopes must not evict the project's cutting work.
+        // Only completed, currently accepted results enter this bounded LRU.
+        if let Some(index) = self
+            .warm_report_bases
+            .iter()
+            .position(|(_, c)| c.key == key)
+        {
+            let (source, report) = self.warm_report_bases.remove(index).unwrap();
+            if full {
+                self.project_report_source_cache = Some(source.clone());
+                self.project_reports_cache = Some(report.clone());
+            } else {
+                self.report_source_cache = Some(source.clone());
+                self.scope_reports_cache = Some(report.clone());
+            }
+            self.warm_report_bases.push_back((source, report.clone()));
+            return Ok(report);
+        }
         let cache = if full {
             &self.project_reports_cache
         } else {
@@ -170,6 +189,12 @@ impl DesignerApp {
         Err("Preparing this report in the background. You can keep navigating; this view will update when it is ready.".into())
     }
     pub(super) fn poll_report_jobs(&mut self) {
+        self.warm_report_bases.retain(|(source, _)| {
+            let key = source.key();
+            key.session_id == self.session.instance_id()
+                && key.project_id == self.session.project().id
+                && key.revision == self.session.project().revision
+        });
         for result in self.report_jobs.take_results() {
             match result {
                 super::report_jobs::ResultItem::Calculated {
@@ -235,6 +260,21 @@ impl DesignerApp {
                                 cuts,
                                 estimate,
                             });
+                            self.warm_report_bases
+                                .retain(|(_, cached)| cached.key != report.key);
+                            self.warm_report_bases
+                                .push_back((source.clone(), report.clone()));
+                            const WARM_REPORT_LIMIT: usize = 8;
+                            while self.warm_report_bases.len() > WARM_REPORT_LIMIT {
+                                // Keep the two project purchase bases warm even
+                                // when browsing many different cabinet scopes.
+                                let oldest_scope = self
+                                    .warm_report_bases
+                                    .iter()
+                                    .position(|(s, _)| s.key().scope_kind != "project")
+                                    .unwrap_or(0);
+                                self.warm_report_bases.remove(oldest_scope);
+                            }
                             if source.key().scope_kind == "project"
                                 && source.key().purchase_basis
                                     == crate::application::PurchaseBasis::WholeProject
@@ -316,6 +356,7 @@ impl DesignerApp {
         }
     }
     pub(super) fn retry_report(&mut self) {
+        self.warm_report_bases.clear();
         self.report_failure = None;
         self.report_requested = None;
         self.project_report_requested = None;

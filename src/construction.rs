@@ -15,6 +15,9 @@ pub enum MaterialRole {
     DrawerBottom,
     DrawerPanel,
     DoorPanel,
+    /// Independent exposed finish selection; never a construction-profile assignment.
+    #[serde(skip)]
+    Finish,
 }
 
 /// The level supplying the selected plywood, even when its variant is unresolved.
@@ -30,6 +33,33 @@ pub enum PlywoodSource {
 pub(crate) enum PlywoodSelection<'a> {
     Family(&'a str),
     Material(&'a str),
+}
+
+/// Shared finish selection evidence, independent of any cabinet or profile.
+#[derive(Clone, Copy)]
+pub struct EffectiveFinishMaterial<'a> {
+    project: &'a Project,
+    selection: PlywoodSelection<'a>,
+    pub source: PlywoodSource,
+}
+impl<'a> EffectiveFinishMaterial<'a> {
+    pub fn family_id(self) -> Option<&'a str> {
+        match self.selection {
+            PlywoodSelection::Family(id) => Some(id),
+            PlywoodSelection::Material(_) => None,
+        }
+    }
+    pub fn material_id(self) -> &'a str {
+        match self.selection {
+            PlywoodSelection::Family(id) => {
+                family_variant_material_id(self.project, id, Some(Length::inch(1, 4))).unwrap_or(id)
+            }
+            PlywoodSelection::Material(id) => id,
+        }
+    }
+    pub fn material(self) -> Option<&'a Material> {
+        self.project.material(self.material_id())
+    }
 }
 
 /// Origin of the winning cabinet choice, distinct from its effective material.
@@ -97,6 +127,111 @@ impl<'a> EffectiveConstruction<'a> {
     pub fn owner(self) -> ConstructionOwner<'a> {
         self.owner
     }
+    /// Effective portable enablement; physical face intent stays local.
+    pub(crate) fn finish_enabled(self) -> bool {
+        [self.cabinet, self.owner.root()]
+            .into_iter()
+            .find_map(|c| c.finish_panels.as_ref()?.enabled)
+            .unwrap_or_else(|| {
+                self.project
+                    .finish_panels
+                    .as_ref()
+                    .is_some_and(|s| s.enabled)
+            })
+    }
+
+    pub(crate) fn finish_trim(self) -> Length {
+        [self.cabinet, self.owner.root()]
+            .into_iter()
+            .find_map(|c| c.finish_panels.as_ref()?.trim_allowance)
+            .or_else(|| {
+                self.project
+                    .finish_panels
+                    .as_ref()
+                    .map(|s| s.trim_allowance)
+            })
+            .unwrap_or(Length::inch(1, 8))
+            .max(Length::ZERO)
+    }
+
+    fn finish_faces<const N: usize>(
+        self,
+        modes: [FinishFaceMode; N],
+        target: crate::finish_coverage::FinishCoverageTarget,
+        indices: [usize; N],
+    ) -> [bool; N] {
+        if !self.finish_enabled() {
+            return [false; N];
+        }
+        let auto = if modes.contains(&FinishFaceMode::Auto) {
+            crate::finish_coverage::recommended(self.project, self.cabinet, target)
+        } else {
+            [false; 4]
+        };
+        std::array::from_fn(|i| match modes[i] {
+            FinishFaceMode::Cover => true,
+            FinishFaceMode::LeaveUncovered => false,
+            FinishFaceMode::Auto => auto[indices[i]],
+        })
+    }
+
+    pub(crate) fn finish_sides(self) -> [bool; 2] {
+        let faces = self
+            .cabinet
+            .finish_panels
+            .as_ref()
+            .map(|s| s.faces.clone())
+            .unwrap_or_default();
+        self.finish_faces(
+            [faces.left, faces.right],
+            crate::finish_coverage::FinishCoverageTarget::Cabinet,
+            [1, 2],
+        )
+    }
+
+    pub(crate) fn finish_back(self) -> bool {
+        let mode = self
+            .cabinet
+            .finish_panels
+            .as_ref()
+            .map(|s| s.faces.back)
+            .unwrap_or_default();
+        self.finish_faces(
+            [mode],
+            crate::finish_coverage::FinishCoverageTarget::Cabinet,
+            [3],
+        )[0]
+    }
+
+    /// Independent-base faces, ordered front, left, right, back.
+    pub(crate) fn finish_base_faces(self) -> [bool; 4] {
+        let faces = self
+            .cabinet
+            .finish_panels
+            .as_ref()
+            .map(|s| s.base_faces.clone())
+            .unwrap_or_default();
+        self.finish_faces(
+            [faces.front, faces.left, faces.right, faces.back],
+            crate::finish_coverage::FinishCoverageTarget::Kick,
+            [0, 1, 2, 3],
+        )
+    }
+
+    /// Only actual thickness establishes an installed outward extension.
+    pub(crate) fn finish_extensions(self) -> [Length; 2] {
+        let t = self.thickness(MaterialRole::Finish).known();
+        let sides = self.finish_sides();
+        let insets = [self.profile.case_inset_left, self.profile.case_inset_right];
+        std::array::from_fn(|i| {
+            if sides[i] {
+                (t - insets[i]).max(Length::ZERO)
+            } else {
+                Length::ZERO
+            }
+        })
+    }
+
     pub fn fallback_id(self, role: MaterialRole) -> &'a str {
         match role {
             MaterialRole::Case => &self.profile.case_material,
@@ -106,6 +241,7 @@ impl<'a> EffectiveConstruction<'a> {
             MaterialRole::DrawerBottom => &self.profile.drawer_bottom_material,
             MaterialRole::DrawerPanel => &self.profile.drawer_panel_material,
             MaterialRole::DoorPanel => &self.profile.door_panel_material,
+            MaterialRole::Finish => "walnut-ply14",
         }
     }
     pub const PLYWOOD_ROLES: [MaterialRole; 6] = [
@@ -120,6 +256,9 @@ impl<'a> EffectiveConstruction<'a> {
     /// Explicit recipes own their requirements; legacy assignments carry exact nominal metadata.
     /// Product names and measured thickness never supply a missing nominal requirement.
     pub fn nominal_thickness(self, role: MaterialRole) -> Option<Length> {
+        if role == MaterialRole::Finish {
+            return Some(l("1/4"));
+        }
         if self.profile.recipe == ConstructionRecipe::Legacy {
             return self
                 .project
@@ -131,7 +270,10 @@ impl<'a> EffectiveConstruction<'a> {
         }
         Some(match role {
             MaterialRole::Case | MaterialRole::Frame | MaterialRole::Drawer => l("3/4"),
-            MaterialRole::Back | MaterialRole::DoorPanel | MaterialRole::DrawerPanel => l("1/4"),
+            MaterialRole::Back
+            | MaterialRole::DoorPanel
+            | MaterialRole::DrawerPanel
+            | MaterialRole::Finish => l("1/4"),
             MaterialRole::DrawerBottom => l("1/2"),
         })
     }
@@ -158,7 +300,7 @@ impl<'a> EffectiveConstruction<'a> {
         self,
         role: MaterialRole,
     ) -> Option<(PlywoodSelection<'a>, CabinetSelectionOrigin)> {
-        if role == MaterialRole::Frame {
+        if matches!(role, MaterialRole::Frame | MaterialRole::Finish) {
             return None;
         }
         use CabinetSelectionOrigin::*;
@@ -182,7 +324,29 @@ impl<'a> EffectiveConstruction<'a> {
         None
     }
 
+    pub fn finish_material(self) -> EffectiveFinishMaterial<'a> {
+        // Portable member pins precede logical-owner pins.
+        let local = [self.cabinet, self.owner.root()]
+            .into_iter()
+            .find_map(|c| c.finish_panels.as_ref()?.material.as_ref());
+        match local {
+            Some(choice) => EffectiveFinishMaterial {
+                project: self.project,
+                selection: match choice {
+                    PlywoodChoice::FamilyId(id) => PlywoodSelection::Family(id),
+                    PlywoodChoice::MaterialId(id) => PlywoodSelection::Material(id),
+                },
+                source: PlywoodSource::Cabinet,
+            },
+            None => self.project.finish_material(),
+        }
+    }
+
     fn selection(self, role: MaterialRole) -> (PlywoodSelection<'a>, PlywoodSource) {
+        if role == MaterialRole::Finish {
+            let finish = self.finish_material();
+            return (finish.selection, finish.source);
+        }
         if let Some((choice, _)) = self.cabinet_selection(role) {
             return (choice, PlywoodSource::Cabinet);
         }
@@ -208,16 +372,7 @@ impl<'a> EffectiveConstruction<'a> {
     }
 
     fn family_material_id(self, role: MaterialRole, id: &'a str) -> &'a str {
-        self.project
-            .plywood_families
-            .iter()
-            .find(|f| f.id == id)
-            .and_then(|f| {
-                f.variants
-                    .iter()
-                    .find(|v| Some(v.nominal_thickness) == self.nominal_thickness(role))
-            })
-            .map_or(id, |v| v.material_id.as_str())
+        family_variant_material_id(self.project, id, self.nominal_thickness(role)).unwrap_or(id)
     }
 
     pub(crate) fn inherited_material_id(self, role: MaterialRole) -> &'a str {
@@ -278,6 +433,23 @@ impl<'a> EffectiveConstruction<'a> {
         self.project.material(self.material_id(role))
     }
 }
+
+/// Match the exact nominal requirement, independently of a product's actual thickness.
+fn family_variant_material_id<'a>(
+    project: &'a Project,
+    id: &str,
+    nominal: Option<Length>,
+) -> Option<&'a str> {
+    project
+        .plywood_families
+        .iter()
+        .find(|f| f.id == id)?
+        .variants
+        .iter()
+        .find(|v| Some(v.nominal_thickness) == nominal)
+        .map(|v| v.material_id.as_str())
+}
+
 /// Shared project/type family precedence for construction and settings provenance.
 pub(crate) fn plywood_default_selection(
     project: &Project,
@@ -304,6 +476,26 @@ pub(crate) fn plywood_default_selection(
 }
 
 impl Project {
+    /// Project finish setup is meaningful even with no cabinets or profiles.
+    pub fn finish_material(&self) -> EffectiveFinishMaterial<'_> {
+        let (selection, source) = match self.finish_panels.as_ref().map(|s| &s.material) {
+            Some(PlywoodChoice::FamilyId(id)) => {
+                (PlywoodSelection::Family(id), PlywoodSource::Project)
+            }
+            Some(PlywoodChoice::MaterialId(id)) => {
+                (PlywoodSelection::Material(id), PlywoodSource::Project)
+            }
+            None => (
+                PlywoodSelection::Material("walnut-ply14"),
+                PlywoodSource::Construction,
+            ),
+        };
+        EffectiveFinishMaterial {
+            project: self,
+            selection,
+            source,
+        }
+    }
     pub fn construction<'a>(&'a self, cabinet: &'a Cabinet) -> Option<EffectiveConstruction<'a>> {
         let profile = self.profile(cabinet)?;
         let owner = if let Some((_, _, group, root)) = crate::bookcase::group(self, &cabinet.id) {

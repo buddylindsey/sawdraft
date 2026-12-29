@@ -205,6 +205,21 @@ impl ReportSource {
     pub fn source_project(&self) -> &Project {
         &self.source_project
     }
+    /// Explain structural exposure without resolving saved finish intent or running
+    /// report calculations. Scope selects results, not the contacting geometry.
+    pub fn finish_coverage_suggestions(&self) -> Vec<super::FinishCoverageSuggestion> {
+        let mut suggestions = super::finish_coverage::suggestions(&self.source_project);
+        if self.scope.kind != "project" {
+            let members = crate::purchasing::scope_members(
+                &self.source_project,
+                &self.scope.kind,
+                &self.scope.id,
+            )
+            .expect("ReportSource scope was validated when selected");
+            suggestions.retain(|s| members.contains(&s.cabinet_id));
+        }
+        suggestions
+    }
     pub fn aliases(&self) -> &AliasMap {
         &self.aliases
     }

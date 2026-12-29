@@ -210,6 +210,9 @@ pub struct Project {
     pub plywood_families: Vec<PlywoodFamily>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plywood_defaults: Option<PlywoodDefaults>,
+    /// Optional finish intent; absence retains pre-feature construction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish_panels: Option<FinishPanelSettings>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plywood_type_defaults: BTreeMap<PlywoodCabinetType, PlywoodDefaults>,
     pub stocks: Vec<Stock>,
@@ -374,6 +377,9 @@ pub struct Cabinet {
     pub sections: Vec<Section>,
     pub sinks: Vec<Sink>,
     pub surfaces: Surfaces,
+    /// Face and independent-base intent stays with this stable cabinet owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish_panels: Option<CabinetFinishPanels>,
     pub notes: String,
     #[serde(default)]
     pub scribe_left: Length,
@@ -767,6 +773,57 @@ pub struct PlywoodDefaults {
 pub enum PlywoodChoice {
     FamilyId(String),
     MaterialId(String),
+}
+
+/// Dormant project selections. No catalog or fabrication defaults are seeded on load.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct FinishPanelSettings {
+    pub enabled: bool,
+    pub material: PlywoodChoice,
+    pub trim_allowance: Length,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FinishFaceMode {
+    #[default]
+    Auto,
+    Cover,
+    LeaveUncovered,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct FinishPanelFaces {
+    pub left: FinishFaceMode,
+    pub right: FinishFaceMode,
+    pub back: FinishFaceMode,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct FinishBaseFaces {
+    pub front: FinishFaceMode,
+    pub left: FinishFaceMode,
+    pub right: FinishFaceMode,
+    pub back: FinishFaceMode,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct CabinetFinishPanels {
+    #[serde(default)]
+    pub faces: FinishPanelFaces,
+    #[serde(default)]
+    pub base_faces: FinishBaseFaces,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material: Option<PlywoodChoice>,
+    /// Captured portable source context; absent values inherit owner/project settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trim_allowance: Option<Length>,
 }
 
 /// Optional catalog grouping. Nominal keys are requirements, not measured thicknesses.
@@ -1414,6 +1471,7 @@ impl Cabinet {
             max_width: Length::whole(60),
             plywood_context: BTreeMap::new(),
             plywood_general_id: None,
+            finish_panels: None,
             profile_id: "house-face-frame-v1".into(),
             profile_override: None,
             slide_id: String::new(),

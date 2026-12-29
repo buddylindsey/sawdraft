@@ -474,6 +474,10 @@ fn appearance_apply_cancel_history_and_portable_documents_preserve_physical_fact
     let encoded = serde_json::to_value(&doc).unwrap();
     let mut frozen = encoded.clone();
     frozen["format_version"] = json!(12);
+    frozen["cabinet"]
+        .as_object_mut()
+        .unwrap()
+        .remove("finish_panels");
     assert!(
         persistence::parse_cabinet(&frozen.to_string()).is_err(),
         "frozen cabinet v12 must reject Material.appearance"

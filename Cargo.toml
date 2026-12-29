@@ -78,3 +78,27 @@ required-features = ["gui"]
 [[example]]
 name = "everyday_usability_audit"
 required-features = ["gui"]
+
+[[example]]
+name = "finish_material_settings_audit"
+required-features = ["gui"]
+
+[[example]]
+name = "issue88_finish_buying_audit"
+required-features = ["gui"]
+
+[[example]]
+name = "issue89_finish_assembly_audit"
+required-features = ["gui"]
+
+[[example]]
+name = "issue90_finish_coverage_review_audit"
+required-features = ["gui"]
+
+[[example]]
+name = "cabinet_finish_coverage_audit"
+required-features = ["gui"]
+
+[[example]]
+name = "issue93_finish_scale_audit"
+required-features = ["gui"]

@@ -441,6 +441,7 @@ fn chunk_pages(
             .collect(),
     };
     let section = chunk_name(whole.title);
+    assembled::finish_assembly(writer, whole);
     let groups = cards(&remaining, index);
     let mut placed = BTreeSet::new();
     for kit in &kits {
@@ -465,7 +466,7 @@ fn chunk_pages(
         for pair in matching.chunks(2) {
             let height = pair
                 .iter()
-                .map(|g| assembled::tile_height(g))
+                .map(|g| assembled::tile_height(g, materials))
                 .fold(0., f64::max);
             writer.place(section, height, |c, top| {
                 for (i, g) in pair.iter().enumerate() {
@@ -519,7 +520,7 @@ fn chunk_pages(
     for pair in ordinary.chunks(2) {
         let height = pair
             .iter()
-            .map(|g| assembled::tile_height(g))
+            .map(|g| assembled::tile_height(g, materials))
             .fold(0., f64::max);
         writer.place(section, height, |c, top| {
             for (i, g) in pair.iter().enumerate() {

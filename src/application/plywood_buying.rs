@@ -36,6 +36,31 @@ pub struct PlywoodBuyingDiagnostic {
 }
 
 impl ReportSource {
+    /// Captured finish-selection setup, even while fabrication is disabled.
+    /// This does not imply demand, create affected-part rows, or initialize cuts.
+    pub fn finish_material_problems(
+        &self,
+        cabinet_id: &str,
+    ) -> Result<Vec<PlywoodBuyingProblem>, String> {
+        let project = self.source_project();
+        let members =
+            crate::purchasing::scope_members(project, &self.scope().kind, &self.scope().id)?;
+        if !members.contains(cabinet_id) {
+            return Err(format!("Cabinet is outside the report scope: {cabinet_id}"));
+        }
+        let cabinet = project.cabinet(cabinet_id).ok_or("Select a cabinet")?.2;
+        let view = project
+            .construction(cabinet)
+            .ok_or("Missing construction profile")?;
+        Ok(finish_material_problems(project, view.finish_material()))
+    }
+
+    /// Project-default setup remains actionable with no inheriting cabinets.
+    pub fn project_finish_material_problems(&self) -> Vec<PlywoodBuyingProblem> {
+        let project = self.source_project();
+        finish_material_problems(project, project.finish_material())
+    }
+
     /// May initialize the captured lazy cut/estimate calculation. Call from report
     /// preparation/background work, not a UI repaint. Combined scopes retain the
     /// whole project's placements and only filter their affected contributors.
@@ -151,4 +176,42 @@ impl ReportSource {
             })
             .collect())
     }
+}
+
+fn finish_material_problems(
+    project: &crate::model::Project,
+    view: crate::construction::EffectiveFinishMaterial<'_>,
+) -> Vec<PlywoodBuyingProblem> {
+    let Some(material) = view.material() else {
+        return vec![PlywoodBuyingProblem::MissingVariant {
+            family_id: view.family_id().unwrap_or(view.material_id()).into(),
+            role: MaterialRole::Finish,
+            nominal_thickness: Some(Length::inch(1, 4)),
+        }];
+    };
+    let offers: Vec<_> = project
+        .stocks
+        .iter()
+        .filter(|stock| {
+            crate::cutting::compatible_material_stock(
+                material,
+                stock,
+                material.thickness,
+                project.cutting.use_offcuts,
+            )
+        })
+        .collect();
+    if offers.is_empty() {
+        return vec![PlywoodBuyingProblem::MissingSheetOffer {
+            material_id: material.id.clone(),
+            thickness: material.thickness,
+        }];
+    }
+    offers
+        .into_iter()
+        .filter(|stock| stock.price_cents.is_none())
+        .map(|stock| PlywoodBuyingProblem::PriceNeeded {
+            stock_id: stock.id.clone(),
+        })
+        .collect()
 }

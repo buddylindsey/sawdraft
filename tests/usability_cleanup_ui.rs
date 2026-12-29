@@ -1434,11 +1434,10 @@ fn project_menu_shows_current_file_folder_and_save_as_without_changing_the_desig
         click(&ctx, &mut a, size, "file.menu");
         let text = settle(&ctx, &mut a, size);
         assert!(text.contains(path.file_name().unwrap().to_str().unwrap()));
-        assert!(
-            text.contains("Folder:")
-                && text.contains("Save As")
-                && text.contains("Copy file location")
-        );
+        let folder = path.parent().unwrap();
+        let folder_name = folder.file_name().unwrap_or(folder.as_os_str());
+        assert!(text.contains(&format!("In {}", folder_name.to_string_lossy())));
+        assert!(text.contains("Save As") && text.contains("Copy file location"));
         assert_eq!(a.session.project(), &before);
         assert!(a.widget_rects["file.menu"].right() <= size.x);
         std::fs::remove_file(path).unwrap();

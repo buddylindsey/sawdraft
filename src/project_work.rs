@@ -54,6 +54,54 @@ pub struct ProcurementSummary {
     pub total_cost_cents: Option<i64>,
     pub issues: Vec<String>,
 }
+
+/// Readable purposes for the physical parts contributing to one stock group.
+/// This is an explanation of the existing supply basis, not another demand
+/// calculation. In particular, sheet purposes stay within the actual thickness
+/// group represented by the purchase row.
+pub(crate) fn stock_purposes(d: &Design, basis: &SupplyBasis) -> Vec<String> {
+    let (material_id, thickness) = match basis {
+        SupplyBasis::Sheet {
+            material_id,
+            thickness,
+            ..
+        } => (material_id.as_str(), Some(*thickness)),
+        SupplyBasis::Board { material_id, .. } | SupplyBasis::BulkBoardFeet { material_id, .. } => {
+            (material_id.as_str(), None)
+        }
+        SupplyBasis::Hardware { .. } => return Vec::new(),
+    };
+    d.parts
+        .iter()
+        .filter(|part| {
+            part.ready
+                && part.material_id == material_id
+                && thickness.is_none_or(|actual| part.thickness == actual)
+        })
+        .map(|part| match part.role.as_str() {
+            "finish-panel" => "Exposed finish panels",
+            "kick-finish-panel" => "Kick-base coverings",
+            "case-back" => "Cabinet backs",
+            "brace" => "Cabinet bracing",
+            "mounting-rail" => "Mounting rails",
+            role if role.starts_with("case-") => "Cabinet boxes",
+            "frame-stile" | "frame-rail" => "Face frames",
+            "front-spacer" => "Fitted drawer pull spacers",
+            "front-stile" | "front-rail" => "Shaker door & drawer frames",
+            "front-panel" if part.name.contains("door") => "Door panels",
+            "front-panel" if part.name.contains("drawer") => "Drawer front panels",
+            "front-panel" => "Front panels",
+            "drawer-bottom" => "Drawer bottoms",
+            role if role.starts_with("drawer-") => "Drawer boxes",
+            "shelf" | "fixed-shelf" => "Shelves",
+            "platform" => "Independent kick plates",
+            _ => part.name.as_str(),
+        })
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
 /// The units of a confirmation are physical sheets/boards, logical hardware uses
 /// (a pair remains one use), or rough board feet. Packages are calculated separately.
 pub fn requirement_basis(p: &Project, line: &PurchaseLine) -> Option<SupplyBasis> {

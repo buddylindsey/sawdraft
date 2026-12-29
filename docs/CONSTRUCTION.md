@@ -6,6 +6,16 @@ This is the authority for new DIY 2026 profiles. A construction profile is a ver
 
 Cabinet coordinates are X right, Y rear-to-front, Z bottom-to-top; rear plane is Y=0. Depth ends at face-frame front; doors/fronts project. Base, sink and tall height includes independent platform; upper height is carcass height and `mount_height` its bottom elevation. New case material is nominal 3/4 plywood configured as 23/32-inch planning thickness: measure each sheet and use actual thickness for joints, grooves and slide fit. Raw stock remains nominal/rough for buying; optional `finished_thickness` records planned finish thickness (9.35 mm for a 3/4-inch frame, 1/4-inch centered panel and 3 mm drawer-front gap). Planing volume uses finished thickness, while raw buying uses raw stock thickness. Raw blanks add edge allowance on all edges; finished dimensions are separate. Front arrays run top-to-bottom; section width is clear frame opening; visible front height, clear opening and drawer-box height differ. Height-aware front sizing accounts for rails and allows per-front overrides.
 
+## Fitted independent kick coverings
+
+Explicit front/left/right/back coverings follow [issue #81](https://github.com/buddylindsey/sawdraft/issues/81), [issue #84](https://github.com/buddylindsey/sawdraft/issues/84), and parent #76 decisions 5–7. They are nonstructural finish parts for each independent base, using the owner's resolved finish stock actual thickness. Automatic activation is handled separately. These are fitting rules, not a fastening or load-capacity specification.
+
+Keep the finished rear plane R=0 and front plane F=B−S, where B is saved base depth and S is saved setback. Let TF/TB be selected front/back cap thicknesses (zero when absent), and C the structural rail thickness. Front cap occupies Y=[F−TF,F]; back cap occupies Y=[0,TB]. Side returns span Y=[TB,F−TF], so their fitted length is F−TF−TB. Both caps cover the ends of selected returns and span the base width plus selected return thicknesses. The rear rail starts at TB, the front rail at F−TF−C, and cross supports start at TB+C with length F−TF−TB−2C, which must be positive. Derive these positions without changing saved depth or setback; cabinet box geometry stays unchanged.
+
+Without a back cap, B=24¼, S=4, TF=¼ and C=¾ retain the original 20-inch returns and 18½-inch supports. With B=24, S=4, TF=TB=¼ and C=¾, the fixed outer planes are 20 inches apart: returns are 19½ inches, rear rail starts at ¼ inch, and supports start at 1 inch with an 18-inch length. The finished front recess remains 4 inches. Resolve missing finish variants before cutting; nominal thickness alone is not fit evidence.
+
+Finish blanks add the effective trim allowance once on each edge, with grain along the installed horizontal span. Stable base/face identities preserve started-work review when those dimensions or materials change. Installed base volumes constrain fit only at base height; raw blank allowances do not consume installation space.
+
 ## Approved DIY 2026 recipe
 
 ### Base and sink cases

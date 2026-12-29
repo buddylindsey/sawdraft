@@ -226,6 +226,10 @@ fn absent_catalog_preserves_legacy_fallback_without_guessing_custom_nominal_data
     )
     .unwrap();
     old_doc["format_version"] = json!(9);
+    old_doc["cabinet"]
+        .as_object_mut()
+        .unwrap()
+        .remove("finish_panels");
     old_doc.as_object_mut().unwrap().remove("plywood_families");
     persistence::parse_cabinet(&old_doc.to_string()).unwrap();
     old_doc["plywood_families"] = families();

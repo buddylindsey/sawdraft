@@ -8,8 +8,10 @@ pub(crate) use selection::renew_cabinet;
 mod preparation;
 use preparation::prepare_candidate;
 pub(crate) use preparation::prepare_geometry;
+mod finish_coverage;
 mod plywood_buying;
 mod reports;
+pub use finish_coverage::{FinishCoverageFace, FinishCoverageSuggestion, FinishCoverageTarget};
 pub use plywood_buying::{
     PlywoodBuyingAffectedPart, PlywoodBuyingDiagnostic, PlywoodBuyingProblem,
 };
@@ -178,7 +180,52 @@ impl Session {
         if role == crate::construction::MaterialRole::Frame {
             return Err("Plywood choices cannot select hardwood frames".into());
         }
+        if role == crate::construction::MaterialRole::Finish {
+            return Err("Finish material must be selected through finish_panels".into());
+        }
         self.preview_cabinet_plywood_selection(id, Some(role), family)
+    }
+
+    /// Set/reset only the logical cabinet's finish material, even when a physical
+    /// member is selected. Clear captured member material pins so they cannot
+    /// mask the owner choice or revive after reset; retain all coverage intent.
+    pub fn preview_cabinet_finish_material(
+        &self,
+        id: &str,
+        choice: Option<PlywoodChoice>,
+    ) -> Result<ChangePreview, String> {
+        let cabinet = self.project.cabinet(id).ok_or("Select a cabinet")?.2;
+        let owner_id = self
+            .project
+            .construction(cabinet)
+            .ok_or("Missing construction profile")?
+            .owner()
+            .root()
+            .id
+            .clone();
+        let mut next = self.project.clone();
+        for member in cabinets(&self.project).into_iter().filter(|c| {
+            self.project
+                .construction(c)
+                .is_some_and(|view| view.owner().root().id == owner_id)
+        }) {
+            if let Some(settings) = next
+                .cabinet_mut(&member.id)
+                .and_then(|c| c.finish_panels.as_mut())
+            {
+                settings.material = None;
+            }
+        }
+        let owner = next
+            .cabinet_mut(&owner_id)
+            .expect("existing construction owner");
+        if choice.is_some() || owner.finish_panels.is_some() {
+            owner
+                .finish_panels
+                .get_or_insert_with(Default::default)
+                .material = choice;
+        }
+        Ok(self.preview_project(next))
     }
 
     fn preview_cabinet_plywood_selection(
@@ -280,6 +327,15 @@ impl Session {
             operation_errors.push(error);
         }
         let design = calculate_safely(&project);
+        // Fitted base failures must reject the accepted candidate, not merely
+        // annotate a design after the user's change has already been applied.
+        operation_errors.extend(
+            design
+                .issues
+                .iter()
+                .filter(|i| i.severity == Severity::Error && i.field == "finish_base")
+                .map(|i| i.message.clone()),
+        );
         let mut impacts = vec![];
         for (id, record) in &self.project.progress {
             if record.state == BuildState::Planned {
@@ -1219,6 +1275,16 @@ impl Session {
         }
         p.operating_clearances
             .extend(doc.operating_clearances.clone());
+        // Begin at nominal contact so both facing Auto choices see the incoming
+        // body before reserving finish growth. Existing nominal geometry stays put.
+        let target_run = crate::layout::run(&p, run_id).unwrap().1;
+        doc.cabinet.offset = target_run
+            .cabinets
+            .iter()
+            .filter(|c| c.row == doc.cabinet.row && c.mount_height == doc.cabinet.mount_height)
+            .map(|c| c.offset + c.width)
+            .max()
+            .unwrap_or(target_run.filler_left);
         let run = p
             .rooms
             .iter_mut()
@@ -1252,14 +1318,36 @@ impl Session {
         }
         doc.cabinet.stack_group = None;
         doc.cabinet.stack_order = 0;
-        doc.cabinet.offset = run
-            .cabinets
-            .iter()
-            .filter(|c| c.row == doc.cabinet.row && c.mount_height == doc.cabinet.mount_height)
-            .map(|c| c.offset + c.width)
-            .max()
-            .unwrap_or(run.filler_left);
+        let imported_id = doc.cabinet.id.clone();
         run.cabinets.push(doc.cabinet);
+        // A required skin can separate the structural faces and expose another
+        // Auto skin. Re-evaluate both sides at the resulting proposed offset,
+        // retaining explicit/legacy allowances, until placement is stable.
+        let mut visited = Vec::new();
+        loop {
+            let incoming = p.cabinet(&imported_id).unwrap().2;
+            if visited.contains(&incoming.offset) {
+                return Err("Finish allowances do not settle at the append position".into());
+            }
+            visited.push(incoming.offset);
+            let target_run = crate::layout::run(&p, run_id).unwrap().1;
+            let end = target_run
+                .cabinets
+                .iter()
+                .filter(|c| {
+                    c.id != imported_id
+                        && c.row == incoming.row
+                        && c.mount_height == incoming.mount_height
+                })
+                .map(|c| c.offset + c.width + crate::placement::side_overhangs(&p, c)[1])
+                .max()
+                .unwrap_or(target_run.filler_left);
+            let offset = end + crate::placement::side_overhangs(&p, incoming)[0];
+            if offset == incoming.offset {
+                break;
+            }
+            p.cabinet_mut(&imported_id).unwrap().offset = offset;
+        }
         persistence::validate_references(&p)?;
         let mut preview = self.preview_project(p);
         if let Some(note) = source_note {

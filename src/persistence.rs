@@ -68,7 +68,7 @@ pub fn parse_project(input: &str) -> Result<Project, String> {
             }
         }
     }
-    project.format_version = 23;
+    project.format_version = 24;
     crate::planning::ensure_glass_catalog(&mut project);
     crate::bookcase::normalize(&mut project, None)?;
     validate_references(&project)?;
@@ -106,7 +106,7 @@ pub fn parse_cabinet(input: &str) -> Result<CabinetDocument, String> {
             .entry(material.id.clone())
             .or_default();
     }
-    doc.format_version = 13;
+    doc.format_version = 14;
     let mut wrapper = crate::defaults::empty_project();
     wrapper.profiles = doc.profiles.clone();
     wrapper.materials = doc.materials.clone();
@@ -153,9 +153,10 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             | Some(21)
             | Some(22)
             | Some(23)
-    ) || (cabinet && version.is_some_and(|v| v > 13))
+            | Some(24)
+    ) || (cabinet && version.is_some_and(|v| v > 14))
     {
-        return Err("Unsupported format_version. This application reads project versions 1 through 23 and cabinet versions 1 through 13; keep the original file and use a compatible application.".into());
+        return Err("Unsupported format_version. This application reads project versions 1 through 24 and cabinet versions 1 through 14; keep the original file and use a compatible application.".into());
     }
     static V9_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V6_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -178,6 +179,8 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
     static V20_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V21_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V11_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V23_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
+    static V13_CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
     static CABINET: OnceLock<jsonschema::Validator> = OnceLock::new();
     static V2_PROJECT: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -330,6 +333,14 @@ fn validate_document(value: &Value, cabinet: bool) -> Result<(), String> {
             &V12_CABINET,
             include_str!("../schema/cabinet-v12.schema.json"),
         ),
+        (false, Some(23)) => (
+            &V23_PROJECT,
+            include_str!("../schema/project-v23.schema.json"),
+        ),
+        (true, Some(13)) => (
+            &V13_CABINET,
+            include_str!("../schema/cabinet-v13.schema.json"),
+        ),
         (false, _) => (&PROJECT, include_str!("../schema/project.schema.json")),
         (true, _) => (&CABINET, include_str!("../schema/cabinet.schema.json")),
     };
@@ -358,6 +369,10 @@ pub(crate) fn validated_project_ids(p: &Project) -> Result<BTreeSet<String>, Str
     crate::bookcase::validate(p)?;
     crate::full_height::validate(p)?;
     crate::crown::validate(p)?;
+    if let Some(finish) = &p.finish_panels {
+        check_finish_material(p, &finish.material)?;
+        check_finish_trim(finish.trim_allowance)?;
+    }
     let mut ids = BTreeSet::new();
     let mut add = |id: &str| -> Result<(), String> {
         if id.trim().is_empty() {
@@ -393,6 +408,12 @@ pub(crate) fn validated_project_ids(p: &Project) -> Result<BTreeSet<String>, Str
         {
             return Err("Plywood defaults cannot select hardwood frame material".into());
         }
+        if defaults
+            .roles
+            .contains_key(&crate::construction::MaterialRole::Finish)
+        {
+            return Err("Finish material must be selected through finish_panels".into());
+        }
         for id in defaults.general.iter().chain(defaults.roles.values()) {
             if !p.plywood_families.iter().any(|f| &f.id == id) {
                 return Err(format!("Unknown plywood family: {id}"));
@@ -405,6 +426,14 @@ pub(crate) fn validated_project_ids(p: &Project) -> Result<BTreeSet<String>, Str
         .flat_map(|r| &r.runs)
         .flat_map(|r| &r.cabinets)
     {
+        if let Some(finish) = &c.finish_panels {
+            if let Some(material) = &finish.material {
+                check_finish_material(p, material)?;
+            }
+            if let Some(trim) = finish.trim_allowance {
+                check_finish_trim(trim)?;
+            }
+        }
         if let Some(id) = &c.plywood_general_id {
             if p.construction(c)
                 .is_some_and(|view| view.owner().root().id != c.id)
@@ -421,6 +450,9 @@ pub(crate) fn validated_project_ids(p: &Project) -> Result<BTreeSet<String>, Str
         for (role, choice) in &c.plywood_context {
             if *role == crate::construction::MaterialRole::Frame {
                 return Err("Portable plywood context cannot select hardwood frames".into());
+            }
+            if *role == crate::construction::MaterialRole::Finish {
+                return Err("Finish material must be selected through finish_panels".into());
             }
             let valid = match choice {
                 PlywoodChoice::FamilyId(id) => p.plywood_families.iter().any(|f| &f.id == id),
@@ -1026,6 +1058,26 @@ fn check_profile(p: &Project, v: &ConstructionProfile) -> Result<(), String> {
     }
     Ok(())
 }
+fn check_finish_material(p: &Project, choice: &PlywoodChoice) -> Result<(), String> {
+    let valid = match choice {
+        PlywoodChoice::FamilyId(id) => p.plywood_families.iter().any(|f| &f.id == id),
+        PlywoodChoice::MaterialId(id) => p
+            .material(id)
+            .is_some_and(|m| m.kind == MaterialKind::Sheet),
+    };
+    if valid {
+        Ok(())
+    } else {
+        Err("Finish panels require an existing plywood family or sheet material".into())
+    }
+}
+fn check_finish_trim(trim: crate::measure::Length) -> Result<(), String> {
+    if trim < crate::measure::Length::ZERO {
+        Err("Finish panel trim allowance must be nonnegative".into())
+    } else {
+        Ok(())
+    }
+}
 fn need_material(p: &Project, id: &str) -> Result<(), String> {
     p.material(id)
         .map(|_| ())
@@ -1316,6 +1368,33 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     let context = construction.portable_context();
     let owner = construction.owner().root();
     let mut c = c.clone();
+    // Snapshot inherited context only on the portable clone. The source project
+    // and destination defaults remain independent of this exported owner.
+    // Physical face/base intent stays on this member; only missing material
+    // and source settings inherit from the logical owner before the project.
+    if let Some(settings) = &owner.finish_panels {
+        let finish = c.finish_panels.get_or_insert_with(Default::default);
+        finish.enabled = finish.enabled.or(settings.enabled);
+        finish.trim_allowance = finish.trim_allowance.or(settings.trim_allowance);
+        if finish.material.is_none() {
+            finish.material = settings.material.clone();
+        }
+    }
+    if let Some(settings) = &p.finish_panels {
+        let finish = c.finish_panels.get_or_insert_with(Default::default);
+        finish.enabled.get_or_insert(settings.enabled);
+        finish.trim_allowance.get_or_insert(settings.trim_allowance);
+        finish
+            .material
+            .get_or_insert_with(|| settings.material.clone());
+    } else {
+        // Absence means the source has not opted in. Pin that state so an
+        // enabled destination cannot supply enablement on a later export.
+        c.finish_panels
+            .get_or_insert_with(Default::default)
+            .enabled
+            .get_or_insert(false);
+    }
     if p.plywood_defaults.is_some()
         || !p.plywood_type_defaults.is_empty()
         || !c.plywood_context.is_empty()
@@ -1366,7 +1445,7 @@ pub fn cabinet_document(p: &Project, id: &str) -> Result<CabinetDocument, String
     );
     Ok(CabinetDocument {
         format: "cabinet-designer-cabinet".into(),
-        format_version: 13,
+        format_version: 14,
         hardwood_purchasing: p.materials.iter().filter(|m|m.kind==MaterialKind::Hardwood).map(|m|{let offer=p.hardwood_purchasing.get(&m.id).or_else(||p.bulk_hardwood(&m.id)).cloned().unwrap_or(HardwoodPurchasing{mode:HardwoodMode::MeasuredBoards,..Default::default()});(m.id.clone(),offer)}).collect(),
         operating_clearances: p
             .operating_clearances

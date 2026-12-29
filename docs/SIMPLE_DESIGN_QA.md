@@ -1,3 +1,74 @@
+## Issue 91 — physical finish coverage in Details — 2026-12-29
+
+Added buffered Auto / Cover / Leave uncovered controls on the selected physical
+cabinet, separately from logical material ownership. Cabinet Left/Right/Back and
+real independent-base Front/Left/Right/Back use Session-prepared effective
+coverage. The Details scroll contains the editor and its Apply/Cancel row; the
+existing fixed Duplicate/Delete actions remain below it. Choices wrap within the
+panel, effective results and Auto explanations wrap below each face, and the
+physical-owner label truncates with a full-name hover. A draft retains one preview
+until its inputs change; session/revision/physical selection changes discard it.
+
+Actual native eframe/Glow walkthrough: `examples/cabinet_finish_coverage_audit.rs`.
+Fixtures mirror the locked issue-91 tests: touching long-named 30-inch uppers,
+independent base, disabled base, absent spans, physical bookcase member from
+`tests/support/type_plywood.rs`, and a 42 1/8-inch wall with a quarter-inch skin
+that exceeds its 1/8-inch spare. No document renderer or report layout changed.
+
+Commands actually run (shared target directory inherited from the environment):
+
+```sh
+cargo build --locked --all-features --example cabinet_finish_coverage_audit
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' /home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/cabinet_finish_coverage_audit 1000 700 output/ui/issue-91/1000x700
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' /home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/cabinet_finish_coverage_audit 1600 1000 output/ui/issue-91/1600x1000
+```
+
+The native binaries printed PASS at both sizes after all scripted actual
+pointer/key actions, accepted-state assertions and 18 screenshots per size.
+Final wrapper sessions subsequently reported exit 143; logs retain the complete
+application PASS. Display access required sandbox escalation: the first ordinary
+sandbox invocation failed with `XOpenDisplayFailed`. Earlier audit development
+runs exposed a wrong navigation observation key, a scroll-edge assertion that
+excluded controls exactly on the viewport edge, and an existing copy-destination
+collision. Those deterministic audit defects were corrected; no application-test
+failure was ignored or rerun as noise. Copy destinations now have unique names.
+
+Inspected native PNGs at both sizes under `output/ui/issue-91/<size>/`:
+`upper-auto`, `base-front`, `base-left`, `base-right`, `base-back`,
+`physical-member`, `disabled-base`, `absent-span`, `wall-spare-actions`,
+`started-work-review`, `plans` and `shopping`; also narrow `contact-fit-error`,
+`base-actions` and `explicit-after-move`. The new controls fit horizontally and
+can be reached by wheel input. Leave uncovered wraps to a second button row;
+choices and their effective labels remain separate. Error text wraps, and
+Apply/Cancel are reachable and fully visible in the action captures. Long forms
+require deliberate vertical scrolling. Upper/disabled/absent-span checks assert
+no kick widgets. The started-work review names the removed left skin and its
+recorded 1 cut / 0 assembled quantities. Scripted cancellation, repeat acceptance,
+undo/redo, autosave/copy reopen and mutation-free navigation assertions completed.
+The 1600-wide Plans view shows the remaining back skin and Shopping includes
+Exposed finish panels. The narrow Plans screenshot exposes existing long-name
+chooser overflow outside the new Details editor; no Plans layout fix is claimed.
+No PDF rendering or inspection was performed because this change leaves document
+layouts unchanged. No physical build or Windows check is claimed.
+
+Focused verification actually run:
+
+```sh
+cargo test --locked --all-features --test cabinet_finish_coverage
+cargo test --locked --all-features --test finish_coverage_review --test finish_auto_refresh --test finish_owner_lifecycle --test finish_coverage_review_edges --test cabinet_finish_material_operations
+cargo test --locked --all-features --test cabinet_finish_coverage --test finish_material_settings --test finish_assembly_presentation --test cabinet_material_details
+cargo clippy --locked --all-features --lib --example cabinet_finish_coverage_audit -- -D warnings
+cargo fmt --all -- --check
+cargo check --locked --no-default-features --examples
+git diff --check
+```
+
+All four locked tests pass (both documented sizes inside each test), plus 32
+relevant regression tests. The missing-control baseline failure was reproduced
+before implementation. Clippy initially reported two needless borrows, corrected
+before its passing run. The native example is registered with `required-features = ["gui"]`; the
+headless examples check passes. Full factory gates remain the runner's responsibility.
+
 # Simple cabinet planning verification
 
 
@@ -3478,3 +3549,708 @@ Reproduce native captures after `cargo build --locked --example everyday_usabili
 env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' target/debug/examples/everyday_usability_audit 1000 700 /tmp/sawdraft-audit-1000
 env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' target/debug/examples/everyday_usability_audit 1600 1000 /tmp/sawdraft-audit-1600
 ```
+
+## Issue 81 — independent kick coverings (2026-12-28)
+
+Exported the accepted Session fixture with front and both returns through `export::export_all`, using `cargo run --locked --example issue81_evidence`. The temporary example source is retained at `output/issue-81/issue81_evidence.rs`; exported packet: `output/issue-81/pdf/report-revision-1-8e059c231ef742b8817240600106c3b2/`.
+
+Rendered and visually inspected workshop page 3, cut-map page 1 and paper-label page 2 with Poppler (`pdftoppm -scale-to 1400 -png -singlefile`, selecting each page). Captures: `output/issue-81/{workshop,cut-maps,part-labels}.png`. The workshop shows separate front/return aliases, raw dimensions and final dimensions, plus the shortened structural supports. The cut-map key and paper labels retain matching aliases and raw stock dimensions; narrow strips use the map's adjacent key. No document layout or native controls changed. No new native screenshots were taken. Poppler printed font-cache write warnings but successfully produced readable images, which were inspected.
+
+Focused Session tests cover finished recess, actual thickness, front-over-return corners, impossible depth, wall bounds, separate owners/scopes, combined buying/cutting, missing finish variants, owner overrides, low-base versus upper collision, cancel, undo/redo and saved physical history. Full factory gates remain the runner's responsibility.
+
+Issue 81 review follow-up: base collision bounds now use the same cabinet-owner rear-origin transform as generated platform parts. Session regressions independently check a 24-inch owner with a 23-inch span (finished run Y=5..24), and a mirrored span with a 2-inch row gap plus an existing 3/4-inch back panel (Y=2 3/4..21 3/4). Low obstacles at both occupied ends reject atomically; obstacles outside the real bounds apply without changing parts. Both regressions failed against the prior envelope and pass with the correction. Ran `cargo test --locked --all-features --test placement_sizing --test room_space_modes --test finish_kick_edges --test finish_kick_fitting` (23 passed), `cargo test --locked --all-features --test kick_plate --test island_matching` (5 passed), and `cargo fmt --all -- --check` (passed). This follow-up changes collision coordinates, not native controls or document layout; the earlier PDF evidence above is retained, not regenerated.
+
+## Issue #82 — finish materials in existing settings (2026-12-28)
+
+Implemented project finish family selection in Materials and logical-cabinet finish
+exceptions in Details, using the existing buffered Apply/Cancel transaction. The
+compact summary uses EffectiveConstruction for effective material and provenance;
+Use default finish clears material exceptions, including captured member pins,
+without clearing face intent or editing independent supporting cabinets. Existing
+finish_material_problems queries supply dormant-coverage repairs through the same
+family, sheet-offer and price editors. No document layout changed.
+
+Focused verification passed (32 tests total, including actual-input UI suites):
+
+- `cargo test --locked --all-features --test finish_material_settings_edges --test finish_material_settings --test finish_material_browsing`
+- `cargo test --locked --all-features --test project_material_settings --test cabinet_material_details --test variant_buying_offers --test finish_material_resolution --test finish_material_edges`
+
+These cover buffered project walnut selection, a 6 mm cabinet exception, material-only
+reset with face intent retained, exact 7/32-inch resolution, save/reopen, history,
+independent Case/hardwood choices, missing nominal-quarter variants, offer/price
+repairs, repeated opening and mutation-free Cancel/Done. The browsing test observes
+the existing scheduler submission count and an uninitialized held report source.
+The added edge tests cover a nondefault trim allowance and clearing captured
+logical-member material pins without changing face intent or the support cabinet.
+
+Native checks were executed with eframe/Glow under Xvfb at **1000×700** and
+**1600×1000**, using `examples/finish_material_settings_audit.rs`. All four modes
+(`normal`, `variant`, `offer`, `price`) completed at both sizes. Build/run pattern:
+
+```sh
+cargo build --locked --all-features --example finish_material_settings_audit
+# Run for (W,H) = (1000,700) and (1600,1000); MODE is normal/variant/offer/price.
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' \
+  "$CARGO_TARGET_DIR/debug/examples/finish_material_settings_audit" \
+  W H output/ui/issue-82/WxH/MODE MODE
+```
+
+Screenshots were inspected, including these paths under each size directory:
+
+| State | Screenshot within `output/ui/issue-82/{1000x700,1600x1000}/` |
+| --- | --- |
+| Long project family dropdown and buffered effective/source labels | `normal/project-options.png`, `normal/project-draft.png` |
+| Long cabinet dropdown, Custom exception and inherited Project summary | `normal/details-options.png`, `normal/details-accepted.png`, `normal/details-default.png` |
+| Existing variant repair and nominal 1/4 versus actual 7/32 | `variant/repair-options.png`, `variant/repair-variant.png` |
+| Scoped existing stock editor; keyboard-entered 48×96 offer | `offer/repair-offer.png` |
+| Existing exact-offer price editor; checked known-zero amount | `price/repair-price.png`, `price/repair-price-known-zero.png` |
+
+At the smaller size, Details and setup bodies deliberately scroll; fixed cabinet
+Duplicate/Delete and project Apply/Cancel/Done remain reachable. Long labels are
+bounded, and family controls retain full-name hover text. Native scripts exercised
+pointer input, Tab navigation, reopening, Cancel and Apply. Offer mode asserts the
+accepted material, 48×96 dimensions and unknown price; price mode asserts accepted
+`Some(0)`. Native browsing assertions observe no new scheduled report jobs after
+warming setup checks. Inspection of the added repaint path confirms it calls
+`finish_material_problems`, not `calculations` or a synchronous optimizer. No
+sampling-profiler trace was collected; scheduling assertions are deterministic,
+not timing evidence. Save/reopen/history assertions are in the Rust input tests,
+not claimed as native scripted file-dialog coverage.
+
+Development failures were deterministic and corrected: the missing-variant route
+originally left its new row too low for usable popup access, so repair now reveals
+that row. The native audit driver initially treated stock footer actions as part
+of the scroll viewport and sent click/type/commit together; its corrected driver
+excludes fixed footer actions and sends click, type, then Tab on separate frames,
+matching the existing input harness. These were fixed before the final native
+passes. Initial sandbox display access returned XOpenDisplayFailed; the authorized
+native runs used the available escalated display access.
+
+Additional completed checks:
+
+- `cargo fmt --all -- --check`
+- `cargo clippy --locked --all-features --lib --example finish_material_settings_audit --test finish_material_settings_edges -- -D warnings`
+- `cargo check --locked --no-default-features --examples`
+- `git diff --check`
+
+The unchanged factory runner owns full-suite, full lint and release-build gates.
+No PDF rendering was run because this change does not alter document layout.
+
+### Issue #82 retry verification — 2026-12-28
+
+The factory's `bookcase_ui` regression was reproduced deterministically: a mouse
+press after moving from the contextual Add action to the bookcase height selector
+was interpreted as a background content drag. The taller finish summary allowed
+that drag to move Fill to ceiling above the viewport. Inspector background drag
+scrolling now applies to touch input; mouse wheel and scrollbar scrolling remain
+available. The unchanged bookcase input test passes, including Custom → Fill,
+ceiling edits, shelf selection and destination navigation. A compact-summary
+experiment did not fix the cause and was reverted before final verification.
+
+Project finish labels and setup diagnostics now share the domain finish resolver
+without a placeholder cabinet. Project-default repairs work with zero cabinets
+and when every cabinet has an exception. A missing built-in product reveals the
+existing finish chooser instead of attempting to open a nonexistent family.
+Added actual-input edge tests exercise these cases at both documented sizes.
+
+Final focused checks passed (38 tests):
+
+- `cargo test --locked --all-features --test bookcase_ui --test finish_material_settings --test finish_material_browsing --test project_material_settings --test cabinet_material_details --test variant_buying_offers --test finish_material_resolution --test finish_material_edges`
+- `cargo test --locked --all-features --test finish_material_settings_edges`
+- `cargo fmt --all -- --check`
+- `cargo clippy --locked --all-features --lib --example finish_material_settings_audit --test finish_material_settings_edges -- -D warnings`
+- `cargo check --locked --no-default-features --examples`
+- `git diff --check`
+
+Rebuilt `finish_material_settings_audit` and reran all four native modes at both
+1000×700 and 1600×1000 using the Xvfb command above with display access. Outputs
+replace the corresponding `output/ui/issue-82/{size}/{mode}` PNGs. Inspected the
+project draft/options and cabinet accepted/default screens, plus variant,
+offer and known-zero price editors at both sizes. Labels remain bounded, controls
+and fixed footer actions are reachable, and the scripted state/scheduler assertions
+pass. The sandbox-only attempt returned XOpenDisplayFailed; the subsequent native
+runs used approved display access. No PDF layout changed and no PDF rendering or
+sampling-profiler trace is claimed. The factory owns full-suite verification.
+
+### Issue #82 final retry — inspector scroll regression (2026-12-28)
+
+Reproduced the factory's `ui_workflow` failure before changing code. The beginner
+workflow opened detailed cabinet inspection after scrolling Design Details; both
+surfaces reused the same scroll position despite different headers and field
+layouts. Diagnostic observation showed Width at y=170–192 while the viewport
+started at y=217, so the pointer could not focus it. This was deterministic,
+not an intermittent test. Removed the temporary diagnostic logging after tracing
+the cause. Detailed inspection now has its own scroll identity, preserving the
+Design Details position independently.
+
+Passed 66 focused tests with:
+
+```sh
+cargo test --locked --all-features --test ui_workflow --test bookcase_ui --test finish_material_settings --test finish_material_browsing --test finish_material_settings_edges --test project_material_settings --test cabinet_material_details --test variant_buying_offers --test finish_material_resolution --test finish_material_edges
+```
+
+Also passed `cargo fmt --all -- --check`,
+`cargo clippy --locked --all-features --lib --example finish_material_settings_audit --test finish_material_settings_edges -- -D warnings`,
+`cargo check --locked --no-default-features --examples`, and `git diff --check`.
+The locked tests were unchanged.
+
+Rebuilt `finish_material_settings_audit` and extended its normal mode to open
+View all sides & parts after using the finish controls, capture `inspection-top`,
+and return without changing accepted state. Reran normal mode under Xvfb at both
+1000×700 and 1600×1000. Inspected `normal/project-draft.png`,
+`normal/details-options.png`, and `normal/inspection-top.png` under each
+`output/ui/issue-82/{size}` directory. Width is visible in inspection at both
+sizes, long finish names are bounded, and the controls/footer remain usable
+through scrolling. Each `normal/retry-audit.log` records the completed native
+script and state assertions. The initial sandbox display attempt returned
+XOpenDisplayFailed; native runs completed with approved display access.
+The earlier repair-mode screenshots remain available; this retry reran normal
+mode only. No PDF layout changed, and no PDF render or sampling-profiler trace
+was collected. Full-suite checks remain the factory runner's responsibility.
+
+### Issue #82 review-3 — Session-owned finish selection (2026-12-28)
+
+Moved logical-owner/member finish-material override/reset into
+`Session::preview_cabinet_finish_material`; the sparse buffered cabinet draft now
+calls that operation. No presentation changed. Retained the native evidence above
+and existing `output/ui/issue-82/{1000x700,1600x1000}` screenshots; this retry did
+not rerun native capture or PDF rendering.
+
+Added direct-operation tests for physical-member-selected set/reset, exact trim,
+face/base-face modes, enablement, unchanged supporting cabinets and unrelated
+cabinet fields, read-only previews, sparse reset and missing-target rejection.
+Passed 30 focused tests with:
+
+```sh
+cargo test --locked --all-features --test cabinet_finish_material_operations --test finish_material_settings --test finish_material_browsing --test finish_material_settings_edges
+cargo test --locked --all-features --test cabinet_plywood_overrides --test cabinet_plywood_edges --test finish_material_resolution --test finish_material_edges
+```
+
+Also passed `cargo clippy --locked --all-features --lib --test cabinet_finish_material_operations --test finish_material_settings_edges -- -D warnings`,
+`cargo fmt --all -- --check`, and `git diff --check`. Locked test files remain
+unchanged. The factory runner owns full gates.
+### Issue #88 — finish buying purposes (2026-12-28)
+
+Completed the bounded native/PDF walkthrough in the locked
+`tests/finish_buying_requirements_native_walkthrough.md`; that checklist and its
+five integration tests remain unchanged. Production native Shopping and the
+workshop buying summary share `project_work::stock_purposes`, matched to material
+and actual sheet thickness. Quantities and prices still come from captured
+Parts/cutting/procurement, not from purpose captions.
+
+Reproducible source is retained in `examples/issue88_finish_buying_audit.rs`,
+registered as a GUI-only Cargo example. It copies the accepted Session fixture
+setup from the locked tests, applies enabling through preview/apply, exports the
+captured source, and drives real egui input in eframe/Glow. Build and native
+commands actually run (the cache path is this environment's CARGO_TARGET_DIR):
+
+```sh
+cargo build --locked --all-features --example issue88_finish_buying_audit
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' /home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/issue88_finish_buying_audit 1000 700 output/ui/issue-88/audit-1000x700
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' /home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/issue88_finish_buying_audit 1600 1000 output/ui/issue-88/audit-1600x1000
+```
+
+Both commands completed with `PASS finish buying native`. The sandboxed first
+attempt failed with `XOpenDisplayFailed`; the approved display-access runs above
+succeeded. During audit development, the second Advanced tools traversal stalled
+because egui retained disclosure state between independent fixtures. The audit
+now resets egui memory on fixture load; both full traversals then passed. A
+focused `variant` run at each size captured the expanded error group. `--export-only` regenerates the same fixture PDFs
+without requiring a display; a scenario name runs only that native scenario.
+
+The following paths are relative to **both**
+`output/ui/issue-88/audit-1000x700/` and
+`output/ui/issue-88/audit-1600x1000/`. Actual native captures were inspected:
+
+| Capture | Observed result |
+| --- | --- |
+| `raw/finish-row.png`, `raw/wall-row.png`, `raw/cabinet-row.png` | Project/wall: two 48×96 finish sheets, CA$100. Cabinet standalone: one sheet, CA$50. Four final 24×30 panels still use 24.25×30.25 fixed-grain raw blanks. Other sheet groups remain separate. |
+| `raw/selection-keeps-scope.png` | Selecting cabinet b in Design and returning to Shopping retains the explicit cabinet-a buying scope and full Kitchen / Finish wall / a path. |
+| `allocation/combined-allocation.png` | Cabinet share is CAD 50.00 of combined project purchases, explicitly not a separate shopping list. This supplemental fixture only makes unrelated stock/hardware/hardwood prices known zero; finish price and all dimensions are unchanged. The original raw fixture correctly reports allocation cost unavailable/incomplete because other groups lack prices. |
+| `mixed/finish-row.png`, `mixed/finish-details.png`, `mixed/hardwood.png` | Four finish sides, two backs and two kick fronts share one two-sheet walnut row at CA$100. Long supplier name and the three purposes wrap without crossing cost/quantity columns. Expanded row says Required 2.00 sheets. Wider stiles remain Poplar: 2.58 rough board ft, CA$12.92 at CA$5/board ft, with a separately visible two-sheet case/structural-base group. |
+| `measured/measured-row.png` | Identically named actual 1/4 and 3/16 stock have separate one-sheet rows at CA$50 each; unrelated back stock says Cabinet backs rather than finish panels. |
+| `zero/finish-row.png`, `unknown/finish-details.png` | Both retain two finish sheets. Known zero shows CA$0.00 and CA$0.00/sheet; unknown shows Add price and an empty price field. Other unpriced groups keep the whole-project cost incomplete. |
+| `offer/summary.png`, `offer/purchasing-notes.png`, `offer/repair-entry.png` | Two parts need suitable stock, distinct from optional missing prices. Review preserves the incomplete-project explanation; Open in Design selects the affected cabinet. The valid cabinet exception remains one sheet at CA$50. |
+| `variant/review.png`, `variant/repair-entry.png`, `variant/finish-row.png` | Missing nominal variant identifies the unresolved family and both required left/right coverings; it is a build-details error, not a price request. The valid cabinet exception remains one sheet at CA$50 with Exposed finish panels. |
+
+Every scenario asserts accepted Project equality, session/revision report key and
+all generated Parts after scrolling, disclosures, scope changes, selection and
+returning to Design. Export compares those same facts and verifies saved/reopened
+JSON equality. No extra coverings, orders or progress changes were observed.
+The mixed fixture also asserts the independently worked wider-stile finished
+board-foot increase (4 × 0.25 × 30 × 0.75 / 144).
+
+Each scenario retains `accepted.cabinet.json` and `print/report-revision-2-*/`
+with the workshop PDF and its normal CSV references. The raw and allocation
+fixtures additionally export `standalone-run`, `standalone-cabinet`,
+`allocation-run` and `allocation-cabinet`. Allocation CSVs explicitly identify
+`combined_project_allocation` and say rounding happens once in the combined plan;
+there are no allocation cut maps or independent procurement summaries. The
+fully priced fixture's wall and cabinet shares are 10000 and 5000 CAD cents.
+
+Poppler-rendered pages were visually inspected at 1500-pixel resolution under
+`output/ui/issue-88/audit-1000x700/<scenario>/rendered/`:
+
+- `page-01.png` for raw, mixed, measured, zero, unknown, offer, variant and
+  allocation: readable full supplier name, purposes, actual thickness, buying
+  units, hardwood quantity and currency. The mixed PDF shows the same one
+  two-sheet finish/back/kick purchase and 2.58 board ft / CA$12.92 Poplar row.
+- `raw/rendered/run-01.png` and `cabinet-01.png`: two finish sheets / CA$100
+  for the standalone wall and one / CA$50 for the standalone cabinet.
+- Buying checks: page 11 for raw/zero/unknown/measured/allocation, page 12 for
+  mixed, page 11 for offer/variant. Ready fixtures have no checks beyond the
+  heading; incomplete fixtures retain the incomplete-project warning.
+- Offer/variant pages 13–14: Not released and Build checks. Missing offer lists
+  both held finish keys with no compatible available stock; missing variant
+  identifies the unresolved family/nominal requirement, retains held keys and
+  prints the separate build-detail messages. Rows, wrapping and page boundaries
+  remain readable. These are not Buying checks continuation pages.
+
+The exact PDF paths and rendered page numbers are indexed in
+`output/ui/issue-88/audit-1000x700/pdf-manifest.json`. Example render command
+actually used (substitute the selected exported PDF and relevant page):
+
+```sh
+pdftoppm -f 1 -l 1 -scale-to 1500 -png output/ui/issue-88/audit-1000x700/mixed/print/report-revision-2-94275278b3524952ba673d9cf023a887/workshop-revision-2.pdf output/ui/issue-88/audit-1000x700/mixed/rendered/page
+```
+
+Also inspected the earlier coordinator-provided finish captures in
+`output/ui/issue-88/finish-{1000x700,1600x1000}/` and rendered their narrow
+workshop pages 10–12. Page 10 is an empty Buying checks page; pages 11 and 12 are
+Materials used and Build checks. Those older upper-only captures are supplemental;
+the retained new audit supplies the mixed-kick, scope and price-state evidence.
+
+Checks actually run: all five locked `finish_buying_requirements` tests;
+`report_sources` (5), `mixed_material_exports` (4), `finish_material_resolution`
+(5); `cargo fmt --all -- --check`; example build and
+`cargo clippy --locked --all-features --example issue88_finish_buying_audit -- -D warnings`;
+`git diff --check`; the native commands above and focused variant runs; PDF
+rendering/visual inspection and allocation-CSV provenance checks. Full repository
+factory gates remain the runner's responsibility. No Windows or physical
+fabrication check is claimed.
+
+## Issue 89 — fitted finish appearance and Plans (2026-12-29)
+
+Implemented presentation only: accepted frame Parts can extend outside nominal
+cabinet bounds without stretching openings; selected bounds include the fitted
+edges. Each independent base paints its calculated front finish Part with its
+own material. Elevation and Plans width captions use the installed envelope.
+Finish-row inspection explicitly pairs Cut blank / Trim to and fixed grain;
+selecting cabinet finish selects the shared Top companion view. No new cuts,
+fit arithmetic, schema or saved intent is introduced.
+
+Actual native eframe/Glow captures were run on Xvfb, for zero and 1/4 inch case
+insets at 1000x700 and 1600x1000. Reproduction:
+
+```sh
+cargo build --locked --all-features --example issue89_finish_assembly_audit
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' "$CARGO_TARGET_DIR/debug/examples/issue89_finish_assembly_audit" 1000 700 output/ui/issue-89/1000x700/zero 0
+```
+
+Use 1600 1000 for the wide case and `inset 1/4` instead of `zero 0`
+for the inset case. The sandbox's first display attempt failed with
+XOpenDisplayFailed; the same command succeeded with authorized display access.
+The audit uses native pointer/wheel input, captures actual viewport screenshots,
+and asserts accepted project/revision/Parts equality after browsing. Its initial
+comparison of two different Session IDs was corrected to capture the app's own
+Session; no product state mutation was found. Wheel events now wait between
+measurements to avoid screenshot-only scroll overshoot.
+
+Inspected images under `output/ui/issue-89/{1000x700,1600x1000}/{zero,inset}/fixture/`:
+`design.png`, `selected.png`, `preview.png`, `finish-row.png`,
+`finish-placement.png`, `b-kick-rows.png`, `c-kick-rows.png`, and the selected-cap
+and placement captures. Zero-inset upper shows 30 1/2 inch finished width;
+inset upper shows 30 inches, with unchanged inner openings. Red hardwood stays
+separate from blue finish stock; both bases show independent blue fronts only
+in the toe height. Preview hides dimensions/selection. Green selection follows
+the fitted outer edges. Long names remain bounded; full names/materials retain
+the existing hover access. Printer and section/cabinet navigation fit both sizes.
+At narrow size the selected dimensions and placement follow the table in the
+scroll area; final zero-fixture placement captures show both complete diagrams.
+The Top projections show the rear cabinet cap and the two kick caps meeting
+returns, with no exploded gap or added fastening. The grouped alias header and
+cut rows preserve U01-FIN-L/R and B01/B02-TK-FIN-B/F/L/R independently.
+
+The audit exported the same captured source through `export_all`. Rendered and
+visually inspected workshop pages 1, 3, 5, 7 and 11, saved in
+`output/ui/issue-89/pdf/page-{1,3,5,7,11}.png` (Poppler, scale-to 1600).
+Page 5 retains U01-FIN-L/R raw 24 1/4 x 30 1/4 and final 24 x 30;
+pages 7/11 retain separate base aliases, raw caps 4 1/4 x 30 3/4,
+final caps 4 x 30 1/2 and returns 4 x 20 1/4. CSV inspection confirmed
+`parts-all.csv` raw/final dimensions, AlongLength/no rotation, and matching
+`labels.csv` U01-FIN-L. Shopping page reports 60 physical pieces, no held pieces,
+and explicit incomplete costs. Text and page boundaries are readable.
+The existing PDF wrapper still uses “Finish:” and front/right placement tiles;
+its explicit caption/grain/top-companion redesign belongs to #92 per the
+coordinator architecture handoff. No PDF layout redesign is claimed here.
+
+Checks actually run: `cargo test --locked --all-features --test
+finish_assembly_presentation` (5 passed); retained `finish_side_fitting` (5),
+`finish_back_fitting` (4), `finish_kick_fitting` (9), `finish_kick_edges` (6),
+`plans_ui` (2 passed, existing timing audit ignored), `wood_appearance` (4),
+`report_sources` (5); example build; `cargo clippy --locked --all-features --lib
+--example issue89_finish_assembly_audit -- -D warnings`; `cargo fmt --all --check`;
+`git diff --check`; native workflows above and PDF render/inspection.
+Full factory gates remain owned by the runner. No Windows or fabrication test
+is claimed.
+
+Retry 3: registered `issue89_finish_assembly_audit` with Cargo's
+`required-features = ["gui"]`, matching the other native audit examples. Its
+crate-level GUI guard otherwise removed `main` during the headless gate.
+`cargo test --locked --no-default-features --no-run` now compiles all headless
+test targets successfully. Re-ran the five locked presentation tests and the
+seven retained regression targets listed above, format, focused Clippy, and diff
+checks. Reinspected retained narrow zero-inset `finish-placement.png`, wide
+zero-inset `design.png`, and rendered PDF `page-5.png`; the production rendering
+is unchanged in this retry. Native execution and PDF generation were reused
+from the preceding attempt, not repeated. The full factory gates remain for the
+runner.
+
+## Issue #90 — Review exposed surfaces (2026-12-29)
+
+Added a single buffered coverage review on the existing Session preview/apply
+boundary. One candidate combines project enablement and explicitly selected
+physical-face replacements. Rows show existing treatment, effective proposal,
+Auto explanation, material and physical owner; fitted dimensions come from the
+accepted and prepared-candidate placement envelopes. Existing validation and
+started-part history remain authoritative. A stale review cannot accept or
+rebase selected replacements. No PDF layout changed.
+
+Actually run:
+
+- `cargo test --locked --all-features --test finish_coverage_review --test finish_coverage_review_edges`:
+  all four locked actual-input cases and three additional edge cases passed.
+  These cover plain/decorative legacy Cancel/reopen, cut substrate/trim/stile
+  history, one atomic acceptance/undo, independently calculated 30 + 1/4 + 1/4 =
+  30 1/2-inch fitted width, unchanged boxes/openings, insufficient wall fit,
+  fixed actions, long owners, autosave, invalid/local-disabled replacements and
+  stale-review rejection. The locked cases exercise both 1000×700 and 1600×1000.
+- `cargo test --locked --all-features --test finish_legacy_replacement --test finish_legacy_replacement_edges --test finish_coverage_edges --test finish_auto_refresh --test finish_side_fitting --test finish_back_fitting --test finish_panel_persistence`:
+  all 28 existing regressions passed.
+- `cargo test --locked --all-features --test preview_contract --test automatic_save_review`:
+  eight existing tests passed; the existing isolated recovery subprocess entry
+  remains marked ignored by its original harness (no test changes).
+- `cargo test --locked --no-default-features --test finish_coverage_review_edges`:
+  both application-operation cases passed without GUI features.
+- `cargo clippy --locked --all-features --lib --example issue90_finish_coverage_review_audit --test finish_coverage_review --test finish_coverage_review_edges -- -D warnings`,
+  `cargo fmt --all --check`, and `git diff --check` passed.
+- `cargo build --locked --all-features --example issue90_finish_coverage_review_audit`
+  passed. The real eframe/Glow audit used pointer clicks, wheel input and native
+  viewport screenshot events, with a controlled autosave clock. All six native
+  runs passed: `legacy`, `long`, `blocked`, each at 1000×700 and 1600×1000.
+  It checks accepted state and saved JSON after Cancel/Apply and repeat browsing.
+
+Native command pattern actually used, once for each size/scenario combination:
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' \
+  "$CARGO_TARGET_DIR/debug/examples/issue90_finish_coverage_review_audit" \
+  1000 700 "$PWD/output/ui/issue-90/1000x700" legacy
+```
+
+Use `1600 1000`, matching output directory and `long`/`blocked` for the other
+five runs. Sandbox execution could not open the X display; the authorized native
+runs used the same command outside the sandbox. During audit development,
+repeat runs initially reopened the previous saved fixture and a strict inset
+containment check rejected edge-aligned controls/large regions. The audit now
+starts from its named fixture and uses appropriate visible-region scrolling;
+these deterministic audit defects were corrected before the six final runs.
+
+Twenty-six native PNGs are retained under `output/ui/issue-90/`. Visually
+inspected the initial legacy review, accepted Design, long-owner rows, all three
+started-part consequences, and blocked wall/started-work states at both sizes.
+Full owner names wrap inside the review; Apply/Cancel remain fixed below the
+scroll viewport. Green Apply is enabled after a valid explicit replacement and
+disabled for insufficient wall fit. The narrow accepted elevation reads
+30 1/2 inches; original box locations and opening geometry are unchanged.
+
+Representative inspected evidence:
+
+- [1000×700 replacement/history](../output/ui/issue-90/1000x700/legacy/replacement-impacts.png)
+  and [1600×1000 replacement/history](../output/ui/issue-90/1600x1000/legacy/replacement-impacts.png).
+- [1000×700 long owners](../output/ui/issue-90/1000x700/long/last-owner.png)
+  and [1600×1000 long owners](../output/ui/issue-90/1600x1000/long/last-owner.png).
+- [1000×700 blocked fit and started work](../output/ui/issue-90/1000x700/blocked/started-work.png)
+  and [1600×1000 blocked wall](../output/ui/issue-90/1600x1000/blocked/wall-fit.png).
+- [1000×700 accepted elevation](../output/ui/issue-90/1000x700/legacy/accepted.png).
+
+No full factory gate, physical fabrication, Windows test or PDF rendering is
+claimed by this implementation pass; the runner owns the full repository gates.
+
+Issue #90 retry 3: reproduced the reported `usability_cleanup_ui` failure as
+four deterministic narrow-window regressions. The separate review-entry toolbar
+row reduced the inspector viewport, displacing front headings/disclosure targets
+and causing appliance-editor pointer clicks to fall through to the canvas. Moved
+Review exposed surfaces into the existing Room/Wall navigation row. All 121
+`cargo test --locked --all-features --test usability_cleanup_ui` cases now pass,
+including those four failures, without changes to their tests.
+
+Resolved the coordinator's row-text observation: display the physical material's
+name and nominal specification plus readable Auto / Cover / Leave uncovered.
+Unresolved material rows direct the user to Project settings → Materials. Added
+an actual-input regression covering all three labels, a resolved sheet and a valid
+family missing its quarter-inch variant; Cancel retains the project in each case.
+`cargo test --locked --all-features --test finish_coverage_review --test finish_coverage_review_edges`
+passed the four locked tests and original three edge checks; after adding the
+text regression, reran `--test finish_coverage_review_edges` with all four passing.
+The same 28 finish regressions, eight preview/autosave regressions, headless
+two operation checks and focused Clippy command listed above passed in this retry.
+
+Rebuilt and refreshed all six native audits and their 26 PNGs at the same paths.
+The first narrow native run exposed an audit synchronization race: its fixed
+twelve-frame delay checked disk revision 4 while the autosave worker was writing
+accepted revision 5. The audit now polls actual GUI frames for matching saved
+state under its existing bounded stall guard. This preserves the autosave check
+and does not alter product saving. All six subsequent scenario/size runs passed.
+The initial sandbox Xvfb attempt failed with `XOpenDisplayFailed`; the authorized
+native runs used the same command outside the sandbox.
+
+Inspected refreshed narrow initial/replacement/accepted screens, wide initial
+review, long-owner rows at both sizes, narrow blocked started-work and wide
+blocked wall-fit screens. Full names/material names wrap clearly, footer actions
+stay fixed, blocked Apply stays disabled, and the accepted narrow screen retains
+one Room/Wall navigation row and reads 30 1/2 inches. No PDF output changed.
+
+## Issue 92 — matching finish workshop instructions (2026-12-29)
+
+The ordinary workshop wrapper now prints the shared fitted Front/Top assembly
+scenes, with all finish face keys together, plus explicit Cut blank / Trim to
+captions and fixed grain on the physical blank cards. Geometry, aliases, cut
+quantities and buying remain captured-source data; no fastening method is added.
+
+Evidence root (outside the worktree):
+`/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/issue-92`.
+The `final/` directory retains the locked mixed fixture's PDFs/CSVs and rendered
+PNGs. Inspected workshop pages 4/6 (upper rear cap, side blanks and full keys),
+8/9 (quarter-inch base, both caps/returns), 15/16/17 (measured 3/16-inch base and
+cabinet), and 24 (full long supplier names, nominal quarter stock versus actual
+3/16 and 1/4 thickness). `workshop-revision-3-review-NN.png` names the pages;
+`material-review-24.png` is the stock legend. Inspected `monochrome-16.png` too.
+Full keys, separate raw/final captions and dimension strokes are readable, with
+no observed clipping or overlapping dimensions. Small context thumbnails are
+supplementary to the larger shared assembly views. Existing compact stock names
+are intentionally shortened; the full selected stock and thickness stay in the
+material legend. Long cabinet titles retain the packet's existing ellipsis.
+
+Also rendered and inspected `part-labels-revision-3-review-5.png`,
+`cut-maps-revision-3-review-2.png` and
+`machining-reference-revision-3-review-09.png`: B02's seven measured finish keys
+and raw dimensions match the assembly cards, fixed grain and batch rows. Captured,
+repeated and reopened packets are retained in `captured/`, `repeat/`, `reopened/`;
+inspected captured page 15 and repeat/reopened page 16 PNGs. The locked test
+compares semantic CSVs/workshop text and project/progress/cuts/buying snapshots,
+including saved cut progress and a live owner edit after source capture.
+
+Built the existing real eframe audit with
+`cargo build --locked --all-features --example issue89_finish_assembly_audit`.
+Ran it at both sizes using
+`env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' "$CARGO_TARGET_DIR/debug/examples/issue89_finish_assembly_audit" WIDTH HEIGHT "$CARGO_TARGET_DIR/issue-92/native-WIDTHxHEIGHT"`.
+Initial sandbox runs failed with `XOpenDisplayFailed`; the same commands with
+authorized local display access passed at 1000x700 and 1600x1000. Inspected
+`native-1000x700/fixture/{finish-row,finish-placement,b-kick-placement}.png` and
+`native-1600x1000/fixture/{design,finish-row,c-kick-placement}.png`. Native quarter
+stock Front/Top geometry and keys agree with the corresponding printed views;
+the narrow layout scrolls and the wide layout keeps selected rows beside the
+assembly. Measured stock is covered by the locked PDF fixture. The audit checks
+unchanged project/report key/Parts after actual selection/scrolling/Preview input.
+
+Checks actually run: all four locked `finish_workshop_export` tests (final run
+with `SAWDRAFT_KEEP_FINISH_PACKET=1`, `-- --nocapture`); the six retained integration
+suites `finish_assembly_presentation`, `finish_back_fitting`, `finish_kick_fitting`,
+`finish_kick_edges`, `finish_buying_requirements`, `report_sources` (34 tests);
+`cargo test --locked --all-features --lib export::` (59 tests); all passed.
+`cargo fmt --all -- --check` and `git diff --check` passed. Full factory gates
+remain the runner's responsibility; no fabrication or Windows validation claimed.
+
+## Issue 93 — 96-cabinet finish report reuse — 2026-12-29
+
+The fixture is `tests/support/finish_scale.rs::fixture()`, loaded through the real
+`DesignerApp`/Session. It has exactly 96 physical cabinets, independent walls,
+mixed cabinet types, a supported bookcase, an opposing-row island, long names,
+an explicit finish exception and recorded cut work. Production changes retain
+up to eight completed named report bases with their captured sources, using the
+existing session/project/revision/scope/purchase keys and publication guards.
+The two project bases survive eviction of older cabinet/wall bases. Older
+accepted revisions/sessions are pruned; explicit Retry clears the history.
+Evicted cabinet bases may legitimately calculate again; this is bounded reuse,
+not an unlimited report archive or a new worker architecture.
+
+Actual checks run:
+
+- `cargo test --locked --all-features --test finish_scale_responsiveness`: 4/4
+  pass, including both documented sizes. Before implementation all four failed
+  deterministically on redundant warmed project submissions.
+- `cargo test --locked --all-features --lib ui::report_job_tests`: 10/10 pass.
+  This retains blocked-worker/session/revision/scope/generation regressions and
+  adds display/export-source reuse, explicit Retry and bounded many-scope
+  history with preserved project cutting coverage.
+- `cargo test --locked --all-features --lib ui::cutting_data::tests`: 1/1 pass.
+- `cargo build --locked --all-features --example issue93_finish_scale_audit`;
+  `cargo clippy --locked --all-features --lib --example issue93_finish_scale_audit -- -D warnings`;
+  `cargo fmt --all -- --check`; `git diff --check`.
+
+Native reproduction (shared `CARGO_TARGET_DIR` was the sibling
+`finish-factory-cache`, not this worktree's target directory):
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' "$CARGO_TARGET_DIR/debug/examples/issue93_finish_scale_audit" 1000 700 output/ui/issue-93/1000x700
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' "$CARGO_TARGET_DIR/debug/examples/issue93_finish_scale_audit" 1600 1000 output/ui/issue-93/1600x1000
+```
+
+Both applications emitted `PASS native scale`, wrote complete `observations.txt`
+and `actions.txt`, and captured actual eframe/Glow screenshots. The narrow Xvfb
+wrapper returned 143 after the PASS/completion record; the wide wrapper exited 0.
+The sandbox initially denied the display connection (`XOpenDisplayFailed`);
+these captures used authorized local display access. No physical workstation or
+Windows checks were performed.
+
+At each size the audit used actual pointer/key/wheel events to open Materials,
+select cabinet/project Shopping scopes, scroll the long scope popup and Shopping,
+open/scroll/cancel the large finish review twice, open/scroll/cancel Details face
+editing, revisit Plans and accept an explicit left-face Cover choice. The actual
+Position field then moved `scale-0-1` from 42 to 48 inches. Each acceptance added
+one revision (2 → 3 for the explicit face choice, 3 → 4 for the move). Cancel and
+ordinary browsing retained the accepted Project, including all progress records.
+The move added the two expected case skins and matching independent-base skins,
+quantity one and actual thickness 1/4 inch, with 1/4 inch total raw allowance on
+each axis. Native Plans shows finished width 30 1/4 before and 30 1/2 after.
+
+Repeated warmed browsing had zero submission delta twice at total count 4,
+including the first scoped export, and again at count 10 after both edits and
+exports. The native layout edit warmed two distinct keys once each: Details
+requests WholeProject materials and Shopping requests IndependentScope project
+buying. The locked accepted-move test keeps Shopping current and verifies its
+single new request independently. Returning from the cabinet scope to either
+warmed project report adds no jobs. Held old-session/revision results still fail
+the original publication guards.
+
+Inspected actual `shopping-project.png`, `shopping-scrolled.png`,
+`details-faces.png`, `review-scrolled.png`, `plans-before.png`, `plans-after.png`
+and `shopping-after.png` across the two sizes. Long review owner/face names wrap
+readably; the fixed Apply/Cancel footer remains visible while the middle of the
+96-cabinet review scrolls. Details controls require ordinary viewport scrolling
+at the narrow size. Plans retains full cabinet names, matching part aliases and
+separate fitted/raw dimensions. Shopping retains the 96-cabinet scope and readable
+material purposes and totals. These debug/software-rendered runs show that
+navigation/scroll inputs complete; they are not a frame-rate benchmark. The large
+review renders visibly more slowly than the ordinary destinations (several
+seconds per scripted multi-frame scroll/capture action); no smooth-60-FPS claim
+is made. Background cutting stays on ReportJobs.
+
+PDFs were exported via the GUI's captured-source `request_export_to` seam for
+cabinet `scale-0-0` before/after, under each size's `before-pdf`/`after-pdf` folders.
+Used Poppler `pdftoppm -f N -l N -scale-to 1400 -png` on workshop pages 1, 3–7
+and cut-map pages 1–2, saving `rendered-before`/`rendered-after`. Inspected the
+actual shopping, case/base assembly, raw-versus-fitted and cut-map page images.
+Aliases B01-FIN-L/R/B and B01-TK-FIN-* agree across drawings, cut maps and CSVs.
+The after guide shows the fitted 30 1/2-inch envelope and 24 1/4 × 30 1/4-inch raw
+side blanks trimmed to 24 × 30 inches. No new clipping/overlap was observed on
+the inspected pages. This is a sample of relevant pages, not every exported page.
+
+Whole-project native Shopping stays at 283 sheets (164 quarter-inch and 119
+three-quarter-inch), with hardwood 176.23 → 176.35 board feet. The independent
+cabinet packet changes from 21 to 23 physical pieces, 3 to 4 sheets, and
+1.4875 → 1.55 board feet (PDF rounds the first to 1.49). The scoped increase is
+not an additional whole-project purchase. CSV procurement/parts/aliases/grouped
+cut lists are byte-identical across the two window-size exports for each state.
+Prices are absent in the fixture: native Cost unknown and PDF $0.00 known / Cost
+incomplete / Price needed remain explicit. The fixture's existing build/supply
+checks also remain visible; these screenshots do not assert construction readiness.
+
+Audit development corrected two harness assumptions: screenshots must be consumed
+on their event frame, and a frame-count wait bound races a background calculation
+while Preparing repaints rapidly. The final harness uses an elapsed-time stall
+guard. Its initial one-total-job expectation after the native move was also
+corrected to account for the two distinct legitimate bases described above;
+the locked tests were never changed. One later locked-test invocation was
+terminated with SIGTERM before completion; the complete final run passed 4/4
+without an intermittent assertion failure. Full factory gates remain runner-owned.
+
+### Issue 93 retry: lint and review-validation follow-up
+
+Read the current issue/comments and coordinator's
+`issue93-review-validation.md` consultation. Confirmed that `dialogs` previously
+called full reference/layout validation on each immutable finish-review frame.
+`FinishReview` now retains that display result until `refresh` replaces its
+candidate. Every frame still checks preview/session/revision currentness;
+replacement errors still block Apply, and `Session::apply` retains its full
+authoritative validation. No schema, optimizer, worker or public API changed.
+Renamed the nested test helper module to `material_input` to fix all-target
+Clippy's module-inception error without editing the locked scale tests.
+
+Additional checks actually run in this retry:
+
+- `cargo test --locked --all-features --test finish_scale_responsiveness --test finish_coverage_review --test finish_coverage_review_edges`: 12/12 pass (all four locked scale tests included).
+- `cargo test --locked --all-features --lib ui::finish_review::tests`: 3/3 pass.
+  Test-only counters at the display-validation seam prove one evaluation across
+  96-cabinet repaint/wheel/Cancel input at both sizes, one fresh evaluation after
+  an explicit replacement at the same revision, cached failure blocking Apply,
+  corrected replacement acceptance, and stale revision/same-ID replacement
+  Session rejection through both the actual button and direct Session apply.
+- `cargo test --locked --all-features --lib ui::report_job_tests`: 10/10 pass.
+- `cargo build --locked --all-features --example issue93_finish_scale_audit`;
+  `cargo clippy --locked --all-targets --all-features -- -D warnings`;
+  `cargo fmt --all -- --check`; `git diff --check`: pass.
+
+Repeated the complete native commands above with outputs under
+`output/ui/issue-93/review-validation/{1000x700,1600x1000}`. Both exited 0 and
+emitted `PASS native scale`. The default sandbox again rejected X display access;
+the successful runs used authorized local display access. Both Xvfb instances
+ran concurrently with the same debug build, and other focused checks overlapped;
+these operation durations include harness/rendering and contention, not isolated
+validation time or a frame-rate benchmark. The harness records dispatch of Open
+separately from the following Wheel interval, which includes preview construction
+and first display validation. Repeated Capture intervals exercise warm frames.
+
+| Native operation (two repetitions) | Prior 1000x700 | Current 1000x700 | Prior 1600x1000 | Current 1600x1000 |
+| --- | --- | --- | --- | --- |
+| Open dispatch | 0.24-0.26 s | 0.25-0.27 s | 0.25-0.26 s | 0.30 s |
+| Wheel including first review display | 3.87-4.08 s | 1.47-1.57 s | 3.90-3.91 s | 1.59-1.64 s |
+| Warm review Capture | 3.69-3.73 s | 0.64-0.74 s | 3.99-4.01 s | 1.02-1.10 s |
+| Cancel | 3.00-3.02 s | 0.35-0.41 s | 3.03-3.06 s | 0.41-0.42 s |
+
+Residual review preparation/rendering cost remains; this is bounded reuse of the
+unchanged candidate's validation, not a general UI performance rewrite. Inspected
+the new `review-scrolled.png`, `plans-after.png` and `shopping-after.png` at both
+sizes: long mixed-owner review rows wrap, the fixed Apply/Cancel footer remains
+reachable, Plans shows the 30 1/2-inch finished width, and project Shopping shows
+283 sheets / 176.35 board feet with explicit unknown prices. Each completed audit
+again proves zero warm-browsing submissions at counts 4, 4 and 10, unchanged
+accepted state on Cancel, one face acceptance and one layout acceptance, and the
+four expected new quarter-inch skins after the six-inch-gap move.
+
+Re-exported the cabinet's before/after guides and cut sheets from captured GUI
+sources at each size; rendered workshop pages 1, 4-7 and cut-map pages 1-2 with
+Poppler to each new `rendered-before`/`rendered-after` folder. Inspected new narrow
+before/after shopping page 1, narrow after base-cover page 4 and cut-map page 1,
+and wide after fitted-case page 5 and raw/trim-side page 7. Scope, totals, aliases,
+30 1/2-inch fitted envelope and 24 1/4 x 30 1/4-inch raw side blanks agree with the
+previous evidence; no new overlap/clipping observed in this sample. All 19 CSV
+exports are byte-identical between window sizes for each before/after state.
+No physical workstation, Windows, fabrication or smooth-frame-rate claim is made.
+
+
+## 2026-12-29 — Combine local usability work with finish panels
+
+Combined the preserved microwave upper/project-file usability changes with
+master through finish-panel issue #93 (69783bf). Merge resolution retains all
+native audit example declarations and both sets of QA notes. Shared UI changes
+merged without a code conflict.
+
+The all-feature run passed 1,045 tests and found one outdated menu assertion
+expecting `Folder:` instead of the deliberately shortened `In <folder>` label.
+Updated that assertion to verify the actual containing folder while preserving
+filename, Save As, Copy file location, viewport and unchanged-project checks.
+The complete affected usability target then passed 122/122; all other targets
+had already passed. Formatting, strict all-target/all-feature lint, the complete
+headless suite (614 tests), optimized release build, and four Python release
+packaging tests passed. No production behavior was changed to satisfy the test.
+
+Ran the merged native everyday_usability_audit at 1000x700 and 1600x1000; both
+exited 0 and exported PDFs. Inspected the small Project menu and microwave Add
+dialog, plus the large microwave Details and wall settings screenshots. Actions
+and measurements remain reachable, the compact menu retains project identity,
+and the new finish review entry coexists with the local controls. Images/logs
+are retained in the conversation's artifacts/local-integration directory. PDF
+export succeeded; this integration pass did not repeat rendered-PDF inspection
+or Windows testing. Earlier feature-specific visual evidence remains above.

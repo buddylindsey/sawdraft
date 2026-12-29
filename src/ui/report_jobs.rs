@@ -305,7 +305,6 @@ impl ReportJobs {
             active.control.cancel();
         }
     }
-    #[cfg(test)]
     pub fn submissions(&self) -> u64 {
         self.0
             .state
