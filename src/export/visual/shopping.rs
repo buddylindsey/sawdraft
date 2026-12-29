@@ -90,28 +90,11 @@ fn uses(d: &Design, r: &ProcurementRow) -> String {
             .into_iter()
             .collect::<Vec<_>>()
             .join(", "),
-        SupplyBasis::Sheet { material_id, .. }
-        | SupplyBasis::Board { material_id, .. }
-        | SupplyBasis::BulkBoardFeet { material_id, .. } => d
-            .parts
-            .iter()
-            .filter(|p| p.ready && p.material_id == *material_id)
-            .map(|p| match p.role.as_str() {
-                "case-back" => "Backs",
-                "frame-stile" | "frame-rail" => "Face frames",
-                "front-stile" | "front-rail" => "Shaker frames",
-                "front-panel" => "Front panels",
-                "drawer-bottom" => "Drawer bottoms",
-                "brace" => "Braces",
-                "platform" => "Toe-kicks",
-                s if s.starts_with("case-") => "Cabinet boxes",
-                s if s.starts_with("drawer-") => "Drawer boxes",
-                _ => "Other cabinet parts",
-            })
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect::<Vec<_>>()
-            .join(", "),
+        SupplyBasis::Sheet { .. }
+        | SupplyBasis::Board { .. }
+        | SupplyBasis::BulkBoardFeet { .. } => {
+            crate::project_work::stock_purposes(d, &r.basis).join(", ")
+        }
     }
 }
 pub(super) fn pages(

@@ -3596,3 +3596,102 @@ cargo test --locked --all-features --test cabinet_plywood_overrides --test cabin
 Also passed `cargo clippy --locked --all-features --lib --test cabinet_finish_material_operations --test finish_material_settings_edges -- -D warnings`,
 `cargo fmt --all -- --check`, and `git diff --check`. Locked test files remain
 unchanged. The factory runner owns full gates.
+### Issue #88 — finish buying purposes (2026-12-28)
+
+Completed the bounded native/PDF walkthrough in the locked
+`tests/finish_buying_requirements_native_walkthrough.md`; that checklist and its
+five integration tests remain unchanged. Production native Shopping and the
+workshop buying summary share `project_work::stock_purposes`, matched to material
+and actual sheet thickness. Quantities and prices still come from captured
+Parts/cutting/procurement, not from purpose captions.
+
+Reproducible source is retained in `examples/issue88_finish_buying_audit.rs`,
+registered as a GUI-only Cargo example. It copies the accepted Session fixture
+setup from the locked tests, applies enabling through preview/apply, exports the
+captured source, and drives real egui input in eframe/Glow. Build and native
+commands actually run (the cache path is this environment's CARGO_TARGET_DIR):
+
+```sh
+cargo build --locked --all-features --example issue88_finish_buying_audit
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' /home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/issue88_finish_buying_audit 1000 700 output/ui/issue-88/audit-1000x700
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' /home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/issue88_finish_buying_audit 1600 1000 output/ui/issue-88/audit-1600x1000
+```
+
+Both commands completed with `PASS finish buying native`. The sandboxed first
+attempt failed with `XOpenDisplayFailed`; the approved display-access runs above
+succeeded. During audit development, the second Advanced tools traversal stalled
+because egui retained disclosure state between independent fixtures. The audit
+now resets egui memory on fixture load; both full traversals then passed. A
+focused `variant` run at each size captured the expanded error group. `--export-only` regenerates the same fixture PDFs
+without requiring a display; a scenario name runs only that native scenario.
+
+The following paths are relative to **both**
+`output/ui/issue-88/audit-1000x700/` and
+`output/ui/issue-88/audit-1600x1000/`. Actual native captures were inspected:
+
+| Capture | Observed result |
+| --- | --- |
+| `raw/finish-row.png`, `raw/wall-row.png`, `raw/cabinet-row.png` | Project/wall: two 48×96 finish sheets, CA$100. Cabinet standalone: one sheet, CA$50. Four final 24×30 panels still use 24.25×30.25 fixed-grain raw blanks. Other sheet groups remain separate. |
+| `raw/selection-keeps-scope.png` | Selecting cabinet b in Design and returning to Shopping retains the explicit cabinet-a buying scope and full Kitchen / Finish wall / a path. |
+| `allocation/combined-allocation.png` | Cabinet share is CAD 50.00 of combined project purchases, explicitly not a separate shopping list. This supplemental fixture only makes unrelated stock/hardware/hardwood prices known zero; finish price and all dimensions are unchanged. The original raw fixture correctly reports allocation cost unavailable/incomplete because other groups lack prices. |
+| `mixed/finish-row.png`, `mixed/finish-details.png`, `mixed/hardwood.png` | Four finish sides, two backs and two kick fronts share one two-sheet walnut row at CA$100. Long supplier name and the three purposes wrap without crossing cost/quantity columns. Expanded row says Required 2.00 sheets. Wider stiles remain Poplar: 2.58 rough board ft, CA$12.92 at CA$5/board ft, with a separately visible two-sheet case/structural-base group. |
+| `measured/measured-row.png` | Identically named actual 1/4 and 3/16 stock have separate one-sheet rows at CA$50 each; unrelated back stock says Cabinet backs rather than finish panels. |
+| `zero/finish-row.png`, `unknown/finish-details.png` | Both retain two finish sheets. Known zero shows CA$0.00 and CA$0.00/sheet; unknown shows Add price and an empty price field. Other unpriced groups keep the whole-project cost incomplete. |
+| `offer/summary.png`, `offer/purchasing-notes.png`, `offer/repair-entry.png` | Two parts need suitable stock, distinct from optional missing prices. Review preserves the incomplete-project explanation; Open in Design selects the affected cabinet. The valid cabinet exception remains one sheet at CA$50. |
+| `variant/review.png`, `variant/repair-entry.png`, `variant/finish-row.png` | Missing nominal variant identifies the unresolved family and both required left/right coverings; it is a build-details error, not a price request. The valid cabinet exception remains one sheet at CA$50 with Exposed finish panels. |
+
+Every scenario asserts accepted Project equality, session/revision report key and
+all generated Parts after scrolling, disclosures, scope changes, selection and
+returning to Design. Export compares those same facts and verifies saved/reopened
+JSON equality. No extra coverings, orders or progress changes were observed.
+The mixed fixture also asserts the independently worked wider-stile finished
+board-foot increase (4 × 0.25 × 30 × 0.75 / 144).
+
+Each scenario retains `accepted.cabinet.json` and `print/report-revision-2-*/`
+with the workshop PDF and its normal CSV references. The raw and allocation
+fixtures additionally export `standalone-run`, `standalone-cabinet`,
+`allocation-run` and `allocation-cabinet`. Allocation CSVs explicitly identify
+`combined_project_allocation` and say rounding happens once in the combined plan;
+there are no allocation cut maps or independent procurement summaries. The
+fully priced fixture's wall and cabinet shares are 10000 and 5000 CAD cents.
+
+Poppler-rendered pages were visually inspected at 1500-pixel resolution under
+`output/ui/issue-88/audit-1000x700/<scenario>/rendered/`:
+
+- `page-01.png` for raw, mixed, measured, zero, unknown, offer, variant and
+  allocation: readable full supplier name, purposes, actual thickness, buying
+  units, hardwood quantity and currency. The mixed PDF shows the same one
+  two-sheet finish/back/kick purchase and 2.58 board ft / CA$12.92 Poplar row.
+- `raw/rendered/run-01.png` and `cabinet-01.png`: two finish sheets / CA$100
+  for the standalone wall and one / CA$50 for the standalone cabinet.
+- Buying checks: page 11 for raw/zero/unknown/measured/allocation, page 12 for
+  mixed, page 11 for offer/variant. Ready fixtures have no checks beyond the
+  heading; incomplete fixtures retain the incomplete-project warning.
+- Offer/variant pages 13–14: Not released and Build checks. Missing offer lists
+  both held finish keys with no compatible available stock; missing variant
+  identifies the unresolved family/nominal requirement, retains held keys and
+  prints the separate build-detail messages. Rows, wrapping and page boundaries
+  remain readable. These are not Buying checks continuation pages.
+
+The exact PDF paths and rendered page numbers are indexed in
+`output/ui/issue-88/audit-1000x700/pdf-manifest.json`. Example render command
+actually used (substitute the selected exported PDF and relevant page):
+
+```sh
+pdftoppm -f 1 -l 1 -scale-to 1500 -png output/ui/issue-88/audit-1000x700/mixed/print/report-revision-2-94275278b3524952ba673d9cf023a887/workshop-revision-2.pdf output/ui/issue-88/audit-1000x700/mixed/rendered/page
+```
+
+Also inspected the earlier coordinator-provided finish captures in
+`output/ui/issue-88/finish-{1000x700,1600x1000}/` and rendered their narrow
+workshop pages 10–12. Page 10 is an empty Buying checks page; pages 11 and 12 are
+Materials used and Build checks. Those older upper-only captures are supplemental;
+the retained new audit supplies the mixed-kick, scope and price-state evidence.
+
+Checks actually run: all five locked `finish_buying_requirements` tests;
+`report_sources` (5), `mixed_material_exports` (4), `finish_material_resolution`
+(5); `cargo fmt --all -- --check`; example build and
+`cargo clippy --locked --all-features --example issue88_finish_buying_audit -- -D warnings`;
+`git diff --check`; the native commands above and focused variant runs; PDF
+rendering/visual inspection and allocation-CSV provenance checks. Full repository
+factory gates remain the runner's responsibility. No Windows or physical
+fabrication check is claimed.

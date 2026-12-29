@@ -102,35 +102,8 @@ fn used_for(row: &ProcurementRow, report: &ReportCache) -> String {
                 }
             })
             .collect(),
-        _ => report
-            .design
-            .parts
-            .iter()
-            .filter(|p| {
-                p.ready
-                    && Some(p.material_id.as_str()) == material_id(row)
-                    && match row.basis {
-                        SupplyBasis::Sheet { thickness, .. } => p.thickness == thickness,
-                        _ => true,
-                    }
-            })
-            .map(|p| match p.role.as_str() {
-                "case-back" => "Cabinet backs".into(),
-                "brace" => "Cabinet bracing".into(),
-                "mounting-rail" => "Mounting rails".into(),
-                role if role.starts_with("case-") => "Cabinet boxes".into(),
-                "frame-stile" | "frame-rail" => "Face frames".into(),
-                "front-spacer" => "Fitted drawer pull spacers".into(),
-                "front-stile" | "front-rail" => "Shaker door & drawer frames".into(),
-                "front-panel" if p.name.contains("door") => "Door panels".into(),
-                "front-panel" if p.name.contains("drawer") => "Drawer front panels".into(),
-                "front-panel" => "Front panels".into(),
-                "drawer-bottom" => "Drawer bottoms".into(),
-                role if role.starts_with("drawer-") => "Drawer boxes".into(),
-                "shelf" | "fixed-shelf" => "Shelves".into(),
-                "platform" => "Independent kick plates".into(),
-                _ => p.name.clone(),
-            })
+        _ => project_work::stock_purposes(&report.design, &row.basis)
+            .into_iter()
             .collect(),
     };
     if uses.is_empty() {
