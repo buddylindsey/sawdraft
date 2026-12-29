@@ -359,3 +359,83 @@ fn undrained_terminal_result_stays_pending_until_delivered_and_banner_is_durable
     assert!(app.report_export_feedback().is_none());
     std::fs::remove_dir_all(destination).unwrap();
 }
+
+#[test]
+fn returning_to_warm_scope_reuses_display_and_export_until_explicit_retry() {
+    let mut app = fixture();
+    let project_id = app.output_target.clone();
+    assert!(app.cached_reports(false).is_err());
+    finish(&mut app);
+    let project_report = app.cached_reports(false).unwrap();
+    let project_source = app.report_source_for_export().unwrap();
+    assert!(project_source.calculations_ready());
+    app.output_scope = OutputScope::Cabinet;
+    app.output_target = app.session.project().rooms[0].runs[0].cabinets[0]
+        .id
+        .clone();
+    assert!(app.cached_reports(false).is_err());
+    finish(&mut app);
+    let cabinet_report = app.cached_reports(false).unwrap();
+    assert!(!Rc::ptr_eq(&project_report, &cabinet_report));
+    assert_ne!(
+        project_source.key(),
+        app.report_source_for_export().unwrap().key()
+    );
+    let submissions = app.report_jobs.submissions();
+    app.output_scope = OutputScope::Project;
+    app.output_target = project_id;
+    assert!(Rc::ptr_eq(
+        &project_report,
+        &app.cached_reports(false).unwrap()
+    ));
+    let export_source = app.report_source_for_export().unwrap();
+    assert_eq!(export_source.key(), project_source.key());
+    assert!(export_source.calculations_ready());
+    assert_eq!(app.report_jobs.submissions(), submissions);
+    app.retry_report();
+    assert!(app.cached_reports(false).is_err());
+    assert_eq!(app.report_jobs.submissions(), submissions + 1);
+    finish(&mut app);
+    assert!(!Rc::ptr_eq(
+        &project_report,
+        &app.cached_reports(false).unwrap()
+    ));
+}
+
+#[test]
+fn many_scope_visits_bound_history_without_evicting_project_cutting() {
+    let mut project = crate::defaults::demo_project();
+    for i in 0..10 {
+        let mut run = Run::new("Unfurnished wall", RunKind::Wall);
+        run.id = format!("warm-wall-{i}");
+        project.rooms[0].runs.push(run);
+    }
+    let mut app = DesignerApp::new(project, None);
+    let project_id = app.output_target.clone();
+    assert!(app.cached_reports(false).is_err());
+    finish(&mut app);
+    let independent = app.cached_reports(false).unwrap();
+    assert!(app.cached_reports(true).is_err());
+    finish(&mut app);
+    let whole = app.cached_reports(true).unwrap();
+    for i in 0..10 {
+        app.output_scope = OutputScope::Run;
+        app.output_target = format!("warm-wall-{i}");
+        assert!(app.cached_reports(false).is_err());
+        finish(&mut app);
+        assert!(app.cached_reports(false).is_ok());
+    }
+    assert!(
+        app.warm_report_bases.len() < 10,
+        "scope history must be bounded"
+    );
+    let count = app.report_jobs.submissions();
+    app.output_scope = OutputScope::Project;
+    app.output_target = project_id;
+    assert!(Rc::ptr_eq(
+        &independent,
+        &app.cached_reports(false).unwrap()
+    ));
+    assert!(Rc::ptr_eq(&whole, &app.cached_reports(true).unwrap()));
+    assert_eq!(app.report_jobs.submissions(), count);
+}

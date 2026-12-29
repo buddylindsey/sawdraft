@@ -3999,3 +3999,170 @@ suites `finish_assembly_presentation`, `finish_back_fitting`, `finish_kick_fitti
 `cargo test --locked --all-features --lib export::` (59 tests); all passed.
 `cargo fmt --all -- --check` and `git diff --check` passed. Full factory gates
 remain the runner's responsibility; no fabrication or Windows validation claimed.
+
+## Issue 93 — 96-cabinet finish report reuse — 2026-12-29
+
+The fixture is `tests/support/finish_scale.rs::fixture()`, loaded through the real
+`DesignerApp`/Session. It has exactly 96 physical cabinets, independent walls,
+mixed cabinet types, a supported bookcase, an opposing-row island, long names,
+an explicit finish exception and recorded cut work. Production changes retain
+up to eight completed named report bases with their captured sources, using the
+existing session/project/revision/scope/purchase keys and publication guards.
+The two project bases survive eviction of older cabinet/wall bases. Older
+accepted revisions/sessions are pruned; explicit Retry clears the history.
+Evicted cabinet bases may legitimately calculate again; this is bounded reuse,
+not an unlimited report archive or a new worker architecture.
+
+Actual checks run:
+
+- `cargo test --locked --all-features --test finish_scale_responsiveness`: 4/4
+  pass, including both documented sizes. Before implementation all four failed
+  deterministically on redundant warmed project submissions.
+- `cargo test --locked --all-features --lib ui::report_job_tests`: 10/10 pass.
+  This retains blocked-worker/session/revision/scope/generation regressions and
+  adds display/export-source reuse, explicit Retry and bounded many-scope
+  history with preserved project cutting coverage.
+- `cargo test --locked --all-features --lib ui::cutting_data::tests`: 1/1 pass.
+- `cargo build --locked --all-features --example issue93_finish_scale_audit`;
+  `cargo clippy --locked --all-features --lib --example issue93_finish_scale_audit -- -D warnings`;
+  `cargo fmt --all -- --check`; `git diff --check`.
+
+Native reproduction (shared `CARGO_TARGET_DIR` was the sibling
+`finish-factory-cache`, not this worktree's target directory):
+
+```sh
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' "$CARGO_TARGET_DIR/debug/examples/issue93_finish_scale_audit" 1000 700 output/ui/issue-93/1000x700
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' "$CARGO_TARGET_DIR/debug/examples/issue93_finish_scale_audit" 1600 1000 output/ui/issue-93/1600x1000
+```
+
+Both applications emitted `PASS native scale`, wrote complete `observations.txt`
+and `actions.txt`, and captured actual eframe/Glow screenshots. The narrow Xvfb
+wrapper returned 143 after the PASS/completion record; the wide wrapper exited 0.
+The sandbox initially denied the display connection (`XOpenDisplayFailed`);
+these captures used authorized local display access. No physical workstation or
+Windows checks were performed.
+
+At each size the audit used actual pointer/key/wheel events to open Materials,
+select cabinet/project Shopping scopes, scroll the long scope popup and Shopping,
+open/scroll/cancel the large finish review twice, open/scroll/cancel Details face
+editing, revisit Plans and accept an explicit left-face Cover choice. The actual
+Position field then moved `scale-0-1` from 42 to 48 inches. Each acceptance added
+one revision (2 → 3 for the explicit face choice, 3 → 4 for the move). Cancel and
+ordinary browsing retained the accepted Project, including all progress records.
+The move added the two expected case skins and matching independent-base skins,
+quantity one and actual thickness 1/4 inch, with 1/4 inch total raw allowance on
+each axis. Native Plans shows finished width 30 1/4 before and 30 1/2 after.
+
+Repeated warmed browsing had zero submission delta twice at total count 4,
+including the first scoped export, and again at count 10 after both edits and
+exports. The native layout edit warmed two distinct keys once each: Details
+requests WholeProject materials and Shopping requests IndependentScope project
+buying. The locked accepted-move test keeps Shopping current and verifies its
+single new request independently. Returning from the cabinet scope to either
+warmed project report adds no jobs. Held old-session/revision results still fail
+the original publication guards.
+
+Inspected actual `shopping-project.png`, `shopping-scrolled.png`,
+`details-faces.png`, `review-scrolled.png`, `plans-before.png`, `plans-after.png`
+and `shopping-after.png` across the two sizes. Long review owner/face names wrap
+readably; the fixed Apply/Cancel footer remains visible while the middle of the
+96-cabinet review scrolls. Details controls require ordinary viewport scrolling
+at the narrow size. Plans retains full cabinet names, matching part aliases and
+separate fitted/raw dimensions. Shopping retains the 96-cabinet scope and readable
+material purposes and totals. These debug/software-rendered runs show that
+navigation/scroll inputs complete; they are not a frame-rate benchmark. The large
+review renders visibly more slowly than the ordinary destinations (several
+seconds per scripted multi-frame scroll/capture action); no smooth-60-FPS claim
+is made. Background cutting stays on ReportJobs.
+
+PDFs were exported via the GUI's captured-source `request_export_to` seam for
+cabinet `scale-0-0` before/after, under each size's `before-pdf`/`after-pdf` folders.
+Used Poppler `pdftoppm -f N -l N -scale-to 1400 -png` on workshop pages 1, 3–7
+and cut-map pages 1–2, saving `rendered-before`/`rendered-after`. Inspected the
+actual shopping, case/base assembly, raw-versus-fitted and cut-map page images.
+Aliases B01-FIN-L/R/B and B01-TK-FIN-* agree across drawings, cut maps and CSVs.
+The after guide shows the fitted 30 1/2-inch envelope and 24 1/4 × 30 1/4-inch raw
+side blanks trimmed to 24 × 30 inches. No new clipping/overlap was observed on
+the inspected pages. This is a sample of relevant pages, not every exported page.
+
+Whole-project native Shopping stays at 283 sheets (164 quarter-inch and 119
+three-quarter-inch), with hardwood 176.23 → 176.35 board feet. The independent
+cabinet packet changes from 21 to 23 physical pieces, 3 to 4 sheets, and
+1.4875 → 1.55 board feet (PDF rounds the first to 1.49). The scoped increase is
+not an additional whole-project purchase. CSV procurement/parts/aliases/grouped
+cut lists are byte-identical across the two window-size exports for each state.
+Prices are absent in the fixture: native Cost unknown and PDF $0.00 known / Cost
+incomplete / Price needed remain explicit. The fixture's existing build/supply
+checks also remain visible; these screenshots do not assert construction readiness.
+
+Audit development corrected two harness assumptions: screenshots must be consumed
+on their event frame, and a frame-count wait bound races a background calculation
+while Preparing repaints rapidly. The final harness uses an elapsed-time stall
+guard. Its initial one-total-job expectation after the native move was also
+corrected to account for the two distinct legitimate bases described above;
+the locked tests were never changed. One later locked-test invocation was
+terminated with SIGTERM before completion; the complete final run passed 4/4
+without an intermittent assertion failure. Full factory gates remain runner-owned.
+
+### Issue 93 retry: lint and review-validation follow-up
+
+Read the current issue/comments and coordinator's
+`issue93-review-validation.md` consultation. Confirmed that `dialogs` previously
+called full reference/layout validation on each immutable finish-review frame.
+`FinishReview` now retains that display result until `refresh` replaces its
+candidate. Every frame still checks preview/session/revision currentness;
+replacement errors still block Apply, and `Session::apply` retains its full
+authoritative validation. No schema, optimizer, worker or public API changed.
+Renamed the nested test helper module to `material_input` to fix all-target
+Clippy's module-inception error without editing the locked scale tests.
+
+Additional checks actually run in this retry:
+
+- `cargo test --locked --all-features --test finish_scale_responsiveness --test finish_coverage_review --test finish_coverage_review_edges`: 12/12 pass (all four locked scale tests included).
+- `cargo test --locked --all-features --lib ui::finish_review::tests`: 3/3 pass.
+  Test-only counters at the display-validation seam prove one evaluation across
+  96-cabinet repaint/wheel/Cancel input at both sizes, one fresh evaluation after
+  an explicit replacement at the same revision, cached failure blocking Apply,
+  corrected replacement acceptance, and stale revision/same-ID replacement
+  Session rejection through both the actual button and direct Session apply.
+- `cargo test --locked --all-features --lib ui::report_job_tests`: 10/10 pass.
+- `cargo build --locked --all-features --example issue93_finish_scale_audit`;
+  `cargo clippy --locked --all-targets --all-features -- -D warnings`;
+  `cargo fmt --all -- --check`; `git diff --check`: pass.
+
+Repeated the complete native commands above with outputs under
+`output/ui/issue-93/review-validation/{1000x700,1600x1000}`. Both exited 0 and
+emitted `PASS native scale`. The default sandbox again rejected X display access;
+the successful runs used authorized local display access. Both Xvfb instances
+ran concurrently with the same debug build, and other focused checks overlapped;
+these operation durations include harness/rendering and contention, not isolated
+validation time or a frame-rate benchmark. The harness records dispatch of Open
+separately from the following Wheel interval, which includes preview construction
+and first display validation. Repeated Capture intervals exercise warm frames.
+
+| Native operation (two repetitions) | Prior 1000x700 | Current 1000x700 | Prior 1600x1000 | Current 1600x1000 |
+| --- | --- | --- | --- | --- |
+| Open dispatch | 0.24-0.26 s | 0.25-0.27 s | 0.25-0.26 s | 0.30 s |
+| Wheel including first review display | 3.87-4.08 s | 1.47-1.57 s | 3.90-3.91 s | 1.59-1.64 s |
+| Warm review Capture | 3.69-3.73 s | 0.64-0.74 s | 3.99-4.01 s | 1.02-1.10 s |
+| Cancel | 3.00-3.02 s | 0.35-0.41 s | 3.03-3.06 s | 0.41-0.42 s |
+
+Residual review preparation/rendering cost remains; this is bounded reuse of the
+unchanged candidate's validation, not a general UI performance rewrite. Inspected
+the new `review-scrolled.png`, `plans-after.png` and `shopping-after.png` at both
+sizes: long mixed-owner review rows wrap, the fixed Apply/Cancel footer remains
+reachable, Plans shows the 30 1/2-inch finished width, and project Shopping shows
+283 sheets / 176.35 board feet with explicit unknown prices. Each completed audit
+again proves zero warm-browsing submissions at counts 4, 4 and 10, unchanged
+accepted state on Cancel, one face acceptance and one layout acceptance, and the
+four expected new quarter-inch skins after the six-inch-gap move.
+
+Re-exported the cabinet's before/after guides and cut sheets from captured GUI
+sources at each size; rendered workshop pages 1, 4-7 and cut-map pages 1-2 with
+Poppler to each new `rendered-before`/`rendered-after` folder. Inspected new narrow
+before/after shopping page 1, narrow after base-cover page 4 and cut-map page 1,
+and wide after fitted-case page 5 and raw/trim-side page 7. Scope, totals, aliases,
+30 1/2-inch fitted envelope and 24 1/4 x 30 1/4-inch raw side blanks agree with the
+previous evidence; no new overlap/clipping observed in this sample. All 19 CSV
+exports are byte-identical between window sizes for each before/after state.
+No physical workstation, Windows, fabrication or smooth-frame-rate claim is made.

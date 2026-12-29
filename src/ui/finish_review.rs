@@ -1,6 +1,8 @@
 //! Buffered coverage presentation; physical changes belong to Session.
 use super::*;
 use crate::application::{FinishCoverageFace as Face, FinishCoverageTarget as Target};
+#[cfg(test)]
+mod tests;
 
 #[derive(Default)]
 pub(super) struct FinishReview {
@@ -8,6 +10,9 @@ pub(super) struct FinishReview {
     pub error: Option<String>,
     rows: Vec<ReviewRow>,
     sizes: Vec<(String, String)>,
+    validation: Option<Result<(), String>>,
+    #[cfg(test)]
+    validation_count: std::rc::Rc<std::cell::Cell<usize>>,
 }
 struct ReviewRow {
     id: String,
@@ -26,7 +31,30 @@ fn face_key(face: Face) -> &'static str {
     }
 }
 impl FinishReview {
+    pub fn display_validation(
+        &mut self,
+        session: &Session,
+        preview: &ChangePreview,
+    ) -> Result<(), String> {
+        // The pending candidate is immutable until refresh replaces it. Always
+        // check freshness, even when its full display validation is already warm.
+        // Session::apply still performs authoritative validation on acceptance.
+        if !session.preview_is_current(preview) {
+            return Err("This preview is out of date. Generate a fresh review of the current project before applying it.".into());
+        }
+        self.validation
+            .get_or_insert_with(|| {
+                #[cfg(test)]
+                {
+                    self.validation_count.set(self.validation_count.get() + 1);
+                }
+                session.validate_change(preview)
+            })
+            .clone()
+    }
+
     pub fn refresh(&mut self, accepted: &Project, preview: &ChangePreview) {
+        self.validation = None;
         self.rows.clear();
         self.sizes.clear();
         let candidate = preview.project();
