@@ -443,11 +443,9 @@ impl DesignerApp {
                     let gap =
                         id.as_deref().is_some_and(|id| id.starts_with("gap:")) || fridge_upper;
                     let platform = id.as_deref().is_some_and(|id| {
-                        self.session
-                            .design()
-                            .parts
-                            .iter()
-                            .any(|p| p.id == id && p.role == "platform")
+                        self.session.design().parts.iter().any(|p| {
+                            p.id == id && (p.role == "platform" || p.role == "kick-finish-panel")
+                        })
                     });
                     if self.workspace == Workspace::Elevation && gap {
                         let hover = response.hover_pos().is_some_and(|p| r.contains(p));
@@ -527,7 +525,20 @@ impl DesignerApp {
                             egui::StrokeKind::Inside,
                         );
                     } else if self.workspace == Workspace::Elevation && platform {
-                        painter.rect_filled(r, 0., Color32::from_rgb(67, 48, 35));
+                        let finish = self.session.design().parts.iter().find(|p| {
+                            Some(p.id.as_str()) == id.as_deref() && p.role == "kick-finish-panel"
+                        });
+                        if let Some(part) = finish {
+                            paint_wood(
+                                &painter,
+                                r,
+                                self.walnut_texture.as_ref(),
+                                true,
+                                appearance::material_wood(project, &part.material_id),
+                            );
+                        } else {
+                            painter.rect_filled(r, 0., Color32::from_rgb(67, 48, 35));
+                        }
                     } else if self.workspace == Workspace::Elevation
                         && let Some(cabinet) = cabinet
                     {
@@ -678,6 +689,7 @@ impl DesignerApp {
                     }
                     let _ = label; // Shape labels are metadata; explicit Text shapes supply visible annotations.
                     if let Some(id) = id {
+                        let r = cabinet.map_or(r, |c| fitted_face_bounds(r, c, project));
                         // Thin surface previews retain their exact drawing size but have a usable pointer target.
                         let r = if project
                             .rooms
@@ -1636,7 +1648,7 @@ pub(super) fn paint_cabinet_face(
         );
         paint_wood(
             painter,
-            frame.intersect(rect),
+            frame,
             texture,
             part.role == "frame-rail",
             wood(MaterialRole::Frame),
@@ -1769,7 +1781,7 @@ pub(super) fn paint_cabinet_face(
         }
     }
     painter.rect_stroke(
-        rect,
+        fitted_face_bounds(rect, cabinet, project),
         0.,
         Stroke::new(
             if selected {
@@ -1785,6 +1797,15 @@ pub(super) fn paint_cabinet_face(
         ),
         egui::StrokeKind::Outside,
     );
+}
+// Expand selection/hit bounds, while artwork retains its nominal origin/scale.
+fn fitted_face_bounds(rect: Rect, c: &Cabinet, project: &Project) -> Rect {
+    let scale = rect.width() / c.width.inches() as f32;
+    let [left, right] = crate::placement::side_overhangs(project, c);
+    Rect::from_min_max(
+        rect.min - Vec2::new(left.inches() as f32 * scale, 0.),
+        rect.max + Vec2::new(right.inches() as f32 * scale, 0.),
+    )
 }
 fn shelf_rects(rect: Rect, c: &Cabinet, p: &Project, design: &Design) -> Vec<(String, Rect)> {
     let scale = rect.width() / c.width.inches() as f32;
