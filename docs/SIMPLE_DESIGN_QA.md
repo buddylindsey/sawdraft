@@ -1,3 +1,74 @@
+## Issue 91 — physical finish coverage in Details — 2026-12-29
+
+Added buffered Auto / Cover / Leave uncovered controls on the selected physical
+cabinet, separately from logical material ownership. Cabinet Left/Right/Back and
+real independent-base Front/Left/Right/Back use Session-prepared effective
+coverage. The Details scroll contains the editor and its Apply/Cancel row; the
+existing fixed Duplicate/Delete actions remain below it. Choices wrap within the
+panel, effective results and Auto explanations wrap below each face, and the
+physical-owner label truncates with a full-name hover. A draft retains one preview
+until its inputs change; session/revision/physical selection changes discard it.
+
+Actual native eframe/Glow walkthrough: `examples/cabinet_finish_coverage_audit.rs`.
+Fixtures mirror the locked issue-91 tests: touching long-named 30-inch uppers,
+independent base, disabled base, absent spans, physical bookcase member from
+`tests/support/type_plywood.rs`, and a 42 1/8-inch wall with a quarter-inch skin
+that exceeds its 1/8-inch spare. No document renderer or report layout changed.
+
+Commands actually run (shared target directory inherited from the environment):
+
+```sh
+cargo build --locked --all-features --example cabinet_finish_coverage_audit
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' /home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/cabinet_finish_coverage_audit 1000 700 output/ui/issue-91/1000x700
+env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET xvfb-run -a -s '-screen 0 1920x1200x24' /home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/cabinet_finish_coverage_audit 1600 1000 output/ui/issue-91/1600x1000
+```
+
+The native binaries printed PASS at both sizes after all scripted actual
+pointer/key actions, accepted-state assertions and 18 screenshots per size.
+Final wrapper sessions subsequently reported exit 143; logs retain the complete
+application PASS. Display access required sandbox escalation: the first ordinary
+sandbox invocation failed with `XOpenDisplayFailed`. Earlier audit development
+runs exposed a wrong navigation observation key, a scroll-edge assertion that
+excluded controls exactly on the viewport edge, and an existing copy-destination
+collision. Those deterministic audit defects were corrected; no application-test
+failure was ignored or rerun as noise. Copy destinations now have unique names.
+
+Inspected native PNGs at both sizes under `output/ui/issue-91/<size>/`:
+`upper-auto`, `base-front`, `base-left`, `base-right`, `base-back`,
+`physical-member`, `disabled-base`, `absent-span`, `wall-spare-actions`,
+`started-work-review`, `plans` and `shopping`; also narrow `contact-fit-error`,
+`base-actions` and `explicit-after-move`. The new controls fit horizontally and
+can be reached by wheel input. Leave uncovered wraps to a second button row;
+choices and their effective labels remain separate. Error text wraps, and
+Apply/Cancel are reachable and fully visible in the action captures. Long forms
+require deliberate vertical scrolling. Upper/disabled/absent-span checks assert
+no kick widgets. The started-work review names the removed left skin and its
+recorded 1 cut / 0 assembled quantities. Scripted cancellation, repeat acceptance,
+undo/redo, autosave/copy reopen and mutation-free navigation assertions completed.
+The 1600-wide Plans view shows the remaining back skin and Shopping includes
+Exposed finish panels. The narrow Plans screenshot exposes existing long-name
+chooser overflow outside the new Details editor; no Plans layout fix is claimed.
+No PDF rendering or inspection was performed because this change leaves document
+layouts unchanged. No physical build or Windows check is claimed.
+
+Focused verification actually run:
+
+```sh
+cargo test --locked --all-features --test cabinet_finish_coverage
+cargo test --locked --all-features --test finish_coverage_review --test finish_auto_refresh --test finish_owner_lifecycle --test finish_coverage_review_edges --test cabinet_finish_material_operations
+cargo test --locked --all-features --test cabinet_finish_coverage --test finish_material_settings --test finish_assembly_presentation --test cabinet_material_details
+cargo clippy --locked --all-features --lib --example cabinet_finish_coverage_audit -- -D warnings
+cargo fmt --all -- --check
+cargo check --locked --no-default-features --examples
+git diff --check
+```
+
+All four locked tests pass (both documented sizes inside each test), plus 32
+relevant regression tests. The missing-control baseline failure was reproduced
+before implementation. Clippy initially reported two needless borrows, corrected
+before its passing run. The native example is registered with `required-features = ["gui"]`; the
+headless examples check passes. Full factory gates remain the runner's responsibility.
+
 # Simple cabinet planning verification
 
 

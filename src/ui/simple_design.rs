@@ -326,6 +326,7 @@ impl DesignerApp {
         ui.push_id("cabinet_plywood", |ui| {
             appearance::control_spacing(ui.spacing_mut(), false);
             self.cabinet_plywood(ui, project);
+            self.cabinet_finish(ui, project);
         });
     }
 
