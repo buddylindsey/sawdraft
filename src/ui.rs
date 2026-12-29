@@ -7,6 +7,7 @@ mod appliance_insert;
 mod autosave;
 mod base_editor;
 mod bookcase_editor;
+mod cabinet_finish;
 mod cabinet_plywood;
 mod cabinet_settings;
 mod catalog;
@@ -162,6 +163,7 @@ pub struct DesignerApp {
     hardware_focus: Option<String>,
     catalog: catalog::CatalogUi,
     cabinet_plywood_draft: cabinet_plywood::CabinetPlywoodDraft,
+    cabinet_finish_draft: cabinet_finish::CabinetFinishDraft,
     project_setup_tab: usize,
     shopping_review_open: bool,
     detailed_output: bool,
@@ -312,6 +314,7 @@ impl DesignerApp {
             hardware_focus: None,
             catalog: catalog::CatalogUi::default(),
             cabinet_plywood_draft: Default::default(),
+            cabinet_finish_draft: Default::default(),
             project_setup_tab: 0,
             shopping_review_open: false,
             detailed_output: false,
@@ -613,6 +616,7 @@ impl DesignerApp {
         self.multi.ids.clear();
         self.multi.error = None;
         if self.selected != id {
+            self.cabinet_finish_draft = Default::default();
             self.clear_input_drafts();
             self.width_dialog = None;
             if !id.starts_with("gap:") {
