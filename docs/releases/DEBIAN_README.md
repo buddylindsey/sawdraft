@@ -14,9 +14,13 @@ and its desktop backend. APT installs a recommended backend unless you disable
 recommended packages; keep your existing GNOME/KDE/other portal backend.
 
 Launch **SawDraft** from the application menu, or run `sawdraft` in a terminal.
-The package registers `.cabinet` and legacy `.cabinet.json` projects with the
-desktop. Double-click a project, or choose **Open With → SawDraft** if your
-desktop has another default. The package preserves your chosen default apps.
+The package registers SawDraft's `.cabinet` and legacy `.cabinet.json` project
+extensions with the desktop; generic `.json` is not associated automatically.
+Double-click a project, or choose **Open With → SawDraft** if your desktop has
+another default. A direct open enters the editor, and **Project → Close project**
+returns to Welcome. Accepted changes save automatically. The package preserves
+your chosen default apps; use **Project → Save As…** to intentionally choose a
+different destination.
 Open the sample house with `sawdraft --demo`. Additional examples are installed
 in `/usr/share/doc/sawdraft/examples/`; copy a project into your home directory
 before editing it. Save your projects in your own folders, not under `/usr`.

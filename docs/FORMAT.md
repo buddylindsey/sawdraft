@@ -8,8 +8,11 @@ SawDraft uses readable JSON:
 - A reusable cabinet document has format "cabinet-designer-cabinet" and format_version 14.
 
 SawDraft was previously named Cabinet Designer. The existing format identifiers,
-`.cabinet.json` files and unsaved-project recovery location are retained for
+`.cabinet.json` files and their readable JSON contents are retained for
 compatibility; the product rename does not require converting your projects.
+New projects and Save As suggest the `.cabinet` extension. Existing `.cabinet`,
+`.cabinet.json` and `.json` project files can still be explicitly opened, and
+autosaving keeps the selected existing path until Save As succeeds.
 
 The public contracts are schema/project.schema.json and schema/cabinet.schema.json. These use JSON Schema Draft 2020-12; the schema dialect, application document version, construction profile revision, hardware profile revision and project edit revision are different concepts.
 
@@ -89,11 +92,37 @@ Provisional planning is allowed. Invalid/provisional parts are excluded from rea
 
 Changing dimensions/profiles after physical work has started shows which cut/assembled pieces differ. Their recorded physical dimensions remain available; editing JSON does not change the wood.
 
-## Save and compatibility policy
+## Saving, opening and compatibility policy
 
-Save/Ctrl+S deliberately writes the editable project. Save As writes an alternative file. Atomic replacement and five previous-save backup copies protect the last saved state. Byte-identical saves do not rotate this history. Save follows existing file symlinks and preserves the link; the Session then uses the physical target path. The primary-file replacement is atomic; rotating multiple older backup files is not a single atomic transaction. A separate recovery file records unsaved work. Recovery detection compares parsed project contents, including physical history, ignoring only the root project edit revision; a revision number alone cannot suppress differing work. Session observes the exact checkpoint, so successful save/discard can retire it while changed or unrelated data is preserved. Restore loads the exact snapshot as unsaved work, without design-edit preparation or a schema change.
+Accepted changes to a named project are saved automatically on the periodic
+one-second check. Opening and viewing a project do not rewrite it. The
+positional filename and `--project` CLI forms open the project in the normal
+hosted desktop editor; Close project returns to Welcome. New projects and Save
+As suggest `.cabinet`, while an explicitly opened `.cabinet.json` or `.json`
+project keeps its existing filename during automatic saves.
 
-Newer/unknown document versions are rejected with an explanation; the original file is not rewritten. Version 1 documents are validated using the retained v1 schemas and migrated in memory to version 2. Each floor cabinet receives its own independent kick-plate snapshot using its current dimensions and embedded run/profile settings; old shared run bases are replaced by independent assemblies. Recheck previous cut plans: a shared-base part can change size, and newly independent bases introduce additional part IDs. Build progress/history remain recorded; the source file is not overwritten on Open. Later migrations retain the independent bases; deliberate saves now write the current project version 24. Unknown newer versions are rejected.
+Save As publishes to the chosen destination transactionally: the new destination
+becomes active only after successful publication. Cancellation or failure keeps
+the original destination active. Atomic replacement and five previous-save
+backup copies protect the last saved state. Byte-identical saves do not rotate
+this history. Save follows existing file symlinks and preserves the link; the
+Session then uses the physical target path. The primary-file replacement is
+atomic; rotating multiple older backup files is not a single atomic transaction.
+On a failed automatic save, the editor offers retry or Save a copy; successful
+copy rescue continues editing the new copy. Close/Open/Quit wait for saving to
+settle and require invalid input or proposals to be resolved first.
+
+Older supported files migrate in memory. Opening does not rewrite the source;
+an intentional accepted edit or Save As writes the current document version.
+Unknown newer document versions are rejected with an explanation, and the
+original file is not rewritten. Version 1 documents are validated using the
+retained v1 schemas and migrated in memory to version 2. Each floor cabinet
+receives its own independent kick-plate snapshot using its current dimensions
+and embedded run/profile settings; old shared run bases are replaced by
+independent assemblies. Recheck previous cut plans: a shared-base part can
+change size, and newly independent bases introduce additional part IDs.
+Build progress/history remain recorded. Later migrations retain independent
+bases; deliberate saves now write the current project version 24.
 
 Keep native project files in addition to shop reports. Reports carry source project/revision identifiers so old printed cutting plans remain identifiable.
 
