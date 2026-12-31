@@ -1,0 +1,16 @@
+total 0
+lr-x------ 1 root root 64 Dec 31 11:53 0 -> /dev/null
+l-wx------ 1 root root 64 Dec 31 11:53 1 -> pipe:[5851237]
+lrwx------ 1 root root 64 Dec 31 11:53 10 -> /projects/My House.cabinet.sawdraft-lock
+lrwx------ 1 root root 64 Dec 31 11:53 11 -> socket:[5855275]
+lrwx------ 1 root root 64 Dec 31 11:53 12 -> anon_inode:[eventpoll]
+lrwx------ 1 root root 64 Dec 31 11:53 13 -> anon_inode:[eventfd]
+lrwx------ 1 root root 64 Dec 31 11:53 14 -> anon_inode:[timerfd]
+l-wx------ 1 root root 64 Dec 31 11:53 2 -> pipe:[5851238]
+lrwx------ 1 root root 64 Dec 31 11:53 3 -> socket:[5854325]
+lrwx------ 1 root root 64 Dec 31 11:53 4 -> anon_inode:[eventpoll]
+lrwx------ 1 root root 64 Dec 31 11:53 5 -> anon_inode:[eventfd]
+lrwx------ 1 root root 64 Dec 31 11:53 6 -> anon_inode:[timerfd]
+lrwx------ 1 root root 64 Dec 31 11:53 7 -> anon_inode:[eventfd]
+lrwx------ 1 root root 64 Dec 31 11:53 8 -> /memfd:allocation fd (deleted)
+lrwx------ 1 root root 64 Dec 31 11:53 9 -> socket:[5853336]
