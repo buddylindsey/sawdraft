@@ -4289,3 +4289,12 @@ and explicit `--demo --snapshot /tmp/issue112-demo.png` also passed.
 Native chooser copy completion and native keyboard editing/Close/Quit were not
 repeated here; their functional coverage is the actual-input desktop/ownership
 suites. Comprehensive repository gates remain with the factory runner.
+
+### Issue #115 — direct-launch ownership, 31 December 2026
+
+[The ownership QA record](ISSUE115_OWNERSHIP_QA.md) maps acceptance to the focused
+checks and native screenshots at 1000×700 and 1600×1000. Actual conflict Cancel,
+Welcome New, GTK copy cancellation/completion, occupied destination and failed
+publication were inspected. Both successful copies displayed the 36-inch saved
+snapshot while the owner held 42 inches unsaved; protected source bytes stayed
+unchanged. Production code and shared appearance are unchanged.
