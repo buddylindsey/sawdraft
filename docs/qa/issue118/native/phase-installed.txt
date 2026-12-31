@@ -1,0 +1,47 @@
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+NAME="Debian GNU/Linux"
+VERSION_ID="13"
+VERSION="13 (trixie)"
+VERSION_CODENAME=trixie
+DEBIAN_VERSION_FULL=13.8
+ID=debian
+HOME_URL="https://www.debian.org/"
+SUPPORT_URL="https://www.debian.org/support"
+BUG_REPORT_URL="https://bugs.debian.org/"
+pcmanfm	1.4.0-1
+sawdraft	0.1.0~build.85c7c5b
+xdg-desktop-portal-gtk	1.15.3-1
+JSON default: org.xfce.mousepad.desktop
+Association bytes: ca0300d243e81d66dfbc662e7f8b72650b12a6526b1d1535c79a23a5fa491c87  /root/.config/mimeapps.list
+Project bytes:
+aee0e830902ec779593ef1b4e48df5332e0feb2fb18b1ff6c66271c441fe2516  /projects/My House.cabinet
+aee0e830902ec779593ef1b4e48df5332e0feb2fb18b1ff6c66271c441fe2516  /projects/Second House.cabinet.json
+aee0e830902ec779593ef1b4e48df5332e0feb2fb18b1ff6c66271c441fe2516  /projects/explicit.json
+0c7e10158498f59e2d48aed86b06e3662bf78e9c54eb383b6ba4a5168e644721  /projects/invalid.cabinet
+8958e11117cfad73e8c5bd0be5c6ca97a3f0932c911eba5440a5aa3f63fadfc2  /projects/ordinary.json
+MIME types:
+uri: file:///projects/My%20House.cabinet
+local path: /projects/My House.cabinet
+unix mount: overlay / overlay rw,relatime,lowerdir=/var/lib/docker/overlay2/l/HK4SIDYPUS6N23SJMYZPQI6RKG:/var/lib/docker/overlay2/l/ATSGZ2GFMU3SUESCRO27LPQRGX,upperdir=/var/lib/docker/overlay2/896f5b972fbe9222075cf3c9fedcc04bdb8162e899e8a5ddb579f0a4c382c664/diff,workdir=/var/lib/docker/overlay2/896f5b972fbe9222075cf3c9fedcc04bdb8162e899e8a5ddb579f0a4c382c664/work
+attributes:
+  standard::content-type: application/x-sawdraft-project
+uri: file:///projects/Second%20House.cabinet.json
+local path: /projects/Second House.cabinet.json
+unix mount: overlay / overlay rw,relatime,lowerdir=/var/lib/docker/overlay2/l/HK4SIDYPUS6N23SJMYZPQI6RKG:/var/lib/docker/overlay2/l/ATSGZ2GFMU3SUESCRO27LPQRGX,upperdir=/var/lib/docker/overlay2/896f5b972fbe9222075cf3c9fedcc04bdb8162e899e8a5ddb579f0a4c382c664/diff,workdir=/var/lib/docker/overlay2/896f5b972fbe9222075cf3c9fedcc04bdb8162e899e8a5ddb579f0a4c382c664/work
+attributes:
+  standard::content-type: application/x-sawdraft-project
+uri: file:///projects/explicit.json
+local path: /projects/explicit.json
+unix mount: overlay / overlay rw,relatime,lowerdir=/var/lib/docker/overlay2/l/HK4SIDYPUS6N23SJMYZPQI6RKG:/var/lib/docker/overlay2/l/ATSGZ2GFMU3SUESCRO27LPQRGX,upperdir=/var/lib/docker/overlay2/896f5b972fbe9222075cf3c9fedcc04bdb8162e899e8a5ddb579f0a4c382c664/diff,workdir=/var/lib/docker/overlay2/896f5b972fbe9222075cf3c9fedcc04bdb8162e899e8a5ddb579f0a4c382c664/work
+attributes:
+  standard::content-type: application/json
+uri: file:///projects/invalid.cabinet
+local path: /projects/invalid.cabinet
+unix mount: overlay / overlay rw,relatime,lowerdir=/var/lib/docker/overlay2/l/HK4SIDYPUS6N23SJMYZPQI6RKG:/var/lib/docker/overlay2/l/ATSGZ2GFMU3SUESCRO27LPQRGX,upperdir=/var/lib/docker/overlay2/896f5b972fbe9222075cf3c9fedcc04bdb8162e899e8a5ddb579f0a4c382c664/diff,workdir=/var/lib/docker/overlay2/896f5b972fbe9222075cf3c9fedcc04bdb8162e899e8a5ddb579f0a4c382c664/work
+attributes:
+  standard::content-type: application/x-sawdraft-project
+uri: file:///projects/ordinary.json
+local path: /projects/ordinary.json
+unix mount: overlay / overlay rw,relatime,lowerdir=/var/lib/docker/overlay2/l/HK4SIDYPUS6N23SJMYZPQI6RKG:/var/lib/docker/overlay2/l/ATSGZ2GFMU3SUESCRO27LPQRGX,upperdir=/var/lib/docker/overlay2/896f5b972fbe9222075cf3c9fedcc04bdb8162e899e8a5ddb579f0a4c382c664/diff,workdir=/var/lib/docker/overlay2/896f5b972fbe9222075cf3c9fedcc04bdb8162e899e8a5ddb579f0a4c382c664/work
+attributes:
+  standard::content-type: application/json

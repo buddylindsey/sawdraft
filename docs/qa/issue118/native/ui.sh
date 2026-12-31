@@ -1,0 +1,4 @@
+#!/bin/sh
+export DISPLAY=:99 HOME=/root XDG_RUNTIME_DIR=/tmp/runtime XDG_CURRENT_DESKTOP=GNOME GTK_USE_PORTAL=0 LIBGL_ALWAYS_SOFTWARE=1
+export DBUS_SESSION_BUS_ADDRESS="$(sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p' /tmp/session-env)"
+exec "$@"

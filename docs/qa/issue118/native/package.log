@@ -1,0 +1,6 @@
+dpkg-shlibdeps: warning: diversions involved - output may be incorrect
+ diversion by libc6 from: /lib64/ld-linux-x86-64.so.2
+dpkg-shlibdeps: warning: diversions involved - output may be incorrect
+ diversion by libc6 to: /lib64/ld-linux-x86-64.so.2.usr-is-merged
+dpkg-deb: building package 'sawdraft' in '/tmp/issue118-native/packages/sawdraft_0.1.0~build.85c7c5b_amd64.deb'.
+/tmp/issue118-native/packages/sawdraft_0.1.0~build.85c7c5b_amd64.deb

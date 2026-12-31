@@ -1,0 +1,17 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following packages were automatically installed and are no longer required:
+  libxcb-xkb1 libxkbcommon-x11-0
+Use 'apt autoremove' to remove them.
+The following packages will be REMOVED:
+  sawdraft
+0 upgraded, 0 newly installed, 1 to remove and 0 not upgraded.
+After this operation, 78.1 MB disk space will be freed.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 34386 files and directories currently installed.)
+Removing sawdraft (0.1.0~build.85c7c5b) ...
+Processing triggers for hicolor-icon-theme (0.18-2) ...
+Processing triggers for shared-mime-info (2.4-5+b2) ...
+Processing triggers for desktop-file-utils (0.28-1) ...
+PASS: all five original files byte-identical in all four phases; JSON default and association file unchanged; missing file absent; separate copy preserves design; installed executable/desktop/MIME package removed.
+Original project ID: project-e4e8098f Copy project ID: project-e4e8098f

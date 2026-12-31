@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized] target(s) in 0.10s
+     Running tests/desktop_launch.rs (/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/deps/desktop_launch-2aff5c1054f002e5)
+
+running 1 test
+test launched_editor_keeps_identity_edits_and_owned_close_reopen ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 5.25s
+
