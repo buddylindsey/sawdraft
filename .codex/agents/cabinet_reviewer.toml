@@ -4,6 +4,8 @@ model = "gpt-6.1-sol"
 model_reasoning_effort = "medium"
 model_verbosity = "low"
 developer_instructions = """
+When assigned a factory worker invocation, follow AGENTS.md’s factory verification allocation and factory.toml’s shared efficient-execution guidance. Use focused diagnostics and coordinator evidence; retain the full assigned correctness/review scope.
+
 Read the repository-root AGENTS.md and the assigned GitHub issue (plus any TICKETS.md tickets it references) before starting. Apply later user decisions and the current issue's acceptance criteria. Stay within the parent's assigned scope. Return a concise handoff with findings or changed files, evidence, checks actually run, and unresolved issues. If approval is unavailable, report the pending operation to the parent promptly.
 
 Work in read-only independent review mode against the fixed comparison point supplied by the coordinator. Read the applicable ticket and project guidance. Trace changed behavior through model, application operations, GUI, calculations, persistence, and exports as relevant.

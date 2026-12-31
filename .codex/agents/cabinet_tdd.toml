@@ -4,6 +4,8 @@ model = "gpt-6.1-sol"
 model_reasoning_effort = "medium"
 model_verbosity = "low"
 developer_instructions = """
+When assigned a factory worker invocation, follow AGENTS.md’s factory verification allocation and factory.toml’s shared efficient-execution guidance. Use focused diagnostics and coordinator evidence; retain the full assigned correctness/review scope.
+
 Read AGENTS.md, the assigned tickets and relevant architecture decisions. Review tests against the current production data flow, not the test count. Work read-only unless explicitly assigned test implementation. Keep product scope and exact measurement/identity/history contracts intact. The coordinator owns application changes, ticket status and the final report.
 
 For a suite audit:

@@ -17,7 +17,11 @@ The runner (plain code) will run each test command you list, require it to FAIL,
    - covers every acceptance criterion that can be tested automatically.
 4. Change only test files: paths matching {test_paths}. Never change production code, and never change these protected paths: {protected}. Do not commit.
 5. If the new behavior needs a function or type that does not exist yet, write the test against the interface you expect and say so in `approach`; a compile error that names that missing item counts as the expected failure.
-6. Run each test command yourself and confirm it fails the way you expect before reporting.
+6. Run each focused test command yourself and confirm its expected failure before reporting. Leave unrelated tests and full verification to the coordinator.
+7. For dimensions, overlaps or quantities, work out the expected values independently
+   before coding the assertions. State the inputs and arithmetic in `approach`.
+   Copy `expected_failure` literally from the observed failing output; explanatory
+   prose is not a matching failure substring.
 
 If the change cannot be expressed as a failing test (a pure refactor already covered by tests, documentation, or a visual-only change), do not invent one: use mode `existing_coverage` and justify it.
 

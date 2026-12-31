@@ -45,8 +45,8 @@ max_revisions = 1
 # Checks new test files must pass before they are locked. Lint can't run until the
 # implementation compiles; a lint failure in a locked test comes back as a challenge.
 check = ["make check-format"]
-# Re-proving fail-first builds the base commit; reuse the ticket's build cache.
-reproof_env = { CARGO_TARGET_DIR = "{worktree}/target" }
+# Initial proof, revised-test reproof and base comparisons use an ignored, isolated cache.
+reproof_env = { CARGO_TARGET_DIR = "{worktree}/target/failfirst" }
 # Intermittent failures. A test that failed earlier in a run and later passed is not
 # trusted: the runner re-runs it `rerun_count` times on the branch, and if it still
 # flickers, on the base commit too. Fails only on the branch -> the change caused it,
@@ -76,12 +76,12 @@ prompt = "stdin"
 
 [agents.codex]
 name = "Codex"
-cmd = "codex exec --sandbox workspace-write"
+cmd = "codex exec --json --sandbox workspace-write"
 prompt = "arg"
 
 [agents.codex-review]
 name = "Codex"
-cmd = "codex exec --sandbox workspace-write"
+cmd = "codex exec --json --sandbox workspace-write"
 prompt = "arg"
 
 # Example of a future agent: anything with a non-interactive mode.
@@ -106,10 +106,11 @@ name = "tests"
 cmd = "make test"
 summary = 'test result: \w+\. (?P<passed>\d+) passed; (?P<failed>\d+) failed'
 
-# Runs once after the review passes: the same checks as CI.
+# Complete the CI checks after read-only review. Format/lint/all-feature tests
+# already passed on this candidate in [[gate]]; CI still runs full make verify.
 [final]
-name = "CI verify"
-cmd = "make verify && python3 -m unittest discover -s tools/tests"
+name = "Remaining CI checks"
+cmd = "make test-headless && make build && python3 -m unittest discover -s tools/tests"
 summary = 'test result: \w+\. (?P<passed>\d+) passed; (?P<failed>\d+) failed'
 
 [protect]
@@ -135,7 +136,8 @@ high = [
 low = ["docs/**", "*.md"]
 
 [pr]
-mode = "auto"                # "auto": push and gh pr create when possible, else a local branch + PR.md
+required_checks = ["Linux / full verification"]
+mode = "auto"                # publish remotely; interruptions remain resumable (use local explicitly)
 remote = "origin"
 # GitHub CI is the last gate. After pushing, the runner waits for the PR's checks.
 # A CI failure sends the ticket back to the implementer on the same branch and PR,
@@ -146,6 +148,22 @@ max_ci_rounds = 2
 revise_attempts = 2          # extra implementer attempts per CI failure
 
 [prompt]
+# Shared by every effective worker prompt, including test revisions and custom templates.
+common_extra = """
+## Efficient worker execution
+
+Read relevant instructions, source and tests using targeted searches and excerpts.
+Reuse unchanged context instead of repeatedly reading the same guidance or files.
+Redirect verbose command output to temporary logs outside the worktree; inspect
+concise summaries and actionable failure excerpts. Keep all information needed for
+correctness, but avoid dumping successful build/dependency logs, complete test output
+or large unchanged diffs into context.
+The coordinator owns comprehensive verification and all required gates. Workers use
+focused Cargo compilation, test filters and formatting; broader verification is for
+a specific diagnostic need, with the reason and actual result recorded. Resolve
+ordinary development failures within the current invocation. Normal development
+tools remain available; this division does not reduce acceptance or review scope.
+"""
 # Repo-specific instructions added to the implementer prompt.
 extra = """
 ## This repository

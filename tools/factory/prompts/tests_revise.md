@@ -22,7 +22,13 @@ Locked files: {locked}
 4. Never weaken a test to make it easier to pass. A revision must still assert every behavior the original asserted, unless that behavior contradicts the ticket.
 5. Change only test files: paths matching {test_paths}. Never change production code or these protected paths: {protected}. The runner discards a revision that touches anything else. Do not commit.
 
+Use focused commands to reproduce the challenged behavior and check your revision; leave comprehensive verification to the coordinator.
+
 The runner will run your revised tests against the original code (without the implementation) and require them to fail again, then lock them.
+
+Check expected measurements independently of the implementation. Every
+`expected_failure` must be a literal substring of the observed base failure,
+not a description of what you expect to fail.
 
 {extra}
 
