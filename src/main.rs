@@ -117,7 +117,10 @@ fn run() -> Result<(), String> {
                     return Ok(Box::new(sawdraft::ui::DesktopApp::with_startup_path(path))
                         as Box<dyn eframe::App>);
                 };
-                let mut app = DesignerApp::new(project, path);
+                // Captures render the loaded saved snapshot without opening an
+                // editing session on its source (ownership, recovery or recents).
+                let editor_path = if snapshot.is_some() { None } else { path };
+                let mut app = DesignerApp::new(project, editor_path);
                 if snapshot.is_none() {
                     app.enable_recent_projects(
                         sawdraft::persistence::unsaved_project_path()
