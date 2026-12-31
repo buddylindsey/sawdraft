@@ -33,7 +33,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config libssl-dev \
             libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
-            libxkbcommon-dev libwayland-dev poppler-utils
+            libxkbcommon-dev libwayland-dev poppler-utils xvfb x11-utils \
+            libxkbcommon-x11-0 libegl1 libgl1 libgl1-mesa-dri \
+            libxcursor1 libxi6 libxrandr2 libx11-xcb1
 
       - name: Install the project's Rust baseline
         id: rust

@@ -4254,3 +4254,38 @@ and the new finish review entry coexists with the local controls. Images/logs
 are retained in the conversation's artifacts/local-integration directory. PDF
 export succeeded; this integration pass did not repeat rendered-PDF inspection
 or Windows testing. Earlier feature-specific visual evidence remains above.
+
+
+## 2026-12-31 — Issue 112 direct launch
+
+Verified the issue-112 worktree based on `efd159b78aa4ecb610fd7d5da9a17089d47d19a2`
+with the launch changes in `src/main.rs` and `src/ui/desktop.rs`. Platform:
+Linux 7.2.6, native eframe/Glow on private Xvfb, unprivileged UID 1000.
+The production `debug/sawdraft` executable was launched without arguments,
+with positional `My House.cabinet`, and with `--project My House.cabinet`.
+Inspected native screenshots at 1000×700 and 1600×1000: Welcome, both successful
+launch forms, missing/malformed/unsupported files, a chmod-000 regular file,
+and the ownership-conflict dialog. Errors wrap readably, New/Open remain visible,
+and Cancel/Open separate copy fit the dialog. Existing successful recent entries
+remain visible on errors; failed paths do not become recent entries.
+
+Run artifacts: `.factory-out/native/{welcome,valid-positional,valid-project,missing,malformed,unsupported,permission-denied,ownership-conflict}-{1000x700,1600x1000}.png`.
+Exact native capture commands and isolation setup are in
+`.factory-out/capture-native.py`; no private user projects were used. Protected
+fixture contents were unchanged. Initial conflict captures selected the owner
+before the second window appeared; the retained captures wait for and select the
+second process window. These are native screenshots, distinct from egui tests.
+
+`cargo test --locked --all-features --test desktop_launch` passed all four actual-input
+scenarios at both sizes, including 36-inch → 42-inch edit, Close/reopen with fresh
+Undo, stable identity, recents, and conflict Cancel/copy. The locked
+`desktop_launch_executable` test passed all both-argument-form scenarios with local
+X display access. Its sandbox-only run failed because Xvfb could not allocate a
+display; no application behavior was changed to address that environment limit.
+The five related regression suites passed 33 tests (two subprocess workers are
+intentionally ignored by their harness). Startup parsing, GUI/headless compilation,
+formatting, help/schema commands, missing-input validate/export nonzero exits,
+and explicit `--demo --snapshot /tmp/issue112-demo.png` also passed.
+Native chooser copy completion and native keyboard editing/Close/Quit were not
+repeated here; their functional coverage is the actual-input desktop/ownership
+suites. Comprehensive repository gates remain with the factory runner.

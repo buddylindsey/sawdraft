@@ -23,6 +23,15 @@ impl Default for DesktopApp {
 }
 
 impl DesktopApp {
+    /// Open an ordinary launch request once, using the Welcome owned-open flow.
+    pub fn with_startup_path(path: Option<PathBuf>) -> Self {
+        let mut app = Self::new();
+        if let Some(path) = path {
+            app.open_path(&path, false);
+        }
+        app
+    }
+
     pub fn new() -> Self {
         let (recents, status) = match RecentProjects::load(
             crate::persistence::unsaved_project_path().with_file_name("recent-projects.json"),
@@ -106,6 +115,20 @@ impl DesktopApp {
             Ok(session) => self.accept_session(session, "Opened saved project."),
             Err(error) => self.status = format!("Could not open project: {error}"),
         }
+    }
+
+    fn open_path(&mut self, path: &std::path::Path, from_recent: bool) {
+        self.missing_recent = None;
+        let result = Session::open_owned(path);
+        if let Err(error) = &result
+            && error.contains("already open")
+        {
+            self.ownership_conflict = Some((path.to_owned(), error.clone()));
+        }
+        if from_recent && result.is_err() && recent_projects::is_missing(path) {
+            self.missing_recent = Some(path.to_owned());
+        }
+        self.accept_open(result);
     }
 
     fn accept_session(&mut self, session: Session, message: &str) {
@@ -233,16 +256,7 @@ impl DesktopApp {
             self.missing_recent = None;
             let from_recent = recent_path.is_some();
             if let Some(path) = recent_path.or_else(|| (self.open_picker)()) {
-                let result = Session::open_owned(&path);
-                if let Err(error) = &result
-                    && error.contains("already open")
-                {
-                    self.ownership_conflict = Some((path.clone(), error.clone()));
-                }
-                if from_recent && result.is_err() && recent_projects::is_missing(&path) {
-                    self.missing_recent = Some(path.clone());
-                }
-                self.accept_open(result);
+                self.open_path(&path, from_recent);
             } else {
                 self.status = "Open cancelled. Choose Open project when you’re ready.".into();
             }

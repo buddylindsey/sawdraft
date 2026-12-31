@@ -82,12 +82,18 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
     let path = startup_project_path(&args);
-    let project = if let Some(path) = &path {
-        Some(persistence::load_project(path)?)
-    } else if args.iter().any(|a| a == "--demo") {
-        Some(defaults::demo_project())
-    } else if args.iter().any(|a| a == "--snapshot") {
-        Some(defaults::empty_project())
+    // Only explicit demo/capture modes preload a standalone editor. Ordinary
+    // launch files belong to DesktopApp's owned-open and error presentation.
+    let demo = args.iter().any(|a| a == "--demo");
+    let capture = args.iter().any(|a| a == "--snapshot");
+    let project = if demo || capture {
+        Some(if let Some(path) = &path {
+            persistence::load_project(path)?
+        } else if demo {
+            defaults::demo_project()
+        } else {
+            defaults::empty_project()
+        })
     } else {
         None
     };
@@ -108,7 +114,8 @@ fn run() -> Result<(), String> {
             options,
             Box::new(move |_cc| {
                 let Some(project) = project else {
-                    return Ok(Box::new(sawdraft::ui::DesktopApp::new()) as Box<dyn eframe::App>);
+                    return Ok(Box::new(sawdraft::ui::DesktopApp::with_startup_path(path))
+                        as Box<dyn eframe::App>);
                 };
                 let mut app = DesignerApp::new(project, path);
                 if snapshot.is_none() {
