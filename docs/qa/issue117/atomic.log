@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized] target(s) in 0.10s
+     Running tests/automatic_save_preservation.rs (/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/deps/automatic_save_preservation-18dfa187cdf1e46d)
+
+running 1 test
+test failed_atomic_rename_keeps_destination_and_removes_complete_temporary_file ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.01s
+

@@ -1,0 +1,77 @@
+[
+  {
+    "command": "cargo test --locked --all-features --test save_as_destination_feedback",
+    "exit_code": 0,
+    "log": "save-as.log"
+  },
+  {
+    "command": "cargo test --locked --all-features --test automatic_open_transitions original_save_failure_blocks_open_until_retry_or_rescue -- --exact",
+    "exit_code": 0,
+    "log": "open.log"
+  },
+  {
+    "command": "cargo test --locked --all-features --test close_project_gate close_waits_for_latest_save_and_failure_retry_or_rescue -- --exact",
+    "exit_code": 0,
+    "log": "close.log"
+  },
+  {
+    "command": "cargo test --locked --all-features --test quit_safe_saving quit_failure_retry_copy_rescue_and_untitled_naming_preserve_work -- --exact",
+    "exit_code": 0,
+    "log": "quit.log"
+  },
+  {
+    "command": "cargo test --locked --all-features --test project_file_ownership save_as_is_transactional_for_contention_io_failure_and_success -- --exact",
+    "exit_code": 0,
+    "log": "transaction.log"
+  },
+  {
+    "command": "cargo test --locked --all-features --test immediate_autosave_flush immediate_flush_persists_42_before_tick_and_preserves_undo_and_physical_work -- --exact",
+    "exit_code": 0,
+    "log": "physical.log"
+  },
+  {
+    "command": "cargo test --locked --all-features --test automatic_save_preservation failed_atomic_rename_keeps_destination_and_removes_complete_temporary_file -- --exact",
+    "exit_code": 0,
+    "log": "atomic.log"
+  },
+  {
+    "command": "cargo test --locked --all-features --test automatic_project_save missing_destination_can_be_rescued_by_save_as_without_late_completion_redirect -- --exact",
+    "exit_code": 0,
+    "log": "unavailable.log"
+  },
+  {
+    "command": "cargo test --locked --all-features --test transition_destination_failure failed_copy_waits_for_explicit_choice_and_can_use_another_destination -- --exact",
+    "exit_code": 0,
+    "log": "destination.log"
+  },
+  {
+    "command": "cargo test --locked --all-features --test issue117_direct_failure_probe",
+    "exit_code": 0,
+    "log": "direct.log"
+  },
+  {
+    "command": "cargo build --locked --all-features --example issue117_native_audit",
+    "exit_code": 0,
+    "log": "native-build.log"
+  },
+  {
+    "command": "cargo check --locked --all-features",
+    "exit_code": 0,
+    "log": "check.log"
+  },
+  {
+    "command": "cargo clippy --locked --all-features --test issue117_direct_failure_probe --example issue117_native_audit -- -D warnings",
+    "exit_code": 0,
+    "log": "clippy.log"
+  },
+  {
+    "command": "cargo fmt --all -- --check",
+    "exit_code": 0,
+    "log": "fmt.log"
+  },
+  {
+    "command": "git diff --check",
+    "exit_code": 0,
+    "log": "diff-check.log"
+  }
+]

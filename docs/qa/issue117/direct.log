@@ -1,0 +1,9 @@
+   Compiling sawdraft v0.1.0 (/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/lifecycle-factory-factory/issue-117)
+    Finished `test` profile [unoptimized] target(s) in 0.57s
+     Running tests/issue117_direct_failure_probe.rs (/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/deps/issue117_direct_failure_probe-52b867bec98003f6)
+
+running 1 test
+test direct_launch_failure_preserves_42_until_retry_or_rescue_for_open_close_quit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.90s
+

@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized] target(s) in 0.10s
+     Running tests/transition_destination_failure.rs (/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/deps/transition_destination_failure-f885335e1e6e5d26)
+
+running 1 test
+test failed_copy_waits_for_explicit_choice_and_can_use_another_destination ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.44s
+
