@@ -26,6 +26,16 @@ def config():
     return cfg
 
 
+def decode_response(response):
+    code, out, _ = response
+    if code:
+        return None, out
+    try:
+        return json.loads(out), ''
+    except ValueError:
+        return None, out
+
+
 def checks(sha='head', conclusion='SUCCESS', status='COMPLETED'):
     return {'headRefOid': sha, 'statusCheckRollup': [
         {'__typename': 'CheckRun', 'name': 'Verify', 'status': status, 'conclusion': conclusion}]}
@@ -64,7 +74,17 @@ class FactoryTest(unittest.TestCase):
             last = next(iterator, last)
             return last
 
-        with patch.object(f, 'run_cmd', side_effect=run), \
+        def query(cmd, *args):
+            code, out, _ = run(cmd)
+            if code:
+                return None, out
+            try:
+                return json.loads(out), ''
+            except ValueError:
+                return None, out
+
+        with patch.object(f, 'json_command', side_effect=query), \
+             patch.object(f, 'run_cmd', side_effect=run), \
              patch.object(f.time, 'monotonic', clock.monotonic), \
              patch.object(f.time, 'sleep', clock.sleep):
             result = f.wait_for_ci(self.repo, self.cfg, 'factory/issue-1', 'head', self.log)
@@ -123,7 +143,8 @@ class FactoryTest(unittest.TestCase):
 
     def test_uncertain_pr_lookup_does_not_create(self):
         for response in [(1, 'offline', 0), (0, 'bad json', 0), (0, '{}', 0)]:
-            with self.subTest(response=response), patch.object(f, 'run_cmd', side_effect=[(0, '', 0), response]) as run:
+            with self.subTest(response=response), patch.object(f, 'run_cmd', side_effect=[(0, '', 0), response]) as run, \
+                    patch.object(f, 'json_command', side_effect=lambda *a: decode_response(run(*a))):
                 url, error = f.publish_pr(self.repo, 'origin', 'branch', 'master', 'Title', Path('PR.md'))
                 self.assertFalse(url)
                 self.assertTrue(error)
@@ -133,7 +154,8 @@ class FactoryTest(unittest.TestCase):
         url = 'https://github.com/example/repo/pull/2'
         responses = [(0, '', 0), (0, '[]', 0), (124, 'timeout', 0),
                      (0, '', 0), (0, json.dumps([{'url': url}]), 0), (0, '', 0)]
-        with patch.object(f, 'run_cmd', side_effect=responses) as run:
+        with patch.object(f, 'run_cmd', side_effect=responses) as run, \
+             patch.object(f, 'json_command', side_effect=lambda *a: decode_response(run(*a))):
             first = f.publish_pr(self.repo, 'origin', 'branch', 'master', 'Title', Path('PR.md'))
             second = f.publish_pr(self.repo, 'origin', 'branch', 'master', 'Title', Path('PR.md'))
         self.assertTrue(first[1])
@@ -142,7 +164,8 @@ class FactoryTest(unittest.TestCase):
 
     def test_pr_body_update_failure_is_not_reported_as_success(self):
         with patch.object(f, 'run_cmd', side_effect=[(0, '', 0),
-                (0, '[{"url":"https://github.com/o/r/pull/2"}]', 0), (1, 'offline', 0)]):
+                (0, '[{"url":"https://github.com/o/r/pull/2"}]', 0), (1, 'offline', 0)]) as run, \
+             patch.object(f, 'json_command', side_effect=lambda *a: decode_response(run(*a))):
             url, error = f.publish_pr(self.repo, 'origin', 'branch', 'master', 'Title', Path('PR.md'))
         self.assertFalse(url)
         self.assertIn('update failed', error)

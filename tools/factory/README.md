@@ -150,10 +150,11 @@ again to retry only publication and CI. The commit, tracked/untracked source tre
 branch and factory configuration must still match; otherwise it stops for review.
 The earlier gates and independent review remain the evidence for that exact commit.
 
-Only a confirmed failing check on the expected PR head enters the existing
-implementation-retry flow. Failure logs from another commit are never substituted.
+Only a confirmed FAILURE/ERROR from a required check on the expected PR head enters
+the existing implementation-retry flow. Failure logs from another commit are never substituted.
 No checks appearing before the deadline is pending, not proof that CI is disabled.
-Repositories intentionally without CI can explicitly set `pr.wait_for_ci = false`.
+Repositories intentionally without CI can explicitly clear `pr.required_checks`
+and set `pr.wait_for_ci = false`; a required-check configuration cannot disable waiting.
 Use `pr.mode = "local"` for an intentionally local result; `auto` now leaves an
 unconfirmed remote publication pending instead of declaring the local fallback done.
 
@@ -178,10 +179,22 @@ kill the running factory. It does not restart a stopped publisher on its own.
 `status` with no arguments still lists all runs. A run can also be interrupted
 before it has a terminal event; the watcher timeout keeps that from waiting forever.
 
-Agent-end events now retain CLI-reported model, session ID and token count when
-present. `reported_tokens` is provider-reported telemetry, **not** a bill, a complete
-cached/input/output breakdown, or a count of coordinator/subagent usage. Missing
-usage stays identifiable through `usage_records`; older logs remain readable.
+Agent-end events retain role, profile, duration, model/session ID when reported,
+and optional token usage. The Codex profiles request JSONL (`--json`), supported by
+the installed CLI; result.json/review.json remain the worker result contract.
+Only `turn.completed` usage is counted, once per identifiable turn; cumulative
+snapshots and the text footer are not added to it. A footer remains a fallback for
+older CLI output. Providers without usage or JSONL remain usable.
+
+`status <ticket> --json` includes `usage` known subtotals and `usage_coverage`
+(the number of invocations contributing each field). `input_tokens` includes
+`cached_input_tokens`; `uncached_input_tokens` is their difference and
+`total_tokens` is input + output. Cached/reasoning tokens are not added again.
+Missing fields are null, not zero. Partial coverage is not a complete run total.
+The legacy `reported_tokens`/`usage_records` fields remain for older logs, with
+unknown totals now null. No prices, spending limits or coordinator/subagent usage
+are inferred. A model is recorded only when emitted or explicit in the command.
+See [Codex JSONL events](https://learn.chatgpt.com/docs/non-interactive-mode#make-output-machine-readable).
 
 For SawDraft, local `[[gate]]` checks still run format, lint and all-feature tests.
 After read-only review, `[final]` completes headless tests, release build and Python
@@ -193,5 +206,69 @@ The factory reviewer handles both specification and standards in one independent
 invocation; the prompt explicitly forbids nested review agents. This changes the
 factory prompt, not the separately invoked `code-review` skill. Worked numerical
 expectations and literal observed failure substrings are required in test-writer
-prompts. Fail-first builds use a separate `target-failfirst` directory to avoid
-mixing older-source artifacts with implementation builds.
+prompts. Initial fail-first builds, revised-test reproof and intermittent base
+comparisons use `{worktree}/target/failfirst`, underneath the existing ignored
+`target/`. Candidate builds keep their normal target/cache. Proof runs reuse only
+the proof cache; no general cache or new build wrapper is introduced. Generated
+objects therefore cannot be staged by the runner's `git add -A` or review snapshot.
+Do not override the candidate target to the proof target. Old untracked
+`target-failfirst/` directories require inspection/removal before resuming an old
+worktree; this update does not delete old artifacts or alter committed history.
+
+
+## Required verification and GitHub diagnostics
+
+SawDraft configures `pr.required_checks = ["Linux / full verification"]`, confirmed
+against PR #111's actual check result as well as the Verify workflow. Every named
+check must exist and finish SUCCESS on the reviewed head. Optional checks neither
+satisfy that requirement nor send workers to fix unrelated failures. Skipped,
+neutral, cancelled, timed-out, action-required, unknown and missing required checks
+remain pending; use the same publication-only retry after resolving their cause.
+If names are omitted in another repository, all reported checks must succeed; an
+empty check set still does not pass. Renaming a job requires updating configuration.
+
+A confirmed required failure retains exact-head diagnostics. When a check supplies
+an Actions run URL, logs are restricted to those runs, excluding other workflows
+on the same commit. Missing logs retain the failing check metadata and an explicit
+unavailable-log note; no older revision is substituted. A required job FAILURE can
+still originate in its environment: the runner cannot infer every root cause from
+GitHub's conclusion alone. Its diagnostics and unchanged retry budget remain the
+operator's evidence. Infrastructure-only conclusions above never grant a code retry.
+
+All structured GitHub commands parse stdout only, with stderr preserved as bounded
+diagnostics. Nonzero exit, timeout, empty/invalid JSON and malformed metadata cannot
+establish successful publication or verification. Other development commands retain
+combined stdout/stderr. Gate and CI feedback includes a bounded excerpt and the path
+to a durable full log in the execution directory, not a deleted temporary file.
+
+## Worker efficiency
+
+The shared `prompt.common_extra` is appended to every effective prompt, including
+revisions and custom templates. Workers read relevant source and instructions once,
+use focused Cargo checks/test filters and formatting, and inspect concise excerpts
+from temporary logs outside the worktree. Comprehensive gates belong to the
+coordinator. A broader worker command needs a specific diagnostic reason, reported
+with its actual outcome. The independent reviewer still checks the complete change,
+standards, specification, test strength and prior failures; no nested reviewers.
+Model/provider defaults and development tool access are unchanged.
+
+FarmReads #65 reported fewer workers/tokens after similar guidance. That observation
+is not a SawDraft savings estimate; measure the next real batch. Deterministic
+maintenance tests use controlled workers and GitHub executables, never paid model
+calls. Normal focused tests, one ordinary gate sequence per applicable attempt,
+remaining final checks after review and full GitHub CI are retained.
+
+For the next approved batch, after this PR is merged and the first child is marked
+agent-ready:
+
+```sh
+python3 tools/factory/factory.py list
+python3 tools/factory/factory.py run 112
+python3 tools/factory/factory.py status 112 --json --wait --timeout 7200
+```
+
+Run/wait in separate terminals or jobs. If publication stops pending, repeat `run
+112`; it reuses the reviewed checkpoint only when commit, tree and configuration
+still match. This configuration update intentionally invalidates checkpoints made
+with older configuration; do not edit their fingerprints to bypass review. Merge
+remains a human decision. After #112 merges, select eligible wave-2 tickets normally.

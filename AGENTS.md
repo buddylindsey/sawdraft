@@ -40,6 +40,16 @@ For each delegation provide a compact brief: relevant ticket sections, current d
 
 Escalate Luna work to a focused Sol task for a demonstrated capability mismatch: conflicting technical evidence, cross-module architecture or migration, numerical correctness beyond the assigned check, or two failed approaches with a reproducible remaining problem. Return partial evidence first instead of repeatedly restarting the same attempt. Resolve the task through the coordinator; this rule does not waive acceptance criteria.
 
+## Factory worker verification
+
+When assigned a factory worker role, follow the efficient-execution guidance in
+factory.toml's shared prompt: focused Cargo checks/tests and concise diagnostics;
+the coordinator owns comprehensive gates and final verification. Retain all required
+acceptance criteria, independently worked measurements and relevant source access.
+A factory reviewer performs both standards and specification review in its own
+invocation, using coordinator evidence and justified probes without extra reviewers.
+This allocation does not waive the completion checks below.
+
 ## Completion and scope
 
 Read git status before editing and preserve existing uncommitted work. Keep work inside the assigned scope. Complete required checks and resolve concrete regressions before reporting completion; leave unfinished ticket statuses accurate.

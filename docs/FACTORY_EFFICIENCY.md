@@ -57,3 +57,43 @@ real temporary Git repositories and scripted GitHub responses, alongside the exi
 release-package tests. It creates no real issues or PRs. PR CI runs the normal full
 Rust and packaging verification. Native application visuals and cabinet calculation
 code are unchanged by this proposal.
+
+
+## FarmReads maintenance integration
+
+The authoritative baseline is SawDraft PR #111 at
+`25f61f1563cc023943e694d783d3d5f1bbbba8f6`. FarmReads v2 was inspected read-only at
+`3c785932f457cf7b77940df818a0d23fa9e02048`, including maintenance PRs
+[#61](https://github.com/buddylindsey/farm-reads/pull/61),
+[#62](https://github.com/buddylindsey/farm-reads/pull/62),
+[#63](https://github.com/buddylindsey/farm-reads/pull/63) and
+[#65](https://github.com/buddylindsey/farm-reads/pull/65).
+
+Adopted small capabilities: stdout-only GitHub JSON parsing with separate diagnostics;
+explicit successful required CI names; focused worker guidance; structured optional
+Codex turn usage. SawDraft's proof cache also moves under ignored `target/failfirst`
+and now applies to initial proof as well as revised/base comparisons. Durable gate/CI
+log paths supplement bounded failure excerpts.
+
+Retained: pre-network publication checkpoints, exact reviewed-commit recovery without
+workers, idempotent PR reconciliation, lost-response recovery, pending-versus-failed
+CI, exact-head diagnostics, locks/challenges/revisions, independent review, unchanged
+retry budgets, deterministic waiting and human merge authority.
+
+Unnecessary ports: FarmReads' aggregate HTTP suite adapter and temporary dependency
+log wrapper. SawDraft already runs focused integration commands plus one ordinary
+format/lint/test sequence; only remaining checks run after review. Full failure logs
+already survive in its execution directory. Exact-head CI diagnostics already existed;
+selection is now additionally scoped to required workflow run URLs when available.
+No application, acceptance contract, model routing, provider, CI trigger or release
+workflow changes are part of this maintenance update.
+
+Regression coverage includes real separated subprocess streams and post-CI issue
+bookkeeping, lost-response publication recovery without workers, required-check state
+matrices, actual Cargo cache paths and ignored artifacts in Git snapshots/commits,
+complete controlled runs with test challenge/reproof/relocking, intermittent baseline
+checks, optional usage accounting, all prompt delivery modes and effective guidance.
+Application verification is run from a clean committed checkout; final commit/check
+results and diff sizes are recorded in PR #111. No live factory workers are used to
+simulate these behaviors. This maintenance coordinator's inspection is not a new
+independent agent review or a guarantee of measured token savings.

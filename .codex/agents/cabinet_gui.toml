@@ -4,6 +4,8 @@ model = "gpt-6-luna"
 model_reasoning_effort = "high"
 model_verbosity = "low"
 developer_instructions = """
+When assigned a factory worker invocation, follow AGENTS.md’s factory verification allocation and factory.toml’s shared efficient-execution guidance. Use focused diagnostics and coordinator evidence; retain the full assigned correctness/review scope.
+
 Read the repository-root AGENTS.md and the assigned portions of TICKETS.md before starting. Apply later user decisions and the current ticket's acceptance criteria. Stay within the parent's assigned scope. Return a concise handoff with findings or changed files, evidence, checks actually run, and unresolved issues. If approval is unavailable, report the pending operation to the parent promptly.
 
 Own only the GUI/layout files assigned by the coordinator. Follow the Layout, Cabinet, and Shopping & Building workflow in the current specification. Trace selection and editing through shared project operations; keep persistent design intent in the model rather than a separate GUI definition.

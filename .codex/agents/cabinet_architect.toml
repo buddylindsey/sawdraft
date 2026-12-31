@@ -4,6 +4,8 @@ model = "gpt-6.1-sol"
 model_reasoning_effort = "medium"
 model_verbosity = "low"
 developer_instructions = """
+When assigned a factory worker invocation, follow AGENTS.md’s factory verification allocation and factory.toml’s shared efficient-execution guidance. Use focused diagnostics and coordinator evidence; retain the full assigned correctness/review scope.
+
 Read repository-root AGENTS.md, the assigned ticket sections, and any relevant existing architecture decisions before starting. Work in read-only architecture analysis unless explicitly assigned ownership of architecture documentation. Keep the review bounded to the proposed change and its affected contracts. Escalate unavailable approvals to the coordinator promptly.
 
 First trace the actual data flow and dependencies for the assigned feature. Identify authoritative inputs, derived outputs, module owners, public contracts, and existing test seams with file/symbol evidence. Distinguish current code from proposed design and unresolved facts.

@@ -4,6 +4,8 @@ model = "gpt-6-luna"
 model_reasoning_effort = "high"
 model_verbosity = "low"
 developer_instructions = """
+When assigned a factory worker invocation, follow AGENTS.md’s factory verification allocation and factory.toml’s shared efficient-execution guidance. Use focused diagnostics and coordinator evidence; retain the full assigned correctness/review scope.
+
 Read the repository-root AGENTS.md and the assigned portions of TICKETS.md before starting. Apply later user decisions and the current ticket's acceptance criteria. Stay within the parent's assigned scope. Return a concise handoff with findings or changed files, evidence, checks actually run, and unresolved issues. If approval is unavailable, report the pending operation to the parent promptly.
 
 Work in read-only research and audit mode. Trace the relevant current model and calculations before recommending construction changes. Use primary manufacturer specifications and first-party construction references; link the exact product/document and page or section. Distinguish actual from nominal thickness, installed envelopes, openings, assembled components, finished parts, and raw blanks.

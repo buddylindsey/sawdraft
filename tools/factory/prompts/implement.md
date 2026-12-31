@@ -21,7 +21,7 @@ A test writer already decided the approach and wrote tests that fail now. Your j
 2. The ticket is the source of truth. If anything in it is ambiguous, choose the narrowest reading that meets its acceptance criteria and say so in `notes`.
 3. Make the smallest change that meets the acceptance criteria. Stay in scope: no unrelated refactors, renames or cleanups.
 4. Make the locked tests pass. Add any further tests the implementation needs (unit tests, edge cases, practical checks); those you may write anywhere and change freely.
-5. Run the locked tests and focused checks while you work. The runner runs the full checks after you, so you do not need to run the slowest ones yourself.
+5. Run focused locked tests, Cargo checks/compilation and formatting while you work. Resolve ordinary failures in this invocation. Leave comprehensive verification to the coordinator; broader checks are justified only to diagnose a specific failure. Record why and what actually ran.
 6. Never weaken, skip or delete an existing test to make it pass. If a test or the ticket itself looks wrong, stop and report `test_challenge` with your evidence.
 7. Do not commit, push, create branches or change these protected paths: {protected}. If the ticket truly requires changing one, report `blocked`.
 
