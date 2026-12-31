@@ -286,12 +286,14 @@ sys.exit(step.get('code', 0))
             self.assertIn(diagnostic, (self.run_dir / f'diagnostic-{name}.log').read_text())
         self.assertLessEqual(len(f.tail('x' * 50000)), 12000)
 
-    def scripted_run(self, challenge=False):
+    def scripted_run(self, challenge=False, verification=False, tamper=False):
         git = self.init_git()
         (self.repo / '.gitignore').write_text('/target/\n')
         (self.repo / 'code.txt').write_text('1\n')
         git('add', '-A'); git('commit', '-qm', 'fixture')
         self.base = git('rev-parse', 'HEAD')
+        if verification:
+            self.ticket.body += '\n**Work type:** verification\n'
         self.log.path.unlink()
         self.cfg['tests']['paths'] = ['tests/**']
         self.cfg['tests']['reproof_env'] = {'CARGO_TARGET_DIR': '{worktree}/target/failfirst'}
@@ -317,6 +319,8 @@ sys.exit(step.get('code', 0))
             plan = dict(mode='failing_tests', approach='Read expected value through public fixture', tests=[
                 dict(name='value', file='tests/check.py', cmd=shlex.join([sys.executable, 'tests/check.py']),
                      expected_failure=f'expected {target}')])
+            if verification:
+                plan.update(mode='verification', justification='Verify the existing fixture value; no production change needed.')
             if revision:
                 plan.update(decision='revised', revision_note='Correct independently specified value')
             (wt / f.OUT / 'test_plan.json').write_text(json.dumps(plan))
@@ -325,14 +329,21 @@ sys.exit(step.get('code', 0))
             if step.startswith('tests-revise'):
                 write_plan(wt, '3', True)
             elif step.startswith('tests-'):
-                write_plan(wt, '2')
+                write_plan(wt, '1' if verification else '2')
             elif step.startswith('implement'):
+                if tamper and step == 'implement-1':
+                    (wt / 'tests/check.py').write_text('raise SystemExit(0)\n')
                 target = '3' if challenge else '2'
-                (wt / 'code.txt').write_text(target+'\n')
+                if not verification:
+                    (wt / 'code.txt').write_text(target+'\n')
                 state = 'test_challenge' if challenge and step == 'implement-1' else 'done'
                 (wt / f.OUT / 'result.json').write_text(json.dumps(dict(status=state, summary='Value corrected', criteria=[])))
             elif step.startswith('review'):
-                self.assertIn('full-tests', (wt / f.OUT / 'gates.md').read_text())
+                gate_text = (wt / f.OUT / 'gates.md').read_text()
+                self.assertIn('full-tests', gate_text)
+                self.assertIn('Checks the coordinator will run after a passing review', gate_text)
+                self.assertIn(self.cfg['final']['cmd'], gate_text)
+                self.assertNotIn('headless-release-python', count_file.read_text().splitlines())
                 (wt / f.OUT / 'review.json').write_text(json.dumps(dict(verdict='pass', findings=[])))
             return 0
         def setup(*args):
@@ -344,19 +355,24 @@ sys.exit(step.get('code', 0))
         for command in ['format', 'lint', 'full-tests', 'headless-release-python']:
             self.assertEqual(records.count(command), 1, records)
         self.assertEqual(records.count('lock-format'), 2 if challenge else 1)
-        self.assertEqual(steps.count('review-2' if challenge else 'review-1'), 1)
-        self.assertEqual(self.log.count('attempt'), 2 if challenge else 1)
+        self.assertEqual(steps.count('review-2' if challenge or tamper else 'review-1'), 1)
+        self.assertEqual(self.log.count('attempt'), 2 if challenge or tamper else 1)
         written = self.log.last('tests_written')
         self.assertEqual(f.locked_violations(self.repo, written['locked']), [])
-        expected = '3' if challenge else '2'
+        expected = '1' if verification else ('3' if challenge else '2')
         self.assertIn('expected '+expected, (self.repo / 'tests/check.py').read_text())
-        proof_logs = [self.run_dir / 'failfirst-1-1.log']
+        if verification:
+            self.assertIn('Verification of existing behavior', (self.run_dir / 'PR.md').read_text())
+            self.assertNotIn('failed (exit', (self.run_dir / 'PR.md').read_text())
+            self.assertEqual((self.repo / 'code.txt').read_text(), '1\n')
+            self.assertEqual(self.log.count('fail_first'), 0)
+        proof_logs = [] if verification else [self.run_dir / 'failfirst-1-1.log']
         if challenge:
             proof_logs.append(self.run_dir / 'refailfirst-1-1.log')
             self.assertEqual(self.log.count('test_revision'), 1)
         for path in proof_logs:
             self.assertIn('TARGET='+str(self.repo / 'target/failfirst'), path.read_text())
-        candidate_log = self.run_dir / ('gates-2-locked-test-value.log' if challenge else 'gates-1-locked-test-value.log')
+        candidate_log = self.run_dir / ('gates-2-locked-test-value.log' if challenge or tamper else 'gates-1-locked-test-value.log')
         self.assertIn('TARGET='+str(self.repo / 'target/candidate'), candidate_log.read_text())
         self.assertFalse(any(p.startswith('target/') for p in git('ls-tree', '-r', '--name-only', 'HEAD').splitlines()))
         self.assertEqual(f.run_state(self.log), 'pr')
@@ -366,6 +382,78 @@ sys.exit(step.get('code', 0))
 
     def test_challenge_revision_reproves_and_relocks_with_isolated_artifacts(self):
         self.scripted_run(challenge=True)
+
+    def test_verification_only_deliverable_reaches_pr_without_production_edits(self):
+        self.scripted_run(verification=True)
+
+    def test_verification_tests_are_still_locked_and_tampering_is_restored(self):
+        self.scripted_run(verification=True, tamper=True)
+        self.assertTrue(any('You changed locked tests' in e.get('text', '') for e in self.log.events()))
+
+    def test_verification_cannot_bypass_opt_in_or_accept_a_failing_check(self):
+        git = self.init_git()
+        git('checkout', '--', 'code.txt')
+        self.cfg['tests']['max_attempts'] = 1
+        for marked, command, justification, expected in [
+                (False, 'true', 'Existing behavior', 'explicit'),
+                (True, 'false', 'Existing behavior', 'failed'),
+                (True, '', 'Existing behavior', 'focused check'),
+                (True, 'true', '', 'justification')]:
+            self.ticket.body = 'Work type: verification' if marked else 'Fix a bug'
+            self.log.path.unlink(missing_ok=True)
+            def agent(cfg, name, prompt, wt, run_dir, step, log):
+                (wt / f.OUT / 'test_plan.json').write_text(json.dumps(dict(
+                    mode='verification', tests=[dict(name='check', cmd=command)],
+                    justification=justification)))
+            with patch.object(f, 'call_agent', side_effect=agent), \
+                 patch.object(f, 'needs_human', return_value=2), self.assertRaises(f.Stop):
+                f.write_tests(self.repo, self.cfg, self.ticket, self.cfg['roles'], self.repo,
+                              self.base, self.run_dir, self.log, dict(os.environ))
+            self.assertIn(expected, self.log.last('feedback')['text'])
+            self.assertIsNone(self.log.last('tests_written'))
+
+    def test_verification_uses_existing_commands_without_inventing_new_tests(self):
+        git = self.init_git()
+        git('checkout', '--', 'code.txt')
+        self.ticket.body = 'Work type: verification'
+        def agent(cfg, name, prompt, wt, run_dir, step, log):
+            (wt / f.OUT / 'test_plan.json').write_text(json.dumps(dict(
+                mode='verification', tests=[dict(name='existing', cmd='test -f code.txt')],
+                justification='The existing fixture is present.')))
+        with patch.object(f, 'call_agent', side_effect=agent):
+            plan, locked = f.write_tests(self.repo, self.cfg, self.ticket, self.cfg['roles'],
+                                        self.repo, self.base, self.run_dir, self.log, dict(os.environ))
+        self.assertEqual(locked, {})
+        self.assertEqual(plan['verification'][0]['exit'], 0)
+
+    def test_failed_preflight_consumes_no_worker_attempt_and_can_be_retried(self):
+        self.init_git()
+        self.log.path.unlink(missing_ok=True)
+        self.cfg['run']['preflight'] = "printf 'missing native dependency'; exit 1"
+        with patch.object(f, 'setup_worktree', return_value=(self.repo, 'work', self.base)), \
+             patch.object(f, 'call_agent', side_effect=AssertionError('must not start workers')):
+            self.assertEqual(f.run_ticket(self.repo, self.cfg, self.ticket, self.cfg['roles']), 2)
+            self.assertEqual(self.log.count('attempt'), 0)
+            self.assertEqual(self.log.count('test_attempt'), 0)
+            self.assertIsNone(self.log.last('needs_human'))
+            self.assertEqual(f.status_snapshot(self.repo, '1')['state'], 'preflight_failed')
+            self.assertEqual(f.cmd_status(self.repo, '1', wait=True, timeout=0), 2)
+            self.assertIn('missing native dependency', (self.run_dir / 'preflight.log').read_text())
+            self.cfg['run']['preflight'] = 'true'
+            with patch.object(f, 'write_tests', side_effect=f.Stop(7)) as write_tests:
+                self.assertEqual(f.run_ticket(self.repo, self.cfg, self.ticket, self.cfg['roles']), 7)
+                write_tests.assert_called_once()
+                self.assertFalse(f.status_snapshot(self.repo, '1')['terminal'])
+
+    def test_workers_inherit_build_environment_with_profile_overrides(self):
+        self.cfg['env'] = {'CARGO_TARGET_DIR': '{repo}/target/shared', 'CARGO_BUILD_JOBS': '3'}
+        self.cfg['agents']['stub'] = dict(
+            cmd=shlex.join([sys.executable, '-c',
+                 'import os,json; print(json.dumps({k:os.environ[k] for k in ["CARGO_TARGET_DIR","CARGO_BUILD_JOBS"]}))']),
+            env={'CARGO_BUILD_JOBS': '2'})
+        self.assertEqual(f.call_agent(self.cfg, 'stub', 'task', self.repo, self.run_dir, 'implement-1', self.log), 0)
+        actual = json.loads((self.run_dir / 'implement-1.agent.log').read_text())
+        self.assertEqual(actual, dict(CARGO_TARGET_DIR=str(self.repo / 'target/shared'), CARGO_BUILD_JOBS='2'))
 
     def test_intermittent_base_probe_uses_proof_cache_without_losing_investigation(self):
         git = self.init_git()

@@ -356,7 +356,9 @@ def call_agent(cfg: dict, name: str, prompt: str, cwd: Path, run_dir: Path,
     stdin = prompt if mode == "stdin" else None
     if mode == "arg":
         argv.append(prompt)
-    env = {**os.environ, **{k: str(v) for k, v in prof.get("env", {}).items()}}
+    # Run artifacts live at <control repo>/.factory/runs/<ticket>.
+    env = {**gate_env(cfg, run_dir.parents[2]),
+           **{k: str(v) for k, v in prof.get("env", {}).items()}}
     log.add("agent_start", step=step, agent=name)
     code, out, secs = run_cmd(argv, cwd, env=env, stdin=stdin,
                               timeout=int(cfg["run"]["agent_timeout_min"]) * 60)
@@ -478,6 +480,19 @@ def failed_tests(output: str, cfg: dict) -> list[str]:
             if name not in names:
                 names.append(name)
     return names
+
+
+def pending_checks_md(cfg: dict) -> str:
+    lines = ["## Checks the coordinator will run after a passing review",
+             "These are pending, not failed or waived. Do not request another implementation "
+             "round solely because their results are not available yet. Flag concrete defects "
+             "or missing ticket-specific evidence as usual."]
+    if cfg.get("final"):
+        lines.append(f"- Local: `{cfg['final']['cmd']}`")
+    if cfg["pr"].get("wait_for_ci") and cfg["pr"].get("mode") != "local":
+        required = cfg["pr"].get("required_checks", [])
+        lines.append("- PR CI on the published commit: " + (", ".join(required) or "all reported checks"))
+    return "\n".join(lines)
 
 
 def run_gates(gates: list[dict], wt: Path, cfg: dict, env: dict, log: SessionLog,
@@ -736,7 +751,17 @@ def protected_text(cfg: dict) -> str:
     return text
 
 
+def verification_ticket(ticket: Ticket) -> bool:
+    """Explicit ticket opt-in; a worker cannot waive fail-first for a feature or bug."""
+    return bool(re.search(r"(?im)^\s*(?:\*\*)?Work type:(?:\*\*)?\s*verification\s*$", ticket.body))
+
+
 def plan_md(plan: dict) -> str:
+    if plan.get("mode") == "verification":
+        return ("Verification of existing behavior (no fail-first claim). "
+                f"{plan.get('justification', '')}\n" + "\n".join(
+                    f"- `{t.get('name')}`: `{t.get('cmd')}` (must pass)"
+                    for t in plan.get("tests", [])))
     if plan.get("mode") == "existing_coverage":
         return ("No new failing tests: the test writer judged existing coverage sufficient. "
                 f"Justification: {plan.get('justification', '')}")
@@ -867,7 +892,7 @@ def write_tests(repo: Path, cfg: dict, ticket: Ticket, roles: dict, wt: Path, ba
                 what="Before writing any tests, it found the ticket ambiguous or contradictory. "
                      "Answer in the issue (comments reach every agent) or in your resume note.",
                 detail=f"{plan.get('justification', '')}\n\n{plan.get('approach', '')}"))
-        if mode not in ("failing_tests", "existing_coverage"):
+        if mode not in ("failing_tests", "existing_coverage", "verification"):
             feedback = f"You did not write a valid {OUT}/test_plan.json. Write it exactly as specified."
             log.add("feedback", phase="tests", text=feedback)
             continue
@@ -878,6 +903,24 @@ def write_tests(repo: Path, cfg: dict, ticket: Ticket, roles: dict, wt: Path, ba
         if bad:
             feedback = (f"You may only change test files matching {', '.join(allowed)}, and never "
                         f"protected paths. Revert these: {', '.join(bad)}.")
+        elif mode == "verification":
+            tests = plan.get("tests")
+            if not verification_ticket(ticket):
+                feedback = "Verification mode requires an explicit `Work type: verification` line in the ticket."
+            elif not plan.get("justification") or not isinstance(tests, list) or not tests or any(
+                    not isinstance(t, dict) or not isinstance(t.get("cmd"), str) or not t["cmd"].strip()
+                    for t in tests):
+                feedback = "Verification needs a justification and at least one focused check command in tests[]."
+            else:
+                checks = [{"name": f"verification-{i}", "cmd": t["cmd"]} for i, t in enumerate(tests, 1)]
+                ok, evidence, feedback = run_gates(checks, wt, cfg, env, log, run_dir, f"verification-{attempt}")
+                if ok:
+                    feedback = lock_time_checks(cfg, wt, env, run_dir, f"tests-{attempt}")
+                    if not feedback:
+                        locked = lock_files(wt, run_dir, files)
+                        plan["verification"] = evidence
+                        log.add("tests_written", plan=plan, locked=locked)
+                        return plan, locked
         elif mode == "existing_coverage":
             if files or not plan.get("justification"):
                 feedback = ("mode existing_coverage means you changed no files and gave a justification. "
@@ -1107,7 +1150,7 @@ def run_ticket(repo: Path, cfg: dict, ticket: Ticket, roles: dict) -> int:
         names = {r: cfg["agents"][roles[r]].get("name", roles[r]) for r in roles}
         post_comment(repo, cfg, ticket,
                      "### The factory picked this up\n\n"
-                     f"1. **Tests first:** {names['test_writer']} writes tests that fail until this is built.\n"
+                     f"1. **Test plan:** {names['test_writer']} proves new behavior fails first, or verifies existing behavior for a verification ticket.\n"
                      f"2. **Build:** {names['implementer']} makes them pass without changing them.\n"
                      f"3. **Checks and review:** formatting, lint and the full test suite, then an independent "
                      f"review by {names['reviewer']}.\n\n"
@@ -1117,6 +1160,14 @@ def run_ticket(repo: Path, cfg: dict, ticket: Ticket, roles: dict) -> int:
 
     wt, branch, base_sha = setup_worktree(repo, cfg, ticket, log)
     env = gate_env(cfg, repo)
+    if cfg["run"].get("preflight"):
+        code, out, _ = run_cmd(cfg["run"]["preflight"], wt, env=env, timeout=60)
+        (run_dir / "preflight.log").write_text(out)
+        log.add("preflight", exit=code)
+        if code:
+            print(f"[factory] Environment preflight failed before workers started.\n{tail(out)}\n"
+                  f"Full log: {run_dir / 'preflight.log'}\nFix the environment and rerun the same command.")
+            return 2
     try:
         plan, locked = write_tests(repo, cfg, ticket, roles, wt, base_sha, run_dir, log, env)
     except Stop as stop:
@@ -1198,9 +1249,12 @@ def run_ticket(repo: Path, cfg: dict, ticket: Ticket, roles: dict) -> int:
                         ". Revert those files; if the change truly needs them, report status blocked.")
             last_problem = "it changed protected files"
             last_items = [f"`{f}`" for f in touched]
-        elif changed_files(wt, base_sha) == sorted(locked) or not changed_files(wt, base_sha):
-            feedback = "No implementation changes found. Implement the ticket."
-            last_problem = "there were no implementation changes"
+        elif not changed_files(wt, base_sha) or (
+                plan.get("mode") != "verification" and changed_files(wt, base_sha) == sorted(locked)):
+            feedback = ("No deliverable found beyond the locked tests. Complete the ticket's change. "
+                        "For verification or documentation work, add concise checked evidence or documentation; "
+                        "do not invent a production refactor to create a diff.")
+            last_problem = "there was no ticket deliverable"
         else:
             ok, gate_results, feedback = run_gates(gates, wt, cfg, env, log, run_dir, f"gates-{attempt}")
             if not ok:
@@ -1234,7 +1288,7 @@ def run_ticket(repo: Path, cfg: dict, ticket: Ticket, roles: dict) -> int:
                     (out_dir / "delta.patch").write_text(worktree_diff(wt, last_pr["sha"]))
                 history = run_history_md(log)
                 (out_dir / "gates.md").write_text(
-                    gates_md(gate_results)
+                    gates_md(gate_results) + "\n\n" + pending_checks_md(cfg)
                     + (f"\n\n## Earlier in this run\n\n{history}\n" if history else ""))
                 (out_dir / "test_plan.json").write_text(json.dumps(plan, indent=2))
                 before = snapshot_tree(wt)
@@ -1363,7 +1417,9 @@ def pr_body(cfg: dict, ticket: Ticket, result: dict, review: dict, gate_results:
     for note in flake_notes or []:
         exceptions.append(note.replace("`", ""))
     verdict = "Ready" if not exceptions else "Needs a look"
-    if plan.get("mode") == "existing_coverage":
+    if plan.get("mode") == "verification":
+        first_tests = plan_md(plan) + "\n\nPassing checks were recorded before implementation and rerun before review."
+    elif plan.get("mode") == "existing_coverage":
         first_tests = f"None. {plan.get('justification', '')}"
     else:
         passed = {r["name"].removeprefix("locked test: ") for r in gate_results
@@ -1667,7 +1723,9 @@ def open_pr(repo: Path, cfg: dict, ticket: Ticket, log: SessionLog, run_dir: Pat
         "",
         f"- **What it understood:** {first_sentence(result.get('understood', ''), 240)}",
         f"- **Tests written first:** {len(tested)}, each failing before the change and passing after"
-        if tested else "- **Tests written first:** none (the test writer relied on existing coverage)",
+        if tested else (f"- **Verification checks:** {len(plan.get('tests', []))}, passing before and after"
+                        if plan.get("mode") == "verification" else
+                        "- **Tests written first:** none (the test writer relied on existing coverage)"),
         f"- **Review:** {important} important findings",
         *(f"- **Look at:** {n}" for n in (flake_notes or [])),
         "",
@@ -1689,7 +1747,9 @@ def status_snapshot(repo: Path, ticket_id: str) -> dict:
     events = log.events()
     last = events[-1] if events else {}
     state = run_state(log) or ("running" if events else "not_started")
-    terminal = state in ("pr", "needs_human") or last.get("event") in ("publication_pending", "ci_pending")
+    if last.get("event") == "preflight" and last.get("exit"):
+        state = "preflight_failed"
+    terminal = state in ("pr", "needs_human", "preflight_failed") or last.get("event") in ("publication_pending", "ci_pending")
     agents = [e for e in events if e["event"] == "agent_end"]
     pr = log.last("pr") or {}
     usage, coverage = aggregate_usage(agents)

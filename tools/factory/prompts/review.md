@@ -16,7 +16,11 @@ omitting relevant code or evidence.
 
 ## How this change was made
 
-A test writer first wrote tests that the runner proved failed before implementation, then locked them; a separate implementer made them pass without being allowed to edit them.
+The test plan below identifies whether this is new behavior proved fail-first,
+existing coverage, or explicitly requested verification with passing checks.
+Verification may legitimately change only tests or evidence documentation; do not
+require a production-code change. In every mode, check the evidence against the
+ticket and reject weakened tests or unsupported claims.
 
 {test_plan}
 
@@ -26,7 +30,10 @@ Locked test files: {locked}
 
 - `{out_dir}/diff.patch`: the full change against base commit {base_sha}, tests and implementation together.
 - `{out_dir}/test_plan.json`: the test writer's approach and tests.
-- `{out_dir}/gates.md`: results of the checks the runner already ran. They passed now; its **Earlier in this run** section lists anything that failed before passing.
+- `{out_dir}/gates.md`: passed checks, earlier failures, and the configured checks
+  the coordinator will run after review. Pending final checks are not missing work:
+  do not request an implementation round just to run them early. Concrete defects
+  and missing ticket-specific evidence still need findings.
 - `{out_dir}/delta.patch`, if present: this is a follow-up to an open PR (review feedback or a CI failure). Review the whole change, but focus on what the delta changed and whether it fixes the reason the PR was sent back.
 - Any repository file you need for context, starting with its agent instructions (AGENTS.md, CLAUDE.md or similar).
 

@@ -38,6 +38,46 @@ python3 tools/factory/factory.py resume 3 --note "what you decided"  # continue 
 python3 tools/factory/factory.py revise 3 --note "what to change"     # send an open PR back to work
 ```
 
+### Verification and documentation tickets
+
+Add `Work type: verification` on its own line in the ticket (or
+`**Work type:** verification`) when the deliverable is proving existing behavior.
+The test writer can report `verification` with a justification and focused passing
+checks, adding regression tests where useful. The runner runs those checks, locks
+any changed test files, and reruns the checks before independent review. A PR
+containing only those tests is valid; production code need not change. If using
+only existing tests, the implementer adds a concise evidence document recording
+commands, actual outcomes, and limitations. This is not a way to waive fail-first
+for new features or bugs. A newly discovered out-of-scope bug is reported for a
+separate decision.
+
+Documentation tickets can continue using `existing_coverage`; a documentation-only
+diff is sufficient. No worker should invent a refactor just to produce code changes.
+All modes retain protected paths, locked tests, independent review, final checks,
+and required CI. The review's `gates.md` separates checks already passed from the
+configured checks that run afterward; pending checks alone are not a review defect.
+
+### Environment preflight
+
+SawDraft's `[run] preflight` runs a read-only command before workers start, including
+on an ordinary retry. A failure writes `preflight.log` and returns without consuming
+worker attempts. Fix the environment and rerun the same `run` command; no `resume`
+decision is required. Publication-only retries do not repeat preflight or workers.
+
+The default `python3 tools/factory/preflight.py` checks basic build tools, workspace
+and configured Cargo-cache free space, and reports selected build settings. It
+stops below 2 GiB free and warns below 10 GiB; these are early warnings, not a promise
+that a fresh build will fit. It neither installs tools nor removes files. `[env]`
+is passed to workers as well as gates, with agent-profile environment overrides
+winning for that worker.
+
+For Linux native walkthroughs, run `python3 tools/factory/preflight.py --native`, or
+append `--native` to the configured command for that run. This additionally checks
+Xvfb tools and X11 libraries. It does not prove a desktop walkthrough works or grant
+container access. Use existing walkthrough scripts and approved tools; report exact
+permission failures to the coordinator rather than bypassing them. Ordinary docs
+and code work does not require the native dependencies.
+
 ### What it says on the issue
 
 Every comment is written for someone who hasn't read the code or the logs: what happened, what it needs from you (if anything), and the exact command to run next. Agent output and logs go in a collapsed **Full details** block; local file paths stay in `NEEDS_HUMAN.md`. You will see:
