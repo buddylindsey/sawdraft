@@ -1,0 +1,90 @@
+[
+  {
+    "command": [
+      "/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/issue119_native_audit",
+      "1000",
+      "700",
+      "/tmp/issue119-implementer/final-1000-baseline-close",
+      "close",
+      "baseline"
+    ],
+    "returncode": 0
+  },
+  {
+    "command": [
+      "/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/issue119_native_audit",
+      "1000",
+      "700",
+      "/tmp/issue119-implementer/final-1000-held-close",
+      "close",
+      "held"
+    ],
+    "returncode": 0
+  },
+  {
+    "command": [
+      "/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/issue119_native_audit",
+      "1000",
+      "700",
+      "/tmp/issue119-implementer/final-1000-held-open",
+      "open",
+      "held"
+    ],
+    "returncode": 0
+  },
+  {
+    "command": [
+      "/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/issue119_native_audit",
+      "1000",
+      "700",
+      "/tmp/issue119-implementer/final-1000-held-quit",
+      "quit",
+      "held"
+    ],
+    "returncode": 0
+  },
+  {
+    "command": [
+      "/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/issue119_native_audit",
+      "1600",
+      "1000",
+      "/tmp/issue119-implementer/final-1600-baseline-close",
+      "close",
+      "baseline"
+    ],
+    "returncode": 0
+  },
+  {
+    "command": [
+      "/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/issue119_native_audit",
+      "1600",
+      "1000",
+      "/tmp/issue119-implementer/final-1600-held-close",
+      "close",
+      "held"
+    ],
+    "returncode": 0
+  },
+  {
+    "command": [
+      "/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/issue119_native_audit",
+      "1600",
+      "1000",
+      "/tmp/issue119-implementer/final-1600-held-open",
+      "open",
+      "held"
+    ],
+    "returncode": 0
+  },
+  {
+    "command": [
+      "/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/examples/issue119_native_audit",
+      "1600",
+      "1000",
+      "/tmp/issue119-implementer/final-1600-held-quit",
+      "quit",
+      "held"
+    ],
+    "returncode": 0
+  }
+]

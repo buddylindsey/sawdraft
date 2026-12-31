@@ -1,0 +1,34 @@
+{
+  "final-1000-baseline-close": {
+    "observations": "96-cabinet save_project publication samples_ms=[23.902914, 13.713694, 13.62025, 13.719873, 13.593738]\nequivalent width edit + Plans/Design: wall_ms=874.450, update_count=15, update_total_ms=818.053, update_max_ms=599.523\nPASS close baseline=true dimensions=[1000.0 700.0]; two serialized writes",
+    "reopened": "PASS 96 cabinets; width 57/2 inches; two quantity-one sides 24 x 30 inches; physical progress unchanged\n"
+  },
+  "final-1000-held-close": {
+    "observations": "96-cabinet save_project publication samples_ms=[23.259970000000003, 14.082704999999999, 14.036669, 14.149773, 14.045259]\nequivalent width edit + Plans/Design: wall_ms=861.659, update_count=15, update_total_ms=807.122, update_max_ms=593.146\nPASS close baseline=false dimensions=[1000.0 700.0]; two serialized writes",
+    "reopened": "PASS 96 cabinets; width 57/2 inches; two quantity-one sides 24 x 30 inches; physical progress unchanged\n"
+  },
+  "final-1000-held-open": {
+    "observations": "96-cabinet save_project publication samples_ms=[24.987437, 14.292368999999999, 14.113171000000001, 14.042423999999999, 13.989381]\nequivalent width edit + Plans/Design: wall_ms=864.944, update_count=15, update_total_ms=810.098, update_max_ms=592.863\nPASS open baseline=false dimensions=[1000.0 700.0]; two serialized writes",
+    "reopened": "PASS 96 cabinets; width 57/2 inches; two quantity-one sides 24 x 30 inches; physical progress unchanged\n"
+  },
+  "final-1000-held-quit": {
+    "observations": "96-cabinet save_project publication samples_ms=[23.820597, 13.862424, 13.677119999999999, 13.659115, 13.73052]\nequivalent width edit + Plans/Design: wall_ms=865.675, update_count=15, update_total_ms=813.130, update_max_ms=595.542\nPASS quit baseline=false dimensions=[1000.0 700.0]; two serialized writes",
+    "reopened": "PASS 96 cabinets; width 57/2 inches; two quantity-one sides 24 x 30 inches; physical progress unchanged\n"
+  },
+  "final-1600-baseline-close": {
+    "observations": "96-cabinet save_project publication samples_ms=[24.243197000000002, 13.753271, 13.682114, 13.704806999999999, 13.696496000000002]\nequivalent width edit + Plans/Design: wall_ms=881.656, update_count=15, update_total_ms=806.971, update_max_ms=592.202\nPASS close baseline=true dimensions=[1600.0 1000.0]; two serialized writes",
+    "reopened": "PASS 96 cabinets; width 57/2 inches; two quantity-one sides 24 x 30 inches; physical progress unchanged\n"
+  },
+  "final-1600-held-close": {
+    "observations": "96-cabinet save_project publication samples_ms=[24.860618000000002, 13.783017, 13.658495, 13.686233000000001, 13.759168]\nequivalent width edit + Plans/Design: wall_ms=887.398, update_count=15, update_total_ms=809.307, update_max_ms=590.797\nPASS close baseline=false dimensions=[1600.0 1000.0]; two serialized writes",
+    "reopened": "PASS 96 cabinets; width 57/2 inches; two quantity-one sides 24 x 30 inches; physical progress unchanged\n"
+  },
+  "final-1600-held-open": {
+    "observations": "96-cabinet save_project publication samples_ms=[24.813334, 13.794113, 13.596701, 13.627889000000001, 13.704385]\nequivalent width edit + Plans/Design: wall_ms=886.236, update_count=15, update_total_ms=809.553, update_max_ms=594.498\nPASS open baseline=false dimensions=[1600.0 1000.0]; two serialized writes",
+    "reopened": "PASS 96 cabinets; width 57/2 inches; two quantity-one sides 24 x 30 inches; physical progress unchanged\n"
+  },
+  "final-1600-held-quit": {
+    "observations": "96-cabinet save_project publication samples_ms=[24.354246, 13.769668000000001, 13.615001, 13.668704, 13.632546000000001]\nequivalent width edit + Plans/Design: wall_ms=881.236, update_count=15, update_total_ms=803.315, update_max_ms=579.744\nPASS quit baseline=false dimensions=[1600.0 1000.0]; two serialized writes",
+    "reopened": "PASS 96 cabinets; width 57/2 inches; two quantity-one sides 24 x 30 inches; physical progress unchanged\n"
+  }
+}
