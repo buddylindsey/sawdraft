@@ -4298,3 +4298,13 @@ Welcome New, GTK copy cancellation/completion, occupied destination and failed
 publication were inspected. Both successful copies displayed the 36-inch saved
 snapshot while the owner held 42 inches unsaved; protected source bytes stayed
 unchanged. Production code and shared appearance are unchanged.
+
+### Issue #116 — repeated project transitions, 31 December 2026
+
+[The transition QA record](ISSUE116_TRANSITIONS_QA.md) maps the acceptance criteria
+to the retained combined regression and existing transition, input-resolution,
+report-job and recents coverage. Production native direct-launch A/Close/Recent/
+Open B/New/Close flows and pending-input Quit were inspected at 1000×700 and
+1600×1000; 16 screenshots are retained. A saved 42 inches, distinct B retained 30
+inches and its original bytes, and named New destinations were verified. No
+production behavior changed; comprehensive gates remain with the factory runner.
