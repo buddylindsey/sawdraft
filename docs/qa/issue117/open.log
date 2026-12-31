@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized] target(s) in 0.10s
+     Running tests/automatic_open_transitions.rs (/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/deps/automatic_open_transitions-4c6283a76b4635f6)
+
+running 1 test
+test original_save_failure_blocks_open_until_retry_or_rescue ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 4.55s
+

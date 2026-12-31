@@ -1,0 +1,12 @@
+    Finished `test` profile [unoptimized] target(s) in 0.10s
+     Running tests/save_as_destination_feedback.rs (/home/buddy/Documents/Codex/2026-11-21/can-you-find-cabinet-plans-in/finish-factory-cache/debug/deps/save_as_destination_feedback-8b63b0dcf326e2f9)
+
+running 5 tests
+test save_as_help_explains_autosaved_original_and_copy_before_experimenting ... ok
+test late_original_write_cannot_redirect_or_clean_copy_after_announced_switch ... ok
+test save_as_announces_destination_and_keeps_history_and_future_writes_in_copy ... ok
+test cancelled_or_failed_destination_never_announces_a_switch_and_retry_does ... ok
+test rescue_announces_latest_copy_and_clears_close_or_quit_after_failed_attempts ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.60s
+
