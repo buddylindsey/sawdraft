@@ -73,8 +73,8 @@ saved 42, while the large cycle explicitly accepted 36 again before entering 42.
 The combined regression also repeats from saved 42. Named files were verified
 under each isolated `HOME/SawDraft Projects`; A and B retained their own original
 destinations. The native fixtures share ID/revision (the reused fixture revision
-is `u64::MAX`, remaining saturated through edits); the regression uses an ordinary
-fixture revision too. B stayed byte-identical to its initial fixture.
+is `u64::MAX`, remaining saturated through edits); the combined regression also uses this existing
+saturated-revision fixture. B stayed byte-identical to its initial fixture.
 
 After these transitions, native Quit was checked at both sizes from a directly
 launched A editor: accept 36, type 42 without Enter, capture pending input, send
