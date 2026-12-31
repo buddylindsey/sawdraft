@@ -46,7 +46,8 @@ Run `make verify` from the repository root for the same automated checks as CI. 
 | [Expandable-options review](EXPANDABLE_OPTIONS_REVIEW.md) | Task-based menu placement, unnecessary expansions, reveal behavior and retained advanced controls |
 | [Repeat-use audit](REPEAT_USE_AUDIT.md) | Same-project control reuse, growing lists, cancellation/retry, real Linux dialogs and fixes |
 | [Island QA](ISLAND_QA.md) | Two-sided placement, top/end views, appliance anchoring and island-only collision checks |
-| [File workflow QA](FILE_WORKFLOW_QA.md) | Reproduced Open reversion, preserved house file, backup retention and save/recovery checks |
+| [File workflow QA](FILE_WORKFLOW_QA.md) | Dated December 2026 Open/recovery investigation and checks from that point in the workflow history |
+| [File-workflow evidence index](FILE_WORKFLOW_EVIDENCE.md) | Parent #6 acceptance rows mapped to existing child tests/native evidence, with revisions, platforms and outstanding checks |
 | [Save failure preservation QA](ISSUE117_SAVE_FAILURE_QA.md) | Issue #117 acceptance mapping, direct-launch regression and native retry/rescue evidence |
 | [First-time-user audit](NOVICE_USABILITY_QA.md) | Exploratory native testing, beginner dead ends and prioritized follow-ups |
 | [Construction QA](CONSTRUCTION_QA.md) | Approved DIY recipe, compatibility, native inspection and printed build evidence |

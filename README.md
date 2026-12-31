@@ -55,6 +55,14 @@ That is the goal here: a visual design surface, understandable plans and a shopp
 
 The app is actively developed for DIY cabinet planning. Missing manufacturer, hardware or installation facts remain visible in the plans; a sizing preview does not approve construction. Sample dimensions and prices are examples to replace with your own measurements and quotes.
 
+Projects open directly into the editor from Welcome, the Project menu, Recent
+projects or a supported desktop file association. Accepted changes to a named
+project save automatically; Close project returns to Welcome, and Save As
+switches to the new destination only after it succeeds. New projects and Save
+As suggest `.cabinet`; existing `.cabinet.json` and `.json` projects remain
+openable without being renamed. See the [file-workflow evidence index](docs/FILE_WORKFLOW_EVIDENCE.md)
+for the tested scenarios and remaining platform checks.
+
 ## 📦 Downloads
 
 [GitHub Releases](https://github.com/buddylindsey/sawdraft/releases) provides
@@ -215,6 +223,7 @@ The focus is straight cabinet runs and islands, 2D elevations, ordinary self-bui
 ## 📚 Docs
 
 - [Documentation index](docs/README.md) — choose a guide, contract or QA record by task.
+- [File-workflow evidence index](docs/FILE_WORKFLOW_EVIDENCE.md) — parent #6 acceptance rows, existing evidence and outstanding checks.
 - [User guide](docs/USER_GUIDE.md) — Design, Plans and Shopping.
 - [Contributing](CONTRIBUTING.md) — setup, verification, source map and test conventions.
 - [Visual style](docs/VISUAL_STYLE.md) — the shared interface and drawing direction.

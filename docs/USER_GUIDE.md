@@ -2,24 +2,23 @@
 
 Design your cabinet runs visually, get illustrated building plans, and see what to buy. The everyday tabs are **Design**, **Plans** and **Shopping**. No production handoff, order or progress setup is needed to use them.
 
-Open and recent-project choices submit valid active input and automatically save
-the current design before opening the selected file. Incomplete input offers
-**Fix it** or **Keep previous value**. A save failure keeps the design open with
-**Try again** and **Save a copy…**; a successful rescue stays in the new copy.
-An edited unnamed project needs a name through **Save As** before leaving.
-A failed or cancelled Open keeps the current design and Undo history; valid edits
-already saved remain saved. Repeated Save with unchanged contents
-preserves distinct previous-save backups instead of filling history with
-duplicates. Saving through a file link updates the target file and keeps the link;
-the current file location then identifies that physical file.
+Opening a project from Welcome, **Project → Open project**, Recent projects, or
+the file browser leads directly to its editor. A direct-file launch is hosted by
+Welcome, so **Project → Close project** returns to Welcome in the same window.
+Accepted changes to a named project save automatically. Open, Close and Quit
+wait for saving to settle; invalid input and proposed changes must be resolved
+first. A save failure keeps the current editor open with **Try again** and
+**Save a copy…**. A successful copy rescue leaves the editor on that copy, where
+you can continue working. A failed or cancelled Open keeps the current design
+and Undo history. Opening or browsing a file does not itself rewrite it.
 
 **Project** contains New, Open, Save As, Project settings and a recent-project list. Recent projects show the saved project name and filename; hover for the full path. Clicking one follows the same automatic-save and ownership checks as Open. The list remembers up to 12 files locally, outside your cabinet JSON.
 
 **Project → New project** saves valid current work, then asks for the new project’s name and folder using the same form as Welcome. The new file must be created successfully before its empty editor opens with fresh Undo history. Cancel keeps the current design; a blank name, existing file or creation failure keeps the entered fields for correction and retry. Only successful creation remembers the folder. Edited unnamed/demo work asks for its own saved filename first, separately from the new empty project.
 
-When launched from Welcome, **Project → Close project** submits valid active input and waits for saving before returning to Welcome in the same window. Incomplete input and proposed changes must be resolved first; save failure keeps the editor open. An edited unnamed project asks for a filename, and cancelling keeps it open. A successful Save a copy rescue keeps you editing the new copy; choose Close project again when ready. Reopening a closed project starts a fresh Undo/Redo history. Direct-file and demo launches keep their standalone editor and do not offer Close project.
+**Project → Close project** submits valid active input and waits for saving before returning to Welcome in the same window, including after a direct-file launch. Incomplete input and proposed changes must be resolved first; save failure keeps the editor open. An edited unnamed project asks for a filename, and cancelling keeps it open. A successful Save a copy rescue keeps you editing the new copy; choose Close project again when ready. Reopening a closed project starts a fresh Undo/Redo history. Explicit demo mode remains a standalone sample editor.
 
-Closing the application window submits active input and waits for all outstanding saves before exiting, including in direct-file and demo launches. Normal success needs no save confirmation. Invalid input or a proposed change must be resolved first; a failed save keeps the window open for retry or saving a copy. Edited unnamed/demo work requires a filename, and cancelling keeps it open. Successful copy rescue clears the Quit request and leaves you editing the new copy; close again when ready.
+Closing the application window submits active input and waits for all outstanding saves before exiting. Normal success needs no save confirmation. Invalid input or a proposed change must be resolved first; a failed save keeps the window open for retry or saving a copy. Edited unnamed/demo work requires a filename, and cancelling keeps it open. Successful copy rescue clears the Quit request and leaves you editing the new copy; close again when ready.
 
 You can run several SawDraft windows for different projects. Each file can be
 edited in only one window at a time. If it is already open, choose **Cancel** to
@@ -214,17 +213,18 @@ Saved checked supply and pending orders continue to affect remaining purchases c
 
 Enter lengths such as `30`, `34 1/2 in`, `533 mm` or `8 ft`. Edit a field and press Enter or leave it to apply. Rejected input keeps accepted geometry intact and explains the problem beside the field. Merely opening or focusing a rounded display never changes the stored exact dimension. Display units are under **Project → Project settings → General**, alongside the project name and currency.
 
-Accepted changes to a named project save automatically on a one-second check. The project title shows Saving…, Saved, or Couldn't save. Failed saves retain your work; use Try again or Save a copy… to choose another destination. A successful rescue does not require saving the failed original; it clears a pending Close/Quit and keeps you editing the copy. A cancelled or failed rescue leaves your work open with retry available. **Ctrl+S** (⌘S on macOS) also writes the current project file. The first save asks for a name and folder, using your project name as the suggestion. Later saves update that same file. **Project → Save As…** publishes the accepted design to the chosen file, then announces **Now editing** with its filename and folder. Later edits and Undo/Redo save to that copy; the embedded project name stays unchanged. Cancel or failure keeps the original active and your work open. The chooser starts in the current file's folder with its filename. Ctrl+Shift+S (⇧⌘S on macOS) also opens Save As. Autosaved changes already exist in the original: to preserve an earlier original, use Save As **before experimenting**. Save As does not restore an earlier version.
+Accepted changes to a named project save automatically on a one-second check. The project title shows Saving…, Saved, or Couldn't save. Failed saves retain your work; use Try again or Save a copy… to choose another destination. A successful rescue does not require saving the failed original; it clears a pending Close/Quit and keeps you editing the copy. A cancelled or failed rescue leaves your work open with retry available. New projects receive a name and file location when created. Unnamed demo work needs Save As before it has a file destination. Later automatic saves update the active file. **Project → Save As…** publishes the accepted design to the chosen file, then announces **Now editing** with its filename and folder. Later edits and Undo/Redo save to that copy; the embedded project name stays unchanged. Cancel or failure keeps the original active and your work open. The chooser starts in the current file's folder with its filename. Ctrl+Shift+S (⇧⌘S on macOS) also opens Save As. Autosaved changes remain in the original; use Save As first if you want to experiment in a separate file. Save As does not restore an earlier version.
 
 Open **Project** to see the actual **File** and **Folder**, or choose **Copy file location**. The project title can differ from the filename. **Open project** starts in the current file's folder. Keep the editable project file as well as exported plans and shopping packets.
 
-Valid measurements still being typed are submitted before Ctrl+S and Save As. Save As waits for invalid input to be fixed or explicitly reverted to the previous value, and for proposed changes to be reviewed. Rejected or unapplied text is never written as design data: ordinary Save saves the accepted design and states that those inputs were not included.
+Valid measurements still being typed are submitted before Save As and project transitions. Save As waits for invalid input to be fixed or explicitly reverted to the previous value, and for proposed changes to be reviewed. Rejected or unapplied text is never written as design data: automatic saving writes the accepted design, excluding rejected or unapplied input.
 
-Open and recent-project choices use the selected saved project file. Existing recovery copies are not discovered, offered or substituted automatically. A missing, corrupt or unreadable file shows an error and leaves your current design (or Welcome) intact. Commands that still show **Save & continue / Discard / Keep editing** retain that protection for unsaved work.
-
-Untitled/demo work has no automatic recovery copy; use Save As to choose its primary file. Named projects save accepted changes to that primary file automatically. Existing recovery files and backups are retained; ordinary opening does not restore, overwrite or delete them. To preserve a separate design before experimenting, use Save As first.
-
-Atomic replacement and previous-save backups remain in place. Older supported files migrate in memory; opening does not rewrite them. AI cabinet imports and source JSON remain under Advanced tools.
+Open and recent-project choices use the selected saved project file. A missing,
+corrupt or unreadable file shows an error and leaves your current design (or
+Welcome) intact. Existing recovery files and backups are retained and are not
+substituted for the selected project during ordinary opening. Older supported
+files migrate in memory; opening does not rewrite them. AI cabinet imports and
+source JSON remain under Advanced tools.
 
 Expand **Show checks** for affected-object fit, construction, hardware and installation details. A closed fit does not establish door/drawer operating clearance or mounting/sink support. Site/product evidence remains necessary where indicated. Parts dimensioned and installation verified are different facts. No universal wall gap is assumed.
 
@@ -513,6 +513,12 @@ The Debian package registers the project file type and SawDraft's Open With
 handler. It preserves existing desktop default-app choices. The Windows portable
 ZIP uses the normal Open With chooser; select the extracted `sawdraft.exe`.
 Both `sawdraft "House.cabinet"` and `sawdraft --project "House.cabinet"` open a file.
+The positional filename and `--project` are ordinary desktop launch routes:
+they open the owned project in the hosted editor, where Close project returns
+to Welcome. Use `--validate`, `--export`, `--generate-demo`, and `--schema` for
+scripted work; malformed scripted input reports an error instead of falling
+back to Welcome. `--demo` opens the sample project, and `--snapshot` is a capture
+mode (with `--demo --snapshot …` for the documented demo preview command).
 
 ### Upper with microwave opening
 
