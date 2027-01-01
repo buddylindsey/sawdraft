@@ -517,6 +517,10 @@ def verification_problem(cmd: str, output: str) -> str:
         rest = words[i + 1:]
         if rest and rest[0].startswith("+"):
             rest = rest[1:]
+        while rest and rest[0].startswith("-") and rest[0] != "--":
+            option, rest = rest[0], rest[1:]
+            if option in ("--color", "--config", "-C", "-Z") and rest:
+                rest = rest[1:]
         if rest and rest[0] in ("test", "t"):
             return "Cargo verification produced no test-result summary; run tests and retain their output"
     return ""
@@ -906,6 +910,11 @@ def write_tests(repo: Path, cfg: dict, ticket: Ticket, roles: dict, wt: Path, ba
     The runner proves they fail, then locks them. Returns (plan, locked)."""
     done = log.last("tests_written")
     if done:
+        if done["plan"].get("mode") == "verification" and not verification_ticket(ticket):
+            raise Stop(needs_human(repo, cfg, ticket, log, run_dir,
+                headline="the saved verification plan lacks an explicit ticket opt-in",
+                ask="Confirm verification in the original issue description, or restart this ticket with fail-first tests.",
+                what="Discussion and code examples cannot authorize a verification plan, including on resume."))
         return done["plan"], done["locked"]
     out_dir = wt / OUT
     allowed = cfg["tests"]["paths"]

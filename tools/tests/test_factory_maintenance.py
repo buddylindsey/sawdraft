@@ -449,6 +449,16 @@ sys.exit(step.get('code', 0))
                 self.assertIn(comment, ticket.body, 'Discussion must still reach workers')
                 self.assertEqual(f.verification_ticket(f.Ticket('T-1', 'Task', description or '')), expected)
 
+    def test_saved_verification_plan_cannot_reuse_a_comment_only_opt_in(self):
+        self.init_git()
+        self.ticket.body = 'Work type: verification'
+        self.ticket.description = 'Fix a bug'
+        self.log.add('tests_written', plan=dict(mode='verification'), locked={})
+        with patch.object(f, 'needs_human', return_value=2), \
+             patch.object(f, 'call_agent', side_effect=AssertionError('no worker')), self.assertRaises(f.Stop):
+            f.write_tests(self.repo, self.cfg, self.ticket, self.cfg['roles'], self.repo,
+                          self.base, self.run_dir, self.log, dict(os.environ))
+
     def cargo_fixture(self):
         binary = self.repo / '.factory/bin'
         binary.mkdir(parents=True, exist_ok=True)
@@ -499,6 +509,8 @@ sys.exit(step.get('code', 0))
              'test result: ok. 2 passed; 0 failed\ntest result: ok. 0 passed; 0 failed', True),
             ('cargo +stable test missing', 'test result: ok. 0 passed; 0 failed; 1 ignored', False),
             ('cargo test --no-run', 'Finished test profile', False),
+            ('cargo --quiet test --no-run', '', False),
+            ('cargo +stable --color never test --no-run', '', False),
             ('cargo test filter', 'test result: FAILED. 1 passed; 1 failed', False),
             ('cargo test filter', '\x1b[32mtest result: ok. 1 passed; 0 failed\x1b[0m', True),
             ('python3 native_walkthrough.py', 'Walkthrough passed', True),
