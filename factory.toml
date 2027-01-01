@@ -22,6 +22,7 @@ worktree_root = "../{repo}-factory"
 branch = "factory/{id}"
 agent_timeout_min = 60
 gate_timeout_min = 40
+preflight = "python3 tools/factory/preflight.py" # read-only; rerun after fixing environment
 setup = ""                   # e.g. "npm ci"; cargo fetches on first build
 
 # Which agent profile plays each role. Override per run:
@@ -32,8 +33,9 @@ test_writer = "codex"        # decides the approach and writes failing tests
 implementer = "codex"        # makes the locked tests pass
 reviewer = "codex-review"    # independent review invocation
 
-# Tests the test writer may create. They must fail before implementation
-# (the runner checks), then they are locked: the implementer cannot change them.
+# Tests the test writer may create. New behavior must fail before implementation;
+# explicitly marked verification tickets use passing checks. Changed tests are
+# locked in both modes: the implementer cannot change them.
 # Keep these to test-only files; Rust unit tests inside src/ can't be locked.
 [tests]
 paths = ["tests/**"]
@@ -163,6 +165,11 @@ focused Cargo compilation, test filters and formatting; broader verification is 
 a specific diagnostic need, with the reason and actual result recorded. Resolve
 ordinary development failures within the current invocation. Normal development
 tools remain available; this division does not reduce acceptance or review scope.
+The runner passes [env] to workers as well as gates; profile-specific env wins.
+For native evidence, use the repo's existing Xvfb walkthroughs or an already
+approved container route. A disabled GUI tool alone does not establish that native
+testing is impossible. If the needed command is denied, report that exact command
+and error to the coordinator; do not bypass permissions or claim it ran.
 """
 # Repo-specific instructions added to the implementer prompt.
 extra = """

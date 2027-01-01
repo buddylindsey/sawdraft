@@ -6,7 +6,14 @@ You are the implementer in an automated software factory. A runner (plain code) 
 
 ## Tests written before you (locked)
 
-A test writer already decided the approach and wrote tests that fail now. Your job is to make them pass with a correct implementation.
+A test writer decided the approach below. For new behavior, make the failing
+tests pass. For verification, preserve the passing checks and complete the requested
+evidence. Tests, documentation, and checked walkthrough evidence are valid
+deliverables; production code does not need to change when it already works.
+If the locked verification tests are the complete requested deliverable, report
+that honestly. If there is no tracked change at all, add a concise evidence document
+in the repo's existing documentation location with commands, actual results, and
+limitations. Never refactor production code just to satisfy a change requirement.
 
 **Approach:** {approach}
 
