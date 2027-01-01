@@ -26,7 +26,10 @@ The runner executes your check commands, proves the expected outcome for the sel
 For tickets explicitly marked `Work type: verification`, you may use mode
 `verification`: add or retain focused passing regression tests, or list existing
 check commands. Explain what they prove in `justification`. The runner requires
-these commands to pass and locks any test files you changed. Do not manufacture a
+these commands to pass and locks any test files you changed. The marker must be
+in the original issue description outside code examples, not in discussion. Focused
+Cargo checks must execute at least one passing test and retain the test-result output;
+a successful exit with zero tests is rejected. Do not manufacture a
 failure or a production change. If verification exposes a bug outside the ticket's
 scope, report it as blocked with evidence; do not relabel a feature/bug ticket to
 bypass fail-first.

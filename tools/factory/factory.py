@@ -191,6 +191,7 @@ class Ticket:
     body: str
     status: str = ""
     deps: tuple[str, ...] = ()
+    description: str | None = None  # Original GitHub description, without discussion.
 
 
 def markdown_tickets(repo: Path, q: dict) -> list[Ticket]:
@@ -255,9 +256,10 @@ def github_ticket(repo: Path, ticket_id: str) -> Ticket:
         raise SystemExit("GitHub returned invalid issue metadata")
     thread = "\n\n".join(f"**{(c.get('author') or {}).get('login', '?')}** ({c.get('createdAt', '')[:10]}):\n"
                           f"{c.get('body', '')}" for c in i.get("comments", []))
-    body = (f"GitHub issue #{i['number']} ({i['state'].lower()})\n\n{i.get('body') or ''}"
+    description = i.get("body") or ""
+    body = (f"GitHub issue #{i['number']} ({i['state'].lower()})\n\n{description}"
             + (f"\n\n### Discussion on the issue\n\n{thread}" if thread else ""))
-    return Ticket(f"issue-{i['number']}", i["title"], body, "ready", issue_deps(i.get("body") or ""))
+    return Ticket(f"issue-{i['number']}", i["title"], body, "ready", issue_deps(description), description)
 
 
 def github_label(repo: Path, cfg: dict, ticket: Ticket, add: str, *remove: str) -> None:
@@ -495,6 +497,31 @@ def pending_checks_md(cfg: dict) -> str:
     return "\n".join(lines)
 
 
+def verification_problem(cmd: str, output: str) -> str:
+    """Cargo can exit zero for a typoed filter. Require executed tests as evidence.
+    Also recognize libtest output from wrapper scripts; other commands need no test count.
+    """
+    plain = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output)
+    counts = re.findall(r"(?m)^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed", plain)
+    if counts:
+        if any(int(failed) for _, failed in counts):
+            return "verification reported failing tests"
+        return "" if sum(int(passed) for passed, _ in counts) else "no passing tests executed; check the test filter"
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        words = []
+    for i, word in enumerate(words):
+        if Path(word).name not in ("cargo", "cargo.exe"):
+            continue
+        rest = words[i + 1:]
+        if rest and rest[0].startswith("+"):
+            rest = rest[1:]
+        if rest and rest[0] in ("test", "t"):
+            return "Cargo verification produced no test-result summary; run tests and retain their output"
+    return ""
+
+
 def run_gates(gates: list[dict], wt: Path, cfg: dict, env: dict, log: SessionLog,
               run_dir: Path, label: str) -> tuple[bool, list[dict], str]:
     """Run gates in order; stop at the first failure. Every failing test name is logged,
@@ -503,6 +530,10 @@ def run_gates(gates: list[dict], wt: Path, cfg: dict, env: dict, log: SessionLog
     for g in gates:
         code, out, secs = run_cmd(g["cmd"], wt, env=env,
                                   timeout=int(cfg["run"]["gate_timeout_min"]) * 60)
+        if code == 0 and g.get("verification"):
+            problem = verification_problem(g["cmd"], out)
+            if problem:
+                code, out = 1, out + f"\n[factory] {problem}\n"
         name = g.get("name", g["cmd"])
         log_path = run_dir / f"{label}-{re.sub(r'[^a-z0-9]+', '-', name.lower())}.log"
         log_path.write_text(out)
@@ -753,7 +784,20 @@ def protected_text(cfg: dict) -> str:
 
 def verification_ticket(ticket: Ticket) -> bool:
     """Explicit ticket opt-in; a worker cannot waive fail-first for a feature or bug."""
-    return bool(re.search(r"(?im)^\s*(?:\*\*)?Work type:(?:\*\*)?\s*verification\s*$", ticket.body))
+    description = ticket.description if ticket.description is not None else ticket.body
+    fence = None
+    for line in description.splitlines():
+        boundary = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if fence:
+            if (boundary and boundary[1][0] == fence[0]
+                    and len(boundary[1]) >= len(fence) and not boundary[2].strip()):
+                fence = None
+            continue
+        if boundary:
+            fence = boundary[1]
+        elif re.fullmatch(r" {0,3}(?:\*\*)?Work type:(?:\*\*)?[ \t]*verification[ \t]*", line, re.I):
+            return True
+    return False
 
 
 def plan_md(plan: dict) -> str:
@@ -912,7 +956,8 @@ def write_tests(repo: Path, cfg: dict, ticket: Ticket, roles: dict, wt: Path, ba
                     for t in tests):
                 feedback = "Verification needs a justification and at least one focused check command in tests[]."
             else:
-                checks = [{"name": f"verification-{i}", "cmd": t["cmd"]} for i, t in enumerate(tests, 1)]
+                checks = [{"name": f"verification-{i}", "cmd": t["cmd"], "verification": True}
+                          for i, t in enumerate(tests, 1)]
                 ok, evidence, feedback = run_gates(checks, wt, cfg, env, log, run_dir, f"verification-{attempt}")
                 if ok:
                     feedback = lock_time_checks(cfg, wt, env, run_dir, f"tests-{attempt}")
@@ -1174,7 +1219,8 @@ def run_ticket(repo: Path, cfg: dict, ticket: Ticket, roles: dict) -> int:
         return stop.code
 
     out_dir = wt / OUT
-    acceptance = [{"name": f"locked test: {t.get('name')}", "cmd": t["cmd"]}
+    acceptance = [{"name": f"locked test: {t.get('name')}", "cmd": t["cmd"],
+                   "verification": plan.get("mode") == "verification"}
                   for t in plan.get("tests", []) if t.get("cmd")]
     gates = acceptance + cfg.get("gate", [])
     final = [cfg["final"]] if cfg.get("final") else []
@@ -1209,7 +1255,8 @@ def run_ticket(repo: Path, cfg: dict, ticket: Ticket, roles: dict) -> int:
                                                       log, env, plan, locked, result)
             except Stop as stop:
                 return stop.code
-            acceptance = [{"name": f"locked test: {t.get('name')}", "cmd": t["cmd"]}
+            acceptance = [{"name": f"locked test: {t.get('name')}", "cmd": t["cmd"],
+                           "verification": plan.get("mode") == "verification"}
                           for t in plan.get("tests", []) if t.get("cmd")]
             gates = acceptance + cfg.get("gate", [])
             log.add("feedback", text=feedback)

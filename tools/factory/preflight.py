@@ -5,15 +5,29 @@ import ctypes
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 
 
 def check_environment(native=False):
     problems = []
     commands = ['git', 'cargo', 'make'] + (['Xvfb', 'xwininfo', 'xdotool'] if native else [])
-    for command in commands:
-        if not shutil.which(command):
-            problems.append(f'Missing command: {command}. Install it before starting workers.')
+    missing = [command for command in commands if not shutil.which(command)]
+    for command in missing:
+        problems.append(f'Missing command: {command}. Install it before starting workers.')
+    if 'cargo' not in missing:
+        for component in ('fmt', 'clippy'):
+            command = ['cargo', component, '--version']
+            try:
+                result = subprocess.run(command, text=True, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, timeout=10)
+                if result.returncode:
+                    problems.append(f'{" ".join(command)} failed: {result.stdout.strip()[:300]}. '
+                                    'Install or repair the active toolchain rustfmt/Clippy components.')
+                else:
+                    print(result.stdout.strip())
+            except (OSError, subprocess.TimeoutExpired) as error:
+                problems.append(f'{" ".join(command)} could not run: {error}')
     paths = [Path.cwd(), Path(os.environ.get('CARGO_TARGET_DIR', 'target')).resolve()]
     for path in dict.fromkeys(paths):
         existing = path

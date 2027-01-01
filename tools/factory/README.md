@@ -42,6 +42,8 @@ python3 tools/factory/factory.py revise 3 --note "what to change"     # send an 
 
 Add `Work type: verification` on its own line in the ticket (or
 `**Work type:** verification`) when the deliverable is proving existing behavior.
+Only the original issue description counts; discussion, fenced examples, and
+indented code examples cannot opt a ticket into verification.
 The test writer can report `verification` with a justification and focused passing
 checks, adding regression tests where useful. The runner runs those checks, locks
 any changed test files, and reruns the checks before independent review. A PR
@@ -54,7 +56,11 @@ separate decision.
 Documentation tickets can continue using `existing_coverage`; a documentation-only
 diff is sufficient. No worker should invent a refactor just to produce code changes.
 All modes retain protected paths, locked tests, independent review, final checks,
-and required CI. The review's `gates.md` separates checks already passed from the
+and required CI. Focused Cargo verification must retain the test-result output and
+show at least one passing test; zero-test filters, ignored-only results, and
+compilation-only commands are not passing verification evidence. This is checked
+before locking and again before review. Non-test commands such as native
+walkthroughs still use their exit status. The review's `gates.md` separates checks already passed from the
 configured checks that run afterward; pending checks alone are not a review defect.
 
 ### Environment preflight
@@ -64,8 +70,8 @@ on an ordinary retry. A failure writes `preflight.log` and returns without consu
 worker attempts. Fix the environment and rerun the same `run` command; no `resume`
 decision is required. Publication-only retries do not repeat preflight or workers.
 
-The default `python3 tools/factory/preflight.py` checks basic build tools, workspace
-and configured Cargo-cache free space, and reports selected build settings. It
+The default `python3 tools/factory/preflight.py` checks basic build tools, active-toolchain
+`cargo fmt --version` and `cargo clippy --version`, workspace and configured Cargo-cache free space, and reports selected build settings. It
 stops below 2 GiB free and warns below 10 GiB; these are early warnings, not a promise
 that a fresh build will fit. It neither installs tools nor removes files. `[env]`
 is passed to workers as well as gates, with agent-profile environment overrides

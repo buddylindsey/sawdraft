@@ -426,6 +426,93 @@ sys.exit(step.get('code', 0))
         self.assertEqual(locked, {})
         self.assertEqual(plan['verification'][0]['exit'], 0)
 
+    def test_verification_opt_in_uses_only_unfenced_original_issue_description(self):
+        marker = 'Work type: verification'
+        cases = [
+            (marker, '', True), (marker, 'Some discussion', True), ('**Work type:** verification', '', True),
+            ('Fix a bug', '', False), ('Fix a bug', marker, False),
+            ('', marker, False), (None, marker, False),
+            ('```markdown\n' + marker + '\n```', '', False),
+            ('~~~markdown\n' + marker + '\n~~~', '', False),
+            ('````markdown\n```\n' + marker + '\n````', '', False),
+            ('```markdown\n' + marker, '', False),
+            ('    ' + marker, '', False),
+            ('```\nexample\n```\n' + marker, '', True),
+            ('~~~\nexample\n~~~\n' + marker, '', True)]
+        for description, comment, expected in cases:
+            with self.subTest(description=description, comment=comment):
+                issue = dict(number=1, title='Task', body=description, state='OPEN', comments=[
+                    dict(author=None, createdAt='2026-12-31', body=comment)])
+                with patch.object(f, 'gh_json', return_value=issue):
+                    ticket = f.github_ticket(self.repo, '1')
+                self.assertEqual(f.verification_ticket(ticket), expected)
+                self.assertIn(comment, ticket.body, 'Discussion must still reach workers')
+                self.assertEqual(f.verification_ticket(f.Ticket('T-1', 'Task', description or '')), expected)
+
+    def cargo_fixture(self):
+        binary = self.repo / '.factory/bin'
+        binary.mkdir(parents=True, exist_ok=True)
+        cargo = binary / 'cargo'
+        cargo.write_text('#!' + sys.executable + '\nimport sys\n'
+                         'print("running 0 tests")\n'
+                         'print("test result: ok. 0 passed; 0 failed; 13 filtered out")\n')
+        cargo.chmod(0o755)
+        return shlex.join([str(cargo), 'test', 'misspelled_filter'])
+
+    def test_zero_test_verification_is_rejected_before_locking(self):
+        git = self.init_git()
+        git('checkout', '--', 'code.txt')
+        self.ticket.body = 'Work type: verification'
+        self.cfg['tests']['max_attempts'] = 1
+        command = self.cargo_fixture()
+        def agent(cfg, name, prompt, wt, run_dir, step, log):
+            (wt / f.OUT / 'test_plan.json').write_text(json.dumps(dict(mode='verification',
+                tests=[dict(name='filtered test', cmd=command)], justification='Exercise the case.')))
+        with patch.object(f, 'call_agent', side_effect=agent), \
+             patch.object(f, 'needs_human', return_value=2), self.assertRaises(f.Stop):
+            f.write_tests(self.repo, self.cfg, self.ticket, self.cfg['roles'], self.repo,
+                          self.base, self.run_dir, self.log, dict(os.environ))
+        self.assertIsNone(self.log.last('tests_written'))
+        self.assertIn('no passing tests executed', self.log.last('feedback')['text'])
+
+    def test_zero_test_verification_is_rejected_again_after_implementation(self):
+        self.init_git()
+        self.log.path.unlink(missing_ok=True)
+        self.ticket.body = 'Work type: verification'
+        self.cfg['run']['max_attempts'] = 1
+        plan = dict(mode='verification', tests=[dict(name='filtered test', cmd=self.cargo_fixture())])
+        def agent(cfg, name, prompt, wt, run_dir, step, log):
+            self.assertEqual(step, 'implement-1', 'Zero-test results must never reach review')
+            (wt / f.OUT / 'result.json').write_text(json.dumps(dict(status='done', criteria=[])))
+        with patch.object(f, 'setup_worktree', return_value=(self.repo, 'work', self.base)), \
+             patch.object(f, 'write_tests', return_value=(plan, {})), \
+             patch.object(f, 'call_agent', side_effect=agent), \
+             patch.object(f, 'needs_human', return_value=2):
+            self.assertEqual(f.run_ticket(self.repo, self.cfg, self.ticket, self.cfg['roles']), 2)
+        self.assertIn('no passing tests executed', self.log.last('feedback')['text'])
+        self.assertIsNone(self.log.last('completed'))
+
+    def test_verification_accepts_executed_tests_and_non_runner_commands(self):
+        cases = [
+            ('cargo test filter', 'test result: ok. 1 passed; 0 failed; 13 filtered out', True),
+            ('cargo test filter', 'test result: ok. 0 passed; 0 failed\n'
+             'test result: ok. 2 passed; 0 failed\ntest result: ok. 0 passed; 0 failed', True),
+            ('cargo +stable test missing', 'test result: ok. 0 passed; 0 failed; 1 ignored', False),
+            ('cargo test --no-run', 'Finished test profile', False),
+            ('cargo test filter', 'test result: FAILED. 1 passed; 1 failed', False),
+            ('cargo test filter', '\x1b[32mtest result: ok. 1 passed; 0 failed\x1b[0m', True),
+            ('python3 native_walkthrough.py', 'Walkthrough passed', True),
+            ('python3 wrapper.py', 'test result: ok. 0 passed; 0 failed', False)]
+        for command, output, expected in cases:
+            with self.subTest(command=command, output=output), patch.object(f, 'run_cmd', return_value=(0, output, 0)):
+                ok, _, _ = f.run_gates([dict(name='verify', cmd=command, verification=True)],
+                    self.repo, self.cfg, dict(os.environ), self.log, self.run_dir, 'probe')
+                self.assertEqual(ok, expected)
+        with patch.object(f, 'run_cmd', return_value=(0, 'test result: ok. 0 passed; 0 failed', 0)):
+            ok, _, _ = f.run_gates([dict(name='ordinary gate', cmd='cargo test')],
+                self.repo, self.cfg, dict(os.environ), self.log, self.run_dir, 'ordinary')
+        self.assertTrue(ok, 'This guard is scoped to verification evidence')
+
     def test_failed_preflight_consumes_no_worker_attempt_and_can_be_retried(self):
         self.init_git()
         self.log.path.unlink(missing_ok=True)
